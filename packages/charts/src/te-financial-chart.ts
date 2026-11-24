@@ -1,0 +1,436 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * Interactive SVG financial chart component (`<te-financial-chart>`) supporting:
+ * - `'net-worth'`: Assets, Liabilities, and Net Worth line/area timeline
+ * - `'income-expense'`: Grouped Income vs. Expense bars with Net Savings line
+ * - `'category-bars'`: Horizontal ranked category share bars
+ *
+ * Emits `chart-drilldown` (`{ key, label }`) when any bar or point is clicked so
+ * reports open filtered underlying transactions in a Ledger tab.
+ */
+
+import { teTokensCss } from '@twinentry/ui';
+import { LitElement, css, html, nothing, svg } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+
+export interface ChartDatum {
+  readonly key: string;
+  readonly label: string;
+  readonly primary: number;
+  readonly secondary?: number;
+  readonly net?: number;
+  readonly formattedPrimary: string;
+  readonly formattedSecondary?: string;
+  readonly formattedNet?: string;
+}
+
+export function computeNiceAxisBound(maxAbs: number): number {
+  if (!Number.isFinite(maxAbs) || maxAbs <= 0) return 100;
+  const exp = Math.floor(Math.log10(maxAbs));
+  const base = 10 ** exp;
+  const frac = maxAbs / base;
+  const niceFrac = frac <= 1.2 ? 1.2 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10;
+  return niceFrac * base;
+}
+
+@customElement('te-financial-chart')
+export class TeFinancialChart extends LitElement {
+  static styles = [
+    teTokensCss,
+    css`
+      :host {
+        display: block;
+        container-type: inline-size;
+      }
+
+      .chart-card {
+        position: relative;
+        background: var(--_te-bg-surface);
+        border: 1px solid var(--_te-border);
+        border-radius: var(--_te-radius-md);
+        padding: 12px 14px;
+      }
+
+      .chart-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: 28px;
+        margin-bottom: 6px;
+        overflow: hidden;
+        white-space: nowrap;
+      }
+
+      .chart-title {
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 11px;
+        color: var(--_te-text-muted);
+      }
+
+      .legend-dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+        margin-right: 4px;
+        vertical-align: middle;
+      }
+
+      svg {
+        display: block;
+        width: 100%;
+        height: 230px;
+        overflow: visible;
+      }
+
+      .hit-target {
+        cursor: pointer;
+        transition: opacity 120ms ease;
+      }
+
+      .hit-target:hover {
+        opacity: 0.84;
+      }
+
+      .hud-pill {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        color: var(--_te-text-muted);
+      }
+
+      .cat-list {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+      }
+
+      .cat-row {
+        display: grid;
+        grid-template-columns: minmax(140px, 220px) 1fr 110px;
+        align-items: center;
+        gap: 10px;
+        padding: 4px 6px;
+        border-radius: var(--_te-radius-sm);
+        border: none;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        font-size: 12px;
+      }
+
+      .cat-row:hover {
+        background: var(--_te-bg-hover);
+      }
+
+      .cat-track {
+        height: 12px;
+        border-radius: 999px;
+        background: var(--_te-bg-subtle);
+        overflow: hidden;
+      }
+
+      .cat-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--_te-accent-strong);
+      }
+    `,
+  ];
+
+  @property({ type: String })
+  public chartTitle = '';
+
+  @property({ type: String })
+  public mode: 'net-worth' | 'income-expense' | 'category-bars' = 'income-expense';
+
+  @property({ attribute: false })
+  public data: readonly ChartDatum[] = [];
+
+  @state()
+  private hoveredIndex = -1;
+
+  private emitDrilldown(item: ChartDatum): void {
+    this.dispatchEvent(
+      new CustomEvent('chart-drilldown', {
+        detail: { key: item.key, label: item.label },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  private renderCategoryBars() {
+    const maxVal = Math.max(1, ...this.data.map((d) => Math.abs(d.primary)));
+    return html`
+      <div class="cat-list">
+        ${this.data.map((d) => {
+          const pct = Math.min(100, Math.max(2, (Math.abs(d.primary) / maxVal) * 100));
+          return html`
+            <button
+              type="button"
+              class="cat-row"
+              @click=${() => this.emitDrilldown(d)}
+              title="Click to inspect transactions for ${d.label}"
+            >
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                ${d.label}
+              </span>
+              <span class="cat-track">
+                <span class="cat-fill" style="display:block;width:${pct.toFixed(1)}%"></span>
+              </span>
+              <span class="te-num">${d.formattedPrimary}</span>
+            </button>
+          `;
+        })}
+      </div>
+    `;
+  }
+
+  private renderCartesianSvg() {
+    const W = 760;
+    const H = 220;
+    const padL = 68;
+    const padR = 18;
+    const padT = 14;
+    const padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    if (this.data.length === 0) {
+      return html`<div style="padding:32px;text-align:center;color:var(--_te-text-muted)">
+        No data in selected date range.
+      </div>`;
+    }
+
+    const values: number[] = [0];
+    for (const d of this.data) {
+      values.push(d.primary);
+      if (d.secondary !== undefined) values.push(d.secondary);
+      if (d.net !== undefined) values.push(d.net);
+    }
+    const rawMin = Math.min(...values);
+    const rawMax = Math.max(...values);
+    const maxBound = computeNiceAxisBound(Math.max(Math.abs(rawMin), Math.abs(rawMax)));
+    const yMin = rawMin < 0 ? -maxBound : 0;
+    const yMax = maxBound;
+    const ySpan = yMax - yMin || 1;
+
+    const yToPx = (v: number) => padT + plotH - ((v - yMin) / ySpan) * plotH;
+    const zeroY = yToPx(0);
+    const n = this.data.length;
+    const slotW = plotW / n;
+
+    const gridTicks = yMin < 0 ? [yMin, yMin / 2, 0, yMax / 2, yMax] : [0, yMax / 3, (2 * yMax) / 3, yMax];
+
+    const netPoints = this.data
+      .map((d, i) => {
+        const cx = padL + slotW * (i + 0.5);
+        const cy = yToPx(d.net ?? d.primary);
+        return `${cx.toFixed(1)},${cy.toFixed(1)}`;
+      })
+      .join(' ');
+
+    return html`
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label=${this.chartTitle || 'Financial chart'}>
+        ${gridTicks.map((tv) => {
+          const y = yToPx(tv);
+          const compact =
+            Math.abs(tv) >= 1000 ? `${(tv / 1000).toFixed(0)}k` : tv.toFixed(0);
+          return svg`
+            <line
+              x1=${padL}
+              x2=${W - padR}
+              y1=${y}
+              y2=${y}
+              stroke="var(--_te-border)"
+              stroke-dasharray=${tv === 0 ? 'none' : '3 3'}
+            />
+            <text
+              x=${padL - 8}
+              y=${y + 4}
+              text-anchor="end"
+              fill="var(--_te-text-muted)"
+              font-size="10"
+            >
+              ${compact}
+            </text>
+          `;
+        })}
+
+        ${this.data.map((d, i) => {
+          const cx = padL + slotW * (i + 0.5);
+          const barW = Math.min(26, Math.max(8, slotW * 0.32));
+
+          if (this.mode === 'income-expense') {
+            const incTop = Math.min(zeroY, yToPx(d.primary));
+            const incH = Math.max(1.5, Math.abs(zeroY - yToPx(d.primary)));
+            const expVal = Math.abs(d.secondary ?? 0);
+            const expTop = Math.min(zeroY, yToPx(expVal));
+            const expH = Math.max(1.5, Math.abs(zeroY - yToPx(expVal)));
+
+            return svg`
+              <g
+                class="hit-target"
+                @mouseenter=${() => {
+                  this.hoveredIndex = i;
+                }}
+                @click=${() => this.emitDrilldown(d)}
+              >
+                <rect
+                  x=${cx - barW - 2}
+                  y=${incTop}
+                  width=${barW}
+                  height=${incH}
+                  rx="2"
+                  fill="var(--_te-positive)"
+                />
+                <rect
+                  x=${cx + 2}
+                  y=${expTop}
+                  width=${barW}
+                  height=${expH}
+                  rx="2"
+                  fill="var(--_te-negative)"
+                />
+                <text
+                  x=${cx}
+                  y=${H - 8}
+                  text-anchor="middle"
+                  fill="var(--_te-text-muted)"
+                  font-size="10"
+                >
+                  ${d.label}
+                </text>
+              </g>
+            `;
+          }
+
+          // Net worth mode: asset positive bar + liability negative bar
+          const assetY = Math.min(zeroY, yToPx(d.primary));
+          const assetH = Math.max(1.5, Math.abs(zeroY - yToPx(d.primary)));
+          const liabVal = d.secondary ?? 0;
+          const liabY = Math.min(zeroY, yToPx(liabVal));
+          const liabH = Math.max(1.5, Math.abs(zeroY - yToPx(liabVal)));
+
+          return svg`
+            <g
+              class="hit-target"
+              @mouseenter=${() => {
+                this.hoveredIndex = i;
+              }}
+              @click=${() => this.emitDrilldown(d)}
+            >
+              <rect
+                x=${cx - barW / 2}
+                y=${assetY}
+                width=${barW}
+                height=${assetH}
+                rx="2"
+                fill="color-mix(in srgb, var(--_te-positive) 45%, transparent)"
+              />
+              ${liabVal !== 0
+                ? svg`<rect
+                    x=${cx - barW / 2}
+                    y=${liabY}
+                    width=${barW}
+                    height=${liabH}
+                    rx="2"
+                    fill="color-mix(in srgb, var(--_te-negative) 45%, transparent)"
+                  />`
+                : nothing}
+              <text
+                x=${cx}
+                y=${H - 8}
+                text-anchor="middle"
+                fill="var(--_te-text-muted)"
+                font-size="10"
+              >
+                ${d.label}
+              </text>
+            </g>
+          `;
+        })}
+
+        <polyline
+          fill="none"
+          stroke="var(--_te-accent-strong)"
+          stroke-width="2.4"
+          points=${netPoints}
+        />
+        ${this.data.map((d, i) => {
+          const cx = padL + slotW * (i + 0.5);
+          const cy = yToPx(d.net ?? d.primary);
+          return svg`
+            <circle
+              class="hit-target"
+              cx=${cx}
+              cy=${cy}
+              r="4"
+              fill="var(--_te-accent-strong)"
+              @mouseenter=${() => {
+                this.hoveredIndex = i;
+              }}
+              @click=${() => this.emitDrilldown(d)}
+            />
+          `;
+        })}
+      </svg>
+    `;
+  }
+
+  protected render() {
+    const hovered =
+      this.hoveredIndex >= 0 && this.hoveredIndex < this.data.length
+        ? this.data[this.hoveredIndex]
+        : this.data[this.data.length - 1];
+
+    return html`
+      <div class="chart-card">
+        <div class="chart-head">
+          <span class="chart-title">${this.chartTitle}</span>
+          ${hovered && this.mode !== 'category-bars'
+            ? html`<span class="hud-pill">
+                ${hovered.label}: ${hovered.formattedPrimary}
+                ${hovered.formattedSecondary ? ` · ${hovered.formattedSecondary}` : ''}
+                ${hovered.formattedNet ? ` · Net ${hovered.formattedNet}` : ''}
+              </span>`
+            : nothing}
+          <div class="legend">
+            ${this.mode === 'income-expense'
+              ? html`
+                  <span><i class="legend-dot" style="background:var(--_te-positive)"></i>Income</span>
+                  <span><i class="legend-dot" style="background:var(--_te-negative)"></i>Expense</span>
+                  <span><i class="legend-dot" style="background:var(--_te-accent-strong)"></i>Net</span>
+                `
+              : this.mode === 'net-worth'
+                ? html`
+                    <span><i class="legend-dot" style="background:var(--_te-positive)"></i>Assets</span>
+                    <span><i class="legend-dot" style="background:var(--_te-negative)"></i>Liabilities</span>
+                    <span><i class="legend-dot" style="background:var(--_te-accent-strong)"></i>Net Worth</span>
+                  `
+                : html`<span>Click any bar to inspect transactions</span>`}
+          </div>
+        </div>
+        ${this.mode === 'category-bars'
+          ? this.renderCategoryBars()
+          : this.renderCartesianSvg()}
+      </div>
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'te-financial-chart': TeFinancialChart;
+  }
+}

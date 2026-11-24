@@ -1,0 +1,407 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * High-density virtualized double-entry account register (`<te-virtual-ledger>`).
+ *
+ * Renders 50,000+ rows at 60fps using fixed-height row windowing inside a keyboard-scrollable
+ * `role="region"` table container with sticky column headers and `@container` adaptation.
+ */
+
+import {
+  absRational,
+  formatMoney,
+  isNegativeRational,
+  isPositiveRational,
+  type RegisterRow,
+  type Tag,
+} from '@twinentry/core';
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { teTokensCss } from './tokens.css.js';
+
+const ROW_HEIGHT_PX = 31;
+const OVERSCAN_ROWS = 18;
+
+@customElement('te-virtual-ledger')
+export class TeVirtualLedger extends LitElement {
+  static styles = [
+    teTokensCss,
+    css`
+      :host {
+        display: block;
+        container-type: inline-size;
+        height: 100%;
+        min-height: 220px;
+      }
+
+      .viewport {
+        height: 100%;
+        overflow: auto;
+        background: var(--_te-bg-surface);
+        border: 1px solid var(--_te-border);
+        border-radius: var(--_te-radius-md);
+      }
+
+      .viewport:focus-visible {
+        outline: 2px solid var(--_te-accent);
+        outline-offset: -2px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 12px;
+        table-layout: fixed;
+      }
+
+      thead {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+      }
+
+      thead th {
+        height: 30px;
+        padding: 0 8px;
+        background: var(--_te-bg-subtle);
+        border-bottom: 1px solid var(--_te-border-strong);
+        color: var(--_te-text-muted);
+        font-weight: 600;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      thead th.te-num {
+        text-align: right;
+      }
+
+      tbody tr.data-row {
+        height: 31px;
+        cursor: pointer;
+      }
+
+      tbody tr.data-row:nth-child(even) td {
+        background: color-mix(in srgb, var(--_te-bg-subtle) 42%, var(--_te-bg-surface));
+      }
+
+      tbody tr.data-row:hover td {
+        background: var(--_te-bg-hover);
+      }
+
+      tbody tr.data-row.selected td {
+        background: var(--_te-bg-selected);
+      }
+
+      td {
+        height: 31px;
+        padding: 0 8px;
+        border-bottom: 1px solid var(--_te-border);
+        background: var(--_te-bg-surface);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .col-date {
+        width: 98px;
+        font-variant-numeric: tabular-nums;
+      }
+      .col-num {
+        width: 66px;
+      }
+      .col-payee {
+        width: 21%;
+      }
+      .col-cat {
+        width: 22%;
+      }
+      .col-memo {
+        width: 19%;
+        color: var(--_te-text-muted);
+      }
+      .col-rec {
+        width: 44px;
+        text-align: center;
+      }
+      .col-amt {
+        width: 108px;
+      }
+      .col-bal {
+        width: 118px;
+        font-weight: 600;
+      }
+
+      .rec-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 22px;
+        height: 20px;
+        padding: 0;
+        border-radius: 4px;
+        border: 1px solid var(--_te-border-strong);
+        background: var(--_te-bg-subtle);
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .rec-pill.cleared {
+        background: var(--_te-warning-bg);
+        color: var(--_te-warning);
+        border-color: var(--_te-warning);
+      }
+
+      .rec-pill.reconciled {
+        background: var(--_te-positive-bg);
+        color: var(--_te-positive);
+        border-color: var(--_te-positive);
+      }
+
+      .tag-chip {
+        display: inline-block;
+        margin-left: 4px;
+        padding: 0 5px;
+        border-radius: 999px;
+        font-size: 10px;
+        background: var(--_te-bg-subtle);
+        border: 1px solid var(--_te-border);
+        color: var(--_te-text-muted);
+      }
+
+      .empty-row td {
+        height: 84px;
+        text-align: center;
+        color: var(--_te-text-muted);
+      }
+
+      @container (width < 760px) {
+        .col-num,
+        .col-memo {
+          display: none;
+        }
+      }
+    `,
+  ];
+
+  @property({ attribute: false })
+  public rows: readonly RegisterRow[] = [];
+
+  @property({ type: String })
+  public currencyId = 'USD';
+
+  @property({ type: Number })
+  public smallestFraction = 100;
+
+  @property({ type: String })
+  public selectedTransactionId = '';
+
+  @property({ attribute: false })
+  public tagsById: Readonly<Record<string, Tag>> = {};
+
+  @property({ type: String })
+  public ariaLabel = 'Account transaction register';
+
+  @state()
+  private virtualScrollTop = 0;
+
+  @state()
+  private viewportHeight = 520;
+
+  private handleScroll = (ev: Event): void => {
+    const el = ev.currentTarget as HTMLElement;
+    this.virtualScrollTop = el.scrollTop;
+    if (el.clientHeight > 0 && el.clientHeight !== this.viewportHeight) {
+      this.viewportHeight = el.clientHeight;
+    }
+  };
+
+  private handleKeyDown = (ev: KeyboardEvent): void => {
+    if (this.rows.length === 0) return;
+    const idx = this.rows.findIndex((r) => r.transactionId === this.selectedTransactionId);
+
+    if (ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      const next = this.rows[Math.min(this.rows.length - 1, idx < 0 ? 0 : idx + 1)];
+      this.emitSelect(next);
+    } else if (ev.key === 'ArrowUp') {
+      ev.preventDefault();
+      const prev = this.rows[Math.max(0, idx <= 0 ? 0 : idx - 1)];
+      this.emitSelect(prev);
+    } else if ((ev.key === 'c' || ev.key === 'C' || ev.key === ' ') && idx >= 0) {
+      ev.preventDefault();
+      this.emitToggleReconcile(this.rows[idx]);
+    } else if (ev.key === 'Enter' && idx >= 0) {
+      ev.preventDefault();
+      this.emitEdit(this.rows[idx]);
+    }
+  };
+
+  private emitSelect(row: RegisterRow): void {
+    this.dispatchEvent(
+      new CustomEvent('select-row', { detail: row, bubbles: true, composed: true })
+    );
+  }
+
+  private emitEdit(row: RegisterRow): void {
+    this.dispatchEvent(
+      new CustomEvent('edit-row', { detail: row, bubbles: true, composed: true })
+    );
+  }
+
+  private emitToggleReconcile(row: RegisterRow): void {
+    this.dispatchEvent(
+      new CustomEvent('toggle-reconcile', { detail: row, bubbles: true, composed: true })
+    );
+  }
+
+  public scrollToBottom(): void {
+    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+    if (vp) {
+      vp.scrollTop = vp.scrollHeight;
+      this.virtualScrollTop = vp.scrollTop;
+    }
+  }
+
+  protected render() {
+    const totalRows = this.rows.length;
+    const startIdx = Math.max(
+      0,
+      Math.floor(this.virtualScrollTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS
+    );
+    const visibleCount = Math.ceil(this.viewportHeight / ROW_HEIGHT_PX) + OVERSCAN_ROWS * 2;
+    const endIdx = Math.min(totalRows, startIdx + visibleCount);
+
+    const topSpacerPx = startIdx * ROW_HEIGHT_PX;
+    const bottomSpacerPx = Math.max(0, (totalRows - endIdx) * ROW_HEIGHT_PX);
+    const slice = this.rows.slice(startIdx, endIdx);
+
+    return html`
+      <div
+        class="viewport"
+        tabindex="0"
+        role="region"
+        aria-label=${this.ariaLabel}
+        @scroll=${this.handleScroll}
+        @keydown=${this.handleKeyDown}
+      >
+        <table>
+          <thead>
+            <tr>
+              <th class="col-date">Date</th>
+              <th class="col-num">No.</th>
+              <th class="col-payee">Payee</th>
+              <th class="col-cat">Category / Transfer</th>
+              <th class="col-memo">Memo / Tags</th>
+              <th class="col-rec" title="Reconcile status (Not reconciled, Cleared, Reconciled)">
+                C/R
+              </th>
+              <th class="col-amt te-num">Decrease</th>
+              <th class="col-amt te-num">Increase</th>
+              <th class="col-bal te-num">Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${totalRows === 0
+              ? html`<tr class="empty-row">
+                  <td colspan="9">No matching transactions in this register.</td>
+                </tr>`
+              : html`
+                  ${topSpacerPx > 0
+                    ? html`<tr aria-hidden="true">
+                        <td
+                          colspan="9"
+                          style="height:${topSpacerPx}px;padding:0;border:none"
+                        ></td>
+                      </tr>`
+                    : nothing}
+                  ${slice.map((row) => {
+                    const isSelected = row.transactionId === this.selectedTransactionId;
+                    const recChar =
+                      row.reconcileState === 'reconciled'
+                        ? 'R'
+                        : row.reconcileState === 'cleared'
+                          ? 'C'
+                          : '·';
+                    const decreaseStr = isNegativeRational(row.amount)
+                      ? formatMoney(absRational(row.amount), this.currencyId, this.smallestFraction)
+                      : '';
+                    const increaseStr = isPositiveRational(row.amount)
+                      ? formatMoney(row.amount, this.currencyId, this.smallestFraction)
+                      : '';
+                    const balStr = formatMoney(
+                      row.runningBalance,
+                      this.currencyId,
+                      this.smallestFraction
+                    );
+
+                    return html`
+                      <tr
+                        class="data-row ${isSelected ? 'selected' : ''}"
+                        data-tx-id=${row.transactionId}
+                        @click=${() => this.emitSelect(row)}
+                        @dblclick=${() => this.emitEdit(row)}
+                      >
+                        <td class="col-date">${row.postDate}</td>
+                        <td class="col-num">${row.number}</td>
+                        <td class="col-payee" title=${row.payeeName}>${row.payeeName || '—'}</td>
+                        <td class="col-cat" title=${row.counterAccountLabel}>
+                          ${row.counterAccountLabel}
+                        </td>
+                        <td class="col-memo" title=${row.memo}>
+                          ${row.memo}
+                          ${row.tagIds.map((tid) => {
+                            const tag = this.tagsById[tid];
+                            return tag ? html`<span class="tag-chip">${tag.name}</span>` : nothing;
+                          })}
+                        </td>
+                        <td class="col-rec">
+                          <button
+                            type="button"
+                            class="rec-pill ${row.reconcileState}"
+                            aria-label="Toggle cleared status for ${row.payeeName || row.postDate}"
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              this.emitToggleReconcile(row);
+                            }}
+                          >
+                            ${recChar}
+                          </button>
+                        </td>
+                        <td class="col-amt te-num te-neg">${decreaseStr}</td>
+                        <td class="col-amt te-num te-pos">${increaseStr}</td>
+                        <td
+                          class="col-bal te-num ${isNegativeRational(row.runningBalance)
+                            ? 'te-neg'
+                            : ''}"
+                        >
+                          ${balStr}
+                        </td>
+                      </tr>
+                    `;
+                  })}
+                  ${bottomSpacerPx > 0
+                    ? html`<tr aria-hidden="true">
+                        <td
+                          colspan="9"
+                          style="height:${bottomSpacerPx}px;padding:0;border:none"
+                        ></td>
+                      </tr>`
+                    : nothing}
+                `}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'te-virtual-ledger': TeVirtualLedger;
+  }
+}
