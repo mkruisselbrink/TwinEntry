@@ -65,6 +65,7 @@ import {
 import './views/entities-view.js';
 import './views/home-view.js';
 import './views/ledger-pane.js';
+import './views/schedules-view.js';
 
 interface NavItemSpec {
   readonly id: NavSection;
@@ -806,6 +807,18 @@ export class TeApp extends LitElement {
             @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
               this.dispatchCommand(e.detail)}
           ></te-entities-view>
+        `;
+
+      case 'scheduled':
+        return html`
+          <te-schedules-view
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            @enter-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) =>
+              this.handleEnterScheduleOccurrence(e.detail)}
+            @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
+              this.dispatchCommand(e.detail)}
+          ></te-schedules-view>
         `;
 
       default:
