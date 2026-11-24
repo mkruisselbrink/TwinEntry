@@ -185,6 +185,9 @@ export class TeLedgerPane extends LitElement {
   @property({ type: String })
   public externalEndDate = '';
 
+  @property({ type: Boolean })
+  public externalAllAccounts = false;
+
   @state()
   private searchQuery = '';
 
@@ -257,8 +260,11 @@ export class TeLedgerPane extends LitElement {
     if (!this.entryDate && this.referenceDate) {
       this.entryDate = this.referenceDate;
     }
-    if (changed.has('externalSearchQuery') && this.externalSearchQuery) {
+    if (changed.has('externalSearchQuery') && this.externalSearchQuery !== undefined) {
       this.searchQuery = this.externalSearchQuery;
+    }
+    if (changed.has('externalAllAccounts')) {
+      this.searchAllAccounts = this.externalAllAccounts;
     }
     if (changed.has('accountId')) {
       this.reconciling = false;

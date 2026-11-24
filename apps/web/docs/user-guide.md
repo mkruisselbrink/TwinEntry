@@ -1,0 +1,56 @@
+# TwinEntry — End-User Reference Guide
+
+**TwinEntry** is a local-first, double-entry personal finance application for the browser with lossless **KMyMoney (`.kmy` / `.xml`)** compatibility. Your financial data stays on your device (`IndexedDB` and your local `.kmy` file) with zero required cloud accounts or servers.
+
+> **Looking for hands-on workflows?** See the **[Step-by-Step Tutorial Series](../../../docs/tutorials/README.md)** for KMyMoney coexistence, daily split entry, statement reconciliation, recurring bills & loans, investments, and drilldown reporting.
+
+![TwinEntry Home Dashboard (Light Theme)](./images/01-home-dashboard-light.png)
+
+![TwinEntry Home Dashboard (Dark Theme)](./images/02-home-dashboard-dark.png)
+
+---
+
+## 1. Top Workspace Bar & Navigation Rail
+
+| Control | Shortcut | Behavior |
+| :--- | :--- | :--- |
+| **`☰` Sidebar Toggle** | — | Collapses or expands the left navigation rail between full labels and compact 2-letter badges. |
+| **Active Book Pill** | — | Displays the open `.kmy` / `.xml` file name alongside a live **`Synced`**, **`Unsaved`**, or **`Unexported`** status badge. |
+| **`Open .kmy`** | — | Opens a local `.kmy` or `.xml` file directly on disk (`FileSystemFileHandle` in Chromium) or imports it into browser storage (Safari/Firefox). |
+| **`Save` / `Export .kmy`** | `Cmd/Ctrl + S` | Writes directly back to the open `.kmy` file on disk (checking first whether desktop KMyMoney modified it) or downloads an updated `.kmy` archive. |
+| **Account Tab Strip** | — | Keeps frequently used account registers one click away at the top of the window. |
+| **`2-Pane` / `1-Pane`** | — | Splits the Ledgers workspace into two side-by-side registers so you can inspect both sides of transfers or brokerage settlements simultaneously. |
+| **`Jump ⌘K`** | `Cmd/Ctrl + K` | Opens the Quick Switcher modal to jump to any account or category by name. |
+| **`Undo` / `Redo`** | `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z` | Steps backward or forward through up to 60 editing operations across accounts, transactions, schedules, and prices. |
+| **`Theme`** | — | Cycles between **`system`** (follows OS preference), **`light`**, and **`dark`**. |
+
+![Side-by-Side 2-Pane Split Ledger](./images/03-ledger-split-pane.png)
+
+---
+
+## 2. Primary Workspaces
+
+### Home (Dashboard)
+Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney summary cards:
+1. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Enter`** and **`Skip`** buttons.
+2. **Payment & Preferred Accounts** — Shows checking, savings, credit card, cash, and starred (`★`) accounts with cleared and current balances.
+3. **Assets & Liabilities Summary** — Groups active asset and liability accounts side-by-side in native and base currencies.
+
+### Ledgers
+- **Virtualized Register:** Smoothly scrolls tens of thousands of rows while keeping sticky column headers visible.
+- **Search & Status Filters:** Filter by payee, category, memo, check number, reconciliation state, or toggle **`All accounts`** for global search across every register.
+- **Inline Entry & Calculator Amounts:** Tab through `Date` (`+`/`-` steps days, `T` jumps to today) → `No.` → `Payee` (autofills the previous category and amount) → `Category / Transfer` → `Tag` → `Memo` → `Decrease` / `Increase`. Amount fields evaluate inline arithmetic such as `120.50 + 14.25`.
+- **Splits & Multi-Currency FX:** Click **`Splits`** to expand multi-category rows with live unassigned remainder calculation, or select a foreign-currency account to open the two-way **`Amount ↔ Exchange Rate`** bar.
+
+### Accounts, Institutions, Categories, Payees & Tags
+- Star preferred accounts (`★`) for the Home Dashboard, organize hierarchical income/expense categories, set per-payee default autofill categories, and merge duplicate payees in one click.
+
+### Scheduled Transactions & Loans
+- Manage recurring bills, deposits, transfers, and amortized loans. Use **`+ Amortized Loan Wizard`** to compute fixed periodic payments and automatic principal/interest splits.
+
+### Investments & Prices / FX
+- View portfolio market value, brokerage settlement cash, unrealized gain/loss, and dividends alongside a single-screen **`Buy` / `Sell` / `Cash Dividend` / `Reinvest` / `Add-Remove Shares` / `Stock Split`** form.
+- Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, or opt-in public ECB FX rate lookup.
+
+### Reports & Charts
+- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, and **Investment Performance**. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.

@@ -2,11 +2,91 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { expect, test } from '@playwright/test';
+import { TwinEntryPageDriver } from './te-page-driver.ts';
 
-test('renders Home Dashboard, navigates to Ledgers, and enters a transaction', async ({
-  page,
-}) => {
-  await page.goto('/?demoDate=2026-04-15');
-  await expect(page.getByText('Upcoming & Overdue Scheduled Payments')).toBeVisible();
-  await expect(page.getByText('Pacific Checking').first()).toBeVisible();
+test.describe('TwinEntry End-to-End Financial Workflows', () => {
+  test('Home Dashboard enters overdue schedule, supports Undo, and navigates to Ledger', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'home', '2026-04-15');
+
+    await expect(page.getByText('$250,564.34').first()).toBeVisible();
+    await expect(page.getByText('Pacific Fiber Gigabit Internet').first()).toBeVisible();
+
+    await page.getByTestId('home-enter-schedule-SCH000001').first().click();
+    await driver.waitForUiSettled();
+
+    // Net worth decreases by $79.99 -> $250,484.35 and Unexported badge appears
+    await expect(page.getByText('$250,484.35').first()).toBeVisible();
+    await expect(page.getByTestId('unsaved-badge')).toBeVisible();
+
+    // Cmd/Ctrl+Z undoes schedule entry
+    await page.keyboard.press('ControlOrMeta+z');
+    await driver.waitForUiSettled();
+    await expect(page.getByText('$250,564.34').first()).toBeVisible();
+  });
+
+  test('Ledger payee autofill, multi-split entry, 2-pane split view, and statement reconciliation', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'ledgers', '2026-04-15');
+
+    // Payee autofill populates last category & amount
+    await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('entry-category-select')).toHaveValue('A000025');
+
+    // Override amount with inline calculator expression and submit
+    await page.getByTestId('entry-decrease-input').fill('40.25 + 9.75');
+    await page.getByTestId('entry-memo-input').fill('Midweek groceries');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Midweek groceries')).toBeVisible();
+
+    // Reconcile statement
+    await page.getByTestId('start-reconcile-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('finish-reconcile-btn')).toBeEnabled();
+    await page.getByTestId('finish-reconcile-btn').click();
+    await driver.waitForUiSettled();
+
+    // Toggle 2-pane split ledger
+    await page.getByTestId('split-pane-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-ledger-pane')).toHaveCount(2);
+  });
+
+  test('Investments trade entry, Prices FX rate save, and Reports click-to-drilldown', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'investments', '2026-04-15');
+
+    await expect(page.getByText('Vanguard Total Stock Market ETF').first()).toBeVisible();
+    await page.getByTestId('inv-shares-input').fill('5');
+    await page.getByTestId('inv-price-input').fill('290.00');
+    await page.getByTestId('inv-submit-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('45.5')).toBeVisible(); // 40.5 + 5 shares of VTI
+
+    // Prices / FX view
+    await driver.navigate('prices');
+    await page.getByTestId('price-rate-input').fill('1.1200');
+    await page.getByTestId('price-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('1.1200')).toBeVisible();
+
+    // Reports view & category drilldown into Ledger
+    await driver.navigate('reports');
+    await page.getByTestId('report-tab-category-breakdown').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('report-cat-row-A000024').click();
+    await driver.waitForUiSettled();
+
+    // Should navigate into Ledgers filtered to Utilities & Fiber
+    await expect(page.locator('te-ledger-pane')).toHaveCount(1);
+    await expect(page.getByText('Metro City Light & Gas').first()).toBeVisible();
+  });
 });

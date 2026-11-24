@@ -67,6 +67,8 @@ import './views/home-view.js';
 import './views/investments-view.js';
 import './views/ledger-pane.js';
 import './views/prices-view.js';
+import './views/reports-view.js';
+import type { ReportDrilldownEventDetail } from './views/reports-view.js';
 import './views/schedules-view.js';
 
 interface NavItemSpec {
@@ -343,10 +345,16 @@ export class TeApp extends LitElement {
   private drilldownCategoryFilter = '';
 
   @state()
+  private drilldownQueryFilter = '';
+
+  @state()
   private drilldownStartDate = '';
 
   @state()
   private drilldownEndDate = '';
+
+  @state()
+  private drilldownAllAccounts = false;
 
   @state()
   private toastMessage = '';
@@ -484,8 +492,10 @@ export class TeApp extends LitElement {
     this.activeView = view;
     if (clearDrilldown) {
       this.drilldownCategoryFilter = '';
+      this.drilldownQueryFilter = '';
       this.drilldownStartDate = '';
       this.drilldownEndDate = '';
+      this.drilldownAllAccounts = false;
     }
     if (accountId) {
       const openTabs = this.prefs.openAccountTabs.includes(accountId)
@@ -784,9 +794,11 @@ export class TeApp extends LitElement {
                 .ledgerState=${this.ledgerState}
                 .accountId=${this.prefs.activeAccountId}
                 .referenceDate=${this.referenceDate}
+                .externalSearchQuery=${this.drilldownQueryFilter}
                 .externalCategoryFilter=${this.drilldownCategoryFilter}
                 .externalStartDate=${this.drilldownStartDate}
                 .externalEndDate=${this.drilldownEndDate}
+                .externalAllAccounts=${this.drilldownAllAccounts}
                 @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                   this.navigateTo('ledgers', e.detail.accountId)}
                 @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
@@ -841,6 +853,22 @@ export class TeApp extends LitElement {
             @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
               this.dispatchCommand(e.detail)}
           ></te-prices-view>
+        `;
+
+      case 'reports':
+        return html`
+          <te-reports-view
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            @report-drilldown=${(e: CustomEvent<ReportDrilldownEventDetail>) => {
+              this.drilldownCategoryFilter = e.detail.categoryId ?? '';
+              this.drilldownQueryFilter = e.detail.query ?? '';
+              this.drilldownStartDate = e.detail.startDate ?? '';
+              this.drilldownEndDate = e.detail.endDate ?? '';
+              this.drilldownAllAccounts = true;
+              this.navigateTo('ledgers', this.prefs.activeAccountId, false);
+            }}
+          ></te-reports-view>
         `;
 
       default:

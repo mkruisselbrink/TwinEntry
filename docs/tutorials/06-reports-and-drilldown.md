@@ -1,0 +1,18 @@
+# 06. Interactive Reports & Ledger Drilldown
+
+Every chart and summary table in **Reports** connects directly back to the underlying double-entry transactions.
+
+![Interactive Income vs. Expenses Report](./images/t06-reports-drilldown.png)
+
+---
+
+## Available Report Presets & Drilldown
+
+1. Open **Reports** and select a preset tab:
+   - **Income & Expenses** — Monthly, quarterly, or annual grouped bars with a Net Savings trend line.
+   - **Net Worth Over Time** — Assets, Liabilities, and Net Worth trajectory converted to your base currency using historical exchange and security prices.
+   - **Category Breakdown** — Ranked horizontal expense bars and complete income/expense category totals.
+   - **Transactions by Payee** — Total net outflow/inflow and transaction count per payee.
+   - **Investment Performance** — Portfolio allocation, invested cost, dividends, and total return.
+2. Adjust **From**, **To**, and **Interval** (or click **`YTD`** / **`Last 6 Months`**).
+3. **Click-to-Drilldown:** Click any bar, line point, or table row (for example, `Utilities & Fiber` in **Category Breakdown**) to jump straight into **Ledgers** pre-filtered to that exact category and date window.

@@ -16,5 +16,21 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/01-home-dashboard.png",
+      "sizes": "2880x1800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "TwinEntry Home Dashboard with Net Worth, Upcoming Schedules, and Preferred Accounts"
+    },
+    {
+      "src": "/screenshots/02-investments-and-reports.png",
+      "sizes": "2880x1800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Interactive Income vs. Expenses Report and Drilldown Charts in Dark Theme"
+    }
   ]
 }

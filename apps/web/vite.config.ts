@@ -9,7 +9,13 @@ export default defineConfig({
     twinEntryPwaPlugin({
       cachePrefix: 'te-precache-',
       cacheVersion: 'v1',
-      staticPaths: ['/index.html', '/manifest.webmanifest', '/icons/icon.svg'],
+      staticPaths: [
+        '/index.html',
+        '/manifest.webmanifest',
+        '/icons/icon.svg',
+        '/screenshots/01-home-dashboard.png',
+        '/screenshots/02-investments-and-reports.png',
+      ],
     }),
   ],
   optimizeDeps: {
