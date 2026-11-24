@@ -124,9 +124,27 @@ export const teTokensCss = css`
     padding: 3px 8px;
     border-radius: var(--_te-radius-sm);
     border: 1px solid var(--_te-border-strong);
-    background: var(--_te-bg-surface);
+    background-color: var(--_te-bg-surface);
     color: var(--_te-text);
     font-size: 12px;
+  }
+
+  .te-select {
+    appearance: none;
+    padding-inline-end: 26px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%2364748b' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 12px 12px;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+
+  .te-input:disabled,
+  .te-select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    background-color: var(--_te-bg-subtle);
   }
 
   .te-input:focus-visible,
