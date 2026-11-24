@@ -9,6 +9,13 @@ export interface TwinEntryPwaPluginOptions {
   readonly staticPaths?: readonly string[];
 }
 
+export interface AssetDigestEntry {
+  readonly name: string;
+  readonly content: string | Uint8Array;
+}
+
+export declare function computeAssetDigest(entries: readonly AssetDigestEntry[]): string;
+
 export declare function computeShortHash(items: readonly string[]): string;
 
 export declare function buildServiceWorkerScript(

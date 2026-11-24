@@ -218,26 +218,11 @@ export class TeApp extends LitElement {
     // Register Service Worker strictly in production builds
     const env = (import.meta as unknown as { env?: { PROD?: boolean } }).env;
     if (env?.PROD) {
-      void registerOfflineServiceWorker().then(async (ok) => {
-        if (!ok) return;
-        const reg = await navigator.serviceWorker?.getRegistration?.();
-        if (!reg) return;
-        const bindWaiting = (sw: ServiceWorker | null) => {
-          if (!sw) return;
-          this.waitingServiceWorker = sw;
+      void registerOfflineServiceWorker(navigator.serviceWorker, {
+        onUpdateWaiting: (sw) => {
+          this.waitingServiceWorker = sw as unknown as ServiceWorker;
           this.swUpdateReady = true;
-        };
-        if (reg.waiting) {
-          bindWaiting(reg.waiting);
-        }
-        reg.addEventListener?.('updatefound', () => {
-          const installing = reg.installing;
-          installing?.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && navigator.serviceWorker?.controller) {
-              bindWaiting(installing);
-            }
-          });
-        });
+        },
       });
     }
 

@@ -1,106 +1,44 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export function computeShortHash(items) {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x01000193;
-  const joined = items.join('|');
-  for (let i = 0; i < joined.length; i++) {
-    const ch = joined.charCodeAt(i);
-    h1 ^= ch;
-    h1 = Math.imul(h1, 0x01000193) >>> 0;
-    h2 ^= ch + i;
-    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const SW_RUNTIME_PATH = new URL('./sw-runtime.js', import.meta.url);
+
+export function computeAssetDigest(entries) {
+  const hash = createHash('sha256');
+  const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of sorted) {
+    hash.update(entry.name);
+    hash.update('\0');
+    if (typeof entry.content === 'string') {
+      hash.update(entry.content, 'utf8');
+    } else {
+      hash.update(entry.content);
+    }
+    hash.update('\0');
   }
-  return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0').slice(0, 2);
+  return hash.digest('hex').slice(0, 12);
+}
+
+export function computeShortHash(items) {
+  return computeAssetDigest(items.map((name) => ({ name, content: name })));
 }
 
 export function buildServiceWorkerScript(cachePrefix, cacheName, precacheUrls) {
-  return `// Auto-generated TwinEntry Offline Service Worker
-const CACHE_PREFIX = ${JSON.stringify(cachePrefix)};
-const CACHE_NAME = ${JSON.stringify(cacheName)};
-const PRECACHE_URLS = ${JSON.stringify(precacheUrls)};
-
-self.addEventListener('install', (event) => {
-  self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS))
-  );
+  const rawRuntime = fs.readFileSync(SW_RUNTIME_PATH, 'utf8');
+  const inlineRuntime = rawRuntime.replace(/^export\s+(async\s+)?function\s+/gm, '$1function ');
+  return `// Auto-generated TwinEntry Offline Service Worker (from @twinentry/pwa/sw)
+(() => {
+${inlineRuntime}
+attachServiceWorkerListeners(self, {
+  cachePrefix: ${JSON.stringify(cachePrefix)},
+  cacheName: ${JSON.stringify(cacheName)},
+  precacheUrls: ${JSON.stringify(precacheUrls)},
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    (async () => {
-      const keys = await caches.keys();
-      for (const key of keys) {
-        if (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) {
-          await caches.delete(key);
-        }
-      }
-      await self.clients.claim();
-    })()
-  );
-});
-
-self.addEventListener('fetch', (event) => {
-  const request = event.request;
-  if (request.method !== 'GET') return;
-  const url = new URL(request.url);
-  if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/@vite') || url.searchParams.has('html-proxy')) return;
-
-  event.respondWith(
-    (async () => {
-      const cache = await caches.open(CACHE_NAME);
-      const acceptHeader = request.headers.get('accept') || '';
-      const isNavigation = request.mode === 'navigate' || acceptHeader.includes('text/html');
-
-      if (isNavigation) {
-        try {
-          const networkResponse = await fetch(request);
-          if (networkResponse && networkResponse.ok) {
-            await cache.put('/index.html', networkResponse.clone());
-            return networkResponse;
-          }
-        } catch {
-          // Offline fallback
-        }
-        const cachedHtml =
-          (await cache.match('/index.html')) ||
-          (await cache.match('./index.html')) ||
-          (await cache.match('/')) ||
-          (await cache.match(request));
-        if (cachedHtml) {
-          return cachedHtml;
-        }
-        return new Response('Offline and application shell not cached.', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        });
-      }
-
-      try {
-        const networkResponse = await fetch(request);
-        if (networkResponse && networkResponse.ok) {
-          await cache.put(request, networkResponse.clone());
-          return networkResponse;
-        }
-      } catch {
-        // Offline fallback
-      }
-
-      const cachedAsset = await cache.match(request);
-      if (cachedAsset) {
-        return cachedAsset;
-      }
-
-      return new Response('Offline and asset not in cache.', {
-        status: 503,
-        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      });
-    })()
-  );
-});
+})();
 `;
 }
 
@@ -110,6 +48,7 @@ export function twinEntryPwaPlugin(options) {
   const { cachePrefix, cacheVersion = 'v1', staticPaths = DEFAULT_STATIC_PATHS } = options;
   const devPrecache = ['/', ...staticPaths];
   const devCacheName = `${cachePrefix}${cacheVersion}-dev`;
+  let publicDir = '';
 
   function handleSwRequest(req, res, next) {
     const reqUrl = req && req.url;
@@ -124,6 +63,9 @@ export function twinEntryPwaPlugin(options) {
 
   return {
     name: 'twinentry-offline-sw-plugin',
+    configResolved(config) {
+      publicDir = config.publicDir || '';
+    },
     configureServer(server) {
       server.middlewares.use(handleSwRequest);
     },
@@ -132,16 +74,39 @@ export function twinEntryPwaPlugin(options) {
     },
     generateBundle(_outputOptions, bundle) {
       const urls = new Set(['./']);
+      const digestEntries = [];
+      const seenNames = new Set();
+
       for (const p of staticPaths) {
+        const cleanRel = p.replace(/^\/+/, '');
         urls.add(p.startsWith('/') ? `.${p}` : p);
+        if (publicDir && cleanRel && !bundle[cleanRel]) {
+          const candidatePath = path.join(publicDir, cleanRel);
+          if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {
+            digestEntries.push({
+              name: cleanRel,
+              content: fs.readFileSync(candidatePath),
+            });
+            seenNames.add(cleanRel);
+          }
+        }
       }
 
       const sortedFiles = Object.keys(bundle).sort();
       for (const fileName of sortedFiles) {
         if (fileName.endsWith('.map')) continue;
         urls.add(`./${fileName}`);
+        const item = bundle[fileName];
+        const content =
+          item.type === 'chunk' ? item.code : item.source ?? fileName;
+        if (!seenNames.has(fileName)) {
+          digestEntries.push({ name: fileName, content });
+          seenNames.add(fileName);
+        }
       }
-      const cacheName = `${cachePrefix}${cacheVersion}-${computeShortHash(sortedFiles)}`;
+
+      const digest = computeAssetDigest(digestEntries);
+      const cacheName = `${cachePrefix}${cacheVersion}-${digest}`;
       this.emitFile({
         type: 'asset',
         fileName: 'sw.js',
