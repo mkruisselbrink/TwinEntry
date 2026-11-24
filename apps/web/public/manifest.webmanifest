@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "TwinEntry — Double-Entry Personal Finance",
+  "short_name": "TwinEntry",
+  "description": "Client-only double-entry personal finance ledger with lossless KMyMoney (.kmy) round-trip support.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#0b1120",
+  "theme_color": "#1e40af",
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

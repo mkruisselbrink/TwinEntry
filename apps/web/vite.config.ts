@@ -1,0 +1,26 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { twinEntryPwaPlugin } from '@twinentry/pwa/vite';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [
+    twinEntryPwaPlugin({
+      cachePrefix: 'te-precache-',
+      cacheVersion: 'v1',
+      staticPaths: ['/index.html', '/manifest.webmanifest', '/icons/icon.svg'],
+    }),
+  ],
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
+  worker: {
+    format: 'es',
+  },
+  test: {
+    name: 'twin-entry-web',
+    include: ['src/**/*.test.ts', 'tests/integration/**/*.test.ts'],
+    environment: 'node',
+  },
+});
