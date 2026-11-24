@@ -25,6 +25,7 @@ import {
   getUpcomingScheduleOccurrences,
   isCategoryAccountType,
   isNegativeRational,
+  isScheduleFinished,
   isStandardRootAccountId,
   isValidIsoDate,
   negRational,
@@ -160,6 +161,9 @@ export class TeSchedulesView extends LitElement {
 
   @state()
   private typeFilter: 'all' | ScheduleType = 'all';
+
+  @state()
+  private showFinishedSchedules = false;
 
   // Schedule creation state
   @state()
@@ -412,8 +416,14 @@ export class TeSchedulesView extends LitElement {
       (u) => this.typeFilter === 'all' || u.type === this.typeFilter
     );
 
-    const allSchedules = Object.values(this.ledgerState.schedules)
-      .filter((s) => this.typeFilter === 'all' || s.type === this.typeFilter)
+    const matchingTypeSchedules = Object.values(this.ledgerState.schedules).filter(
+      (s) => this.typeFilter === 'all' || s.type === this.typeFilter
+    );
+    const finishedCount = matchingTypeSchedules.filter((s) =>
+      isScheduleFinished(s)
+    ).length;
+    const allSchedules = matchingTypeSchedules
+      .filter((s) => this.showFinishedSchedules || !isScheduleFinished(s))
       .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
 
     const paymentAccounts = Object.values(this.ledgerState.accounts)
@@ -687,6 +697,18 @@ export class TeSchedulesView extends LitElement {
         <section class="card" data-doc-region="schedules-directory">
           <div class="card-head">
             <h2 class="card-title">Recurring Schedule Definitions (${allSchedules.length})</h2>
+            ${finishedCount > 0
+              ? html`<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+                  <input
+                    type="checkbox"
+                    .checked=${this.showFinishedSchedules}
+                    @change=${(e: Event) => {
+                      this.showFinishedSchedules = (e.currentTarget as HTMLInputElement).checked;
+                    }}
+                  />
+                  Show finished (${finishedCount})
+                </label>`
+              : nothing}
           </div>
 
           <form class="form-grid" @submit=${(e: Event) => this.handleCreateSchedule(e)}>
@@ -822,7 +844,11 @@ export class TeSchedulesView extends LitElement {
                     <td><span class="te-badge">${sch.type}</span></td>
                     <td>${sch.occurrence}</td>
                     <td>${sch.weekendOption}</td>
-                    <td>${sch.nextDueDate}</td>
+                    <td>
+                      ${isScheduleFinished(sch)
+                        ? html`<span class="te-badge te-badge-ok">Finished</span>`
+                        : sch.nextDueDate}
+                    </td>
                     <td class="te-num ${isNegativeRational(disp.amount) ? 'te-neg' : 'te-pos'}">
                       ${formatMoney(disp.amount, disp.currencyId)}
                     </td>

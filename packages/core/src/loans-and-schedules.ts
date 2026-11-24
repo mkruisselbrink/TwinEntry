@@ -120,6 +120,19 @@ export function computeNextScheduleDueDate(
   return { nextDueDate: next, finished: false };
 }
 
+export function isScheduleFinished(sch: ScheduledTransaction): boolean {
+  if (sch.finished) return true;
+  if (sch.occurrence === 'once' && Boolean(sch.lastPaymentDate)) return true;
+  if (
+    sch.endDate &&
+    ((sch.lastPaymentDate !== undefined && sch.lastPaymentDate >= sch.endDate) ||
+      sch.nextDueDate > sch.endDate)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function getUpcomingScheduleOccurrences(
   state: LedgerState,
   referenceDate: IsoDate,
@@ -129,20 +142,26 @@ export function getUpcomingScheduleOccurrences(
   const occurrences: UpcomingScheduleOccurrence[] = [];
 
   for (const sch of Object.values(state.schedules)) {
-    if (sch.finished) continue;
+    if (isScheduleFinished(sch)) continue;
 
     let cursor: IsoDate | null = sch.nextDueDate;
     let safety = 0;
+    let emittedOverdue = false;
 
-    while (cursor && compareIsoDates(cursor, cutoffDate) <= 0 && safety++ < 36) {
+    while (cursor && compareIsoDates(cursor, cutoffDate) <= 0 && safety++ < 120) {
       if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) {
         break;
       }
       if (!sch.recordedDates.includes(cursor)) {
         const adjusted = adjustForWeekend(cursor, sch.weekendOption);
-        if (compareIsoDates(adjusted, cutoffDate) <= 0) {
+        const daysFromReference = daysBetweenIso(referenceDate, adjusted);
+        const isOverdue = daysFromReference < 0;
+
+        if (compareIsoDates(adjusted, cutoffDate) <= 0 && (!isOverdue || !emittedOverdue)) {
+          if (isOverdue) {
+            emittedOverdue = true;
+          }
           const display = extractSchedulePrimaryDisplay(state, sch);
-          const daysFromReference = daysBetweenIso(referenceDate, adjusted);
           occurrences.push({
             scheduleId: sch.id,
             name: sch.name,
@@ -150,7 +169,7 @@ export function getUpcomingScheduleOccurrences(
             rawDueDate: cursor,
             adjustedDueDate: adjusted,
             daysFromReference,
-            isOverdue: daysFromReference < 0,
+            isOverdue,
             fixed: sch.fixed,
             autoEnter: sch.autoEnter,
             ...display,

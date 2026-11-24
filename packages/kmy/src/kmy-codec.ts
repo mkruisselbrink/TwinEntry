@@ -252,6 +252,8 @@ function mergeRawAttrs(
         const nextVal = updateMap.get(matchedKey);
         if (nextVal !== undefined) {
           out.push([origKey, nextVal]);
+        } else if (origVal === '') {
+          out.push([origKey, '']);
         }
       } else {
         out.push([origKey, origVal]);
@@ -297,12 +299,17 @@ function deriveUuid(id: string, kvp: Readonly<Record<string, string>>): string {
 }
 
 function syncUuidIntoKvp(
-  id: string,
+  _id: string,
   uuid: string,
   baseKvp: Readonly<Record<string, string>> | undefined
 ): Record<string, string> {
   const kvp = { ...(baseKvp ?? {}) };
-  if (uuid && uuid !== `kmy:${id}` && !uuid.startsWith('std-root-')) {
+  if (
+    uuid &&
+    !uuid.startsWith('kmy:') &&
+    !uuid.startsWith('tmpl') &&
+    !uuid.startsWith('std-root-')
+  ) {
     kvp['te-uuid'] = uuid;
   }
   return kvp;
@@ -328,6 +335,19 @@ function formatReconciliationHistoryKvp(
   origRaw?: string
 ): string | undefined {
   if (!history || Object.keys(history).length === 0) return origRaw;
+  if (origRaw) {
+    const parsedOrig = parseReconciliationHistoryKvp(origRaw);
+    if (parsedOrig) {
+      const curKeys = Object.keys(history).sort();
+      const origKeys = Object.keys(parsedOrig).sort();
+      if (
+        curKeys.length === origKeys.length &&
+        curKeys.every((k, i) => k === origKeys[i] && eqRational(history[k], parsedOrig[k]))
+      ) {
+        return origRaw;
+      }
+    }
+  }
   const origParts = new Map<string, string>();
   if (origRaw) {
     for (const part of origRaw.split(';')) {
@@ -880,6 +900,15 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
         maxAccount = Math.max(maxAccount, parseNumericIdSuffix(id));
       }
       const aKvp = parseKvpElement(firstChildElement(aEl, 'KEYVALUEPAIRS'));
+      const subAcctEl = firstChildElement(aEl, 'SUBACCOUNTS');
+      if (subAcctEl) {
+        const origSubOrder = childElements(subAcctEl, 'SUBACCOUNT')
+          .map((s) => getAttr(s, 'id') ?? '')
+          .filter(Boolean);
+        if (origSubOrder.length > 0) {
+          aKvp.__te_subOrder = origSubOrder.join(',');
+        }
+      }
       const extraChildren = childElements(aEl).filter(
         (c) =>
           c.tag.toUpperCase() !== 'SUBACCOUNTS' &&
@@ -993,8 +1022,48 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
 
       const startDate = normalizeIsoPrefix(getAttr(schEl, 'startDate'), createdDate);
       const endDateRaw = getAttr(schEl, 'endDate');
+      const endDate =
+        endDateRaw && endDateRaw.trim().length > 0
+          ? normalizeIsoPrefix(endDateRaw)
+          : undefined;
       const lastPaymentRaw = getAttr(schEl, 'lastPayment');
-      const nextDueDate = normalizeIsoPrefix(tmplTx.postDate, startDate);
+      const lastPaymentDate =
+        lastPaymentRaw && lastPaymentRaw.trim().length > 0
+          ? normalizeIsoPrefix(lastPaymentRaw)
+          : undefined;
+
+      const rawTxPostDate = txEl ? getAttr(txEl, 'postdate') : undefined;
+      const hasExplicitNextDueDate = Boolean(
+        rawTxPostDate && rawTxPostDate.trim().length > 0
+      );
+      const nextDueDate = hasExplicitNextDueDate
+        ? normalizeIsoPrefix(rawTxPostDate, startDate)
+        : startDate;
+
+      // Match KMyMoney MyMoneySchedule::isFinished():
+      // - Once schedules are finished as soon as lastPayment is recorded (even when paid before startDate and endDate is empty)
+      // - Schedules with an empty template postdate="" have no remaining occurrences
+      // - Schedules with endDate are finished once lastPayment >= endDate or nextDueDate > endDate
+      const isFinished =
+        !hasExplicitNextDueDate ||
+        (occurrence === 'once' && Boolean(lastPaymentDate)) ||
+        Boolean(
+          endDate &&
+            ((lastPaymentDate !== undefined && lastPaymentDate >= endDate) ||
+              nextDueDate > endDate)
+        );
+
+      const childTagOrder = childElements(schEl).map((c) => c.tag.toUpperCase());
+      const paymentsBeforeTx =
+        childTagOrder.indexOf('PAYMENTS') >= 0 &&
+        childTagOrder.indexOf('TRANSACTION') >= 0 &&
+        childTagOrder.indexOf('PAYMENTS') < childTagOrder.indexOf('TRANSACTION');
+      if (paymentsBeforeTx) {
+        schKvp.__te_paymentsFirst = '1';
+      }
+      if (!hasExplicitNextDueDate) {
+        schKvp.__te_emptyTxPostDate = '1';
+      }
 
       const extraChildren = childElements(schEl).filter(
         (c) =>
@@ -1011,24 +1080,13 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
         occurrence,
         occurrenceMultiplier: Math.max(1, Number(multRaw) || 1),
         startDate,
-        endDate:
-          endDateRaw && endDateRaw.trim().length > 0
-            ? normalizeIsoPrefix(endDateRaw)
-            : undefined,
+        endDate,
         nextDueDate,
-        lastPaymentDate:
-          lastPaymentRaw && lastPaymentRaw.trim().length > 0
-            ? normalizeIsoPrefix(lastPaymentRaw)
-            : undefined,
+        lastPaymentDate,
         weekendOption,
         fixed: getAttr(schEl, 'fixed') === '1',
         autoEnter: getAttr(schEl, 'autoEnter') === '1',
-        finished: Boolean(
-          endDateRaw &&
-            endDateRaw.trim().length > 0 &&
-            lastPaymentRaw &&
-            normalizeIsoPrefix(lastPaymentRaw) >= normalizeIsoPrefix(endDateRaw)
-        ),
+        finished: isFinished,
         recordedDates,
         templateTransaction: tmplTx,
         kmyMeta: {
@@ -1255,9 +1313,9 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
           };
 
       const acctRefs = instAccountsMap.get(id) ?? [];
-      const children: RawXmlChild[] = [addrNode];
-      if (acctRefs.length > 0) {
-        children.push({
+      const children: RawXmlChild[] = [
+        addrNode,
+        {
           kind: 'element',
           tag: tTag('ACCOUNTIDS', dialect),
           attrs: [],
@@ -1268,8 +1326,9 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
             children: [],
             selfClosing: true,
           })),
-        });
-      }
+          selfClosing: acctRefs.length === 0,
+        },
+      ];
       const instKvp = syncUuidIntoKvp(inst.id, inst.uuid, inst.kmyMeta?.kvp);
       const kvpNode = buildKvpElement(instKvp, dialect);
       if (kvpNode) children.push(kvpNode);
@@ -1380,6 +1439,8 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
     children: accountIds.map((id) => {
       const acct = state.accounts[id];
       const kvp = syncUuidIntoKvp(acct.id, acct.uuid, acct.kmyMeta?.kvp);
+      const savedSubOrder = (kvp.__te_subOrder ?? '').split(',').filter(Boolean);
+      delete kvp.__te_subOrder;
       if (acct.closed) {
         kvp['mm-closed'] = kvp['mm-closed'] ?? 'yes';
       } else {
@@ -1419,8 +1480,12 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
         if (acct.loan.scheduleId) {
           kvp['schedule'] = acct.loan.scheduleId;
         }
-        const existingIrKey = Object.keys(kvp).find((k) => k.startsWith('ir-'));
-        const irKey = existingIrKey ?? `ir-${acct.openingDate ?? state.fileMeta.createdDate}`;
+        const existingIrKeys = Object.keys(kvp)
+          .filter((k) => k.startsWith('ir-'))
+          .sort();
+        const irKey =
+          existingIrKeys[existingIrKeys.length - 1] ??
+          `ir-${acct.openingDate ?? state.fileMeta.createdDate}`;
         kvp[irKey] = formatPreservingRational(
           acct.loan.interestRatePercent,
           [[irKey, kvp[irKey] ?? '']],
@@ -1428,7 +1493,14 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
         );
       }
 
-      const subIds = subAccountsMap.get(id) ?? [];
+      const rawSubIds = subAccountsMap.get(id) ?? [];
+      const subIds =
+        savedSubOrder.length > 0
+          ? [
+              ...savedSubOrder.filter((sid) => rawSubIds.includes(sid)),
+              ...rawSubIds.filter((sid) => !savedSubOrder.includes(sid)),
+            ]
+          : rawSubIds;
       const children: RawXmlChild[] = [];
       if (subIds.length > 0) {
         children.push({
@@ -1533,30 +1605,37 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
           ? origOccVal
           : SCHEDULE_OCCURRENCE_TO_KMY[sch.occurrence];
 
+      const rawSchKvp = { ...(sch.kmyMeta?.kvp ?? {}) };
+      const paymentsFirst = rawSchKvp.__te_paymentsFirst === '1';
+      const emptyTxPostDate = rawSchKvp.__te_emptyTxPostDate === '1' && sch.finished;
+      delete rawSchKvp.__te_paymentsFirst;
+      delete rawSchKvp.__te_emptyTxPostDate;
+
       const tmplWithNextDate: Transaction = {
         ...sch.templateTransaction,
-        postDate: sch.nextDueDate,
+        postDate: emptyTxPostDate ? '' : sch.nextDueDate,
       };
-      const children: RawXmlChild[] = [
-        serializeTransactionElement(tmplWithNextDate, dialect),
-        {
+      const serializedTmplTx = serializeTransactionElement(tmplWithNextDate, dialect);
+      const paymentsNode: RawXmlElement = {
+        kind: 'element',
+        tag: tTag('PAYMENTS', dialect),
+        attrs: [],
+        children: sch.recordedDates.map((d) => ({
           kind: 'element',
-          tag: tTag('PAYMENTS', dialect),
-          attrs: [],
-          children: sch.recordedDates.map((d) => ({
-            kind: 'element',
-            tag: tTag('PAYMENT', dialect),
-            attrs: [['date', d]],
-            children: [],
-            selfClosing: true,
-          })),
-          selfClosing: sch.recordedDates.length === 0,
-        },
-      ];
+          tag: tTag('PAYMENT', dialect),
+          attrs: [['date', d]],
+          children: [],
+          selfClosing: true,
+        })),
+        selfClosing: sch.recordedDates.length === 0,
+      };
+      const children: RawXmlChild[] = paymentsFirst
+        ? [paymentsNode, serializedTmplTx]
+        : [serializedTmplTx, paymentsNode];
       for (const extra of sch.kmyMeta?.extraChildren ?? []) {
         children.push(extra);
       }
-      const schKvp = syncUuidIntoKvp(sch.id, sch.uuid, sch.kmyMeta?.kvp);
+      const schKvp = syncUuidIntoKvp(sch.id, sch.uuid, rawSchKvp);
       const kvpNode = buildKvpElement(schKvp, dialect);
       if (kvpNode) children.push(kvpNode);
 

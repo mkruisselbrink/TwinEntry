@@ -1,7 +1,11 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { computeAccountBalances, formatDecimal } from '@twinentry/core';
+import {
+  computeAccountBalances,
+  formatDecimal,
+  getUpcomingScheduleOccurrences,
+} from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import {
   createHouseholdDemoLedger,
@@ -159,6 +163,58 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       diffXmlElements(
         parseXmlDocument(decoded.xmlText).root,
         parseXmlDocument(secondXml).root
+      )
+    ).toEqual([]);
+  });
+
+  it('marks Once schedules with lastPayment, empty-postdate schedules, and past-endDate schedules as finished', () => {
+    const withSchedules = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">'
+    ).replace(
+      '<SCHEDULES count="0"/>',
+      `<SCHEDULES count="3">
+  <SCHEDULED_TX id="SCH000092" paymentType="8" weekendOption="2" fixed="0" name="Supplemental Property Tax 1a" occurenceMultiplier="1" autoEnter="0" type="1" startDate="2018-01-24" occurence="1" lastDayInMonth="0" lastPayment="2018-01-10" endDate="">
+   <PAYMENTS/>
+   <TRANSACTION id="" entrydate="" commodity="USD" postdate="2018-01-24" memo="">
+    <SPLITS>
+     <SPLIT id="S0001" reconcileflag="0" shares="-10438/25" price="1/1" payee="P000001" reconciledate="" number="" action="" value="-10438/25" account="A000001" bankid="" memo=""/>
+     <SPLIT id="S0002" reconcileflag="0" shares="10438/25" price="1/1" payee="" reconciledate="" number="" action="" value="10438/25" account="A000002" bankid="" memo=""/>
+    </SPLITS>
+   </TRANSACTION>
+  </SCHEDULED_TX>
+  <SCHEDULED_TX id="SCH000022" paymentType="8" weekendOption="2" fixed="0" name="One-Time Empty Postdate" occurenceMultiplier="1" autoEnter="0" type="1" startDate="2014-11-05" occurence="1" lastDayInMonth="0" lastPayment="2021-04-26" endDate="">
+   <PAYMENTS/>
+   <TRANSACTION id="" entrydate="" commodity="USD" postdate="" memo="">
+    <SPLITS>
+     <SPLIT id="S0001" reconcileflag="0" shares="-50/1" price="1/1" payee="P000001" reconciledate="" number="" action="" value="-50/1" account="A000001" bankid="" memo=""/>
+     <SPLIT id="S0002" reconcileflag="0" shares="50/1" price="1/1" payee="" reconciledate="" number="" action="" value="50/1" account="A000002" bankid="" memo=""/>
+    </SPLITS>
+   </TRANSACTION>
+  </SCHEDULED_TX>
+  <SCHEDULED_TX id="SCH000007" paymentType="8" weekendOption="2" fixed="1" name="Ended Monthly" occurenceMultiplier="1" autoEnter="0" type="2" startDate="2017-04-10" occurence="32" lastDayInMonth="0" lastPayment="2017-03-08" endDate="2017-03-10">
+   <PAYMENTS/>
+   <TRANSACTION id="" entrydate="" commodity="USD" postdate="2017-04-10" memo="">
+    <SPLITS>
+     <SPLIT id="S0001" reconcileflag="0" shares="100/1" price="1/1" payee="P000001" reconciledate="" number="" action="" value="100/1" account="A000001" bankid="" memo=""/>
+     <SPLIT id="S0002" reconcileflag="0" shares="-100/1" price="1/1" payee="" reconciledate="" number="" action="" value="-100/1" account="A000002" bankid="" memo=""/>
+    </SPLITS>
+   </TRANSACTION>
+  </SCHEDULED_TX>
+ </SCHEDULES>`
+    );
+
+    const parsed = parseKmyXmlString(withSchedules);
+    expect(parsed.schedules['SCH000092'].finished).toBe(true);
+    expect(parsed.schedules['SCH000022'].finished).toBe(true);
+    expect(parsed.schedules['SCH000007'].finished).toBe(true);
+    expect(getUpcomingScheduleOccurrences(parsed, '2026-11-24', 30)).toEqual([]);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(
+        parseXmlDocument(withSchedules).root,
+        parseXmlDocument(reserialized).root
       )
     ).toEqual([]);
   });
