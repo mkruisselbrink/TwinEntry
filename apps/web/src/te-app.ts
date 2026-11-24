@@ -64,7 +64,9 @@ import {
 } from './state/workspace-state.js';
 import './views/entities-view.js';
 import './views/home-view.js';
+import './views/investments-view.js';
 import './views/ledger-pane.js';
+import './views/prices-view.js';
 import './views/schedules-view.js';
 
 interface NavItemSpec {
@@ -819,6 +821,26 @@ export class TeApp extends LitElement {
             @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
               this.dispatchCommand(e.detail)}
           ></te-schedules-view>
+        `;
+
+      case 'investments':
+        return html`
+          <te-investments-view
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
+              this.dispatchCommand(e.detail)}
+          ></te-investments-view>
+        `;
+
+      case 'prices':
+        return html`
+          <te-prices-view
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            @ledger-command=${(e: CustomEvent<LedgerCommand>) =>
+              this.dispatchCommand(e.detail)}
+          ></te-prices-view>
         `;
 
       default:
