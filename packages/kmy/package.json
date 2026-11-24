@@ -5,7 +5,9 @@
   "license": "GPL-3.0-or-later",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./fixtures": "./src/fixtures/demo-ledger.ts",
+    "./testing": "./src/testing/diff.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

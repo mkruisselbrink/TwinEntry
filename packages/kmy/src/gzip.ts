@@ -3,20 +3,22 @@
 
 /**
  * Zero-dependency gzip compression and decompression using standard Web Streams
- * (`CompressionStream` / `DecompressionStream`), available natively in modern browsers
- * and Node.js 22+.
+ * (`CompressionStream` / `DecompressionStream`), handling corrupt stream errors
+ * without unhandled promise rejections.
  */
 
 interface ByteTransformStreamLike {
   readonly readable: {
     getReader(): {
       read(): Promise<{ readonly done: boolean; readonly value?: Uint8Array }>;
+      cancel?(reason?: unknown): Promise<void>;
     };
   };
   readonly writable: {
     getWriter(): {
       write(chunk: Uint8Array): Promise<void>;
       close(): Promise<void>;
+      abort?(reason?: unknown): Promise<void>;
     };
   };
 }
@@ -34,31 +36,34 @@ async function runByteStreamTransform(
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
 
-  const writePromise = (async () => {
+  const writeTask = (async () => {
     await writer.write(input);
     await writer.close();
   })();
+  // Prevent unhandled rejection if reader rejects first on corrupt gzip data
+  writeTask.catch(() => {});
 
-  const chunks: Uint8Array[] = [];
-  let totalLength = 0;
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (value && value.byteLength > 0) {
-      chunks.push(value);
-      totalLength += value.byteLength;
+  const readTask = (async () => {
+    const chunks: Uint8Array[] = [];
+    let totalLength = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        totalLength += value.byteLength;
+      }
     }
-  }
+    const out = new Uint8Array(totalLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  })();
 
-  await writePromise;
-
-  const out = new Uint8Array(totalLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
+  const [out] = await Promise.all([readTask, writeTask]);
   return out;
 }
 

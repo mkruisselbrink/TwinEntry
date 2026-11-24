@@ -87,9 +87,16 @@ async function main(): Promise<void> {
   let allOk = true;
   for (const fileArg of args) {
     const resolved = path.resolve(fileArg);
-    const bytes = new Uint8Array(fs.readFileSync(resolved));
-    const ok = await verifyBytes(resolved, bytes);
-    if (!ok) allOk = false;
+    try {
+      const bytes = new Uint8Array(fs.readFileSync(resolved));
+      const ok = await verifyBytes(resolved, bytes);
+      if (!ok) allOk = false;
+    } catch (err) {
+      allOk = false;
+      console.error(
+        `Failed to verify ${resolved}: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
   }
   process.exit(allOk ? 0 : 1);
 }

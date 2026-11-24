@@ -39,13 +39,14 @@ export interface EntityCodecHints {
 export interface FileCodecHints {
   readonly xmlDeclaration?: string;
   readonly hasDoctype?: boolean;
+  readonly leadingComments?: readonly RawXmlComment[];
   readonly topLevelOrder?: ReadonlyArray<
     | { readonly kind: 'standard'; readonly section: string }
     | { readonly kind: 'passthrough'; readonly index: number }
   >;
   readonly presentStandardSections?: readonly string[];
   readonly creationDateMissing?: boolean;
-  readonly lastModifiedRaw?: string;
+  readonly emptyTemplateEntryDate?: boolean;
 }
 
 export interface KmyPassthroughMeta {

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Zero-DOM lossless XML AST parser, serializer, and structural comparator tailored for
- * KMyMoney 5.x `.kmy` / `.xml` documents. Preserves exact tag casing, attribute order,
- * XML declaration, and `<!DOCTYPE>` declarations without coercing numeric strings.
+ * Zero-DOM lossless XML AST parser and serializer tailored for KMyMoney 5.x `.kmy` / `.xml`
+ * documents. Preserves exact tag casing, attribute order, XML declaration, leading comments,
+ * and `<!DOCTYPE>` declarations without coercing numeric strings.
  */
 
 import type {
@@ -20,9 +20,21 @@ export interface XmlDocument {
   readonly root: RawXmlElement;
 }
 
+function decodeCodePointStrict(codePoint: number, rawEntity: string): string {
+  if (
+    !Number.isInteger(codePoint) ||
+    codePoint <= 0 ||
+    codePoint > 0x10ffff ||
+    (codePoint >= 0xd800 && codePoint <= 0xdfff)
+  ) {
+    throw new SyntaxError(`Out-of-range XML character reference "&${rawEntity};"`);
+  }
+  return String.fromCodePoint(codePoint);
+}
+
 export function decodeXmlEntities(text: string): string {
   if (!text.includes('&')) return text;
-  return text.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (_full, entity: string) => {
+  return text.replace(/&([^;\s]+);/g, (_full, entity: string) => {
     switch (entity) {
       case 'amp':
         return '&';
@@ -35,13 +47,13 @@ export function decodeXmlEntities(text: string): string {
       case 'apos':
         return "'";
       default: {
-        if (entity.startsWith('#x')) {
-          return String.fromCodePoint(parseInt(entity.slice(2), 16));
+        if (/^#x[0-9a-fA-F]+$/.test(entity)) {
+          return decodeCodePointStrict(parseInt(entity.slice(2), 16), entity);
         }
-        if (entity.startsWith('#')) {
-          return String.fromCodePoint(parseInt(entity.slice(1), 10));
+        if (/^#\d+$/.test(entity)) {
+          return decodeCodePointStrict(parseInt(entity.slice(1), 10), entity);
         }
-        return _full;
+        throw new SyntaxError(`Unsupported XML entity reference "&${entity};"`);
       }
     }
   });
@@ -108,7 +120,7 @@ export function parseXmlDocument(source: string): XmlDocument {
     if (input[pos] !== '<') {
       throw new SyntaxError(`Expected '<' at offset ${pos}`);
     }
-    pos++; // consume '<'
+    pos++;
     const tag = readName();
     const attrs: Array<readonly [string, string]> = [];
 
@@ -134,7 +146,9 @@ export function parseXmlDocument(source: string): XmlDocument {
       skipWhitespace();
       const quote = input[pos];
       if (quote !== '"' && quote !== "'") {
-        throw new SyntaxError(`Expected quoted attribute value for "${attrName}" at offset ${pos}`);
+        throw new SyntaxError(
+          `Expected quoted attribute value for "${attrName}" at offset ${pos}`
+        );
       }
       pos++;
       const valStart = pos;
@@ -143,7 +157,7 @@ export function parseXmlDocument(source: string): XmlDocument {
         throw new SyntaxError(`Unterminated attribute "${attrName}"`);
       }
       const rawVal = input.slice(valStart, pos);
-      pos++; // closing quote
+      pos++;
       attrs.push([attrName, decodeXmlEntities(rawVal)]);
     }
 
@@ -200,7 +214,6 @@ export function parseXmlDocument(source: string): XmlDocument {
     throw new SyntaxError(`Unclosed element <${tag}> at EOF`);
   };
 
-  // Parse prolog (XML declaration, DOCTYPE, comments)
   while (pos < len) {
     skipWhitespace();
     if (input.startsWith('<?xml', pos)) {
@@ -320,55 +333,4 @@ export function firstChildElement(
   tagName: string
 ): RawXmlElement | undefined {
   return childElements(el, tagName)[0];
-}
-
-/**
- * Compares two `RawXmlElement` trees semantically (ignoring attribute order differences
- * and `count="..."` summary attributes if `ignoreCounts` is false/true), returning human-readable
- * path mismatches (`[]` when equivalent).
- */
-export function diffXmlElements(
-  expected: RawXmlElement,
-  actual: RawXmlElement,
-  pathPrefix: string = `/${expected.tag}`
-): string[] {
-  const diffs: string[] = [];
-  if (expected.tag !== actual.tag) {
-    diffs.push(`${pathPrefix}: tag mismatch "${expected.tag}" != "${actual.tag}"`);
-    return diffs;
-  }
-
-  const expMap = new Map(expected.attrs);
-  const actMap = new Map(actual.attrs);
-  for (const [k, v] of expMap) {
-    if (!actMap.has(k)) {
-      diffs.push(`${pathPrefix}@${k}: missing in serialized output (expected "${v}")`);
-    } else if (actMap.get(k) !== v) {
-      diffs.push(`${pathPrefix}@${k}: "${v}" != "${actMap.get(k)}"`);
-    }
-  }
-  for (const [k, v] of actMap) {
-    if (!expMap.has(k)) {
-      diffs.push(`${pathPrefix}@${k}: unexpected attribute "${v}"`);
-    }
-  }
-
-  const expEls = expected.children.filter((c): c is RawXmlElement => c.kind === 'element');
-  const actEls = actual.children.filter((c): c is RawXmlElement => c.kind === 'element');
-
-  if (expEls.length !== actEls.length) {
-    diffs.push(
-      `${pathPrefix}: child element count ${expEls.length} != ${actEls.length}`
-    );
-    return diffs;
-  }
-
-  for (let i = 0; i < expEls.length; i++) {
-    const childId = getAttr(expEls[i], 'id');
-    const seg = childId ? `${expEls[i].tag}[id=${childId}]` : `${expEls[i].tag}[${i}]`;
-    diffs.push(...diffXmlElements(expEls[i], actEls[i], `${pathPrefix}/${seg}`));
-    if (diffs.length >= 25) break;
-  }
-
-  return diffs;
 }

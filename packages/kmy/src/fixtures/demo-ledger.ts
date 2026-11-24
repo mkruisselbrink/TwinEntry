@@ -18,12 +18,19 @@ import {
   parseRational,
   rational,
   type IsoDate,
+  type LedgerCommandInput,
   type LedgerState,
 } from '@twinentry/core';
 
 export const DEMO_REFERENCE_DATE: IsoDate = '2026-04-15';
 
 export function createHouseholdDemoLedger(): LedgerState {
+  let uuidSeq = 0;
+  const nextDemoUuid = (): string =>
+    `demo-uuid-${String(++uuidSeq).padStart(4, '0')}`;
+  const apply = (state: LedgerState, cmd: LedgerCommandInput): LedgerState =>
+    applyLedgerCommand(state, cmd, { uuidGenerator: nextDemoUuid });
+
   let s = createEmptyLedgerState('USD', '2025-11-01');
   s = {
     ...s,
@@ -43,11 +50,11 @@ export function createHouseholdDemoLedger(): LedgerState {
     { id: 'I000004', name: 'Cascade Home Mortgage', city: 'Portland' },
   ] as const;
   for (const inst of institutions) {
-    s = applyLedgerCommand(s, { type: 'upsert-institution', institution: inst });
+    s = apply(s, { type: 'upsert-institution', institution: inst });
   }
 
   // Securities
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-security',
     security: {
       id: 'E000001',
@@ -60,7 +67,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       pricePrecision: 4,
     },
   });
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-security',
     security: {
       id: 'E000002',
@@ -304,7 +311,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     },
   ];
   for (const acct of accountsToCreate) {
-    s = applyLedgerCommand(s, { type: 'upsert-account', account: acct });
+    s = apply(s, { type: 'upsert-account', account: acct });
   }
 
   // Payees
@@ -320,7 +327,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     { id: 'P000009', name: 'Vanguard Distribution', defaultAccountId: 'A000021' },
   ];
   for (const payee of payees) {
-    s = applyLedgerCommand(s, { type: 'upsert-payee', payee });
+    s = apply(s, { type: 'upsert-payee', payee });
   }
 
   // Tags
@@ -330,7 +337,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     { id: 'G000003', name: 'Tax Relevant', color: '#d97706' },
   ];
   for (const tag of tags) {
-    s = applyLedgerCommand(s, { type: 'upsert-tag', tag });
+    s = apply(s, { type: 'upsert-tag', tag });
   }
 
   // Prices (FX & ETFs across months)
@@ -345,11 +352,11 @@ export function createHouseholdDemoLedger(): LedgerState {
     { fromId: 'E000002', toId: 'USD', date: '2026-04-14', rate: parseRational('6480/100'), source: 'User' },
   ];
   for (const price of prices) {
-    s = applyLedgerCommand(s, { type: 'upsert-price', price });
+    s = apply(s, { type: 'upsert-price', price });
   }
 
   // Opening balances (2026-01-01)
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-01-01',
@@ -375,7 +382,7 @@ export function createHouseholdDemoLedger(): LedgerState {
 
   for (const m of months) {
     // Salary
-    s = applyLedgerCommand(s, {
+    s = apply(s, {
       type: 'upsert-transaction',
       transaction: {
         postDate: `${m.ym}-01`,
@@ -388,7 +395,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       },
     });
     // Mortgage payment (Principal + Interest split!)
-    s = applyLedgerCommand(s, {
+    s = apply(s, {
       type: 'upsert-transaction',
       transaction: {
         postDate: `${m.ym}-02`,
@@ -402,7 +409,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       },
     });
     // Groceries on credit card
-    s = applyLedgerCommand(s, {
+    s = apply(s, {
       type: 'upsert-transaction',
       transaction: {
         postDate: `${m.ym}-12`,
@@ -414,7 +421,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       },
     });
     // Utilities from checking
-    s = applyLedgerCommand(s, {
+    s = apply(s, {
       type: 'upsert-transaction',
       transaction: {
         postDate: `${m.ym}-18`,
@@ -426,7 +433,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       },
     });
     // Dining on credit card
-    s = applyLedgerCommand(s, {
+    s = apply(s, {
       type: 'upsert-transaction',
       transaction: {
         postDate: `${m.ym}-22`,
@@ -440,7 +447,7 @@ export function createHouseholdDemoLedger(): LedgerState {
   }
 
   // Investment trades in Jan & Mar 2026
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-01-15',
@@ -452,7 +459,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       ],
     },
   });
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-01-16',
@@ -464,7 +471,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       ],
     },
   });
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-03-25',
@@ -478,7 +485,7 @@ export function createHouseholdDemoLedger(): LedgerState {
   });
 
   // Multi-currency funding & EUR rail ticket
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-03-28',
@@ -490,7 +497,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       ],
     },
   });
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-04-06',
@@ -504,7 +511,7 @@ export function createHouseholdDemoLedger(): LedgerState {
   });
 
   // April 2026 active month transactions (cleared & unreconciled in Pacific Checking)
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-04-01',
@@ -516,7 +523,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       ],
     },
   });
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-04-02',
@@ -529,7 +536,7 @@ export function createHouseholdDemoLedger(): LedgerState {
       ],
     },
   });
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-transaction',
     transaction: {
       postDate: '2026-04-11',
@@ -557,7 +564,7 @@ export function createHouseholdDemoLedger(): LedgerState {
   };
 
   // Scheduled Transactions around DEMO_REFERENCE_DATE (2026-04-15)
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-schedule',
     schedule: {
       id: 'SCH000001',
@@ -587,7 +594,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     },
   });
 
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-schedule',
     schedule: {
       id: 'SCH000002',
@@ -617,7 +624,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     },
   });
 
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-schedule',
     schedule: {
       id: 'SCH000003',
@@ -648,7 +655,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     },
   });
 
-  s = applyLedgerCommand(s, {
+  s = apply(s, {
     type: 'upsert-schedule',
     schedule: {
       id: 'SCH000004',
