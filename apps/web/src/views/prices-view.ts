@@ -3,27 +3,28 @@
 
 /**
  * Commodity Prices & Foreign Exchange Rate Table (`<te-prices-view>`).
- *
- * Strictly offline by default: supports manual fraction/decimal entry, CSV historical
- * price import, implied-rate extraction from ledger splits, and an explicit opt-in
- * client-side ECB foreign-exchange fetch that sends only currency symbols.
  */
 
 import {
-  absRational,
   divRational,
+  extractImpliedLedgerPrices,
   formatDecimal,
   formatRational,
   isValidIsoDate,
+  parsePriceCsv,
   parseRational,
   tryParseRational,
   type IsoDate,
-  type LedgerCommand,
   type LedgerState,
+  type PriceEntry,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import {
+  emitLedgerCommand,
+  requestActionConfirmation,
+} from '../state/command-event.js';
 
 @customElement('te-prices-view')
 export class TePricesView extends LitElement {
@@ -118,13 +119,13 @@ export class TePricesView extends LitElement {
   public ledgerState!: LedgerState;
 
   @property({ type: String })
-  public referenceDate: IsoDate = '2026-04-15';
+  public referenceDate: IsoDate = '';
 
   @state()
   private fromId = 'EUR';
 
   @state()
-  private toId = 'USD';
+  private toId = '';
 
   @state()
   private priceDate: IsoDate = '';
@@ -142,17 +143,12 @@ export class TePricesView extends LitElement {
   private statusMsg = '';
 
   protected willUpdate(): void {
-    if (!this.priceDate) this.priceDate = this.referenceDate;
-  }
-
-  private emitCommand(command: LedgerCommand): void {
-    this.dispatchEvent(
-      new CustomEvent('ledger-command', {
-        detail: command,
-        bubbles: true,
-        composed: true,
-      })
-    );
+    if (!this.priceDate && this.referenceDate) {
+      this.priceDate = this.referenceDate;
+    }
+    if (!this.toId && this.ledgerState) {
+      this.toId = this.ledgerState.fileMeta.baseCurrencyId;
+    }
   }
 
   private handleAddPrice(ev: Event): void {
@@ -161,7 +157,7 @@ export class TePricesView extends LitElement {
     if (!rate || rate.num <= 0n || !isValidIsoDate(this.priceDate)) return;
     if (this.fromId === this.toId) return;
 
-    this.emitCommand({
+    const out = emitLedgerCommand(this, {
       type: 'upsert-price',
       price: {
         fromId: this.fromId,
@@ -171,67 +167,28 @@ export class TePricesView extends LitElement {
         source: 'User',
       },
     });
-    this.rateInput = '';
-    this.statusMsg = `Saved ${this.fromId} → ${this.toId} rate for ${this.priceDate}.`;
+    if (out.ok) {
+      this.rateInput = '';
+      this.statusMsg = `Saved ${this.fromId} → ${this.toId} rate for ${this.priceDate}.`;
+    }
   }
 
   private handleImportCsv(): void {
-    const lines = this.csvText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l && !l.toLowerCase().startsWith('date'));
-
-    let imported = 0;
-    const bySymbol = new Map<string, string>();
-    for (const c of Object.values(this.ledgerState.currencies)) {
-      bySymbol.set(c.id.toUpperCase(), c.id);
+    const parsed = parsePriceCsv(this.ledgerState, this.csvText, 'CSV Import');
+    if (parsed.length > 0) {
+      emitLedgerCommand(this, { type: 'import-prices', prices: parsed });
     }
-    for (const sec of Object.values(this.ledgerState.securities)) {
-      bySymbol.set(sec.symbol.toUpperCase(), sec.id);
-      bySymbol.set(sec.id.toUpperCase(), sec.id);
-    }
-
-    for (const line of lines) {
-      const [dateStr, symStr, rateStr, toStr] = line.split(/[,\t;]/).map((s) => s.trim());
-      if (!dateStr || !symStr || !rateStr || !isValidIsoDate(dateStr)) continue;
-      const fromId = bySymbol.get(symStr.toUpperCase()) ?? symStr.toUpperCase();
-      const toId = toStr ? toStr.toUpperCase() : this.ledgerState.fileMeta.baseCurrencyId;
-      const rate = tryParseRational(rateStr);
-      if (!rate || rate.num <= 0n) continue;
-
-      this.emitCommand({
-        type: 'upsert-price',
-        price: { fromId, toId, date: dateStr, rate, source: 'CSV Import' },
-      });
-      imported++;
-    }
-    this.statusMsg = `Imported ${imported} price row(s) from CSV.`;
+    this.statusMsg = `Imported ${parsed.length} price row(s) from CSV.`;
     this.csvText = '';
     this.csvPanelOpen = false;
   }
 
-  private extractImpliedRatesFromLedger(): void {
-    let extracted = 0;
-    for (const tx of Object.values(this.ledgerState.transactions)) {
-      for (const sp of tx.splits) {
-        const acct = this.ledgerState.accounts[sp.accountId];
-        if (!acct || acct.currencyId === tx.commodity) continue;
-        if (sp.value.num === 0n || sp.shares.num === 0n) continue;
-        const rate = divRational(absRational(sp.value), absRational(sp.shares));
-        this.emitCommand({
-          type: 'upsert-price',
-          price: {
-            fromId: acct.currencyId,
-            toId: tx.commodity,
-            date: tx.postDate,
-            rate,
-            source: 'Implied Ledger',
-          },
-        });
-        extracted++;
-      }
+  private handleExtractImpliedRates(): void {
+    const implied = extractImpliedLedgerPrices(this.ledgerState, 'Implied Ledger');
+    if (implied.length > 0) {
+      emitLedgerCommand(this, { type: 'import-prices', prices: implied });
     }
-    this.statusMsg = `Extracted ${extracted} implied rate(s) from ledger transactions.`;
+    this.statusMsg = `Extracted ${implied.length} implied rate(s) from ledger transactions.`;
   }
 
   private async fetchOptInEcbRates(): Promise<void> {
@@ -251,19 +208,23 @@ export class TePricesView extends LitElement {
       };
       const date =
         payload.date && isValidIsoDate(payload.date) ? payload.date : this.referenceDate;
-      let count = 0;
+      const batch: PriceEntry[] = [];
       for (const [ccy, quote] of Object.entries(payload.rates ?? {})) {
         if (typeof quote === 'number' && quote > 0) {
-          // quote is 1 base = quote ccy -> store ccy -> base as 1/quote
           const inv = divRational(parseRational('1'), parseRational(quote.toFixed(6)));
-          this.emitCommand({
-            type: 'upsert-price',
-            price: { fromId: ccy, toId: base, date, rate: inv, source: 'ECB (Opt-In)' },
+          batch.push({
+            fromId: ccy,
+            toId: base,
+            date,
+            rate: inv,
+            source: 'ECB (Opt-In)',
           });
-          count++;
         }
       }
-      this.statusMsg = `Fetched ${count} public ECB currency rate(s) for ${date}.`;
+      if (batch.length > 0) {
+        emitLedgerCommand(this, { type: 'import-prices', prices: batch });
+      }
+      this.statusMsg = `Fetched ${batch.length} public ECB currency rate(s) for ${date}.`;
     } catch (err) {
       this.statusMsg = `ECB fetch unavailable offline (${err instanceof Error ? err.message : String(err)}).`;
     }
@@ -304,7 +265,7 @@ export class TePricesView extends LitElement {
             <button
               type="button"
               class="te-btn te-btn-sm"
-              @click=${() => this.extractImpliedRatesFromLedger()}
+              @click=${() => this.handleExtractImpliedRates()}
             >
               Extract Implied Ledger Rates
             </button>
@@ -320,7 +281,11 @@ export class TePricesView extends LitElement {
         </div>
 
         ${this.statusMsg
-          ? html`<div class="te-badge te-badge-ok" style="align-self:start;padding:4px 10px">
+          ? html`<div
+              role="status"
+              class="te-badge te-badge-ok"
+              style="align-self:start;padding:4px 10px"
+            >
               ${this.statusMsg}
             </div>`
           : nothing}
@@ -334,6 +299,7 @@ export class TePricesView extends LitElement {
                 <textarea
                   class="te-input"
                   rows="4"
+                  aria-label="CSV price rows"
                   style="width:100%;font-family:monospace"
                   placeholder="2026-04-15,VTI,286.25,USD"
                   .value=${this.csvText}
@@ -367,7 +333,10 @@ export class TePricesView extends LitElement {
                 }}
               >
                 ${allCommodities.map(
-                  (c) => html`<option value=${c.id}>${c.label}</option>`
+                  (c) =>
+                    html`<option value=${c.id} ?selected=${c.id === this.fromId}>
+                      ${c.label}
+                    </option>`
                 )}
               </select>
             </label>
@@ -382,7 +351,10 @@ export class TePricesView extends LitElement {
                 }}
               >
                 ${Object.values(this.ledgerState.currencies).map(
-                  (c) => html`<option value=${c.id}>${c.id} — ${c.name}</option>`
+                  (c) =>
+                    html`<option value=${c.id} ?selected=${c.id === this.toId}>
+                      ${c.id} — ${c.name}
+                    </option>`
                 )}
               </select>
             </label>
@@ -425,13 +397,13 @@ export class TePricesView extends LitElement {
           <table>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Commodity</th>
-                <th>Quote Currency</th>
-                <th class="te-num">Decimal Rate</th>
-                <th class="te-num">Exact Rational</th>
-                <th>Source</th>
-                <th class="te-num">Actions</th>
+                <th scope="col">Date</th>
+                <th scope="col">Commodity</th>
+                <th scope="col">Quote Currency</th>
+                <th scope="col" class="te-num">Decimal Rate</th>
+                <th scope="col" class="te-num">Exact Rational</th>
+                <th scope="col">Source</th>
+                <th scope="col" class="te-num">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -453,11 +425,18 @@ export class TePricesView extends LitElement {
                         type="button"
                         class="te-btn te-btn-danger te-btn-sm"
                         @click=${() =>
-                          this.emitCommand({
-                            type: 'delete-price',
-                            fromId: p.fromId,
-                            toId: p.toId,
-                            date: p.date,
+                          requestActionConfirmation(this, {
+                            title: 'Delete Price Entry',
+                            message: `Delete ${fromLabel} → ${p.toId} rate on ${p.date}?`,
+                            confirmLabel: 'Delete Price',
+                            onConfirm: () => {
+                              emitLedgerCommand(this, {
+                                type: 'delete-price',
+                                fromId: p.fromId,
+                                toId: p.toId,
+                                date: p.date,
+                              });
+                            },
                           })}
                       >
                         Delete

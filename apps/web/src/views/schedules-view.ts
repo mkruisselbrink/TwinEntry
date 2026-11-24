@@ -2,22 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Scheduled / Recurring Transactions & Amortized Loan workspace (`<te-schedules-view>`).
- *
- * Provides:
- * - Overdue & upcoming 60-day schedule occurrence queue with 1-click Enter / Skip,
- * - Master schedule directory (`All` / `Bills` / `Deposits` / `Transfers` / `Loans`) + Schedule CRUD,
- * - Amortized Loan / Mortgage overview & wizard computing exact periodic annuity payments
- *   and live Principal vs. Interest breakdowns.
+ * Scheduled Transactions & Amortized Loans workspace (`<te-schedules-view>`).
  */
 
 import {
-  STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
   absRational,
   computeAccountBalances,
   computeLoanAmortizationBreakdown,
-  computeLoanPeriodicPayment,
+  currencySpecForCommodity,
   extractSchedulePrimaryDisplay,
   formatAccountPath,
   formatDecimal,
@@ -31,8 +24,8 @@ import {
   negRational,
   parseAmountExpression,
   quantizeRational,
+  smallestFractionForCommodity,
   type IsoDate,
-  type LedgerCommand,
   type LedgerState,
   type ScheduleFrequency,
   type ScheduleType,
@@ -42,6 +35,12 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import '../components/te-upcoming-occurrences.js';
+import {
+  emitLedgerCommand,
+  requestActionConfirmation,
+} from '../state/command-event.js';
+import './schedules/te-loan-wizard.js';
 
 @customElement('te-schedules-view')
 export class TeSchedulesView extends LitElement {
@@ -79,6 +78,7 @@ export class TeSchedulesView extends LitElement {
 
       .filter-pills {
         display: flex;
+        flex-wrap: wrap;
         gap: 6px;
       }
 
@@ -106,7 +106,7 @@ export class TeSchedulesView extends LitElement {
 
       .form-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
         gap: 8px;
         padding: 12px 14px;
         background: var(--_te-bg-subtle);
@@ -157,7 +157,7 @@ export class TeSchedulesView extends LitElement {
   public ledgerState!: LedgerState;
 
   @property({ type: String })
-  public referenceDate: IsoDate = '2026-04-15';
+  public referenceDate: IsoDate = '';
 
   @state()
   private typeFilter: 'all' | ScheduleType = 'all';
@@ -165,7 +165,9 @@ export class TeSchedulesView extends LitElement {
   @state()
   private showFinishedSchedules = false;
 
-  // Schedule creation state
+  @state()
+  private loanOpen = false;
+
   @state()
   private schName = '';
 
@@ -182,65 +184,24 @@ export class TeSchedulesView extends LitElement {
   private schWeekend: WeekendOption = 'move-after';
 
   @state()
-  private schPrimaryAccountId = 'A000001';
+  private schPrimaryAccountId = '';
 
   @state()
   private schCounterAccountId = '';
 
   @state()
-  private schPayeeId = '';
-
-  @state()
   private schAmount = '';
 
-  // Loan builder state
-  @state()
-  private loanOpen = false;
-
-  @state()
-  private loanName = '';
-
-  @state()
-  private loanPrincipalInput = '250000';
-
-  @state()
-  private loanRateInput = '5.75';
-
-  @state()
-  private loanTermMonthsInput = '360';
-
-  @state()
-  private loanPaymentAccountId = 'A000001';
-
-  @state()
-  private loanInterestCategoryId = '';
-
-  @state()
-  private loanFirstDueDate: IsoDate = '';
-
   protected willUpdate(): void {
-    if (!this.schNextDate) this.schNextDate = this.referenceDate;
-    if (!this.loanFirstDueDate) this.loanFirstDueDate = this.referenceDate;
-  }
-
-  private emitCommand(command: LedgerCommand): void {
-    this.dispatchEvent(
-      new CustomEvent('ledger-command', {
-        detail: command,
-        bubbles: true,
-        composed: true,
-      })
-    );
-  }
-
-  private emitEnterOccurrence(occ: UpcomingScheduleOccurrence): void {
-    this.dispatchEvent(
-      new CustomEvent('enter-schedule', {
-        detail: occ,
-        bubbles: true,
-        composed: true,
-      })
-    );
+    if (!this.schNextDate && this.referenceDate) {
+      this.schNextDate = this.referenceDate;
+    }
+    if (!this.schPrimaryAccountId && this.ledgerState) {
+      const firstPay = Object.values(this.ledgerState.accounts).find(
+        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+      );
+      if (firstPay) this.schPrimaryAccountId = firstPay.id;
+    }
   }
 
   private handleCreateSchedule(ev: Event): void {
@@ -253,11 +214,11 @@ export class TeSchedulesView extends LitElement {
 
     const primaryAcct = this.ledgerState.accounts[this.schPrimaryAccountId];
     const ccy = primaryAcct?.currencyId ?? this.ledgerState.fileMeta.baseCurrencyId;
-    const absAmt = quantizeRational(absRational(parsedAmt), 100);
-    // Deposits add to primary account (+absAmt); bills/transfers/loans deduct (-absAmt)
+    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
+    const absAmt = quantizeRational(absRational(parsedAmt), sf);
     const signedPrimary = this.schType === 'deposit' ? absAmt : negRational(absAmt);
 
-    this.emitCommand({
+    const outcome = emitLedgerCommand(this, {
       type: 'upsert-schedule',
       schedule: {
         name: this.schName.trim(),
@@ -273,7 +234,7 @@ export class TeSchedulesView extends LitElement {
         recordedDates: [],
         templateTransaction: {
           id: '',
-          uuid: `tmpl-${Date.now()}`,
+          uuid: '',
           postDate: this.schNextDate,
           commodity: ccy,
           memo: this.schName.trim(),
@@ -281,7 +242,6 @@ export class TeSchedulesView extends LitElement {
             {
               id: 'S0001',
               accountId: this.schPrimaryAccountId,
-              payeeId: this.schPayeeId || undefined,
               tagIds: [],
               reconcileState: 'not-reconciled',
               value: signedPrimary,
@@ -290,7 +250,6 @@ export class TeSchedulesView extends LitElement {
             {
               id: 'S0002',
               accountId: this.schCounterAccountId,
-              payeeId: this.schPayeeId || undefined,
               tagIds: [],
               reconcileState: 'not-reconciled',
               value: negRational(signedPrimary),
@@ -300,121 +259,21 @@ export class TeSchedulesView extends LitElement {
         },
       },
     });
-    this.schName = '';
-    this.schAmount = '';
-  }
 
-  private handleCreateAmortizedLoan(ev: Event): void {
-    ev.preventDefault();
-    if (!this.loanName.trim() || !isValidIsoDate(this.loanFirstDueDate)) return;
-    const principal = parseAmountExpression(this.loanPrincipalInput);
-    const rate = parseAmountExpression(this.loanRateInput);
-    const termMonths = Math.max(1, parseInt(this.loanTermMonthsInput, 10) || 360);
-    if (!principal || !rate) return;
-
-    const periodicPayment = computeLoanPeriodicPayment(principal, rate, termMonths, 12);
-    const firstBreakdown = computeLoanAmortizationBreakdown(
-      principal,
-      rate,
-      periodicPayment,
-      12
-    );
-
-    const interestCatId =
-      this.loanInterestCategoryId ||
-      Object.values(this.ledgerState.accounts).find((a) => a.type === 'expense')?.id ||
-      STANDARD_ACCOUNT_IDS.expense;
-
-    this.emitCommand({
-      type: 'upsert-account',
-      account: {
-        name: this.loanName.trim(),
-        type: 'loan',
-        parentId: STANDARD_ACCOUNT_IDS.liability,
-        institutionId: null,
-        currencyId: this.ledgerState.fileMeta.baseCurrencyId,
-        openingDate: this.referenceDate,
-        closed: false,
-        favorite: false,
-        loan: {
-          interestRatePercent: rate,
-          interestRateType: 'fixed',
-          termMonths,
-          periodicPayment,
-          compoundingFrequency: 12,
-          interestCategoryId: interestCatId,
-        },
-      },
-    });
-
-    // Find the newly created loan account ID from updated state on next microtask or predict ID
-    const createdLoan = Object.values(this.ledgerState.accounts).find(
-      (a) => a.name === this.loanName.trim() && a.type === 'loan'
-    );
-    if (createdLoan) {
-      this.emitCommand({
-        type: 'upsert-schedule',
-        schedule: {
-          name: `${this.loanName.trim()} Payment`,
-          type: 'loan-payment',
-          occurrence: 'monthly',
-          occurrenceMultiplier: 1,
-          startDate: this.loanFirstDueDate,
-          nextDueDate: this.loanFirstDueDate,
-          weekendOption: 'move-after',
-          fixed: true,
-          autoEnter: false,
-          finished: false,
-          recordedDates: [],
-          templateTransaction: {
-            id: '',
-            uuid: `tmpl-loan-${Date.now()}`,
-            postDate: this.loanFirstDueDate,
-            commodity: createdLoan.currencyId,
-            memo: 'Scheduled loan payment',
-            splits: [
-              {
-                id: 'S0001',
-                accountId: this.loanPaymentAccountId,
-                tagIds: [],
-                reconcileState: 'not-reconciled',
-                value: negRational(firstBreakdown.totalPayment),
-                shares: negRational(firstBreakdown.totalPayment),
-              },
-              {
-                id: 'S0002',
-                accountId: createdLoan.id,
-                action: 'amortization',
-                tagIds: [],
-                reconcileState: 'not-reconciled',
-                value: firstBreakdown.principalPortion,
-                shares: firstBreakdown.principalPortion,
-              },
-              {
-                id: 'S0003',
-                accountId: interestCatId,
-                action: 'interest',
-                tagIds: [],
-                reconcileState: 'not-reconciled',
-                value: firstBreakdown.interestPortion,
-                shares: firstBreakdown.interestPortion,
-              },
-            ],
-          },
-        },
-      });
+    if (outcome.ok) {
+      this.schName = '';
+      this.schAmount = '';
     }
-
-    this.loanName = '';
-    this.loanOpen = false;
   }
 
   protected render() {
     if (!this.ledgerState) return nothing;
 
-    const upcoming = getUpcomingScheduleOccurrences(this.ledgerState, this.referenceDate, 60).filter(
-      (u) => this.typeFilter === 'all' || u.type === this.typeFilter
-    );
+    const upcoming = getUpcomingScheduleOccurrences(
+      this.ledgerState,
+      this.referenceDate,
+      60
+    ).filter((u) => this.typeFilter === 'all' || u.type === this.typeFilter);
 
     const matchingTypeSchedules = Object.values(this.ledgerState.schedules).filter(
       (s) => this.typeFilter === 'all' || s.type === this.typeFilter
@@ -427,7 +286,9 @@ export class TeSchedulesView extends LitElement {
       .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
 
     const paymentAccounts = Object.values(this.ledgerState.accounts)
-      .filter((a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed)
+      .filter(
+        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+      )
       .sort((a, b) => a.name.localeCompare(b.name));
 
     const allCounterAccounts = Object.values(this.ledgerState.accounts)
@@ -440,17 +301,8 @@ export class TeSchedulesView extends LitElement {
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
     const loanAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => a.type === 'loan' || a.type === 'asset-loan'
+      (a) => !a.closed && (a.type === 'loan' || a.type === 'asset-loan')
     );
-
-    // Live preview for loan wizard
-    const previewP = parseAmountExpression(this.loanPrincipalInput) ?? ZERO_RATIONAL;
-    const previewR = parseAmountExpression(this.loanRateInput) ?? ZERO_RATIONAL;
-    const previewTerm = Math.max(1, parseInt(this.loanTermMonthsInput, 10) || 360);
-    const previewPmt =
-      previewP.num > 0n
-        ? computeLoanPeriodicPayment(previewP, previewR, previewTerm, 12)
-        : ZERO_RATIONAL;
 
     return html`
       <div class="wrap">
@@ -489,168 +341,37 @@ export class TeSchedulesView extends LitElement {
 
         ${this.loanOpen
           ? html`
-              <section class="card" data-doc-region="loan-wizard">
-                <div class="card-head">
-                  <h2 class="card-title">New Amortized Loan & Payment Schedule</h2>
-                  <span class="te-badge te-badge-ok">
-                    Calculated Monthly Payment: ${formatMoney(previewPmt, 'USD')}
-                  </span>
-                </div>
-                <form class="form-grid" @submit=${(e: Event) => this.handleCreateAmortizedLoan(e)}>
-                  <label class="field-label">
-                    Loan Account Name
-                    <input
-                      type="text"
-                      class="te-input"
-                      placeholder="Auto Loan / Mortgage"
-                      data-testid="loan-name-input"
-                      .value=${this.loanName}
-                      @input=${(e: Event) => {
-                        this.loanName = (e.currentTarget as HTMLInputElement).value;
-                      }}
-                    />
-                  </label>
-                  <label class="field-label">
-                    Principal Amount
-                    <input
-                      type="text"
-                      class="te-input te-num"
-                      .value=${this.loanPrincipalInput}
-                      @input=${(e: Event) => {
-                        this.loanPrincipalInput = (e.currentTarget as HTMLInputElement).value;
-                      }}
-                    />
-                  </label>
-                  <label class="field-label">
-                    Annual Rate (%)
-                    <input
-                      type="text"
-                      class="te-input te-num"
-                      .value=${this.loanRateInput}
-                      @input=${(e: Event) => {
-                        this.loanRateInput = (e.currentTarget as HTMLInputElement).value;
-                      }}
-                    />
-                  </label>
-                  <label class="field-label">
-                    Term (Months)
-                    <input
-                      type="number"
-                      class="te-input te-num"
-                      .value=${this.loanTermMonthsInput}
-                      @input=${(e: Event) => {
-                        this.loanTermMonthsInput = (e.currentTarget as HTMLInputElement).value;
-                      }}
-                    />
-                  </label>
-                  <label class="field-label">
-                    Pay From Account
-                    <select
-                      class="te-select"
-                      .value=${this.loanPaymentAccountId}
-                      @change=${(e: Event) => {
-                        this.loanPaymentAccountId = (e.currentTarget as HTMLSelectElement).value;
-                      }}
-                    >
-                      ${paymentAccounts.map(
-                        (a) => html`<option value=${a.id}>${a.name}</option>`
-                      )}
-                    </select>
-                  </label>
-                  <label class="field-label">
-                    First Payment Date
-                    <input
-                      type="date"
-                      class="te-input"
-                      .value=${this.loanFirstDueDate}
-                      @input=${(e: Event) => {
-                        this.loanFirstDueDate = (e.currentTarget as HTMLInputElement).value;
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    class="te-btn te-btn-primary"
-                    data-testid="create-loan-submit-btn"
-                  >
-                    Create Loan & Schedule
-                  </button>
-                </form>
-              </section>
+              <te-loan-wizard
+                .ledgerState=${this.ledgerState}
+                .referenceDate=${this.referenceDate}
+                @loan-created=${() => {
+                  this.loanOpen = false;
+                }}
+              ></te-loan-wizard>
             `
           : nothing}
 
-        <!-- Upcoming 60-day Queue -->
         <section class="card" data-doc-region="schedules-upcoming">
           <div class="card-head">
             <h2 class="card-title">Due & Upcoming Occurrences (Next 60 Days)</h2>
           </div>
-          <table>
-            <thead>
-              <tr>
-                <th>Adjusted Date</th>
-                <th>Status</th>
-                <th>Schedule</th>
-                <th>Account → Counter</th>
-                <th class="te-num">Amount</th>
-                <th class="te-num">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${upcoming.map((occ) => {
-                const primaryName =
-                  this.ledgerState.accounts[occ.primaryAccountId]?.name ?? occ.primaryAccountId;
-                return html`
-                  <tr>
-                    <td>${occ.adjustedDueDate}</td>
-                    <td>
-                      ${occ.isOverdue
-                        ? html`<span class="te-badge te-badge-danger">
-                              Overdue ${Math.abs(occ.daysFromReference)}d
-                            </span>
-                            ${occ.overdueCount > 1
-                              ? html`<span class="te-badge te-badge-warn">
-                                  ${occ.overdueCount} transactions
-                                </span>`
-                              : nothing}`
-                        : occ.daysFromReference === 0
-                          ? html`<span class="te-badge te-badge-warn">Due today</span>`
-                          : html`<span class="te-badge">In ${occ.daysFromReference}d</span>`}
-                    </td>
-                    <td><strong>${occ.name}</strong></td>
-                    <td>${primaryName} → ${occ.counterAccountLabel}</td>
-                    <td class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}">
-                      ${formatMoney(occ.amount, occ.currencyId)}
-                    </td>
-                    <td class="te-num">
-                      <button
-                        type="button"
-                        class="te-btn te-btn-primary te-btn-sm"
-                        @click=${() => this.emitEnterOccurrence(occ)}
-                      >
-                        Enter Now
-                      </button>
-                      <button
-                        type="button"
-                        class="te-btn te-btn-sm"
-                        @click=${() =>
-                          this.emitCommand({
-                            type: 'skip-schedule-occurrence',
-                            scheduleId: occ.scheduleId,
-                            rawDueDate: occ.rawDueDate,
-                          })}
-                      >
-                        Skip
-                      </button>
-                    </td>
-                  </tr>
-                `;
-              })}
-            </tbody>
-          </table>
+          <te-upcoming-occurrences
+            .ledgerState=${this.ledgerState}
+            .occurrences=${upcoming}
+            .showCounterAccount=${true}
+            enterButtonLabel="Enter Now"
+            enterTestIdPrefix="sched-enter-"
+            emptyMessage="No scheduled occurrences due in the next 60 days."
+            @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {
+              emitLedgerCommand(this, {
+                type: 'skip-schedule-occurrence',
+                scheduleId: e.detail.scheduleId,
+                rawDueDate: e.detail.rawDueDate,
+              });
+            }}
+          ></te-upcoming-occurrences>
         </section>
 
-        <!-- Active Amortized Loans -->
         ${loanAccounts.length > 0
           ? html`
               <section class="card" data-doc-region="loans-summary">
@@ -660,16 +381,24 @@ export class TeSchedulesView extends LitElement {
                 <table>
                   <thead>
                     <tr>
-                      <th>Loan Account</th>
-                      <th class="te-num">Unpaid Principal</th>
-                      <th class="te-num">Annual Rate</th>
-                      <th class="te-num">Periodic Payment</th>
-                      <th class="te-num">Next Principal</th>
-                      <th class="te-num">Next Interest</th>
+                      <th scope="col">Loan Account</th>
+                      <th scope="col" class="te-num">Unpaid Principal</th>
+                      <th scope="col" class="te-num">Annual Rate</th>
+                      <th scope="col" class="te-num">Periodic Payment</th>
+                      <th scope="col" class="te-num">Next Principal</th>
+                      <th scope="col" class="te-num">Next Interest</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${loanAccounts.map((la) => {
+                      const ccySpec = currencySpecForCommodity(
+                        this.ledgerState,
+                        la.currencyId
+                      );
+                      const sf = smallestFractionForCommodity(
+                        this.ledgerState,
+                        la.currencyId
+                      );
                       const bal = summary.byAccount[la.id]?.nativeTotal ?? ZERO_RATIONAL;
                       const rate = la.loan?.interestRatePercent ?? ZERO_RATIONAL;
                       const pmt = la.loan?.periodicPayment ?? ZERO_RATIONAL;
@@ -677,19 +406,22 @@ export class TeSchedulesView extends LitElement {
                         bal,
                         rate,
                         pmt,
-                        la.loan?.compoundingFrequency ?? 12
+                        la.loan?.compoundingFrequency ?? 12,
+                        sf
                       );
                       return html`
                         <tr>
                           <td><strong>${la.name}</strong></td>
-                          <td class="te-num te-neg">${formatMoney(bal, la.currencyId)}</td>
+                          <td class="te-num te-neg">
+                            ${formatMoney(bal, ccySpec, sf)}
+                          </td>
                           <td class="te-num">${formatDecimal(rate, 2)}%</td>
-                          <td class="te-num">${formatMoney(pmt, la.currencyId)}</td>
+                          <td class="te-num">${formatMoney(pmt, ccySpec, sf)}</td>
                           <td class="te-num te-pos">
-                            ${formatMoney(split.principalPortion, la.currencyId)}
+                            ${formatMoney(split.principalPortion, ccySpec, sf)}
                           </td>
                           <td class="te-num te-neg">
-                            ${formatMoney(split.interestPortion, la.currencyId)}
+                            ${formatMoney(split.interestPortion, ccySpec, sf)}
                           </td>
                         </tr>
                       `;
@@ -700,17 +432,22 @@ export class TeSchedulesView extends LitElement {
             `
           : nothing}
 
-        <!-- Master Schedule Directory + Create Recurring Schedule -->
         <section class="card" data-doc-region="schedules-directory">
           <div class="card-head">
-            <h2 class="card-title">Recurring Schedule Definitions (${allSchedules.length})</h2>
+            <h2 class="card-title">
+              Recurring Schedule Definitions (${allSchedules.length})
+            </h2>
             ${finishedCount > 0
-              ? html`<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+              ? html`<label
+                  style="display:inline-flex;align-items:center;gap:5px;font-size:12px"
+                >
                   <input
                     type="checkbox"
                     .checked=${this.showFinishedSchedules}
                     @change=${(e: Event) => {
-                      this.showFinishedSchedules = (e.currentTarget as HTMLInputElement).checked;
+                      this.showFinishedSchedules = (
+                        e.currentTarget as HTMLInputElement
+                      ).checked;
                     }}
                   />
                   Show finished (${finishedCount})
@@ -738,12 +475,17 @@ export class TeSchedulesView extends LitElement {
                 class="te-select"
                 .value=${this.schType}
                 @change=${(e: Event) => {
-                  this.schType = (e.currentTarget as HTMLSelectElement).value as ScheduleType;
+                  this.schType = (e.currentTarget as HTMLSelectElement)
+                    .value as ScheduleType;
                 }}
               >
-                <option value="bill">Bill</option>
-                <option value="deposit">Deposit</option>
-                <option value="transfer">Transfer</option>
+                <option value="bill" ?selected=${this.schType === 'bill'}>Bill</option>
+                <option value="deposit" ?selected=${this.schType === 'deposit'}>
+                  Deposit
+                </option>
+                <option value="transfer" ?selected=${this.schType === 'transfer'}>
+                  Transfer
+                </option>
               </select>
             </label>
             <label class="field-label">
@@ -756,12 +498,66 @@ export class TeSchedulesView extends LitElement {
                     .value as ScheduleFrequency;
                 }}
               >
-                <option value="weekly">Weekly</option>
-                <option value="every-other-week">Every 2 Weeks</option>
-                <option value="monthly">Monthly</option>
-                <option value="every-three-months">Quarterly</option>
-                <option value="yearly">Yearly</option>
-                <option value="once">Once</option>
+                <option value="weekly" ?selected=${this.schFrequency === 'weekly'}>
+                  Weekly
+                </option>
+                <option
+                  value="every-other-week"
+                  ?selected=${this.schFrequency === 'every-other-week'}
+                >
+                  Every 2 Weeks
+                </option>
+                <option
+                  value="every-half-month"
+                  ?selected=${this.schFrequency === 'every-half-month'}
+                >
+                  Semi-Monthly
+                </option>
+                <option value="monthly" ?selected=${this.schFrequency === 'monthly'}>
+                  Monthly
+                </option>
+                <option
+                  value="every-three-months"
+                  ?selected=${this.schFrequency === 'every-three-months'}
+                >
+                  Quarterly
+                </option>
+                <option value="yearly" ?selected=${this.schFrequency === 'yearly'}>
+                  Yearly
+                </option>
+                <option value="once" ?selected=${this.schFrequency === 'once'}>
+                  Once
+                </option>
+              </select>
+            </label>
+            <label class="field-label">
+              Weekend Rule
+              <select
+                class="te-select"
+                .value=${this.schWeekend}
+                @change=${(e: Event) => {
+                  this.schWeekend = (e.currentTarget as HTMLSelectElement)
+                    .value as WeekendOption;
+                }}
+              >
+                <option
+                  value="move-after"
+                  ?selected=${this.schWeekend === 'move-after'}
+                >
+                  Move After
+                </option>
+                <option
+                  value="move-before"
+                  ?selected=${this.schWeekend === 'move-before'}
+                >
+                  Move Before
+                </option>
+                <option
+                  value="move-nothing"
+                  ?selected=${this.schWeekend === 'move-nothing'}
+                >
+                  Keep Date
+                </option>
               </select>
             </label>
             <label class="field-label">
@@ -781,11 +577,19 @@ export class TeSchedulesView extends LitElement {
                 class="te-select"
                 .value=${this.schPrimaryAccountId}
                 @change=${(e: Event) => {
-                  this.schPrimaryAccountId = (e.currentTarget as HTMLSelectElement).value;
+                  this.schPrimaryAccountId = (
+                    e.currentTarget as HTMLSelectElement
+                  ).value;
                 }}
               >
                 ${paymentAccounts.map(
-                  (a) => html`<option value=${a.id}>${a.name}</option>`
+                  (a) =>
+                    html`<option
+                      value=${a.id}
+                      ?selected=${a.id === this.schPrimaryAccountId}
+                    >
+                      ${a.name}
+                    </option>`
                 )}
               </select>
             </label>
@@ -796,13 +600,20 @@ export class TeSchedulesView extends LitElement {
                 data-testid="new-schedule-category"
                 .value=${this.schCounterAccountId}
                 @change=${(e: Event) => {
-                  this.schCounterAccountId = (e.currentTarget as HTMLSelectElement).value;
+                  this.schCounterAccountId = (
+                    e.currentTarget as HTMLSelectElement
+                  ).value;
                 }}
               >
-                <option value="">Select category…</option>
+                <option value="" ?selected=${!this.schCounterAccountId}>
+                  Select category…
+                </option>
                 ${allCounterAccounts.map(
                   (c) =>
-                    html`<option value=${c.id}>
+                    html`<option
+                      value=${c.id}
+                      ?selected=${c.id === this.schCounterAccountId}
+                    >
                       ${formatAccountPath(this.ledgerState.accounts, c.id)}
                     </option>`
                 )}
@@ -833,18 +644,26 @@ export class TeSchedulesView extends LitElement {
           <table>
             <thead>
               <tr>
-                <th>Schedule</th>
-                <th>Type</th>
-                <th>Frequency</th>
-                <th>Weekend Rule</th>
-                <th>Next Due</th>
-                <th class="te-num">Amount</th>
-                <th class="te-num">Actions</th>
+                <th scope="col">Schedule</th>
+                <th scope="col">Type</th>
+                <th scope="col">Frequency</th>
+                <th scope="col">Weekend Rule</th>
+                <th scope="col">Next Due</th>
+                <th scope="col" class="te-num">Amount</th>
+                <th scope="col" class="te-num">Actions</th>
               </tr>
             </thead>
             <tbody>
               ${allSchedules.map((sch) => {
                 const disp = extractSchedulePrimaryDisplay(this.ledgerState, sch);
+                const ccySpec = currencySpecForCommodity(
+                  this.ledgerState,
+                  disp.currencyId
+                );
+                const sf = smallestFractionForCommodity(
+                  this.ledgerState,
+                  disp.currencyId
+                );
                 return html`
                   <tr>
                     <td><strong>${sch.name}</strong></td>
@@ -857,16 +676,23 @@ export class TeSchedulesView extends LitElement {
                         : sch.nextDueDate}
                     </td>
                     <td class="te-num ${isNegativeRational(disp.amount) ? 'te-neg' : 'te-pos'}">
-                      ${formatMoney(disp.amount, disp.currencyId)}
+                      ${formatMoney(disp.amount, ccySpec, sf)}
                     </td>
                     <td class="te-num">
                       <button
                         type="button"
                         class="te-btn te-btn-danger te-btn-sm"
                         @click=${() =>
-                          this.emitCommand({
-                            type: 'delete-schedule',
-                            scheduleId: sch.id,
+                          requestActionConfirmation(this, {
+                            title: 'Delete Schedule',
+                            message: `Delete recurring schedule "${sch.name}"? Existing ledger transactions already entered will be kept.`,
+                            confirmLabel: 'Delete Schedule',
+                            onConfirm: () => {
+                              emitLedgerCommand(this, {
+                                type: 'delete-schedule',
+                                scheduleId: sch.id,
+                              });
+                            },
                           })}
                       >
                         Delete

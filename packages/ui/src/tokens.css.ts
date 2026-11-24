@@ -23,8 +23,8 @@ export const teTokensCss = css`
     --_te-text-subtle: var(--te-text-subtle, light-dark(#64748b, #64748b));
 
     --_te-accent: var(--te-accent, light-dark(#1d4ed8, #60a5fa));
-    --_te-accent-strong: var(--te-accent-strong, light-dark(#1e40af, #3b82f6));
-    --_te-accent-fg: var(--te-accent-fg, light-dark(#ffffff, #081120));
+    --_te-accent-strong: var(--te-accent-strong, light-dark(#1e40af, #2563eb));
+    --_te-accent-fg: var(--te-accent-fg, #ffffff);
 
     --_te-positive: var(--te-positive, light-dark(#047857, #34d399));
     --_te-positive-bg: var(--te-positive-bg, light-dark(#ecfdf5, #063327));
@@ -99,7 +99,7 @@ export const teTokensCss = css`
   .te-btn-primary {
     background: var(--_te-accent-strong);
     border-color: var(--_te-accent-strong);
-    color: #ffffff;
+    color: var(--_te-accent-fg);
   }
 
   .te-btn-primary:hover:not(:disabled) {

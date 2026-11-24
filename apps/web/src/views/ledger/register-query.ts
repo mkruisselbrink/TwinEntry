@@ -1,0 +1,103 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * Pure register row query & filtering helper (`computeFilteredRegisterRows`) backed by
+ * `computeAccountRegisterRows` and `LedgerFilterSpec`.
+ */
+
+import {
+  computeAccountRegisterRows,
+  isCategoryAccountType,
+  isStandardRootAccountId,
+  type IsoDate,
+  type LedgerState,
+  type RegisterRow,
+} from '@twinentry/core';
+
+export type RegisterStatusFilter = 'all' | 'unreconciled' | 'cleared';
+
+export interface RegisterQueryOptions {
+  readonly accountId: string;
+  readonly searchAllAccounts: boolean;
+  readonly statusFilter: RegisterStatusFilter;
+  readonly query: string;
+  readonly categoryId?: string;
+  readonly payeeId?: string;
+  readonly tagId?: string;
+  readonly startDate?: IsoDate | '';
+  readonly endDate?: IsoDate | '';
+}
+
+export function computeFilteredRegisterRows(
+  state: LedgerState,
+  options: RegisterQueryOptions
+): RegisterRow[] {
+  let rows: RegisterRow[] = [];
+
+  if (options.searchAllAccounts) {
+    const registerAccounts = Object.values(state.accounts).filter(
+      (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+    );
+    for (const acct of registerAccounts) {
+      rows.push(...computeAccountRegisterRows(state, acct.id));
+    }
+    rows.sort((a, b) =>
+      a.postDate !== b.postDate
+        ? a.postDate.localeCompare(b.postDate)
+        : a.transactionId !== b.transactionId
+          ? a.transactionId.localeCompare(b.transactionId)
+          : a.splitId.localeCompare(b.splitId)
+    );
+  } else {
+    rows = computeAccountRegisterRows(state, options.accountId);
+  }
+
+  const q = options.query.trim().toLowerCase();
+  const hasAnyFilter =
+    options.statusFilter !== 'all' ||
+    Boolean(options.categoryId) ||
+    Boolean(options.payeeId) ||
+    Boolean(options.tagId) ||
+    Boolean(options.startDate) ||
+    Boolean(options.endDate) ||
+    q.length > 0;
+
+  if (!hasAnyFilter) {
+    return rows;
+  }
+
+  return rows.filter((r) => {
+    if (
+      options.statusFilter === 'unreconciled' &&
+      (r.reconcileState === 'reconciled' || r.reconcileState === 'frozen')
+    ) {
+      return false;
+    }
+    if (options.statusFilter === 'cleared' && r.reconcileState !== 'cleared') {
+      return false;
+    }
+    if (options.categoryId) {
+      const tx = state.transactions[r.transactionId];
+      if (!tx?.splits.some((s) => s.accountId === options.categoryId)) {
+        return false;
+      }
+    }
+    if (options.payeeId && r.payeeId !== options.payeeId) {
+      return false;
+    }
+    if (options.tagId && !r.tagIds.includes(options.tagId)) {
+      return false;
+    }
+    if (options.startDate && r.postDate < options.startDate) return false;
+    if (options.endDate && r.postDate > options.endDate) return false;
+    if (!q) return true;
+    return (
+      r.payeeName.toLowerCase().includes(q) ||
+      r.counterAccountLabel.toLowerCase().includes(q) ||
+      r.memo.toLowerCase().includes(q) ||
+      r.number.toLowerCase().includes(q) ||
+      r.postDate.includes(q)
+    );
+  });
+}

@@ -4,8 +4,9 @@
 /**
  * High-density virtualized double-entry account register (`<te-virtual-ledger>`).
  *
- * Renders 50,000+ rows at 60fps using fixed-height row windowing inside a keyboard-scrollable
- * `role="region"` table container with sticky column headers and `@container` adaptation.
+ * Renders 50,000+ rows at 60fps using fixed-height row windowing with `ResizeObserver`
+ * viewport measurement, `${transactionId}:${splitId}` composite row selection, automatic
+ * keyboard scroll-into-view, and `@container` responsive column adaptation.
  */
 
 import {
@@ -13,6 +14,7 @@ import {
   formatMoney,
   isNegativeRational,
   isPositiveRational,
+  type CurrencyFormatSpec,
   type RegisterRow,
   type Tag,
 } from '@twinentry/core';
@@ -21,6 +23,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
 const ROW_HEIGHT_PX = 31;
+const HEADER_HEIGHT_PX = 30;
 const OVERSCAN_ROWS = 18;
 
 @customElement('te-virtual-ledger')
@@ -150,13 +153,19 @@ export class TeVirtualLedger extends LitElement {
         cursor: pointer;
       }
 
+      .rec-pill:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+      }
+
       .rec-pill.cleared {
         background: var(--_te-warning-bg);
         color: var(--_te-warning);
         border-color: var(--_te-warning);
       }
 
-      .rec-pill.reconciled {
+      .rec-pill.reconciled,
+      .rec-pill.frozen {
         background: var(--_te-positive-bg);
         color: var(--_te-positive);
         border-color: var(--_te-positive);
@@ -194,11 +203,17 @@ export class TeVirtualLedger extends LitElement {
   @property({ type: String })
   public currencyId = 'USD';
 
+  @property({ attribute: false })
+  public currencySpec?: CurrencyFormatSpec;
+
   @property({ type: Number })
   public smallestFraction = 100;
 
   @property({ type: String })
   public selectedTransactionId = '';
+
+  @property({ type: String })
+  public selectedSplitId = '';
 
   @property({ attribute: false })
   public tagsById: Readonly<Record<string, Tag>> = {};
@@ -212,6 +227,72 @@ export class TeVirtualLedger extends LitElement {
   @state()
   private viewportHeight = 520;
 
+  private resizeObserver?: ResizeObserver;
+
+  protected firstUpdated(): void {
+    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+    if (!vp) return;
+    if (vp.clientHeight > 0) {
+      this.viewportHeight = vp.clientHeight;
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver((entries) => {
+        const height = entries[0]?.contentRect.height ?? vp.clientHeight;
+        if (height > 0 && height !== this.viewportHeight) {
+          this.viewportHeight = height;
+        }
+      });
+      this.resizeObserver.observe(vp);
+    }
+  }
+
+  public disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = undefined;
+  }
+
+  private isRowSelected(row: RegisterRow): boolean {
+    if (!this.selectedTransactionId) return false;
+    if (this.selectedSplitId) {
+      return (
+        row.transactionId === this.selectedTransactionId &&
+        row.splitId === this.selectedSplitId
+      );
+    }
+    return row.transactionId === this.selectedTransactionId;
+  }
+
+  private findSelectedRowIndex(): number {
+    if (!this.selectedTransactionId) return -1;
+    if (this.selectedSplitId) {
+      const exact = this.rows.findIndex(
+        (r) =>
+          r.transactionId === this.selectedTransactionId &&
+          r.splitId === this.selectedSplitId
+      );
+      if (exact >= 0) return exact;
+    }
+    return this.rows.findIndex((r) => r.transactionId === this.selectedTransactionId);
+  }
+
+  private ensureRowIndexVisible(index: number): void {
+    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+    if (!vp || index < 0) return;
+    const rowTop = index * ROW_HEIGHT_PX;
+    const rowBottom = rowTop + ROW_HEIGHT_PX;
+    const visibleTop = vp.scrollTop;
+    const visibleBottom = vp.scrollTop + Math.max(ROW_HEIGHT_PX, vp.clientHeight - HEADER_HEIGHT_PX);
+
+    if (rowTop < visibleTop) {
+      vp.scrollTop = rowTop;
+      this.virtualScrollTop = vp.scrollTop;
+    } else if (rowBottom > visibleBottom) {
+      vp.scrollTop = rowBottom - (visibleBottom - visibleTop);
+      this.virtualScrollTop = vp.scrollTop;
+    }
+  }
+
   private handleScroll = (ev: Event): void => {
     const el = ev.currentTarget as HTMLElement;
     this.virtualScrollTop = el.scrollTop;
@@ -222,19 +303,23 @@ export class TeVirtualLedger extends LitElement {
 
   private handleKeyDown = (ev: KeyboardEvent): void => {
     if (this.rows.length === 0) return;
-    const idx = this.rows.findIndex((r) => r.transactionId === this.selectedTransactionId);
+    const idx = this.findSelectedRowIndex();
 
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      const next = this.rows[Math.min(this.rows.length - 1, idx < 0 ? 0 : idx + 1)];
-      this.emitSelect(next);
+      const nextIdx = Math.min(this.rows.length - 1, idx < 0 ? 0 : idx + 1);
+      this.ensureRowIndexVisible(nextIdx);
+      this.emitSelect(this.rows[nextIdx]);
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      const prev = this.rows[Math.max(0, idx <= 0 ? 0 : idx - 1)];
-      this.emitSelect(prev);
+      const prevIdx = Math.max(0, idx <= 0 ? 0 : idx - 1);
+      this.ensureRowIndexVisible(prevIdx);
+      this.emitSelect(this.rows[prevIdx]);
     } else if ((ev.key === 'c' || ev.key === 'C' || ev.key === ' ') && idx >= 0) {
       ev.preventDefault();
-      this.emitToggleReconcile(this.rows[idx]);
+      if (this.rows[idx].reconcileState !== 'frozen') {
+        this.emitToggleReconcile(this.rows[idx]);
+      }
     } else if (ev.key === 'Enter' && idx >= 0) {
       ev.preventDefault();
       this.emitEdit(this.rows[idx]);
@@ -279,6 +364,7 @@ export class TeVirtualLedger extends LitElement {
     const topSpacerPx = startIdx * ROW_HEIGHT_PX;
     const bottomSpacerPx = Math.max(0, (totalRows - endIdx) * ROW_HEIGHT_PX);
     const slice = this.rows.slice(startIdx, endIdx);
+    const ccyTarget = this.currencySpec ?? this.currencyId;
 
     return html`
       <div
@@ -292,17 +378,21 @@ export class TeVirtualLedger extends LitElement {
         <table>
           <thead>
             <tr>
-              <th class="col-date">Date</th>
-              <th class="col-num">No.</th>
-              <th class="col-payee">Payee</th>
-              <th class="col-cat">Category / Transfer</th>
-              <th class="col-memo">Memo / Tags</th>
-              <th class="col-rec" title="Reconcile status (Not reconciled, Cleared, Reconciled)">
+              <th scope="col" class="col-date">Date</th>
+              <th scope="col" class="col-num">No.</th>
+              <th scope="col" class="col-payee">Payee</th>
+              <th scope="col" class="col-cat">Category / Transfer</th>
+              <th scope="col" class="col-memo">Memo / Tags</th>
+              <th
+                scope="col"
+                class="col-rec"
+                title="Reconcile status (Not reconciled, Cleared, Reconciled, Frozen)"
+              >
                 C/R
               </th>
-              <th class="col-amt te-num">Decrease</th>
-              <th class="col-amt te-num">Increase</th>
-              <th class="col-bal te-num">Balance</th>
+              <th scope="col" class="col-amt te-num">Decrease</th>
+              <th scope="col" class="col-amt te-num">Increase</th>
+              <th scope="col" class="col-bal te-num">Balance</th>
             </tr>
           </thead>
           <tbody>
@@ -320,22 +410,24 @@ export class TeVirtualLedger extends LitElement {
                       </tr>`
                     : nothing}
                   ${slice.map((row) => {
-                    const isSelected = row.transactionId === this.selectedTransactionId;
+                    const isSelected = this.isRowSelected(row);
                     const recChar =
-                      row.reconcileState === 'reconciled'
-                        ? 'R'
-                        : row.reconcileState === 'cleared'
-                          ? 'C'
-                          : '·';
+                      row.reconcileState === 'frozen'
+                        ? 'F'
+                        : row.reconcileState === 'reconciled'
+                          ? 'R'
+                          : row.reconcileState === 'cleared'
+                            ? 'C'
+                            : '·';
                     const decreaseStr = isNegativeRational(row.amount)
-                      ? formatMoney(absRational(row.amount), this.currencyId, this.smallestFraction)
+                      ? formatMoney(absRational(row.amount), ccyTarget, this.smallestFraction)
                       : '';
                     const increaseStr = isPositiveRational(row.amount)
-                      ? formatMoney(row.amount, this.currencyId, this.smallestFraction)
+                      ? formatMoney(row.amount, ccyTarget, this.smallestFraction)
                       : '';
                     const balStr = formatMoney(
                       row.runningBalance,
-                      this.currencyId,
+                      ccyTarget,
                       this.smallestFraction
                     );
 
@@ -343,6 +435,8 @@ export class TeVirtualLedger extends LitElement {
                       <tr
                         class="data-row ${isSelected ? 'selected' : ''}"
                         data-tx-id=${row.transactionId}
+                        data-split-id=${row.splitId}
+                        aria-selected=${isSelected ? 'true' : 'false'}
                         @click=${() => this.emitSelect(row)}
                         @dblclick=${() => this.emitEdit(row)}
                       >
@@ -363,10 +457,15 @@ export class TeVirtualLedger extends LitElement {
                           <button
                             type="button"
                             class="rec-pill ${row.reconcileState}"
-                            aria-label="Toggle cleared status for ${row.payeeName || row.postDate}"
+                            ?disabled=${row.reconcileState === 'frozen'}
+                            aria-label="${row.reconcileState === 'frozen'
+                              ? 'Frozen split'
+                              : `Toggle cleared status for ${row.payeeName || row.postDate}`}"
                             @click=${(e: Event) => {
                               e.stopPropagation();
-                              this.emitToggleReconcile(row);
+                              if (row.reconcileState !== 'frozen') {
+                                this.emitToggleReconcile(row);
+                              }
                             }}
                           >
                             ${recChar}

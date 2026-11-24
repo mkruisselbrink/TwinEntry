@@ -5,6 +5,8 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
+let nextModalInstanceId = 0;
+
 function isPointerOutsideDialogBox(ev: PointerEvent, dialog: HTMLDialogElement): boolean {
   const rect = dialog.getBoundingClientRect();
   return (
@@ -93,6 +95,7 @@ export class TeModal extends LitElement {
   @property({ type: String })
   public dialogTestId = '';
 
+  private readonly titleId = `te-modal-title-${++nextModalInstanceId}`;
   private pressedOutside = false;
 
   private get dialogEl(): HTMLDialogElement | null {
@@ -158,7 +161,7 @@ export class TeModal extends LitElement {
     return html`
       <dialog
         closedby="any"
-        aria-labelledby="te-modal-title"
+        aria-labelledby=${this.titleId}
         data-testid=${this.dialogTestId || nothing}
         style="--te-modal-max-width:${this.maxWidth}"
         @close=${this.handleNativeClose}
@@ -168,7 +171,7 @@ export class TeModal extends LitElement {
         ${this.open
           ? html`
               <div class="head">
-                <h2 id="te-modal-title" class="head-title">${this.modalTitle}</h2>
+                <h2 id=${this.titleId} class="head-title">${this.modalTitle}</h2>
                 <button
                   type="button"
                   class="te-btn te-btn-sm"

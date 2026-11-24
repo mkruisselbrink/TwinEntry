@@ -86,9 +86,11 @@ export class TwinEntryPageDriver {
       if (meta) meta.content = content;
       document.documentElement.style.colorScheme = content;
       if (pref === 'system') {
+        localStorage.removeItem('te:color-scheme');
         localStorage.removeItem('color-scheme');
       } else {
-        localStorage.setItem('color-scheme', pref);
+        localStorage.setItem('te:color-scheme', pref);
+        localStorage.removeItem('color-scheme');
       }
     }, scheme);
     await this.waitForUiSettled();

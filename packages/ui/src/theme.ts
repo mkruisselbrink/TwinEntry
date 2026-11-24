@@ -8,7 +8,8 @@
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-export const COLOR_SCHEME_STORAGE_KEY = 'color-scheme';
+export const COLOR_SCHEME_STORAGE_KEY = 'te:color-scheme';
+const LEGACY_STORAGE_KEY = 'color-scheme';
 
 export function readThemePreference(
   storage: Pick<Storage, 'getItem'> | null = typeof localStorage !== 'undefined'
@@ -16,7 +17,9 @@ export function readThemePreference(
     : null
 ): ThemePreference {
   try {
-    const raw = storage?.getItem(COLOR_SCHEME_STORAGE_KEY);
+    const raw =
+      storage?.getItem(COLOR_SCHEME_STORAGE_KEY) ??
+      storage?.getItem(LEGACY_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') return raw;
   } catch {
     // Ignore storage read restrictions
@@ -46,6 +49,7 @@ export function applyThemePreferenceToDocument(
   }
 
   try {
+    storage?.removeItem(LEGACY_STORAGE_KEY);
     if (pref === 'system') {
       storage?.removeItem(COLOR_SCHEME_STORAGE_KEY);
     } else {

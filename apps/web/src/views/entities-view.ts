@@ -6,27 +6,33 @@
  * - Accounts (`accounts`),
  * - Institutions (`institutions`),
  * - Income & Expense Categories (`categories`),
- * - Payees (`payees` — with Rename, Merge Duplicate Payees, and default category autofill),
- * - Tags (`tags` — with color badges and filtered transactions).
+ * - Payees (`payees` — with Rename, Email/Reference, Merge Duplicate Payees, Default Category, and Delete),
+ * - Tags (`tags` — with color badges, filtered transactions, and Delete).
  */
 
 import {
   STANDARD_ACCOUNT_IDS,
   computeAccountBalances,
+  currencySpecForCommodity,
+  defaultParentForAccountType,
   formatAccountPath,
   formatMoney,
+  getLedgerIndex,
   isCategoryAccountType,
   isNegativeRational,
   isStandardRootAccountId,
-  sortTransactionsChronologically,
+  smallestFractionForCommodity,
   type AccountType,
   type IsoDate,
-  type LedgerCommand,
   type LedgerState,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import {
+  emitLedgerCommand,
+  requestActionConfirmation,
+} from '../state/command-event.js';
 
 @customElement('te-entities-view')
 export class TeEntitiesView extends LitElement {
@@ -105,8 +111,21 @@ export class TeEntitiesView extends LitElement {
         border-bottom: none;
       }
 
+      tr.selectable-row {
+        cursor: pointer;
+      }
+
+      tr.selectable-row:hover td {
+        background: var(--_te-bg-hover);
+      }
+
       tr.selected td {
         background: var(--_te-bg-selected);
+      }
+
+      tr.selectable-row:focus-visible {
+        outline: 2px solid var(--_te-accent);
+        outline-offset: -2px;
       }
 
       .split-master {
@@ -137,12 +156,12 @@ export class TeEntitiesView extends LitElement {
   public ledgerState!: LedgerState;
 
   @property({ type: String })
-  public mode: 'accounts' | 'institutions' | 'categories' | 'payees' | 'tags' = 'accounts';
+  public mode: 'accounts' | 'institutions' | 'categories' | 'payees' | 'tags' =
+    'accounts';
 
   @property({ type: String })
-  public referenceDate: IsoDate = '2026-04-15';
+  public referenceDate: IsoDate = '';
 
-  // New Account / Category form state
   @state()
   private newName = '';
 
@@ -150,7 +169,7 @@ export class TeEntitiesView extends LitElement {
   private newAccountType: AccountType = 'checking';
 
   @state()
-  private newCurrencyId = 'USD';
+  private newCurrencyId = '';
 
   @state()
   private newInstitutionId = '';
@@ -161,7 +180,6 @@ export class TeEntitiesView extends LitElement {
   @state()
   private newParentCategoryId = '';
 
-  // Payees / Tags state
   @state()
   private selectedPayeeId = '';
 
@@ -174,14 +192,10 @@ export class TeEntitiesView extends LitElement {
   @state()
   private newTagColor = '#2563eb';
 
-  private emitCommand(command: LedgerCommand): void {
-    this.dispatchEvent(
-      new CustomEvent('ledger-command', {
-        detail: command,
-        bubbles: true,
-        composed: true,
-      })
-    );
+  protected willUpdate(): void {
+    if (!this.newCurrencyId && this.ledgerState) {
+      this.newCurrencyId = this.ledgerState.fileMeta.baseCurrencyId;
+    }
   }
 
   private emitOpenAccount(accountId: string): void {
@@ -199,6 +213,7 @@ export class TeEntitiesView extends LitElement {
     const accounts = Object.values(this.ledgerState.accounts)
       .filter((a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type))
       .sort((a, b) => a.name.localeCompare(b.name));
+    const ccy = this.newCurrencyId || this.ledgerState.fileMeta.baseCurrencyId;
 
     return html`
       <div class="head-row">
@@ -211,31 +226,26 @@ export class TeEntitiesView extends LitElement {
           @submit=${(e: Event) => {
             e.preventDefault();
             if (!this.newName.trim()) return;
-            const parentId =
-              this.newAccountType === 'credit-card' ||
-              this.newAccountType === 'loan' ||
-              this.newAccountType === 'liability'
-                ? STANDARD_ACCOUNT_IDS.liability
-                : STANDARD_ACCOUNT_IDS.asset;
-            this.emitCommand({
+            const out = emitLedgerCommand(this, {
               type: 'upsert-account',
               account: {
                 name: this.newName.trim(),
                 type: this.newAccountType,
-                parentId,
+                parentId: defaultParentForAccountType(this.newAccountType),
                 institutionId: this.newInstitutionId || null,
-                currencyId: this.newCurrencyId,
+                currencyId: ccy,
                 openingDate: this.referenceDate,
                 closed: false,
                 favorite: false,
               },
             });
-            this.newName = '';
+            if (out.ok) this.newName = '';
           }}
         >
           <input
             type="text"
             class="te-input"
+            aria-label="New account name"
             placeholder="New account name…"
             .value=${this.newName}
             @input=${(e: Event) => {
@@ -244,41 +254,69 @@ export class TeEntitiesView extends LitElement {
           />
           <select
             class="te-select"
+            aria-label="Account type"
             .value=${this.newAccountType}
             @change=${(e: Event) => {
-              this.newAccountType = (e.currentTarget as HTMLSelectElement).value as AccountType;
+              this.newAccountType = (e.currentTarget as HTMLSelectElement)
+                .value as AccountType;
             }}
           >
-            <option value="checking">Checking</option>
-            <option value="savings">Savings</option>
-            <option value="cash">Cash</option>
-            <option value="credit-card">Credit Card</option>
-            <option value="investment">Investment</option>
-            <option value="asset">Asset</option>
-            <option value="liability">Liability</option>
-            <option value="loan">Loan</option>
+            <option value="checking" ?selected=${this.newAccountType === 'checking'}>
+              Checking
+            </option>
+            <option value="savings" ?selected=${this.newAccountType === 'savings'}>
+              Savings
+            </option>
+            <option value="cash" ?selected=${this.newAccountType === 'cash'}>Cash</option>
+            <option
+              value="credit-card"
+              ?selected=${this.newAccountType === 'credit-card'}
+            >
+              Credit Card
+            </option>
+            <option
+              value="investment"
+              ?selected=${this.newAccountType === 'investment'}
+            >
+              Investment
+            </option>
+            <option value="asset" ?selected=${this.newAccountType === 'asset'}>
+              Asset
+            </option>
+            <option value="liability" ?selected=${this.newAccountType === 'liability'}>
+              Liability
+            </option>
+            <option value="loan" ?selected=${this.newAccountType === 'loan'}>Loan</option>
           </select>
           <select
             class="te-select"
-            .value=${this.newCurrencyId}
+            aria-label="Account currency"
+            .value=${ccy}
             @change=${(e: Event) => {
               this.newCurrencyId = (e.currentTarget as HTMLSelectElement).value;
             }}
           >
             ${Object.keys(this.ledgerState.currencies).map(
-              (cid) => html`<option value=${cid}>${cid}</option>`
+              (cid) => html`<option value=${cid} ?selected=${cid === ccy}>${cid}</option>`
             )}
           </select>
           <select
             class="te-select"
+            aria-label="Institution"
             .value=${this.newInstitutionId}
             @change=${(e: Event) => {
               this.newInstitutionId = (e.currentTarget as HTMLSelectElement).value;
             }}
           >
-            <option value="">No Institution</option>
+            <option value="" ?selected=${!this.newInstitutionId}>No Institution</option>
             ${Object.values(this.ledgerState.institutions).map(
-              (inst) => html`<option value=${inst.id}>${inst.name}</option>`
+              (inst) =>
+                html`<option
+                  value=${inst.id}
+                  ?selected=${inst.id === this.newInstitutionId}
+                >
+                  ${inst.name}
+                </option>`
             )}
           </select>
           <button type="submit" class="te-btn te-btn-primary">+ Create Account</button>
@@ -287,19 +325,21 @@ export class TeEntitiesView extends LitElement {
         <table>
           <thead>
             <tr>
-              <th>Preferred</th>
-              <th>Account</th>
-              <th>Type</th>
-              <th>Institution</th>
-              <th>Currency</th>
-              <th class="te-num">Transactions</th>
-              <th class="te-num">Balance</th>
-              <th class="te-num">Actions</th>
+              <th scope="col">Preferred</th>
+              <th scope="col">Account</th>
+              <th scope="col">Type</th>
+              <th scope="col">Institution</th>
+              <th scope="col">Currency</th>
+              <th scope="col" class="te-num">Transactions</th>
+              <th scope="col" class="te-num">Balance</th>
+              <th scope="col" class="te-num">Actions</th>
             </tr>
           </thead>
           <tbody>
             ${accounts.map((a) => {
               const bal = summary.byAccount[a.id];
+              const ccySpec = currencySpecForCommodity(this.ledgerState, a.currencyId);
+              const sf = smallestFractionForCommodity(this.ledgerState, a.currencyId);
               const instName = a.institutionId
                 ? (this.ledgerState.institutions[a.institutionId]?.name ?? '')
                 : '';
@@ -309,9 +349,12 @@ export class TeEntitiesView extends LitElement {
                     <button
                       type="button"
                       class="te-btn te-btn-sm"
+                      aria-label="${a.favorite
+                        ? `Remove ${a.name} from preferred accounts`
+                        : `Mark ${a.name} as preferred account`}"
                       title="Toggle preferred on Home Dashboard"
                       @click=${() =>
-                        this.emitCommand({
+                        emitLedgerCommand(this, {
                           type: 'toggle-account-favorite',
                           accountId: a.id,
                         })}
@@ -328,7 +371,7 @@ export class TeEntitiesView extends LitElement {
                     class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}"
                     style="font-weight:600"
                   >
-                    ${formatMoney(bal.nativeTotal, a.currencyId)}
+                    ${formatMoney(bal.nativeTotal, ccySpec, sf)}
                   </td>
                   <td class="te-num">
                     <button
@@ -338,6 +381,26 @@ export class TeEntitiesView extends LitElement {
                     >
                       Open Ledger
                     </button>
+                    ${bal.transactionCount === 0
+                      ? html`<button
+                          type="button"
+                          class="te-btn te-btn-danger te-btn-sm"
+                          @click=${() =>
+                            requestActionConfirmation(this, {
+                              title: 'Delete Account',
+                              message: `Delete empty account "${a.name}"?`,
+                              confirmLabel: 'Delete Account',
+                              onConfirm: () => {
+                                emitLedgerCommand(this, {
+                                  type: 'delete-account',
+                                  accountId: a.id,
+                                });
+                              },
+                            })}
+                        >
+                          Delete
+                        </button>`
+                      : nothing}
                   </td>
                 </tr>
               `;
@@ -360,16 +423,17 @@ export class TeEntitiesView extends LitElement {
           @submit=${(e: Event) => {
             e.preventDefault();
             if (!this.newName.trim()) return;
-            this.emitCommand({
+            const out = emitLedgerCommand(this, {
               type: 'upsert-institution',
               institution: { name: this.newName.trim() },
             });
-            this.newName = '';
+            if (out.ok) this.newName = '';
           }}
         >
           <input
             type="text"
             class="te-input"
+            aria-label="New institution name"
             placeholder="New bank or institution name…"
             .value=${this.newName}
             @input=${(e: Event) => {
@@ -381,10 +445,11 @@ export class TeEntitiesView extends LitElement {
         <table>
           <thead>
             <tr>
-              <th>Institution</th>
-              <th>City</th>
-              <th>Routing / Sort Code</th>
-              <th class="te-num">Linked Accounts</th>
+              <th scope="col">Institution</th>
+              <th scope="col">City</th>
+              <th scope="col">Routing / Sort Code</th>
+              <th scope="col" class="te-num">Linked Accounts</th>
+              <th scope="col" class="te-num">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -398,6 +463,26 @@ export class TeEntitiesView extends LitElement {
                   <td>${inst.city || '—'}</td>
                   <td>${inst.routingCode || '—'}</td>
                   <td class="te-num">${linked.map((a) => a.name).join(', ') || '0'}</td>
+                  <td class="te-num">
+                    <button
+                      type="button"
+                      class="te-btn te-btn-danger te-btn-sm"
+                      @click=${() =>
+                        requestActionConfirmation(this, {
+                          title: 'Delete Institution',
+                          message: `Delete institution "${inst.name}"? Linked accounts will remain intact.`,
+                          confirmLabel: 'Delete Institution',
+                          onConfirm: () => {
+                            emitLedgerCommand(this, {
+                              type: 'delete-institution',
+                              institutionId: inst.id,
+                            });
+                          },
+                        })}
+                    >
+                      Delete
+                    </button>
+                  </td>
                 </tr>
               `;
             })}
@@ -409,6 +494,8 @@ export class TeEntitiesView extends LitElement {
 
   private renderCategoriesView() {
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
+    const baseSpec = currencySpecForCommodity(this.ledgerState, summary.baseCurrencyId);
+    const baseSf = smallestFractionForCommodity(this.ledgerState, summary.baseCurrencyId);
     const categories = Object.values(this.ledgerState.accounts)
       .filter((a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type))
       .sort((a, b) =>
@@ -433,7 +520,7 @@ export class TeEntitiesView extends LitElement {
               this.newCategoryGroup === 'income'
                 ? STANDARD_ACCOUNT_IDS.income
                 : STANDARD_ACCOUNT_IDS.expense;
-            this.emitCommand({
+            const out = emitLedgerCommand(this, {
               type: 'upsert-account',
               account: {
                 name: this.newName.trim(),
@@ -445,12 +532,13 @@ export class TeEntitiesView extends LitElement {
                 favorite: false,
               },
             });
-            this.newName = '';
+            if (out.ok) this.newName = '';
           }}
         >
           <input
             type="text"
             class="te-input"
+            aria-label="New category name"
             placeholder="New category name…"
             .value=${this.newName}
             @input=${(e: Event) => {
@@ -459,29 +547,41 @@ export class TeEntitiesView extends LitElement {
           />
           <select
             class="te-select"
+            aria-label="Category group"
             .value=${this.newCategoryGroup}
             @change=${(e: Event) => {
               this.newCategoryGroup = (e.currentTarget as HTMLSelectElement).value as
                 | 'expense'
                 | 'income';
+              this.newParentCategoryId = '';
             }}
           >
-            <option value="expense">Expense</option>
-            <option value="income">Income</option>
+            <option value="expense" ?selected=${this.newCategoryGroup === 'expense'}>
+              Expense
+            </option>
+            <option value="income" ?selected=${this.newCategoryGroup === 'income'}>
+              Income
+            </option>
           </select>
           <select
             class="te-select"
+            aria-label="Parent category"
             .value=${this.newParentCategoryId}
             @change=${(e: Event) => {
               this.newParentCategoryId = (e.currentTarget as HTMLSelectElement).value;
             }}
           >
-            <option value="">Top-Level Category</option>
+            <option value="" ?selected=${!this.newParentCategoryId}>
+              Top-Level Category
+            </option>
             ${categories
               .filter((c) => c.type === this.newCategoryGroup)
               .map(
                 (c) =>
-                  html`<option value=${c.id}>
+                  html`<option
+                    value=${c.id}
+                    ?selected=${c.id === this.newParentCategoryId}
+                  >
                     ${formatAccountPath(this.ledgerState.accounts, c.id)}
                   </option>`
               )}
@@ -492,10 +592,10 @@ export class TeEntitiesView extends LitElement {
         <table>
           <thead>
             <tr>
-              <th>Category Path</th>
-              <th>Group</th>
-              <th class="te-num">Transactions</th>
-              <th class="te-num">Cumulative Total</th>
+              <th scope="col">Category Path</th>
+              <th scope="col">Group</th>
+              <th scope="col" class="te-num">Transactions</th>
+              <th scope="col" class="te-num">Cumulative Total</th>
             </tr>
           </thead>
           <tbody>
@@ -509,7 +609,7 @@ export class TeEntitiesView extends LitElement {
                   <td><span class="te-badge">${cat.type}</span></td>
                   <td class="te-num">${bal.transactionCount}</td>
                   <td class="te-num">
-                    ${formatMoney(bal.rollupBaseTotal, summary.baseCurrencyId)}
+                    ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
                   </td>
                 </tr>
               `;
@@ -524,16 +624,20 @@ export class TeEntitiesView extends LitElement {
     const payees = Object.values(this.ledgerState.payees).sort((a, b) =>
       a.name.localeCompare(b.name)
     );
-    const activeId = this.selectedPayeeId || payees[0]?.id || '';
+    const activeId =
+      this.selectedPayeeId && this.ledgerState.payees[this.selectedPayeeId]
+        ? this.selectedPayeeId
+        : (payees[0]?.id ?? '');
     const activePayee = this.ledgerState.payees[activeId];
 
     const categories = Object.values(this.ledgerState.accounts)
       .filter((a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type))
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    const matchingTxs = sortTransactionsChronologically(
-      Object.values(this.ledgerState.transactions)
-    ).filter((tx) => tx.splits.some((s) => s.payeeId === activeId));
+    const { sortedTransactions } = getLedgerIndex(this.ledgerState);
+    const matchingTxs = sortedTransactions.filter((tx) =>
+      tx.splits.some((s) => s.payeeId === activeId)
+    );
 
     return html`
       <div class="head-row">
@@ -547,17 +651,23 @@ export class TeEntitiesView extends LitElement {
             @submit=${(e: Event) => {
               e.preventDefault();
               if (!this.newName.trim()) return;
-              this.emitCommand({
+              const out = emitLedgerCommand(this, {
                 type: 'upsert-payee',
                 payee: { name: this.newName.trim() },
               });
-              this.newName = '';
+              if (out.ok) {
+                this.newName = '';
+                if (out.result.createdIds.payeeId) {
+                  this.selectedPayeeId = out.result.createdIds.payeeId;
+                }
+              }
             }}
           >
             <input
               type="text"
               class="te-input"
               style="flex:1"
+              aria-label="New payee name"
               placeholder="New payee…"
               .value=${this.newName}
               @input=${(e: Event) => {
@@ -571,10 +681,16 @@ export class TeEntitiesView extends LitElement {
               ${payees.map(
                 (p) => html`
                   <tr
-                    class=${p.id === activeId ? 'selected' : ''}
-                    style="cursor:pointer"
+                    tabindex="0"
+                    class="selectable-row ${p.id === activeId ? 'selected' : ''}"
                     @click=${() => {
                       this.selectedPayeeId = p.id;
+                    }}
+                    @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        this.selectedPayeeId = p.id;
+                      }
                     }}
                   >
                     <td><strong>${p.name}</strong></td>
@@ -595,13 +711,33 @@ export class TeEntitiesView extends LitElement {
             ? html`
                 <div class="form-bar">
                   <label>
+                    Name:
+                    <input
+                      type="text"
+                      class="te-input"
+                      .value=${activePayee.name}
+                      @change=${(e: Event) => {
+                        const nextName = (
+                          e.currentTarget as HTMLInputElement
+                        ).value.trim();
+                        if (nextName && nextName !== activePayee.name) {
+                          emitLedgerCommand(this, {
+                            type: 'upsert-payee',
+                            payee: { ...activePayee, name: nextName },
+                          });
+                        }
+                      }}
+                    />
+                  </label>
+
+                  <label>
                     Default Category:
                     <select
                       class="te-select"
                       .value=${activePayee.defaultAccountId ?? ''}
                       @change=${(e: Event) => {
                         const val = (e.currentTarget as HTMLSelectElement).value;
-                        this.emitCommand({
+                        emitLedgerCommand(this, {
                           type: 'upsert-payee',
                           payee: {
                             ...activePayee,
@@ -610,9 +746,17 @@ export class TeEntitiesView extends LitElement {
                         });
                       }}
                     >
-                      <option value="">Use last transaction</option>
+                      <option value="" ?selected=${!activePayee.defaultAccountId}>
+                        Use last transaction
+                      </option>
                       ${categories.map(
-                        (c) => html`<option value=${c.id}>${c.name}</option>`
+                        (c) =>
+                          html`<option
+                            value=${c.id}
+                            ?selected=${c.id === activePayee.defaultAccountId}
+                          >
+                            ${c.name}
+                          </option>`
                       )}
                     </select>
                   </label>
@@ -628,10 +772,20 @@ export class TeEntitiesView extends LitElement {
                         ).value;
                       }}
                     >
-                      <option value="">Select target payee…</option>
+                      <option value="" ?selected=${!this.mergeTargetPayeeId}>
+                        Select target payee…
+                      </option>
                       ${payees
                         .filter((p) => p.id !== activePayee.id)
-                        .map((p) => html`<option value=${p.id}>${p.name}</option>`)}
+                        .map(
+                          (p) =>
+                            html`<option
+                              value=${p.id}
+                              ?selected=${p.id === this.mergeTargetPayeeId}
+                            >
+                              ${p.name}
+                            </option>`
+                        )}
                     </select>
                   </label>
                   <button
@@ -641,7 +795,7 @@ export class TeEntitiesView extends LitElement {
                     @click=${() => {
                       if (!this.mergeTargetPayeeId) return;
                       const target = this.mergeTargetPayeeId;
-                      this.emitCommand({
+                      emitLedgerCommand(this, {
                         type: 'merge-payees',
                         targetPayeeId: target,
                         sourcePayeeIds: [activePayee.id],
@@ -652,26 +806,52 @@ export class TeEntitiesView extends LitElement {
                   >
                     Merge Duplicate
                   </button>
+                  <button
+                    type="button"
+                    class="te-btn te-btn-danger te-btn-sm"
+                    @click=${() =>
+                      requestActionConfirmation(this, {
+                        title: 'Delete Payee',
+                        message: `Delete payee "${activePayee.name}" and clear its payee link from ${matchingTxs.length} transaction(s)?`,
+                        confirmLabel: 'Delete Payee',
+                        onConfirm: () => {
+                          emitLedgerCommand(this, {
+                            type: 'delete-payee',
+                            payeeId: activePayee.id,
+                          });
+                          this.selectedPayeeId = '';
+                        },
+                      })}
+                  >
+                    Delete
+                  </button>
                 </div>
 
                 <table>
                   <thead>
                     <tr>
-                      <th>Date</th>
-                      <th>Account</th>
-                      <th>Memo</th>
-                      <th class="te-num">Amount</th>
+                      <th scope="col">Date</th>
+                      <th scope="col">Account</th>
+                      <th scope="col">Memo</th>
+                      <th scope="col" class="te-num">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${matchingTxs.map((tx) => {
                       const sp = tx.splits[0];
+                      const txSpec = currencySpecForCommodity(
+                        this.ledgerState,
+                        tx.commodity
+                      );
                       return html`
                         <tr>
                           <td>${tx.postDate}</td>
-                          <td>${this.ledgerState.accounts[sp.accountId]?.name ?? sp.accountId}</td>
+                          <td>
+                            ${this.ledgerState.accounts[sp.accountId]?.name ??
+                            sp.accountId}
+                          </td>
                           <td>${sp.memo || tx.memo || '—'}</td>
-                          <td class="te-num">${formatMoney(sp.value, tx.commodity)}</td>
+                          <td class="te-num">${formatMoney(sp.value, txSpec)}</td>
                         </tr>
                       `;
                     })}
@@ -686,10 +866,15 @@ export class TeEntitiesView extends LitElement {
 
   private renderTagsView() {
     const tags = Object.values(this.ledgerState.tags);
-    const activeId = this.selectedTagId || tags[0]?.id || '';
-    const matchingTxs = sortTransactionsChronologically(
-      Object.values(this.ledgerState.transactions)
-    ).filter((tx) => tx.splits.some((s) => s.tagIds.includes(activeId)));
+    const activeId =
+      this.selectedTagId && this.ledgerState.tags[this.selectedTagId]
+        ? this.selectedTagId
+        : (tags[0]?.id ?? '');
+    const activeTag = this.ledgerState.tags[activeId];
+    const { sortedTransactions } = getLedgerIndex(this.ledgerState);
+    const matchingTxs = sortedTransactions.filter((tx) =>
+      tx.splits.some((s) => s.tagIds.includes(activeId))
+    );
 
     return html`
       <div class="head-row">
@@ -702,11 +887,16 @@ export class TeEntitiesView extends LitElement {
             @submit=${(e: Event) => {
               e.preventDefault();
               if (!this.newName.trim()) return;
-              this.emitCommand({
+              const out = emitLedgerCommand(this, {
                 type: 'upsert-tag',
                 tag: { name: this.newName.trim(), color: this.newTagColor },
               });
-              this.newName = '';
+              if (out.ok) {
+                this.newName = '';
+                if (out.result.createdIds.tagId) {
+                  this.selectedTagId = out.result.createdIds.tagId;
+                }
+              }
             }}
           >
             <input
@@ -721,6 +911,7 @@ export class TeEntitiesView extends LitElement {
               type="text"
               class="te-input"
               style="flex:1"
+              aria-label="New tag name"
               placeholder="New tag name…"
               .value=${this.newName}
               @input=${(e: Event) => {
@@ -734,10 +925,16 @@ export class TeEntitiesView extends LitElement {
               ${tags.map(
                 (t) => html`
                   <tr
-                    class=${t.id === activeId ? 'selected' : ''}
-                    style="cursor:pointer"
+                    tabindex="0"
+                    class="selectable-row ${t.id === activeId ? 'selected' : ''}"
                     @click=${() => {
                       this.selectedTagId = t.id;
+                    }}
+                    @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        this.selectedTagId = t.id;
+                      }
                     }}
                   >
                     <td>
@@ -747,6 +944,28 @@ export class TeEntitiesView extends LitElement {
                       ></span>
                       <strong>${t.name}</strong>
                     </td>
+                    <td class="te-num">
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger te-btn-sm"
+                        @click=${(e: Event) => {
+                          e.stopPropagation();
+                          requestActionConfirmation(this, {
+                            title: 'Delete Tag',
+                            message: `Delete tag "${t.name}" and remove it from tagged transactions?`,
+                            confirmLabel: 'Delete Tag',
+                            onConfirm: () => {
+                              emitLedgerCommand(this, {
+                                type: 'delete-tag',
+                                tagId: t.id,
+                              });
+                            },
+                          });
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </td>
                   </tr>
                 `
               )}
@@ -755,24 +974,32 @@ export class TeEntitiesView extends LitElement {
         </div>
 
         <div class="card">
+          ${activeTag
+            ? html`
+                <div class="form-bar">
+                  <strong>Transactions tagged "${activeTag.name}" (${matchingTxs.length})</strong>
+                </div>
+              `
+            : nothing}
           <table>
             <thead>
               <tr>
-                <th>Date</th>
-                <th>Account</th>
-                <th>Memo</th>
-                <th class="te-num">Amount</th>
+                <th scope="col">Date</th>
+                <th scope="col">Account</th>
+                <th scope="col">Memo</th>
+                <th scope="col" class="te-num">Amount</th>
               </tr>
             </thead>
             <tbody>
               ${matchingTxs.map((tx) => {
                 const sp = tx.splits[0];
+                const txSpec = currencySpecForCommodity(this.ledgerState, tx.commodity);
                 return html`
                   <tr>
                     <td>${tx.postDate}</td>
                     <td>${this.ledgerState.accounts[sp.accountId]?.name ?? sp.accountId}</td>
                     <td>${sp.memo || tx.memo || '—'}</td>
-                    <td class="te-num">${formatMoney(sp.value, tx.commodity)}</td>
+                    <td class="te-num">${formatMoney(sp.value, txSpec)}</td>
                   </tr>
                 `;
               })}

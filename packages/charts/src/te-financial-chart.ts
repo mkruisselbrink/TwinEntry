@@ -98,8 +98,11 @@ export class TeFinancialChart extends LitElement {
         transition: opacity 120ms ease;
       }
 
-      .hit-target:hover {
+      .hit-target:hover,
+      .hit-target:focus-visible {
         opacity: 0.84;
+        outline: 2px solid var(--_te-accent);
+        outline-offset: 2px;
       }
 
       .hud-pill {
@@ -167,6 +170,13 @@ export class TeFinancialChart extends LitElement {
         composed: true,
       })
     );
+  }
+
+  private handleSvgItemKeyDown(ev: KeyboardEvent, item: ChartDatum): void {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      this.emitDrilldown(item);
+    }
   }
 
   private renderCategoryBars() {
@@ -281,10 +291,19 @@ export class TeFinancialChart extends LitElement {
             return svg`
               <g
                 class="hit-target"
+                tabindex="0"
+                role="button"
+                aria-label="${d.label}: ${d.formattedPrimary}${d.formattedSecondary
+                  ? `, ${d.formattedSecondary}`
+                  : ''}${d.formattedNet ? `, Net ${d.formattedNet}` : ''}"
                 @mouseenter=${() => {
                   this.hoveredIndex = i;
                 }}
+                @focus=${() => {
+                  this.hoveredIndex = i;
+                }}
                 @click=${() => this.emitDrilldown(d)}
+                @keydown=${(e: KeyboardEvent) => this.handleSvgItemKeyDown(e, d)}
               >
                 <rect
                   x=${cx - barW - 2}
@@ -325,10 +344,19 @@ export class TeFinancialChart extends LitElement {
           return svg`
             <g
               class="hit-target"
+              tabindex="0"
+              role="button"
+              aria-label="${d.label}: ${d.formattedPrimary}${d.formattedSecondary
+                ? `, ${d.formattedSecondary}`
+                : ''}${d.formattedNet ? `, Net ${d.formattedNet}` : ''}"
               @mouseenter=${() => {
                 this.hoveredIndex = i;
               }}
+              @focus=${() => {
+                this.hoveredIndex = i;
+              }}
               @click=${() => this.emitDrilldown(d)}
+              @keydown=${(e: KeyboardEvent) => this.handleSvgItemKeyDown(e, d)}
             >
               <rect
                 x=${cx - barW / 2}

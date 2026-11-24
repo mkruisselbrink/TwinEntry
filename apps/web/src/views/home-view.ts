@@ -3,7 +3,7 @@
 
 /**
  * KMyMoney-inspired Home Dashboard (`<te-home-view>`):
- * 1. Upcoming & Overdue Scheduled Payments (with 1-click Enter / Skip),
+ * 1. Upcoming & Overdue Scheduled Payments (`<te-upcoming-occurrences>`),
  * 2. Payment & Favorite Accounts quick-access table,
  * 3. Assets & Liabilities + Net Worth summary in base currency.
  */
@@ -11,19 +11,21 @@
 import {
   accountGroupForType,
   computeAccountBalances,
+  currencySpecForCommodity,
   formatMoney,
   getUpcomingScheduleOccurrences,
   isNegativeRational,
   isPaymentAccountType,
   isStandardRootAccountId,
+  smallestFractionForCommodity,
   type Account,
   type IsoDate,
   type LedgerState,
-  type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import '../components/te-upcoming-occurrences.js';
 
 @customElement('te-home-view')
 export class TeHomeView extends LitElement {
@@ -152,6 +154,12 @@ export class TeHomeView extends LitElement {
         text-decoration: underline;
       }
 
+      .acct-link:focus-visible {
+        outline: 2px solid var(--_te-accent);
+        outline-offset: 2px;
+        border-radius: 2px;
+      }
+
       .nw-columns {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
@@ -184,12 +192,6 @@ export class TeHomeView extends LitElement {
         font-size: 13px;
         font-weight: 700;
       }
-
-      .actions-cell {
-        display: flex;
-        justify-content: flex-end;
-        gap: 6px;
-      }
     `,
   ];
 
@@ -197,16 +199,20 @@ export class TeHomeView extends LitElement {
   public ledgerState!: LedgerState;
 
   @property({ type: String })
-  public referenceDate: IsoDate = '2026-04-15';
+  public referenceDate: IsoDate = '';
 
-  private emitOpenAccount(accountId: string): void {
-    this.dispatchEvent(
-      new CustomEvent('open-account-ledger', {
-        detail: { accountId },
-        bubbles: true,
-        composed: true,
-      })
-    );
+  private activateAccount(acct: Account): void {
+    if (acct.type === 'investment') {
+      this.emitNavigate('investments');
+    } else {
+      this.dispatchEvent(
+        new CustomEvent('open-account-ledger', {
+          detail: { accountId: acct.id },
+          bubbles: true,
+          composed: true,
+        })
+      );
+    }
   }
 
   private emitNavigate(view: string): void {
@@ -219,40 +225,13 @@ export class TeHomeView extends LitElement {
     );
   }
 
-  private emitEnterSchedule(occ: UpcomingScheduleOccurrence): void {
-    this.dispatchEvent(
-      new CustomEvent('enter-schedule', {
-        detail: occ,
-        bubbles: true,
-        composed: true,
-      })
-    );
-  }
-
-  private emitSkipSchedule(occ: UpcomingScheduleOccurrence): void {
-    this.dispatchEvent(
-      new CustomEvent('skip-schedule', {
-        detail: occ,
-        bubbles: true,
-        composed: true,
-      })
-    );
-  }
-
-  private smallestFractionFor(commodityId: string): number {
-    return (
-      this.ledgerState.currencies[commodityId]?.smallestAccountFraction ??
-      this.ledgerState.securities[commodityId]?.smallestAccountFraction ??
-      100
-    );
-  }
-
   protected render() {
     if (!this.ledgerState) return nothing;
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
     const baseCcy = summary.baseCurrencyId;
-    const baseSf = this.smallestFractionFor(baseCcy);
+    const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
+    const baseSf = smallestFractionForCommodity(this.ledgerState, baseCcy);
 
     const upcoming = getUpcomingScheduleOccurrences(this.ledgerState, this.referenceDate, 30);
     const overdueCount = upcoming.filter((u) => u.isOverdue).length;
@@ -284,15 +263,23 @@ export class TeHomeView extends LitElement {
           <div class="kpi-card">
             <div class="kpi-label">Net Worth (${baseCcy})</div>
             <div class="kpi-value ${isNegativeRational(summary.netWorth) ? 'te-neg' : 'te-pos'}">
-              ${formatMoney(summary.netWorth, baseCcy, baseSf)}
+              ${formatMoney(summary.netWorth, baseSpec, baseSf)}
             </div>
-            <div class="kpi-sub">As of ${this.referenceDate}</div>
+            <div class="kpi-sub">
+              As of ${this.referenceDate}
+              ${summary.unpricedAccountIds.length > 0
+                ? html` ·
+                    <span class="te-badge te-badge-warn">
+                      ${summary.unpricedAccountIds.length} unpriced
+                    </span>`
+                : nothing}
+            </div>
           </div>
 
           <div class="kpi-card">
             <div class="kpi-label">Total Assets</div>
             <div class="kpi-value te-pos">
-              ${formatMoney(summary.totalAssets, baseCcy, baseSf)}
+              ${formatMoney(summary.totalAssets, baseSpec, baseSf)}
             </div>
             <div class="kpi-sub">${assetAccounts.length} active asset accounts</div>
           </div>
@@ -300,7 +287,7 @@ export class TeHomeView extends LitElement {
           <div class="kpi-card">
             <div class="kpi-label">Total Liabilities</div>
             <div class="kpi-value te-neg">
-              ${formatMoney(summary.totalLiabilities, baseCcy, baseSf)}
+              ${formatMoney(summary.totalLiabilities, baseSpec, baseSf)}
             </div>
             <div class="kpi-sub">${liabilityAccounts.length} active credit & loan accounts</div>
           </div>
@@ -321,7 +308,6 @@ export class TeHomeView extends LitElement {
           </div>
         </div>
 
-        <!-- 1. Upcoming & Overdue Scheduled Payments -->
         <section class="card" data-doc-region="home-schedules">
           <div class="card-head">
             <h2 class="card-title">Upcoming & Overdue Scheduled Payments</h2>
@@ -333,87 +319,15 @@ export class TeHomeView extends LitElement {
               Manage Schedules
             </button>
           </div>
-          ${upcoming.length === 0
-            ? html`<div style="padding:18px;color:var(--_te-text-muted);font-size:12px">
-                No scheduled transactions due in the next 30 days.
-              </div>`
-            : html`
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Due Date</th>
-                      <th>Status</th>
-                      <th>Schedule / Payee</th>
-                      <th>Account</th>
-                      <th class="te-num">Amount</th>
-                      <th class="te-num">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${upcoming.map((occ) => {
-                      const acctName =
-                        this.ledgerState.accounts[occ.primaryAccountId]?.name ??
-                        occ.primaryAccountId;
-                      const sf = this.smallestFractionFor(occ.currencyId);
-                      const statusBadge = occ.isOverdue
-                        ? html`<span class="te-badge te-badge-danger">
-                              Overdue ${Math.abs(occ.daysFromReference)}d
-                            </span>
-                            ${occ.overdueCount > 1
-                              ? html`<span class="te-badge te-badge-warn">
-                                  ${occ.overdueCount} transactions
-                                </span>`
-                              : nothing}`
-                        : occ.daysFromReference === 0
-                          ? html`<span class="te-badge te-badge-warn">Due today</span>`
-                          : html`<span class="te-badge">In ${occ.daysFromReference}d</span>`;
-
-                      return html`
-                        <tr>
-                          <td class="te-num" style="text-align:left">${occ.adjustedDueDate}</td>
-                          <td>${statusBadge}</td>
-                          <td>
-                            <strong>${occ.name}</strong>
-                            ${occ.payeeName
-                              ? html`<span style="color:var(--_te-text-muted)">
-                                  · ${occ.payeeName}
-                                </span>`
-                              : nothing}
-                          </td>
-                          <td>${acctName}</td>
-                          <td
-                            class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}"
-                          >
-                            ${formatMoney(occ.amount, occ.currencyId, sf)}
-                          </td>
-                          <td>
-                            <div class="actions-cell">
-                              <button
-                                type="button"
-                                class="te-btn te-btn-primary te-btn-sm"
-                                data-testid="home-enter-schedule-${occ.scheduleId}"
-                                @click=${() => this.emitEnterSchedule(occ)}
-                              >
-                                Enter
-                              </button>
-                              <button
-                                type="button"
-                                class="te-btn te-btn-sm"
-                                @click=${() => this.emitSkipSchedule(occ)}
-                              >
-                                Skip
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      `;
-                    })}
-                  </tbody>
-                </table>
-              `}
+          <te-upcoming-occurrences
+            .ledgerState=${this.ledgerState}
+            .occurrences=${upcoming}
+            enterButtonLabel="Enter"
+            enterTestIdPrefix="home-enter-schedule-"
+            emptyMessage="No scheduled transactions due in the next 30 days."
+          ></te-upcoming-occurrences>
         </section>
 
-        <!-- 2. Payment & Favorite Accounts -->
         <section class="card" data-doc-region="home-accounts">
           <div class="card-head">
             <h2 class="card-title">Payment & Preferred Accounts</h2>
@@ -428,36 +342,48 @@ export class TeHomeView extends LitElement {
           <table>
             <thead>
               <tr>
-                <th>Account</th>
-                <th>Institution</th>
-                <th>Last Reconciled</th>
-                <th class="te-num">Cleared</th>
-                <th class="te-num">Current Balance</th>
+                <th scope="col">Account</th>
+                <th scope="col">Institution</th>
+                <th scope="col">Last Reconciled</th>
+                <th scope="col" class="te-num">Cleared</th>
+                <th scope="col" class="te-num">Current Balance</th>
               </tr>
             </thead>
             <tbody>
               ${paymentAndFavorites.map((acct) => {
                 const bal = summary.byAccount[acct.id];
-                const sf = this.smallestFractionFor(acct.currencyId);
+                const acctSpec = currencySpecForCommodity(
+                  this.ledgerState,
+                  acct.currencyId
+                );
+                const sf = smallestFractionForCommodity(
+                  this.ledgerState,
+                  acct.currencyId
+                );
                 const displayVal =
                   acct.type === 'investment' ? bal.rollupBaseTotal : bal.nativeTotal;
-                const displayCcy = acct.type === 'investment' ? baseCcy : acct.currencyId;
+                const displaySpec = acct.type === 'investment' ? baseSpec : acctSpec;
+                const displaySf = acct.type === 'investment' ? baseSf : sf;
                 const instName = acct.institutionId
                   ? (this.ledgerState.institutions[acct.institutionId]?.name ?? '')
                   : '';
 
                 return html`
-                  <tr
-                    class="clickable-row"
-                    @click=${() =>
-                      acct.type === 'investment'
-                        ? this.emitNavigate('investments')
-                        : this.emitOpenAccount(acct.id)}
-                  >
+                  <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
                     <td>
-                      <button type="button" class="acct-link">
+                      <button
+                        type="button"
+                        class="acct-link"
+                        @click=${(e: Event) => {
+                          e.stopPropagation();
+                          this.activateAccount(acct);
+                        }}
+                      >
                         ${acct.favorite ? '★ ' : ''}${acct.name}
                       </button>
+                      ${bal.unpriced
+                        ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
+                        : nothing}
                     </td>
                     <td style="color:var(--_te-text-muted)">${instName || '—'}</td>
                     <td style="color:var(--_te-text-muted)">
@@ -466,13 +392,13 @@ export class TeHomeView extends LitElement {
                     <td class="te-num">
                       ${acct.type === 'investment'
                         ? '—'
-                        : formatMoney(bal.nativeCleared, acct.currencyId, sf)}
+                        : formatMoney(bal.nativeCleared, acctSpec, sf)}
                     </td>
                     <td
                       class="te-num ${isNegativeRational(displayVal) ? 'te-neg' : ''}"
                       style="font-weight:600"
                     >
-                      ${formatMoney(displayVal, displayCcy, this.smallestFractionFor(displayCcy))}
+                      ${formatMoney(displayVal, displaySpec, displaySf)}
                     </td>
                   </tr>
                 `;
@@ -481,7 +407,6 @@ export class TeHomeView extends LitElement {
           </table>
         </section>
 
-        <!-- 3. Assets & Liabilities + Net Worth Summary -->
         <section class="card" data-doc-region="home-net-worth">
           <div class="card-head">
             <h2 class="card-title">Assets & Liabilities Summary</h2>
@@ -496,7 +421,7 @@ export class TeHomeView extends LitElement {
           <div class="nw-columns">
             <div class="nw-col">
               <div class="nw-col-head">
-                Assets (${formatMoney(summary.totalAssets, baseCcy, baseSf)})
+                Assets (${formatMoney(summary.totalAssets, baseSpec, baseSf)})
               </div>
               <table>
                 <tbody>
@@ -505,20 +430,30 @@ export class TeHomeView extends LitElement {
                     const val =
                       acct.type === 'investment' ? bal.rollupBaseTotal : bal.nativeTotal;
                     const ccy = acct.type === 'investment' ? baseCcy : acct.currencyId;
+                    const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
+                    const ccySf = smallestFractionForCommodity(this.ledgerState, ccy);
                     return html`
-                      <tr
-                        class="clickable-row"
-                        @click=${() =>
-                          acct.type === 'investment'
-                            ? this.emitNavigate('investments')
-                            : this.emitOpenAccount(acct.id)}
-                      >
-                        <td>${acct.name}</td>
+                      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
+                        <td>
+                          <button
+                            type="button"
+                            class="acct-link"
+                            style="color:inherit;font-weight:500"
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              this.activateAccount(acct);
+                            }}
+                          >
+                            ${acct.name}
+                          </button>
+                        </td>
                         <td class="te-num">
-                          ${formatMoney(val, ccy, this.smallestFractionFor(ccy))}
+                          ${formatMoney(val, ccySpec, ccySf)}
                           ${ccy !== baseCcy
                             ? html`<span style="color:var(--_te-text-muted);font-size:11px">
-                                (${formatMoney(bal.baseTotal, baseCcy, baseSf)})
+                                (${bal.unpriced
+                                  ? 'unpriced'
+                                  : formatMoney(bal.baseTotal, baseSpec, baseSf)})
                               </span>`
                             : nothing}
                         </td>
@@ -531,21 +466,44 @@ export class TeHomeView extends LitElement {
 
             <div class="nw-col">
               <div class="nw-col-head">
-                Liabilities (${formatMoney(summary.totalLiabilities, baseCcy, baseSf)})
+                Liabilities (${formatMoney(summary.totalLiabilities, baseSpec, baseSf)})
               </div>
               <table>
                 <tbody>
                   ${liabilityAccounts.map((acct) => {
                     const bal = summary.byAccount[acct.id];
+                    const ccySpec = currencySpecForCommodity(
+                      this.ledgerState,
+                      acct.currencyId
+                    );
+                    const ccySf = smallestFractionForCommodity(
+                      this.ledgerState,
+                      acct.currencyId
+                    );
                     return html`
-                      <tr class="clickable-row" @click=${() => this.emitOpenAccount(acct.id)}>
-                        <td>${acct.name}</td>
+                      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
+                        <td>
+                          <button
+                            type="button"
+                            class="acct-link"
+                            style="color:inherit;font-weight:500"
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              this.activateAccount(acct);
+                            }}
+                          >
+                            ${acct.name}
+                          </button>
+                        </td>
                         <td class="te-num te-neg">
-                          ${formatMoney(
-                            bal.nativeTotal,
-                            acct.currencyId,
-                            this.smallestFractionFor(acct.currencyId)
-                          )}
+                          ${formatMoney(bal.nativeTotal, ccySpec, ccySf)}
+                          ${acct.currencyId !== baseCcy
+                            ? html`<span style="color:var(--_te-text-muted);font-size:11px">
+                                (${bal.unpriced
+                                  ? 'unpriced'
+                                  : formatMoney(bal.baseTotal, baseSpec, baseSf)})
+                              </span>`
+                            : nothing}
                         </td>
                       </tr>
                     `;
@@ -557,7 +515,7 @@ export class TeHomeView extends LitElement {
           <div class="nw-footer">
             <span>Total Net Worth (${baseCcy})</span>
             <span class="te-num ${isNegativeRational(summary.netWorth) ? 'te-neg' : 'te-pos'}">
-              ${formatMoney(summary.netWorth, baseCcy, baseSf)}
+              ${formatMoney(summary.netWorth, baseSpec, baseSf)}
             </span>
           </div>
         </section>

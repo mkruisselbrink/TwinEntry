@@ -4,7 +4,8 @@
 /**
  * Shadow-DOM-aware global keyboard shortcut router supporting Escape, Undo/Redo,
  * Save (`Cmd/Ctrl+S`), Quick Switcher (`Cmd/Ctrl+K`), and single-key bindings while
- * ignoring active form controls.
+ * ignoring active form controls and yielding `Escape` to native `<dialog>` modals
+ * whenever `onEscape` returns `false` or `undefined`.
  */
 
 export interface ShortcutEventLike {
@@ -21,7 +22,8 @@ export interface ShortcutEventLike {
 }
 
 export interface ShortcutRouterConfig {
-  readonly onEscape?: () => void;
+  /** Return `true` only when an application overlay actually consumed `Escape`. */
+  readonly onEscape?: () => boolean | void;
   readonly onUndo?: () => void;
   readonly onRedo?: () => void;
   readonly onSave?: () => void;
@@ -43,6 +45,20 @@ export function isEditableShortcutTarget(ev: ShortcutEventLike): boolean {
         return true;
       }
       if (tag === 'BUTTON' && (ev.code === 'Space' || ev.key === ' ')) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isOpenModalDialogTarget(ev: ShortcutEventLike): boolean {
+  const path = typeof ev.composedPath === 'function' ? ev.composedPath() : [];
+  const candidates = path.length > 0 ? path : ev.target ? [ev.target] : [];
+  for (const node of candidates) {
+    if (node && typeof node === 'object') {
+      const el = node as { tagName?: string; open?: boolean };
+      if ((el.tagName ?? '').toUpperCase() === 'DIALOG' && el.open) {
         return true;
       }
     }
@@ -76,10 +92,16 @@ export function dispatchKeyboardShortcut(
     return true;
   }
 
-  if (key === 'Escape' && config.onEscape) {
-    ev.preventDefault?.();
-    config.onEscape();
-    return true;
+  if (key === 'Escape') {
+    // Yield Escape to native <dialog> cancel/close handling when a modal dialog is in the event path
+    if (isOpenModalDialogTarget(ev)) {
+      return false;
+    }
+    if (config.onEscape && config.onEscape() === true) {
+      ev.preventDefault?.();
+      return true;
+    }
+    return false;
   }
 
   const inInput = isEditableShortcutTarget(ev);
