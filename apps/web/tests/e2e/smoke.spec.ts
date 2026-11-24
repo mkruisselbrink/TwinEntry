@@ -33,7 +33,11 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     const driver = new TwinEntryPageDriver(page);
     await driver.gotoDemo('', 'ledgers', '2026-04-15');
 
-    // Payee autofill populates last category & amount
+    // Open + New Transaction modal, verify Payee autofill populates last category & amount
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('transaction-modal')).toBeVisible();
+
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
     await driver.waitForUiSettled();
     await expect(page.getByTestId('entry-category-select')).toHaveValue('A000025');
@@ -43,6 +47,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByTestId('entry-memo-input').fill('Midweek groceries');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();
+    await expect(page.getByTestId('transaction-modal')).not.toBeVisible();
     await expect(page.getByText('Midweek groceries')).toBeVisible();
 
     // Reconcile statement

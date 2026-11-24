@@ -1,18 +1,18 @@
 # 02. Daily Ledger Entry, Payee Autofill & Split Transactions
 
-TwinEntry's register is designed for rapid keyboard entry without modal interruptions.
+TwinEntry's register gives your transaction history 100% of the screen while providing a labeled, keyboard-driven transaction modal on demand.
 
-![Inline Multi-Category Split Editor](./images/t02-inline-split-editor.png)
+![Transaction Modal with Multi-Category Split Editor](./images/t02-inline-split-editor.png)
 
 ---
 
-## 1. Fast Keyboard Entry
+## 1. Fast Keyboard Entry & Editing
 
 1. Open **Ledgers** from the left navigation rail (or click any account on **Home**).
-2. In the bottom entry bar, focus **Date** and use `+` / `-` to step days or press `T` for today's date.
-3. Press `Tab` to reach **Payee** and start typing an existing payee name — TwinEntry automatically fills the category and previous amount from your most recent transaction with that payee.
-4. Type an amount in **Decrease** (money leaving the account / credit card charge) or **Increase** (deposit / credit card payment). You can enter arithmetic expressions directly, such as `48.20 + 12.50` or `150 / 3`.
-5. Press `Enter` (or click **`Enter`**) to record the balanced double-entry transaction.
+2. Click **`+ New Transaction`** or press **`N`** to open the transaction dialog (or double-click / press **`Enter`** on an existing row to edit it).
+3. In **Payee**, start typing an existing payee name — TwinEntry automatically fills the category and previous amount from your most recent transaction with that payee (`Shift + Tab` reaches **Date**, where `+` / `-` steps days and `T` jumps to today).
+4. Type an amount in **Payment / Decrease** (money leaving the account / credit card charge) or **Deposit / Increase** (deposit / credit card payment). You can enter arithmetic expressions directly, such as `48.20 + 12.50` or `150 / 3`.
+5. Click **`Enter Transaction`** (or **`Save & New`** to keep the dialog open on the same date for rapid batch entry). Press **`Esc`** or click **`Cancel`** at any time to discard unsaved changes.
 
 ---
 
@@ -20,7 +20,7 @@ TwinEntry's register is designed for rapid keyboard entry without modal interrup
 
 When a single receipt spans multiple expense categories (for example, groceries plus household supplies):
 
-1. Enter the total receipt amount in **Decrease** (for example `248.60`).
-2. Click **`Splits`** next to the Category selector to open the inline **Split Lines** panel.
+1. Enter the total receipt amount in **Payment / Decrease** (for example `248.60`).
+2. Click **`Split Lines…`** above the Category selector to open the labeled **Split Lines** table.
 3. Choose the first category and enter its portion (`184.20`). The **Unassigned** badge updates live (`$64.40`).
-4. On the second split line, select the second category and click **`Remainder`** to fill the exact remaining balance automatically, then click **`Enter`**.
+4. On the second split line, select the second category and click **`Remainder`** to fill the exact remaining balance automatically, then click **`Enter Transaction`**.

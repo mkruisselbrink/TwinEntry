@@ -95,6 +95,9 @@ export class TeModal extends LitElement {
   @property({ type: String })
   public dialogTestId = '';
 
+  @property({ type: String })
+  public docRegion = '';
+
   private readonly titleId = `te-modal-title-${++nextModalInstanceId}`;
   private pressedOutside = false;
 
@@ -163,6 +166,7 @@ export class TeModal extends LitElement {
         closedby="any"
         aria-labelledby=${this.titleId}
         data-testid=${this.dialogTestId || nothing}
+        data-doc-region=${this.docRegion || nothing}
         style="--te-modal-max-width:${this.maxWidth}"
         @close=${this.handleNativeClose}
         @pointerdown=${this.handlePointerDown}

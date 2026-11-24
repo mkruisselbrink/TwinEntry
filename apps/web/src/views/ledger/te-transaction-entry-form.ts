@@ -2,23 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Keyboard-first inline Double-Entry Transaction Form (`<te-transaction-entry-form>`)
- * supporting Payee autofill, two-way Multi-Currency FX conversion, inline Split Editor,
- * counter-split-preserving edits (`buildTransactionFromDraft`), and error-safe dispatch.
+ * Modal Double-Entry Transaction Dialog (`<te-transaction-entry-form>`) with persistent
+ * field labels, Payee autofill, two-way Multi-Currency FX conversion, inline Split Editor,
+ * counter-split-preserving edits (`buildTransactionFromDraft`), `Save & New` batch entry,
+ * and explicit `Cancel` (`Esc`) / `Delete` actions.
  */
 
 import {
+  STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
   absRational,
   addDaysIso,
   addRational,
+  buildAccountHierarchyRows,
   buildTransactionFromDraft,
   decimalsForSmallestFraction,
   divRational,
   findExchangeRate,
   findPayeeAutofillTemplate,
   findPayeeByName,
-  formatAccountPath,
   formatDecimal,
   isCategoryAccountType,
   isNegativeRational,
@@ -36,6 +38,7 @@ import {
   type LedgerState,
   type Rational,
 } from '@twinentry/core';
+import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -52,48 +55,111 @@ export class TeTransactionEntryForm extends LitElement {
     teTokensCss,
     css`
       :host {
-        display: block;
+        display: contents;
       }
 
-      .entry-card {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border-strong);
-        border-radius: var(--_te-radius-md);
-        padding: 10px;
+      .tx-form {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 12px;
       }
 
-      .entry-grid {
+      .row-grid-top {
         display: grid;
-        grid-template-columns: 118px 68px minmax(130px, 1.2fr) minmax(150px, 1.4fr) 115px minmax(110px, 1fr) 96px 96px auto;
-        gap: 6px;
-        align-items: center;
+        grid-template-columns: 145px 110px minmax(200px, 1fr);
+        gap: 10px;
+        align-items: end;
       }
 
-      @media (max-width: 1180px) {
-        .entry-grid {
-          grid-template-columns: repeat(4, minmax(110px, 1fr));
+      .row-grid-mid {
+        display: grid;
+        grid-template-columns: minmax(220px, 1.5fr) 138px 138px;
+        gap: 10px;
+        align-items: end;
+      }
+
+      .row-grid-bot {
+        display: grid;
+        grid-template-columns: 180px minmax(220px, 1fr);
+        gap: 10px;
+        align-items: end;
+      }
+
+      @media (max-width: 660px) {
+        .row-grid-top,
+        .row-grid-mid,
+        .row-grid-bot {
+          grid-template-columns: 1fr;
         }
       }
 
-      .fx-bar {
+      .field {
         display: flex;
-        flex-wrap: wrap;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .field-head {
+        display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .field-label {
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--_te-text-muted);
+      }
+
+      .field-hint {
+        font-size: 10px;
+        color: var(--_te-text-muted);
+      }
+
+      .fx-bar {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
         gap: 10px;
-        padding: 8px 10px;
+        align-items: end;
+        padding: 10px 12px;
         border-radius: var(--_te-radius-sm);
         background: var(--_te-bg-subtle);
         border: 1px solid var(--_te-border);
         font-size: 12px;
       }
 
+      .fx-title {
+        grid-column: 1 / -1;
+        font-weight: 700;
+        font-size: 12px;
+      }
+
       .error-msg {
+        padding: 8px 10px;
+        border-radius: var(--_te-radius-sm);
+        background: color-mix(in srgb, var(--_te-negative) 12%, var(--_te-bg-surface));
+        border: 1px solid var(--_te-negative);
         font-size: 12px;
         color: var(--_te-negative);
         font-weight: 500;
+      }
+
+      .modal-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 10px;
+        border-top: 1px solid var(--_te-border);
+      }
+
+      .footer-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
       }
     `,
   ];
@@ -106,6 +172,9 @@ export class TeTransactionEntryForm extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
+
+  @state()
+  private open = false;
 
   @state()
   private editingTransactionId: string | null = null;
@@ -152,18 +221,20 @@ export class TeTransactionEntryForm extends LitElement {
   @state()
   private formError = '';
 
-  protected willUpdate(changed: PropertyValues<this>): void {
+  protected willUpdate(changed: PropertyValues): void {
     if (!this.entryDate && this.referenceDate) {
       this.entryDate = this.referenceDate;
     }
-    if (changed.has('account') && changed.get('account')?.id !== undefined) {
-      this.resetForm();
+    if (changed.has('account') && this.open) {
+      this.closeModal();
     }
   }
 
-  public resetForm(): void {
+  public resetFields(preserveDate: boolean = false): void {
     this.editingTransactionId = null;
-    this.entryDate = this.referenceDate;
+    if (!preserveDate || !this.entryDate) {
+      this.entryDate = this.referenceDate;
+    }
     this.entryNumber = '';
     this.entryPayeeName = '';
     this.entryCounterAccountId = '';
@@ -176,6 +247,33 @@ export class TeTransactionEntryForm extends LitElement {
     this.splitMode = false;
     this.draftSplits = [];
     this.formError = '';
+  }
+
+  public openNew(): void {
+    this.resetFields(false);
+    this.open = true;
+    this.focusPrimaryField();
+  }
+
+  public openEdit(transactionId: string): void {
+    this.loadTransaction(transactionId);
+    this.open = true;
+    this.focusPrimaryField();
+  }
+
+  public closeModal(): void {
+    this.open = false;
+    this.resetFields(false);
+  }
+
+  private focusPrimaryField(): void {
+    queueMicrotask(() => {
+      void this.updateComplete.then(() => {
+        this.renderRoot
+          .querySelector<HTMLInputElement>('[data-testid="entry-payee-input"]')
+          ?.focus();
+      });
+    });
   }
 
   public loadTransaction(transactionId: string): void {
@@ -238,7 +336,7 @@ export class TeTransactionEntryForm extends LitElement {
           fxTargetSharesInput:
             targetAcct && targetAcct.currencyId !== this.account.currencyId
               ? formatDecimal(absRational(o.shares), targetDecimals, {
-                  groupThousands: false,
+                   groupThousands: false,
                 })
               : '',
         };
@@ -483,13 +581,12 @@ export class TeTransactionEntryForm extends LitElement {
     }
   }
 
-  private handleSubmit(ev: Event): void {
-    ev.preventDefault();
+  private submitTransaction(keepOpenForAnother: boolean): void {
     this.formError = '';
 
     const signedPrimary = this.parsedPrimarySignedAmount();
     if (!signedPrimary || signedPrimary.num === 0n) {
-      this.formError = 'Enter a Decrease or Increase amount.';
+      this.formError = 'Enter a Payment / Decrease or Deposit / Increase amount.';
       return;
     }
 
@@ -513,10 +610,10 @@ export class TeTransactionEntryForm extends LitElement {
           return;
         }
         const expOut = r.decreaseInput.trim()
-          ? parseAmountExpression(r.decreaseInput)
+          ? parseAmountExpression(rowOrEmpty(r.decreaseInput))
           : null;
         const incIn = r.increaseInput.trim()
-          ? parseAmountExpression(r.increaseInput)
+          ? parseAmountExpression(rowOrEmpty(r.increaseInput))
           : null;
         const rowVal =
           expOut && incIn
@@ -583,7 +680,12 @@ export class TeTransactionEntryForm extends LitElement {
         return;
       }
 
-      this.resetForm();
+      if (keepOpenForAnother) {
+        this.resetFields(true);
+        this.focusPrimaryField();
+      } else {
+        this.closeModal();
+      }
     } catch (err) {
       this.formError = err instanceof Error ? err.message : String(err);
     }
@@ -593,21 +695,28 @@ export class TeTransactionEntryForm extends LitElement {
     if (!this.ledgerState || !this.account) return nothing;
     const ccy = this.account.currencyId;
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
+    const isCategoryAcct = isCategoryAccountType(this.account.type);
 
-    const selectableAccounts = Object.values(this.ledgerState.accounts)
-      .filter(
-        (a) =>
-          !isStandardRootAccountId(a.id) && a.id !== this.account.id && !a.closed
-      )
-      .sort((a, b) =>
-        isCategoryAccountType(a.type) !== isCategoryAccountType(b.type)
-          ? isCategoryAccountType(a.type)
-            ? -1
-            : 1
-          : formatAccountPath(this.ledgerState.accounts, a.id).localeCompare(
-              formatAccountPath(this.ledgerState.accounts, b.id)
-            )
-      );
+    const categoryTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: [STANDARD_ACCOUNT_IDS.expense, STANDARD_ACCOUNT_IDS.income],
+      includeRootNodes: false,
+      includeClosed: false,
+      filterAccount: (a) => a.id !== this.account.id,
+    });
+    const transferTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: [
+        STANDARD_ACCOUNT_IDS.asset,
+        STANDARD_ACCOUNT_IDS.liability,
+        STANDARD_ACCOUNT_IDS.equity,
+      ],
+      includeRootNodes: false,
+      includeClosed: false,
+      filterAccount: (a) => a.id !== this.account.id,
+    });
+
+    const selectableAccounts = Object.values(this.ledgerState.accounts).filter(
+      (a) => !isStandardRootAccountId(a.id) && a.id !== this.account.id && !a.closed
+    );
 
     const counterAcct = this.entryCounterAccountId
       ? this.ledgerState.accounts[this.entryCounterAccountId]
@@ -615,282 +724,397 @@ export class TeTransactionEntryForm extends LitElement {
     const isCrossCurrency =
       !this.splitMode && Boolean(counterAcct && counterAcct.currencyId !== ccy);
 
+    const modalTitle = this.editingTransactionId
+      ? `Edit Transaction — ${this.account.name} (${ccy})`
+      : `New Transaction — ${this.account.name} (${ccy})`;
+
+    const decreaseLabel = isCategoryAcct
+      ? `Income / Credit (${ccy})`
+      : `Payment / Decrease (${ccy})`;
+    const increaseLabel = isCategoryAcct
+      ? `Expense / Debit (${ccy})`
+      : `Deposit / Increase (${ccy})`;
+
     return html`
-      <form
-        class="entry-card"
-        data-doc-region="ledger-entry-bar"
-        @submit=${(e: Event) => this.handleSubmit(e)}
+      <te-modal
+        .open=${this.open}
+        .modalTitle=${modalTitle}
+        maxWidth="760px"
+        dialogTestId="transaction-modal"
+        docRegion="ledger-entry-bar"
+        @close-modal=${() => this.closeModal()}
       >
-        <div class="entry-grid">
-          <input
-            type="date"
-            class="te-input"
-            aria-label="Transaction date"
-            data-testid="entry-date-input"
-            .value=${this.entryDate}
-            @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}
-            @input=${(e: Event) => {
-              this.entryDate = (e.currentTarget as HTMLInputElement).value;
-            }}
-          />
-
-          <input
-            type="text"
-            class="te-input"
-            placeholder="No."
-            aria-label="Check or reference number"
-            .value=${this.entryNumber}
-            @input=${(e: Event) => {
-              this.entryNumber = (e.currentTarget as HTMLInputElement).value;
-            }}
-          />
-
-          <div>
-            <input
-              type="text"
-              class="te-input"
-              style="width:100%"
-              list="payees-list-${this.account.id}"
-              placeholder="Payee (autofills last)"
-              aria-label="Payee"
-              data-testid="entry-payee-input"
-              .value=${this.entryPayeeName}
-              @input=${(e: Event) =>
-                this.handlePayeeInput((e.currentTarget as HTMLInputElement).value)}
-            />
-            <datalist id="payees-list-${this.account.id}">
-              ${Object.values(this.ledgerState.payees).map(
-                (p) => html`<option value=${p.name}></option>`
-              )}
-            </datalist>
-          </div>
-
-          <div style="display:flex;gap:4px">
-            <select
-              class="te-select"
-              style="flex:1;min-width:0"
-              aria-label="Category or transfer account"
-              data-testid="entry-category-select"
-              ?disabled=${this.splitMode}
-              .value=${this.entryCounterAccountId}
-              @change=${(e: Event) => {
-                const v = (e.currentTarget as HTMLSelectElement).value;
-                this.entryCounterAccountId = v;
-                this.prefillFxIfCrossCurrency(v);
-              }}
-            >
-              <option value="" ?selected=${!this.entryCounterAccountId}>
-                ${this.splitMode
-                  ? `Split (${this.draftSplits.length} rows)`
-                  : 'Category / Transfer…'}
-              </option>
-              ${selectableAccounts.map(
-                (c) =>
-                  html`<option
-                    value=${c.id}
-                    ?selected=${c.id === this.entryCounterAccountId}
-                  >
-                    ${formatAccountPath(this.ledgerState.accounts, c.id)}
-                    ${c.currencyId !== ccy ? ` (${c.currencyId})` : ''}
-                  </option>`
-              )}
-            </select>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              title="Toggle multi-category split editor"
-              data-testid="toggle-splits-btn"
-              @click=${() => this.toggleSplitEditor()}
-            >
-              Splits
-            </button>
-          </div>
-
-          <select
-            class="te-select"
-            aria-label="Tag"
-            .value=${this.entryTagId}
-            @change=${(e: Event) => {
-              this.entryTagId = (e.currentTarget as HTMLSelectElement).value;
-            }}
-          >
-            <option value="" ?selected=${!this.entryTagId}>No Tag</option>
-            ${Object.values(this.ledgerState.tags).map(
-              (t) =>
-                html`<option value=${t.id} ?selected=${t.id === this.entryTagId}>
-                  ${t.name}
-                </option>`
-            )}
-          </select>
-
-          <input
-            type="text"
-            class="te-input"
-            placeholder="Memo"
-            aria-label="Memo"
-            data-testid="entry-memo-input"
-            .value=${this.entryMemo}
-            @input=${(e: Event) => {
-              this.entryMemo = (e.currentTarget as HTMLInputElement).value;
-            }}
-          />
-
-          <input
-            type="text"
-            class="te-input te-num"
-            placeholder="Decrease"
-            aria-label="Decrease amount"
-            data-testid="entry-decrease-input"
-            .value=${this.entryDecrease}
-            @input=${(e: Event) => {
-              this.entryDecrease = (e.currentTarget as HTMLInputElement).value;
-              if (this.entryDecrease.trim()) this.entryIncrease = '';
-              this.syncFxTargetFromRate();
-            }}
-          />
-
-          <input
-            type="text"
-            class="te-input te-num"
-            placeholder="Increase"
-            aria-label="Increase amount"
-            data-testid="entry-increase-input"
-            .value=${this.entryIncrease}
-            @input=${(e: Event) => {
-              this.entryIncrease = (e.currentTarget as HTMLInputElement).value;
-              if (this.entryIncrease.trim()) this.entryDecrease = '';
-              this.syncFxTargetFromRate();
-            }}
-          />
-
-          <div style="display:flex;gap:4px">
-            <button
-              type="submit"
-              class="te-btn te-btn-primary"
-              data-testid="entry-save-btn"
-            >
-              ${this.editingTransactionId ? 'Update' : 'Enter'}
-            </button>
-            ${this.editingTransactionId
-              ? html`
-                  <button
-                    type="button"
-                    class="te-btn te-btn-danger te-btn-sm"
-                    @click=${() => {
-                      const txId = this.editingTransactionId;
-                      if (!txId) return;
-                      requestActionConfirmation(this, {
-                        title: 'Delete Transaction',
-                        message:
-                          'Delete this transaction and remove all of its splits from the ledger?',
-                        confirmLabel: 'Delete Transaction',
-                        onConfirm: () => {
-                          const out = emitLedgerCommand(this, {
-                            type: 'delete-transaction',
-                            transactionId: txId,
-                          });
-                          if (out.ok) this.resetForm();
-                        },
-                      });
-                    }}
-                  >
-                    Del
-                  </button>
-                `
-              : nothing}
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.resetForm()}
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-
-        ${isCrossCurrency && counterAcct
-          ? html`
-              <div class="fx-bar" data-doc-region="fx-converter">
-                <strong>
-                  Currency Conversion (${ccy} → ${counterAcct.currencyId}):
-                </strong>
-                <label>
-                  Amount in ${counterAcct.currencyId}:
-                  <input
-                    type="text"
-                    class="te-input te-num"
-                    style="width:105px"
-                    .value=${this.fxTargetAmountInput}
-                    @input=${(e: Event) => {
-                      this.fxTargetAmountInput = (
-                        e.currentTarget as HTMLInputElement
-                      ).value;
-                      const t = parseAmountExpression(this.fxTargetAmountInput);
-                      const p = this.parsedPrimaryMagnitude();
-                      if (t && p && p.num > 0n) {
-                        this.fxRateInput = formatDecimal(
-                          divRational(absRational(t), p),
-                          4,
-                          { groupThousands: false }
-                        );
-                      }
-                    }}
-                  />
-                </label>
-                <label>
-                  Exchange Rate (1 ${ccy} = X ${counterAcct.currencyId}):
-                  <input
-                    type="text"
-                    class="te-input te-num"
-                    style="width:95px"
-                    .value=${this.fxRateInput}
-                    @input=${(e: Event) => {
-                      this.fxRateInput = (e.currentTarget as HTMLInputElement).value;
-                      this.syncFxTargetFromRate();
-                    }}
-                  />
-                </label>
-                <label style="display:inline-flex;align-items:center;gap:4px">
-                  <input
-                    type="checkbox"
-                    .checked=${this.saveFxToPriceTable}
-                    @change=${(e: Event) => {
-                      this.saveFxToPriceTable = (
-                        e.currentTarget as HTMLInputElement
-                      ).checked;
-                    }}
-                  />
-                  Save rate to Price Table
-                </label>
-              </div>
-            `
-          : nothing}
-
-        ${this.splitMode
-          ? html`
-              <te-split-editor
-                .ledgerState=${this.ledgerState}
-                .primaryCurrencyId=${ccy}
-                .smallestFraction=${sf}
-                .selectableAccounts=${selectableAccounts}
-                .rows=${this.draftSplits}
-                .unassigned=${this.computeSplitUnassigned()}
-                @splits-change=${(e: CustomEvent<{ rows: readonly DraftSplitRow[] }>) => {
-                  this.draftSplits = [...e.detail.rows];
+        <form
+          class="tx-form"
+          @submit=${(e: Event) => {
+            e.preventDefault();
+            this.submitTransaction(false);
+          }}
+        >
+          <div class="row-grid-top">
+            <label class="field">
+              <span class="field-head">
+                <span class="field-label">Date</span>
+                <span class="field-hint">+ / − / T</span>
+              </span>
+              <input
+                type="date"
+                class="te-input"
+                aria-label="Transaction date"
+                data-testid="entry-date-input"
+                .value=${this.entryDate}
+                @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}
+                @input=${(e: Event) => {
+                  this.entryDate = (e.currentTarget as HTMLInputElement).value;
                 }}
-                @fill-split-remainder=${(e: CustomEvent<{ index: number }>) => {
-                  this.fillRemainderIntoSplit(e.detail.index);
-                }}
-              ></te-split-editor>
-            `
-          : nothing}
+              />
+            </label>
 
-        ${this.formError
-          ? html`<div class="error-msg" role="alert">${this.formError}</div>`
-          : nothing}
-      </form>
+            <label class="field">
+              <span class="field-label">Number / Ref</span>
+              <input
+                type="text"
+                class="te-input"
+                placeholder="Optional #"
+                aria-label="Check or reference number"
+                .value=${this.entryNumber}
+                @input=${(e: Event) => {
+                  this.entryNumber = (e.currentTarget as HTMLInputElement).value;
+                }}
+              />
+            </label>
+
+            <div class="field">
+              <span class="field-head">
+                <label class="field-label" for="entry-payee-field">Payee</label>
+                ${!this.editingTransactionId
+                  ? html`<span class="field-hint">Autofills last category & amount</span>`
+                  : nothing}
+              </span>
+              <input
+                id="entry-payee-field"
+                type="text"
+                class="te-input"
+                style="width:100%"
+                list="payees-list-${this.account.id}"
+                placeholder="Merchant, employer, or counterparty…"
+                aria-label="Payee"
+                data-testid="entry-payee-input"
+                .value=${this.entryPayeeName}
+                @input=${(e: Event) =>
+                  this.handlePayeeInput((e.currentTarget as HTMLInputElement).value)}
+              />
+              <datalist id="payees-list-${this.account.id}">
+                ${Object.values(this.ledgerState.payees).map(
+                  (p) => html`<option value=${p.name}></option>`
+                )}
+              </datalist>
+            </div>
+          </div>
+
+          <div class="row-grid-mid">
+            <div class="field">
+              <span class="field-head">
+                <label class="field-label" for="entry-cat-field">
+                  Category or Transfer Account
+                </label>
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm ${this.splitMode ? 'te-btn-primary' : ''}"
+                  title="Toggle multi-category split lines"
+                  data-testid="toggle-splits-btn"
+                  @click=${() => this.toggleSplitEditor()}
+                >
+                  ${this.splitMode ? 'Single Category' : 'Split Lines…'}
+                </button>
+              </span>
+              <select
+                id="entry-cat-field"
+                class="te-select"
+                style="width:100%"
+                aria-label="Category or transfer account"
+                data-testid="entry-category-select"
+                ?disabled=${this.splitMode}
+                .value=${this.entryCounterAccountId}
+                @change=${(e: Event) => {
+                  const v = (e.currentTarget as HTMLSelectElement).value;
+                  this.entryCounterAccountId = v;
+                  this.prefillFxIfCrossCurrency(v);
+                }}
+              >
+                <option value="" ?selected=${!this.entryCounterAccountId}>
+                  ${this.splitMode
+                    ? `Split across ${this.draftSplits.length} lines below`
+                    : 'Select category or account…'}
+                </option>
+                <optgroup label="Categories">
+                  ${categoryTreeNodes.map(
+                    (node) =>
+                      html`<option
+                        value=${node.account.id}
+                        ?selected=${node.account.id === this.entryCounterAccountId}
+                      >
+                        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
+                        ${node.account.currencyId !== ccy
+                          ? ` (${node.account.currencyId})`
+                          : ''}
+                      </option>`
+                  )}
+                </optgroup>
+                <optgroup label="Transfer Accounts">
+                  ${transferTreeNodes.map(
+                    (node) =>
+                      html`<option
+                        value=${node.account.id}
+                        ?selected=${node.account.id === this.entryCounterAccountId}
+                      >
+                        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
+                        ${node.account.currencyId !== ccy
+                          ? ` (${node.account.currencyId})`
+                          : ''}
+                      </option>`
+                  )}
+                </optgroup>
+              </select>
+            </div>
+
+            <label class="field">
+              <span class="field-label">${decreaseLabel}</span>
+              <input
+                type="text"
+                class="te-input te-num"
+                placeholder="0.00 or 40+9.75"
+                aria-label="Decrease amount"
+                data-testid="entry-decrease-input"
+                .value=${this.entryDecrease}
+                @input=${(e: Event) => {
+                  this.entryDecrease = (e.currentTarget as HTMLInputElement).value;
+                  if (this.entryDecrease.trim()) this.entryIncrease = '';
+                  this.syncFxTargetFromRate();
+                }}
+              />
+            </label>
+
+            <label class="field">
+              <span class="field-label">${increaseLabel}</span>
+              <input
+                type="text"
+                class="te-input te-num"
+                placeholder="0.00"
+                aria-label="Increase amount"
+                data-testid="entry-increase-input"
+                .value=${this.entryIncrease}
+                @input=${(e: Event) => {
+                  this.entryIncrease = (e.currentTarget as HTMLInputElement).value;
+                  if (this.entryIncrease.trim()) this.entryDecrease = '';
+                  this.syncFxTargetFromRate();
+                }}
+              />
+            </label>
+          </div>
+
+          <div class="row-grid-bot">
+            <label class="field">
+              <span class="field-label">Tag</span>
+              <select
+                class="te-select"
+                aria-label="Tag"
+                .value=${this.entryTagId}
+                @change=${(e: Event) => {
+                  this.entryTagId = (e.currentTarget as HTMLSelectElement).value;
+                }}
+              >
+                <option value="" ?selected=${!this.entryTagId}>No Tag</option>
+                ${Object.values(this.ledgerState.tags).map(
+                  (t) =>
+                    html`<option value=${t.id} ?selected=${t.id === this.entryTagId}>
+                      ${t.name}
+                    </option>`
+                )}
+              </select>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Memo</span>
+              <input
+                type="text"
+                class="te-input"
+                placeholder="Notes or description…"
+                aria-label="Memo"
+                data-testid="entry-memo-input"
+                .value=${this.entryMemo}
+                @input=${(e: Event) => {
+                  this.entryMemo = (e.currentTarget as HTMLInputElement).value;
+                }}
+              />
+            </label>
+          </div>
+
+          ${isCrossCurrency && counterAcct
+            ? html`
+                <div class="fx-bar" data-doc-region="fx-converter">
+                  <div class="fx-title">
+                    Currency Conversion (${ccy} → ${counterAcct.currencyId})
+                  </div>
+                  <label class="field">
+                    <span class="field-label">
+                      Converted Amount (${counterAcct.currencyId})
+                    </span>
+                    <input
+                      type="text"
+                      class="te-input te-num"
+                      .value=${this.fxTargetAmountInput}
+                      @input=${(e: Event) => {
+                        this.fxTargetAmountInput = (
+                          e.currentTarget as HTMLInputElement
+                        ).value;
+                        const t = parseAmountExpression(this.fxTargetAmountInput);
+                        const p = this.parsedPrimaryMagnitude();
+                        if (t && p && p.num > 0n) {
+                          this.fxRateInput = formatDecimal(
+                            divRational(absRational(t), p),
+                            4,
+                            { groupThousands: false }
+                          );
+                        }
+                      }}
+                    />
+                  </label>
+                  <label class="field">
+                    <span class="field-label">
+                      Exchange Rate (1 ${ccy} = X ${counterAcct.currencyId})
+                    </span>
+                    <input
+                      type="text"
+                      class="te-input te-num"
+                      .value=${this.fxRateInput}
+                      @input=${(e: Event) => {
+                        this.fxRateInput = (e.currentTarget as HTMLInputElement).value;
+                        this.syncFxTargetFromRate();
+                      }}
+                    />
+                  </label>
+                  <label
+                    style="display:inline-flex;align-items:center;gap:6px;padding-bottom:6px"
+                  >
+                    <input
+                      type="checkbox"
+                      .checked=${this.saveFxToPriceTable}
+                      @change=${(e: Event) => {
+                        this.saveFxToPriceTable = (
+                          e.currentTarget as HTMLInputElement
+                        ).checked;
+                      }}
+                    />
+                    Save rate to Price Table
+                  </label>
+                </div>
+              `
+            : nothing}
+
+          ${this.splitMode
+            ? html`
+                <te-split-editor
+                  .ledgerState=${this.ledgerState}
+                  .primaryCurrencyId=${ccy}
+                  .smallestFraction=${sf}
+                  .selectableAccounts=${selectableAccounts}
+                  .rows=${this.draftSplits}
+                  .unassigned=${this.computeSplitUnassigned()}
+                  @splits-change=${(
+                    e: CustomEvent<{ rows: readonly DraftSplitRow[] }>
+                  ) => {
+                    this.draftSplits = [...e.detail.rows];
+                  }}
+                  @fill-split-remainder=${(e: CustomEvent<{ index: number }>) => {
+                    this.fillRemainderIntoSplit(e.detail.index);
+                  }}
+                ></te-split-editor>
+              `
+            : nothing}
+
+          ${this.formError
+            ? html`<div class="error-msg" role="alert">${this.formError}</div>`
+            : nothing}
+
+          <div class="modal-footer">
+            <div class="footer-group">
+              ${this.editingTransactionId
+                ? html`
+                    <button
+                      type="button"
+                      class="te-btn te-btn-danger"
+                      data-testid="entry-delete-btn"
+                      @click=${() => {
+                        const txId = this.editingTransactionId;
+                        if (!txId) return;
+                        requestActionConfirmation(this, {
+                          title: 'Delete Transaction',
+                          message:
+                            'Delete this transaction and remove all of its splits from the ledger?',
+                          confirmLabel: 'Delete Transaction',
+                          onConfirm: () => {
+                            const out = emitLedgerCommand(this, {
+                              type: 'delete-transaction',
+                              transactionId: txId,
+                            });
+                            if (out.ok) this.closeModal();
+                          },
+                        });
+                      }}
+                    >
+                      Delete Transaction
+                    </button>
+                  `
+                : html`
+                    <button
+                      type="button"
+                      class="te-btn"
+                      @click=${() => this.resetFields(true)}
+                    >
+                      Clear Fields
+                    </button>
+                  `}
+            </div>
+
+            <div class="footer-group">
+              <button
+                type="button"
+                class="te-btn"
+                data-testid="entry-cancel-btn"
+                @click=${() => this.closeModal()}
+              >
+                Cancel
+              </button>
+              ${!this.editingTransactionId
+                ? html`
+                    <button
+                      type="button"
+                      class="te-btn"
+                      data-testid="entry-save-and-new-btn"
+                      @click=${() => this.submitTransaction(true)}
+                    >
+                      Save & New
+                    </button>
+                  `
+                : nothing}
+              <button
+                type="submit"
+                class="te-btn te-btn-primary"
+                data-testid="entry-save-btn"
+              >
+                ${this.editingTransactionId ? 'Save Changes' : 'Enter Transaction'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </te-modal>
     `;
   }
+}
+
+function rowOrEmpty(v: string): string {
+  return v;
 }
 
 declare global {

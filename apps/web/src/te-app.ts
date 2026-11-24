@@ -60,6 +60,7 @@ import './views/entities-view.js';
 import './views/home-view.js';
 import './views/investments-view.js';
 import './views/ledger-pane.js';
+import type { TeLedgerPane } from './views/ledger-pane.js';
 import './views/prices-view.js';
 import './views/reports-view.js';
 import './views/schedules-view.js';
@@ -369,6 +370,15 @@ export class TeApp extends LitElement {
           return true;
         }
         return false;
+      },
+      bindings: {
+        n: () => {
+          if (this.activeView === 'ledgers') {
+            this.renderRoot
+              .querySelector<TeLedgerPane>('te-ledger-pane')
+              ?.openNewTransactionModal();
+          }
+        },
       },
     });
   };

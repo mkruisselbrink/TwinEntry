@@ -198,13 +198,20 @@ export class TeLedgerPane extends LitElement {
     });
   }
 
+  public openNewTransactionModal(): void {
+    const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
+      'te-transaction-entry-form'
+    );
+    form?.openNew();
+  }
+
   private handleEditRow(row: RegisterRow): void {
     this.selectedTransactionId = row.transactionId;
     this.selectedSplitId = row.splitId;
     const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
       'te-transaction-entry-form'
     );
-    form?.loadTransaction(row.transactionId);
+    form?.openEdit(row.transactionId);
   }
 
   protected render() {
@@ -366,6 +373,35 @@ export class TeLedgerPane extends LitElement {
               </button>
             `
           : nothing}
+
+        ${this.selectedTransactionId
+          ? html`
+              <button
+                type="button"
+                class="te-btn"
+                data-testid="edit-selected-tx-btn"
+                title="Edit selected transaction (Enter)"
+                @click=${() => {
+                  const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
+                    'te-transaction-entry-form'
+                  );
+                  form?.openEdit(this.selectedTransactionId);
+                }}
+              >
+                Edit
+              </button>
+            `
+          : nothing}
+
+        <button
+          type="button"
+          class="te-btn te-btn-primary"
+          data-testid="new-transaction-btn"
+          title="Record a new transaction (N)"
+          @click=${() => this.openNewTransactionModal()}
+        >
+          + New Transaction
+        </button>
       </div>
 
       ${this.reconciling

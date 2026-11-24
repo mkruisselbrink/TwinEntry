@@ -124,7 +124,7 @@ export function dispatchKeyboardShortcut(
     }
   }
 
-  if (mod || alt || inInput || !config.bindings) {
+  if (mod || alt || inInput || isOpenModalDialogTarget(ev) || !config.bindings) {
     return false;
   }
 

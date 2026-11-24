@@ -100,7 +100,9 @@ async function main(): Promise<void> {
     await driver.setColorScheme('light');
     await driver.navigate('ledgers');
 
-    // t02: Inline Multi-Split Editor crop
+    // t02: Transaction Modal with Multi-Split Editor crop
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Northwest Co-op Wholesale');
     await page.getByTestId('entry-decrease-input').fill('248.60');
     await page.getByTestId('toggle-splits-btn').click();
@@ -113,8 +115,11 @@ async function main(): Promise<void> {
       padding: 10,
     });
 
-    // Reset form and show Multi-Currency FX bar (USD -> EUR)
-    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    // Reset modal and show Multi-Currency FX bar (USD -> EUR)
+    await page.getByTestId('entry-cancel-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-decrease-input').fill('550.00');
     await page.getByTestId('entry-category-select').selectOption('A000003');
     await driver.captureScreenshot({
@@ -123,8 +128,9 @@ async function main(): Promise<void> {
       padding: 10,
     });
 
-    // t03: Statement Reconciliation Banner
-    await page.getByRole('button', { name: 'Clear', exact: true }).click();
+    // Close modal and capture t03: Statement Reconciliation Banner
+    await page.getByTestId('entry-cancel-btn').click();
+    await driver.waitForUiSettled();
     await page.getByTestId('start-reconcile-btn').click();
     await driver.captureScreenshot({
       path: path.join(tutImgDir, 't03-reconcile-banner.png'),

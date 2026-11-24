@@ -15,6 +15,8 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.goto('/?view=ledgers');
     await driver.waitForUiSettled();
 
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Reload Persistence Bistro');
     await page.getByTestId('entry-category-select').selectOption('A000025');
     await page.getByTestId('entry-decrease-input').fill('18.50');
@@ -33,6 +35,8 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.gotoDemo('', 'ledgers', '2026-04-15');
     await expect(page.getByText('Saved in IndexedDB')).toHaveCount(0);
 
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Demo Ephemeral Shop');
     await page.getByTestId('entry-category-select').selectOption('A000025');
     await page.getByTestId('entry-decrease-input').fill('9.99');
@@ -146,14 +150,16 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await expect(page.getByText('SharedBook.xml', { exact: true })).toBeVisible();
 
-    // Local edit 1 (kept)
+    // Local edit 1 (kept) + Save & New batch entry into Local edit 2 (immediately undone)
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
     await page.getByTestId('entry-decrease-input').fill('25.00');
     await page.getByTestId('entry-memo-input').fill('Keep Local Entry');
-    await page.getByTestId('entry-save-btn').click();
+    await page.getByTestId('entry-save-and-new-btn').click();
     await driver.waitForUiSettled();
 
-    // Local edit 2 (immediately undone — must NOT be resurrected during conflict replay!)
+    // Modal stayed open for rapid batch entry!
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
     await page.getByTestId('entry-decrease-input').fill('99.00');
     await page.getByTestId('entry-memo-input').fill('Undone Mistake Entry');
@@ -207,7 +213,9 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     const driver = new TwinEntryPageDriver(page);
     await driver.gotoDemo('', 'ledgers', '2026-04-15');
 
-    // Record transfer from Checking (A000001) -> High-Yield Savings (A000002)
+    // Record transfer from Checking (A000001) -> High-Yield Savings (A000002) using 'n' shortcut
+    await page.keyboard.press('n');
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-category-select').selectOption('A000002');
     await page.getByTestId('entry-decrease-input').fill('125.00');
     await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard');
@@ -227,14 +235,20 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await expect(recBtn).toHaveText('R');
 
-    // Switch back to Checking (A000001), edit the transfer memo, and save
+    // Switch back to Checking (A000001), verify Cancel discards unsaved edits, then edit & save
     await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000001');
     await driver.waitForUiSettled();
 
     const checkingRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
     await checkingRow.dblclick();
     await driver.waitForUiSettled();
+    await page.getByTestId('entry-memo-input').fill('Discarded Draft Edit');
+    await page.getByTestId('entry-cancel-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Discarded Draft Edit')).toHaveCount(0);
 
+    await checkingRow.dblclick();
+    await driver.waitForUiSettled();
     await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard Updated');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();

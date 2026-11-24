@@ -37,10 +37,10 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 3. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Enter`** and **`Skip`** buttons.
 
 ### Ledgers
-- **Virtualized Register:** Smoothly scrolls tens of thousands of rows while keeping sticky column headers visible.
+- **Virtualized Register:** Smoothly scrolls tens of thousands of rows (defaulting to your most recent transactions) while keeping sticky column headers visible, with clickable **Payee** and **Category / Transfer** links to jump across registers.
 - **Search & Status Filters:** Filter by payee, category, memo, check number, reconciliation state, or toggle **`All accounts`** for global search across every register.
-- **Inline Entry & Calculator Amounts:** Tab through `Date` (`+`/`-` steps days, `T` jumps to today) → `No.` → `Payee` (autofills the previous category and amount) → `Category / Transfer` → `Tag` → `Memo` → `Decrease` / `Increase`. Amount fields evaluate inline arithmetic such as `120.50 + 14.25`.
-- **Splits & Multi-Currency FX:** Click **`Splits`** to expand multi-category rows with live unassigned remainder calculation, or select a foreign-currency account to open the two-way **`Amount ↔ Exchange Rate`** bar.
+- **Labeled Transaction Modal (`+ New Transaction` / `N` / Double-Click to Edit):** Click **`+ New Transaction`** (or press `N`) to open a labeled transaction dialog—or double-click / press `Enter` on any existing row to edit it with **`Save Changes`**, **`Cancel`** (`Esc`), and **`Delete Transaction`**. Use **`Save & New`** when entering multiple receipts in a row, `+`/`-`/`T` in **Date**, and arithmetic expressions such as `120.50 + 14.25` in amount fields.
+- **Splits & Multi-Currency FX:** Click **`Split Lines…`** inside the transaction dialog to expand multi-category rows with live unassigned remainder calculation, or select a foreign-currency account to open the two-way **`Converted Amount ↔ Exchange Rate`** panel.
 
 ### Accounts, Institutions, Categories, Payees & Tags
 - Star preferred accounts (`★`) for the Home Dashboard, organize hierarchical income/expense categories, set per-payee default autofill categories, and merge duplicate payees in one click.

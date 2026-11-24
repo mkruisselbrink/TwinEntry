@@ -52,11 +52,27 @@ export class TeSplitEditor extends LitElement {
         align-items: center;
         justify-content: space-between;
         gap: 10px;
+        margin-bottom: 8px;
+      }
+
+      .split-col-labels {
+        display: grid;
+        grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1.1fr) 105px 105px 108px;
+        gap: 6px;
+        padding: 0 2px 4px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--_te-text-muted);
+        border-bottom: 1px solid var(--_te-border);
+      }
+
+      .split-col-labels .num-lbl {
+        text-align: right;
       }
 
       .split-row {
         display: grid;
-        grid-template-columns: minmax(180px, 1.6fr) minmax(130px, 1.2fr) 105px 105px auto;
+        grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1.1fr) 105px 105px 108px;
         gap: 6px;
         align-items: center;
         margin-top: 6px;
@@ -151,6 +167,14 @@ export class TeSplitEditor extends LitElement {
               + Add Split Line
             </button>
           </div>
+        </div>
+
+        <div class="split-col-labels" aria-hidden="true">
+          <span>Category / Transfer Account</span>
+          <span>Split Memo</span>
+          <span class="num-lbl">Expense / Out</span>
+          <span class="num-lbl">Income / In</span>
+          <span>Actions</span>
         </div>
 
         ${this.rows.map((sp, idx) => {
