@@ -606,9 +606,16 @@ export class TeSchedulesView extends LitElement {
                     <td>
                       ${occ.isOverdue
                         ? html`<span class="te-badge te-badge-danger">
-                            Overdue ${Math.abs(occ.daysFromReference)}d
-                          </span>`
-                        : html`<span class="te-badge">In ${occ.daysFromReference}d</span>`}
+                              Overdue ${Math.abs(occ.daysFromReference)}d
+                            </span>
+                            ${occ.overdueCount > 1
+                              ? html`<span class="te-badge te-badge-warn">
+                                  ${occ.overdueCount} transactions
+                                </span>`
+                              : nothing}`
+                        : occ.daysFromReference === 0
+                          ? html`<span class="te-badge te-badge-warn">Due today</span>`
+                          : html`<span class="te-badge">In ${occ.daysFromReference}d</span>`}
                     </td>
                     <td><strong>${occ.name}</strong></td>
                     <td>${primaryName} → ${occ.counterAccountLabel}</td>

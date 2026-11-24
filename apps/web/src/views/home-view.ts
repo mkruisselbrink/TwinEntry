@@ -357,8 +357,13 @@ export class TeHomeView extends LitElement {
                       const sf = this.smallestFractionFor(occ.currencyId);
                       const statusBadge = occ.isOverdue
                         ? html`<span class="te-badge te-badge-danger">
-                            Overdue ${Math.abs(occ.daysFromReference)}d
-                          </span>`
+                              Overdue ${Math.abs(occ.daysFromReference)}d
+                            </span>
+                            ${occ.overdueCount > 1
+                              ? html`<span class="te-badge te-badge-warn">
+                                  ${occ.overdueCount} transactions
+                                </span>`
+                              : nothing}`
                         : occ.daysFromReference === 0
                           ? html`<span class="te-badge te-badge-warn">Due today</span>`
                           : html`<span class="te-badge">In ${occ.daysFromReference}d</span>`;

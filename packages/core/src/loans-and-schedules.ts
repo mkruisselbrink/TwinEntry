@@ -42,6 +42,7 @@ export interface UpcomingScheduleOccurrence {
   readonly adjustedDueDate: IsoDate;
   readonly daysFromReference: number;
   readonly isOverdue: boolean;
+  readonly overdueCount: number;
   readonly fixed: boolean;
   readonly autoEnter: boolean;
   readonly primaryAccountId: string;
@@ -144,24 +145,34 @@ export function getUpcomingScheduleOccurrences(
   for (const sch of Object.values(state.schedules)) {
     if (isScheduleFinished(sch)) continue;
 
+    const display = extractSchedulePrimaryDisplay(state, sch);
     let cursor: IsoDate | null = sch.nextDueDate;
     let safety = 0;
-    let emittedOverdue = false;
 
-    while (cursor && compareIsoDates(cursor, cutoffDate) <= 0 && safety++ < 120) {
+    let oldestOverdueRaw: IsoDate | null = null;
+    let oldestOverdueAdjusted: IsoDate | null = null;
+    let oldestOverdueDays = 0;
+    let overdueCount = 0;
+
+    while (cursor && compareIsoDates(cursor, cutoffDate) <= 0 && safety++ < 2000) {
       if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) {
         break;
       }
       if (!sch.recordedDates.includes(cursor)) {
         const adjusted = adjustForWeekend(cursor, sch.weekendOption);
         const daysFromReference = daysBetweenIso(referenceDate, adjusted);
-        const isOverdue = daysFromReference < 0;
 
-        if (compareIsoDates(adjusted, cutoffDate) <= 0 && (!isOverdue || !emittedOverdue)) {
-          if (isOverdue) {
-            emittedOverdue = true;
+        if (daysFromReference < 0) {
+          if (oldestOverdueRaw === null) {
+            oldestOverdueRaw = cursor;
+            oldestOverdueAdjusted = adjusted;
+            oldestOverdueDays = daysFromReference;
           }
-          const display = extractSchedulePrimaryDisplay(state, sch);
+          overdueCount++;
+        } else if (overdueCount > 0) {
+          // Once all overdue instances (< referenceDate) are counted, emit only the single consolidated overdue row
+          break;
+        } else if (compareIsoDates(adjusted, cutoffDate) <= 0) {
           occurrences.push({
             scheduleId: sch.id,
             name: sch.name,
@@ -169,7 +180,8 @@ export function getUpcomingScheduleOccurrences(
             rawDueDate: cursor,
             adjustedDueDate: adjusted,
             daysFromReference,
-            isOverdue,
+            isOverdue: false,
+            overdueCount: 0,
             fixed: sch.fixed,
             autoEnter: sch.autoEnter,
             ...display,
@@ -182,6 +194,22 @@ export function getUpcomingScheduleOccurrences(
         sch.occurrenceMultiplier,
         sch.startDate
       );
+    }
+
+    if (overdueCount > 0 && oldestOverdueRaw && oldestOverdueAdjusted) {
+      occurrences.push({
+        scheduleId: sch.id,
+        name: sch.name,
+        type: sch.type,
+        rawDueDate: oldestOverdueRaw,
+        adjustedDueDate: oldestOverdueAdjusted,
+        daysFromReference: oldestOverdueDays,
+        isOverdue: true,
+        overdueCount,
+        fixed: sch.fixed,
+        autoEnter: sch.autoEnter,
+        ...display,
+      });
     }
   }
 

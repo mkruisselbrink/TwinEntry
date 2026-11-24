@@ -405,8 +405,16 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     state = applyLedgerCommand(state, roundTrippedCmd);
 
     const upcoming = getUpcomingScheduleOccurrences(state, '2026-04-15', 30);
+    expect(upcoming).toHaveLength(1);
     expect(upcoming[0].isOverdue).toBe(true);
+    expect(upcoming[0].overdueCount).toBe(1);
     expect(upcoming[0].daysFromReference).toBe(-5);
+
+    // 15-month overdue check: consolidates into a single row anchored at the oldest overdue date
+    const multiOverdue = getUpcomingScheduleOccurrences(state, '2027-06-15', 30);
+    expect(multiOverdue).toHaveLength(1);
+    expect(multiOverdue[0].adjustedDueDate).toBe('2026-04-10');
+    expect(multiOverdue[0].overdueCount).toBe(15);
 
     state = applyLedgerCommand(state, {
       type: 'enter-schedule-occurrence',
