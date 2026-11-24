@@ -162,6 +162,7 @@ export const teTokensCss = css`
     border-radius: 999px;
     font-size: 11px;
     font-weight: 600;
+    white-space: nowrap;
     background: var(--_te-bg-subtle);
     color: var(--_te-text-muted);
     border: 1px solid var(--_te-border);
