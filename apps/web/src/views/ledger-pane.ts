@@ -46,6 +46,7 @@ export class TeLedgerPane extends LitElement {
       :host {
         display: flex;
         flex-direction: column;
+        container-type: inline-size;
         height: 100%;
         min-width: 0;
         gap: 8px;
@@ -54,13 +55,40 @@ export class TeLedgerPane extends LitElement {
 
       .toolbar {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
+        min-height: 32px;
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+
+      .acct-select {
+        max-width: 220px;
+        min-width: 130px;
+      }
+
+      .search-input {
+        flex: 1 1 150px;
+        min-width: 110px;
+        max-width: 240px;
       }
 
       .toolbar-spacer {
-        flex: 1;
+        flex: 1 0 0;
+      }
+
+      .bal-summary {
+        font-size: 12px;
+        color: var(--_te-text-muted);
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      @container (width < 920px) {
+        .cleared-part {
+          display: none;
+        }
       }
 
       .ledger-wrap {
@@ -258,7 +286,7 @@ export class TeLedgerPane extends LitElement {
     return html`
       <div class="toolbar">
         <select
-          class="te-select"
+          class="te-select acct-select"
           aria-label="Active ledger account"
           .value=${acct.id}
           @change=${(e: Event) =>
@@ -286,8 +314,7 @@ export class TeLedgerPane extends LitElement {
 
         <input
           type="search"
-          class="te-input"
-          style="min-width:210px"
+          class="te-input search-input"
           placeholder="Search payee, category, memo, #…"
           aria-label="Filter transactions"
           .value=${this.searchQuery}
@@ -319,7 +346,9 @@ export class TeLedgerPane extends LitElement {
           </option>
         </select>
 
-        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+        <label
+          style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
+        >
           <input
             type="checkbox"
             .checked=${this.searchAllAccounts}
@@ -334,6 +363,7 @@ export class TeLedgerPane extends LitElement {
           ? html`<button
               type="button"
               class="te-btn te-btn-sm"
+              style="flex-shrink:0"
               @click=${() =>
                 this.dispatchEvent(
                   new CustomEvent('clear-drilldown-filter', {
@@ -342,29 +372,34 @@ export class TeLedgerPane extends LitElement {
                   })
                 )}
             >
-              Clear Report Filter ×
+              Clear Filter ×
             </button>`
           : nothing}
 
         <div class="toolbar-spacer"></div>
 
-        <span style="font-size:12px;color:var(--_te-text-muted)">
-          Cleared:
-          <strong class="te-num">
-            ${formatMoney(acctBal?.nativeCleared ?? ZERO_RATIONAL, ccySpec, sf)}
-          </strong>
-          · Balance:
+        <span class="bal-summary">
+          <span class="cleared-part">
+            Cleared:
+            <strong class="te-num">
+              ${formatMoney(acctBal?.nativeCleared ?? ZERO_RATIONAL, ccySpec, sf)}
+            </strong>
+            ·
+          </span>
+          Balance:
           <strong class="te-num">
             ${formatMoney(acctBal?.nativeTotal ?? ZERO_RATIONAL, ccySpec, sf)}
           </strong>
         </span>
 
-        ${!this.reconciling && !isCategoryLedger
+        ${!isCategoryLedger
           ? html`
               <button
                 type="button"
                 class="te-btn"
+                style="flex-shrink:0"
                 data-testid="start-reconcile-btn"
+                ?disabled=${this.reconciling}
                 @click=${() => {
                   this.reconciling = true;
                 }}
@@ -374,33 +409,33 @@ export class TeLedgerPane extends LitElement {
             `
           : nothing}
 
-        ${this.selectedTransactionId
-          ? html`
-              <button
-                type="button"
-                class="te-btn"
-                data-testid="edit-selected-tx-btn"
-                title="Edit selected transaction (Enter)"
-                @click=${() => {
-                  const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
-                    'te-transaction-entry-form'
-                  );
-                  form?.openEdit(this.selectedTransactionId);
-                }}
-              >
-                Edit
-              </button>
-            `
-          : nothing}
+        <button
+          type="button"
+          class="te-btn"
+          style="flex-shrink:0"
+          data-testid="edit-selected-tx-btn"
+          title="Edit selected transaction (Enter)"
+          ?disabled=${!this.selectedTransactionId}
+          @click=${() => {
+            if (!this.selectedTransactionId) return;
+            const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
+              'te-transaction-entry-form'
+            );
+            form?.openEdit(this.selectedTransactionId);
+          }}
+        >
+          Edit
+        </button>
 
         <button
           type="button"
           class="te-btn te-btn-primary"
+          style="flex-shrink:0"
           data-testid="new-transaction-btn"
           title="Record a new transaction (N)"
           @click=${() => this.openNewTransactionModal()}
         >
-          + New Transaction
+          + New
         </button>
       </div>
 

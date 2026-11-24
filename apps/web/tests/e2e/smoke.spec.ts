@@ -50,6 +50,15 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('transaction-modal')).not.toBeVisible();
     await expect(page.getByText('Midweek groceries')).toBeVisible();
 
+    // Selecting a transaction row enables Edit without wrapping or shifting the ledger toolbar
+    const toolbar = page.locator('te-ledger-pane .toolbar');
+    const beforeClickBox = await toolbar.boundingBox();
+    await page.locator('tr.data-row', { hasText: 'Midweek groceries' }).click();
+    await driver.waitForUiSettled();
+    const afterClickBox = await toolbar.boundingBox();
+    expect(afterClickBox?.height).toBe(beforeClickBox?.height);
+    await expect(page.getByTestId('edit-selected-tx-btn')).toBeEnabled();
+
     // Reconcile statement
     await page.getByTestId('start-reconcile-btn').click();
     await driver.waitForUiSettled();
