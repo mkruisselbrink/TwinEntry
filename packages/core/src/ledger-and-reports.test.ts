@@ -1,0 +1,419 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import {
+  STANDARD_ACCOUNT_IDS,
+  applyLedgerCommand,
+  computeAccountBalances,
+  computeAccountRegisterRows,
+  computeCategoryBreakdown,
+  computeIncomeExpenseByPeriod,
+  computeInvestmentHoldings,
+  computeLoanAmortizationBreakdown,
+  computeLoanPeriodicPayment,
+  createEmptyLedgerState,
+  deserializeWithRationals,
+  findPayeeAutofillTemplate,
+  formatDecimal,
+  formatRational,
+  getUpcomingScheduleOccurrences,
+  parseRational,
+  rational,
+  serializeWithRationals,
+  type LedgerCommand,
+  type LedgerState,
+} from './index.js';
+
+describe('LedgerCommand reducers, balances, stock splits, schedules, loans & reports', () => {
+  it('enforces double-entry balance, supports multi-currency & stock splits, and reconciles statements', () => {
+    let state: LedgerState = createEmptyLedgerState('USD', '2026-01-01');
+
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Primary Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: true,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000002',
+        name: 'Euro Travel Cash',
+        type: 'cash',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'EUR',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000003',
+        name: 'Salary',
+        type: 'income',
+        parentId: STANDARD_ACCOUNT_IDS.income,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000004',
+        name: 'Groceries',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-payee',
+      payee: { id: 'P000001', name: 'Fresh Market' },
+    });
+
+    // Reject unbalanced splits
+    expect(() =>
+      applyLedgerCommand(state, {
+        type: 'upsert-transaction',
+        transaction: {
+          postDate: '2026-03-01',
+          commodity: 'USD',
+          splits: [
+            {
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-50, 1),
+              shares: rational(-50, 1),
+            },
+          ],
+        },
+      })
+    ).toThrow(/balance to zero/);
+
+    // Deposit $3,000 salary (cleared)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000001',
+        postDate: '2026-03-01',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(3000, 1),
+            shares: rational(3000, 1),
+          },
+          {
+            accountId: 'A000003',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-3000, 1),
+            shares: rational(-3000, 1),
+          },
+        ],
+      },
+    });
+
+    // Multi-currency transfer: $110 USD -> €100 EUR
+    state = applyLedgerCommand(state, {
+      type: 'upsert-price',
+      price: {
+        fromId: 'EUR',
+        toId: 'USD',
+        date: '2026-03-05',
+        rate: parseRational('110/100'),
+        source: 'User',
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000002',
+        postDate: '2026-03-05',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-110, 1),
+            shares: rational(-110, 1),
+          },
+          {
+            accountId: 'A000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(110, 1),
+            shares: rational(100, 1),
+          },
+        ],
+      },
+    });
+
+    // Grocery spend $85.40 (uncleared)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000003',
+        postDate: '2026-03-10',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('-85.40'),
+            shares: parseRational('-85.40'),
+            memo: 'Weekly produce',
+          },
+          {
+            accountId: 'A000004',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('85.40'),
+            shares: parseRational('85.40'),
+          },
+        ],
+      },
+    });
+
+    // Finish statement reconciliation as of 2026-03-06 for $2,890.00
+    state = applyLedgerCommand(state, {
+      type: 'finish-reconciliation',
+      accountId: 'A000001',
+      statementDate: '2026-03-06',
+      endingBalance: rational(2890, 1),
+    });
+
+    const summary = computeAccountBalances(state);
+    expect(formatDecimal(summary.byAccount['A000001'].nativeReconciled, 2)).toBe('2,890.00');
+    expect(formatDecimal(summary.byAccount['A000001'].nativeTotal, 2)).toBe('2,804.60');
+    expect(formatDecimal(summary.byAccount['A000002'].nativeTotal, 2)).toBe('100.00');
+    expect(formatDecimal(summary.byAccount['A000002'].baseTotal, 2)).toBe('110.00');
+    expect(formatDecimal(summary.netWorth, 2)).toBe('2,914.60');
+
+    const regRows = computeAccountRegisterRows(state, 'A000001');
+    expect(regRows).toHaveLength(3);
+    expect(regRows[0].reconcileState).toBe('reconciled');
+    expect(formatDecimal(regRows[2].runningBalance, 2)).toBe('2,804.60');
+
+    const autofill = findPayeeAutofillTemplate(state, 'P000001', 'A000001');
+    expect(autofill?.defaultCategoryOrAccountId).toBe('A000004');
+    expect(formatDecimal(autofill!.lastAmountInCurrentAccount!, 2)).toBe('-85.40');
+
+    const incExp = computeIncomeExpenseByPeriod(state, '2026-03-01', '2026-03-31', 'month');
+    expect(formatDecimal(incExp[0].income, 2)).toBe('3,000.00');
+    expect(formatDecimal(incExp[0].expense, 2)).toBe('85.40');
+    expect(formatDecimal(incExp[0].netSavings, 2)).toBe('2,914.60');
+
+    const catBreakdown = computeCategoryBreakdown(state, '2026-03-01', '2026-03-31');
+    expect(catBreakdown.rows).toHaveLength(2);
+  });
+
+  it('computes stock split factors, investment holdings, schedules, loans & JSON serialization', () => {
+    let state = createEmptyLedgerState('USD', '2026-01-01');
+    state = applyLedgerCommand(state, {
+      type: 'upsert-security',
+      security: {
+        id: 'E000001',
+        name: 'Vanguard Total Stock ETF',
+        symbol: 'VTI',
+        type: 'stock',
+        tradingCurrency: 'USD',
+        smallestAccountFraction: 10000,
+        pricePrecision: 4,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000010',
+        name: 'Brokerage Cash',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000011',
+        name: 'Brokerage Portfolio',
+        type: 'investment',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        brokerageAccountId: 'A000010',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000012',
+        name: 'VTI',
+        type: 'stock',
+        parentId: 'A000011',
+        institutionId: null,
+        currencyId: 'E000001',
+        closed: false,
+        favorite: false,
+      },
+    });
+
+    // Buy 10 shares @ $200 = $2,000, then 2-for-1 stock split, then price rises to $120 (= $2,400)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-01-15',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000010',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-2000, 1),
+            shares: rational(-2000, 1),
+          },
+          {
+            accountId: 'A000012',
+            action: 'buy-shares',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(2000, 1),
+            shares: rational(10, 1),
+            price: rational(200, 1),
+          },
+        ],
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-02-01',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000012',
+            action: 'split-shares',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(0, 1),
+            shares: rational(2, 1),
+          },
+        ],
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-price',
+      price: {
+        fromId: 'E000001',
+        toId: 'USD',
+        date: '2026-04-01',
+        rate: rational(120, 1),
+        source: 'User',
+      },
+    });
+
+    const holdings = computeInvestmentHoldings(state, 'A000011');
+    expect(holdings).toHaveLength(1);
+    expect(formatRational(holdings[0].shares)).toBe('20/1');
+    expect(formatDecimal(holdings[0].marketValueTrading, 2)).toBe('2,400.00');
+    expect(formatDecimal(holdings[0].unrealizedGainTrading, 2)).toBe('400.00');
+
+    // Loan amortization check: $300,000 @ 6.0% annual monthly
+    const pmt = computeLoanPeriodicPayment(rational(300_000, 1), rational(6, 1), 360, 12);
+    expect(formatDecimal(pmt, 2)).toBe('1,798.65');
+    const breakdown = computeLoanAmortizationBreakdown(
+      rational(300_000, 1),
+      rational(6, 1),
+      pmt,
+      12
+    );
+    expect(formatDecimal(breakdown.interestPortion, 2)).toBe('1,500.00');
+    expect(formatDecimal(breakdown.principalPortion, 2)).toBe('298.65');
+
+    // Schedule enter & JSON command round-trip
+    const scheduleCmd: LedgerCommand = {
+      type: 'upsert-schedule',
+      schedule: {
+        id: 'SCH000001',
+        name: 'Internet Bill',
+        type: 'bill',
+        occurrence: 'monthly',
+        occurrenceMultiplier: 1,
+        startDate: '2026-04-10',
+        nextDueDate: '2026-04-10',
+        weekendOption: 'move-after',
+        fixed: true,
+        autoEnter: false,
+        finished: false,
+        recordedDates: [],
+        templateTransaction: {
+          id: '',
+          uuid: 'tmpl-1',
+          postDate: '2026-04-10',
+          commodity: 'USD',
+          splits: [
+            {
+              id: 'S0001',
+              accountId: 'A000010',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-75, 1),
+              shares: rational(-75, 1),
+            },
+            {
+              id: 'S0002',
+              accountId: STANDARD_ACCOUNT_IDS.expense,
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(75, 1),
+              shares: rational(75, 1),
+            },
+          ],
+        },
+      },
+    };
+    const roundTrippedCmd = deserializeWithRationals<LedgerCommand>(
+      serializeWithRationals(scheduleCmd)
+    );
+    state = applyLedgerCommand(state, roundTrippedCmd);
+
+    const upcoming = getUpcomingScheduleOccurrences(state, '2026-04-15', 30);
+    expect(upcoming[0].isOverdue).toBe(true);
+    expect(upcoming[0].daysFromReference).toBe(-5);
+
+    state = applyLedgerCommand(state, {
+      type: 'enter-schedule-occurrence',
+      scheduleId: 'SCH000001',
+      rawDueDate: '2026-04-10',
+      postDate: '2026-04-10',
+    });
+    expect(state.schedules['SCH000001'].nextDueDate).toBe('2026-05-10');
+  });
+});

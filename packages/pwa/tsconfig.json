@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["dom", "webworker", "es2022"]
+  },
+  "include": ["src/**/*.ts", "vitest.config.ts"]
+}

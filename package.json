@@ -1,0 +1,32 @@
+{
+  "name": "twin-entry",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm --workspace twin-entry-web run dev",
+    "preview": "npm --workspace twin-entry-web run preview",
+    "typecheck": "npm --workspaces --if-present run typecheck && tsc --noEmit -p apps/web/tests/e2e/tsconfig.json && tsc --noEmit -p docs/tsconfig.json && tsc --noEmit -p tools/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "npm --workspace twin-entry-web run build",
+    "test:e2e": "npm --workspace twin-entry-web run test:e2e",
+    "verify:kmy": "node tools/verify-kmy.ts",
+    "docs:screenshots": "tsc --noEmit -p docs/tsconfig.json && npm run build && node docs/scripts/generate-screenshots.ts"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}

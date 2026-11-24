@@ -1,0 +1,19 @@
+{
+  "name": "@twinentry/pwa",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    "./client": "./src/register-sw.ts",
+    "./sw": "./src/sw-core.ts",
+    "./vite": {
+      "types": "./src/vite-pwa-plugin.d.ts",
+      "default": "./src/vite-pwa-plugin.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

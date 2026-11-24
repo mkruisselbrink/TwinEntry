@@ -1,0 +1,25 @@
+{
+  "name": "twin-entry-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "tsc --noEmit -p tests/e2e/tsconfig.json && playwright test"
+  },
+  "dependencies": {
+    "@twinentry/charts": "0.1.0",
+    "@twinentry/core": "0.1.0",
+    "@twinentry/kmy": "0.1.0",
+    "@twinentry/pwa": "0.1.0",
+    "@twinentry/state": "0.1.0",
+    "@twinentry/ui": "0.1.0",
+    "lit": "^3.3.3"
+  }
+}

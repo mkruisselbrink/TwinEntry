@@ -1,0 +1,19 @@
+{
+  "name": "@twinentry/charts",
+  "version": "0.1.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@twinentry/core": "0.1.0",
+    "@twinentry/ui": "0.1.0",
+    "lit": "^3.3.3"
+  }
+}
