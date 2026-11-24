@@ -4,5 +4,8 @@
 export {
   TeFinancialChart,
   computeNiceAxisBound,
+  computeNiceAxisScale,
+  selectAxisLabelIndices,
   type ChartDatum,
+  type NiceAxisScale,
 } from './te-financial-chart.js';

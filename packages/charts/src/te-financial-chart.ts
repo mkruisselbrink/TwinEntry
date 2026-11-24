@@ -26,6 +26,13 @@ export interface ChartDatum {
   readonly formattedNet?: string;
 }
 
+export interface NiceAxisScale {
+  readonly yMin: number;
+  readonly yMax: number;
+  readonly step: number;
+  readonly ticks: readonly number[];
+}
+
 export function computeNiceAxisBound(maxAbs: number): number {
   if (!Number.isFinite(maxAbs) || maxAbs <= 0) return 100;
   const exp = Math.floor(Math.log10(maxAbs));
@@ -33,6 +40,47 @@ export function computeNiceAxisBound(maxAbs: number): number {
   const frac = maxAbs / base;
   const niceFrac = frac <= 1.2 ? 1.2 : frac <= 2 ? 2 : frac <= 5 ? 5 : 10;
   return niceFrac * base;
+}
+
+export function computeNiceAxisScale(
+  rawMin: number,
+  rawMax: number,
+  targetSteps: number = 5
+): NiceAxisScale {
+  const lo = Math.min(0, Number.isFinite(rawMin) ? rawMin : 0);
+  const hi = Math.max(0, Number.isFinite(rawMax) ? rawMax : 0);
+  const rawSpan = hi - lo;
+  if (rawSpan <= 0) {
+    return { yMin: 0, yMax: 100, step: 25, ticks: [0, 25, 50, 75, 100] };
+  }
+
+  const roughStep = rawSpan / Math.max(2, targetSteps);
+  const exp = Math.floor(Math.log10(roughStep));
+  const base = 10 ** exp;
+  const frac = roughStep / base;
+  const step =
+    frac <= 1
+      ? 1 * base
+      : frac <= 2
+        ? 2 * base
+        : frac <= 2.5
+          ? 2.5 * base
+          : frac <= 5
+            ? 5 * base
+            : 10 * base;
+
+  const minSteps = lo < 0 ? Math.floor(lo / step) : 0;
+  const maxSteps = hi > 0 ? Math.ceil(hi / step) : 0;
+  const yMin = minSteps * step;
+  const yMax = maxSteps * step;
+
+  const ticks: number[] = [];
+  for (let i = minSteps; i <= maxSteps; i++) {
+    // Multiply integer step index to avoid floating-point drift near zero
+    ticks.push(i === 0 ? 0 : Number((i * step).toPrecision(12)));
+  }
+
+  return { yMin, yMax, step, ticks };
 }
 
 function formatCompactAxisTick(tv: number): string {
@@ -257,14 +305,14 @@ export class TeFinancialChart extends LitElement {
     const values: number[] = [0];
     for (const d of this.data) {
       values.push(d.primary);
-      if (d.secondary !== undefined) values.push(d.secondary);
+      if (d.secondary !== undefined) {
+        values.push(this.mode === 'income-expense' ? Math.abs(d.secondary) : d.secondary);
+      }
       if (d.net !== undefined) values.push(d.net);
     }
     const rawMin = Math.min(...values);
     const rawMax = Math.max(...values);
-    const maxBound = computeNiceAxisBound(Math.max(Math.abs(rawMin), Math.abs(rawMax)));
-    const yMin = rawMin < 0 ? -maxBound : 0;
-    const yMax = maxBound;
+    const { yMin, yMax, ticks: gridTicks } = computeNiceAxisScale(rawMin, rawMax, 5);
     const ySpan = yMax - yMin || 1;
 
     const yToPx = (v: number) => padT + plotH - ((v - yMin) / ySpan) * plotH;
@@ -272,8 +320,6 @@ export class TeFinancialChart extends LitElement {
     const n = this.data.length;
     const slotW = plotW / n;
     const visibleLabelIndices = selectAxisLabelIndices(n, 10);
-
-    const gridTicks = yMin < 0 ? [yMin, yMin / 2, 0, yMax / 2, yMax] : [0, yMax / 3, (2 * yMax) / 3, yMax];
 
     const netCoords = this.data.map((d, i) => ({
       cx: padL + slotW * (i + 0.5),
