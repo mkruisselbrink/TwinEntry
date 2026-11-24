@@ -3,17 +3,11 @@
 
 /**
  * Pure financial reporting & portfolio holdings engine supporting Net Worth timelines,
- * Income vs. Expense period bucketing, Category/Payee/Tag breakdowns, Investment returns,
- * and click-to-drilldown ledger filters.
+ * Income vs. Expense period bucketing, Category/Payee/Tag breakdowns, and Investment
+ * returns backed by `LedgerIndex` binary-searched date ranges.
  */
 
-import {
-  computeAccountBalances,
-  convertCommodityAmount,
-  formatAccountPath,
-  lookupExchangeRate,
-  sortTransactionsChronologically,
-} from './balances.js';
+import { computeAccountBalances } from './balances.js';
 import {
   addMonthsIso,
   compareIsoDates,
@@ -29,6 +23,13 @@ import {
   type LedgerState,
   type ReportInterval,
 } from './entities.js';
+import { getLedgerIndex, sliceTransactionsByDateRange } from './index-cache.js';
+import { formatAccountPath } from './lookup.js';
+import {
+  convertCommodityAmount,
+  convertCommodityAmountWithStatus,
+  findExchangeRate,
+} from './prices.js';
 import {
   ZERO_RATIONAL,
   absRational,
@@ -139,13 +140,18 @@ export function computeIncomeExpenseByPeriod(
 ): IncomeExpenseBucketRow[] {
   const buckets = buildPeriodBuckets(startDate, endDate, interval);
   const baseId = state.fileMeta.baseCurrencyId;
+  const { sortedTransactions } = getLedgerIndex(state);
 
   return buckets.map((bucket) => {
     let income = ZERO_RATIONAL;
     let expense = ZERO_RATIONAL;
+    const slice = sliceTransactionsByDateRange(
+      sortedTransactions,
+      bucket.startDate,
+      bucket.endDate
+    );
 
-    for (const tx of Object.values(state.transactions)) {
-      if (tx.postDate < bucket.startDate || tx.postDate > bucket.endDate) continue;
+    for (const tx of slice) {
       for (const sp of tx.splits) {
         const acct = state.accounts[sp.accountId];
         if (!acct) continue;
@@ -160,7 +166,6 @@ export function computeIncomeExpenseByPeriod(
           tx.postDate
         );
         if (group === 'income') {
-          // Income splits are negative in raw double-entry; negate so earned income is positive
           income = addRational(income, negRational(baseVal));
         } else {
           expense = addRational(expense, baseVal);
@@ -200,11 +205,14 @@ export function computeCategoryBreakdown(
   const baseId = state.fileMeta.baseCurrencyId;
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
+  const slice = sliceTransactionsByDateRange(
+    getLedgerIndex(state).sortedTransactions,
+    startDate,
+    endDate
+  );
 
-  for (const tx of Object.values(state.transactions)) {
-    if (tx.postDate < startDate || tx.postDate > endDate) continue;
+  for (const tx of slice) {
     const seenCat = new Set<string>();
-
     for (const sp of tx.splits) {
       const acct = state.accounts[sp.accountId];
       if (!acct) continue;
@@ -276,11 +284,14 @@ export function computePayeeSummary(
   const baseId = state.fileMeta.baseCurrencyId;
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
+  const slice = sliceTransactionsByDateRange(
+    getLedgerIndex(state).sortedTransactions,
+    startDate,
+    endDate
+  );
 
-  for (const tx of Object.values(state.transactions)) {
-    if (tx.postDate < startDate || tx.postDate > endDate) continue;
+  for (const tx of slice) {
     const seenPayees = new Set<string>();
-
     for (const sp of tx.splits) {
       const acct = state.accounts[sp.accountId];
       if (!acct) continue;
@@ -323,6 +334,63 @@ export function computePayeeSummary(
     });
 }
 
+export function computeTagSummary(
+  state: LedgerState,
+  startDate: IsoDate,
+  endDate: IsoDate
+): EntitySummaryRow[] {
+  const baseId = state.fileMeta.baseCurrencyId;
+  const sums = new Map<string, Rational>();
+  const counts = new Map<string, number>();
+  const slice = sliceTransactionsByDateRange(
+    getLedgerIndex(state).sortedTransactions,
+    startDate,
+    endDate
+  );
+
+  for (const tx of slice) {
+    const seenTags = new Set<string>();
+    for (const sp of tx.splits) {
+      const acct = state.accounts[sp.accountId];
+      if (!acct) continue;
+      const group = accountGroupForType(acct.type);
+      if (group !== 'income' && group !== 'expense') continue;
+      if (sp.tagIds.length === 0) continue;
+
+      const baseVal = convertCommodityAmount(
+        state,
+        sp.value,
+        tx.commodity,
+        baseId,
+        tx.postDate
+      );
+      for (const tagId of sp.tagIds) {
+        sums.set(tagId, addRational(sums.get(tagId) ?? ZERO_RATIONAL, baseVal));
+        if (!seenTags.has(tagId)) {
+          seenTags.add(tagId);
+          counts.set(tagId, (counts.get(tagId) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
+  return Array.from(sums.entries())
+    .filter(([, total]) => total.num !== 0n)
+    .map(([tagId, netOutflow]) => ({
+      entityId: tagId,
+      name: state.tags[tagId]?.name ?? tagId,
+      netOutflow,
+      transactionCount: counts.get(tagId) ?? 0,
+    }))
+    .sort((a, b) => {
+      const absA = absRational(a.netOutflow);
+      const absB = absRational(b.netOutflow);
+      const lhs = absB.num * absA.denom;
+      const rhs = absA.num * absB.denom;
+      return lhs !== rhs ? (lhs > rhs ? 1 : -1) : a.name.localeCompare(b.name);
+    });
+}
+
 export interface InvestmentHoldingRow {
   readonly stockAccountId: string;
   readonly investmentParentId: string;
@@ -332,12 +400,15 @@ export interface InvestmentHoldingRow {
   readonly tradingCurrency: string;
   readonly shares: Rational;
   readonly latestPrice: Rational;
+  readonly unpriced: boolean;
   readonly marketValueTrading: Rational;
   readonly marketValueBase: Rational;
   readonly netInvestedTrading: Rational;
   readonly dividendsTrading: Rational;
   readonly unrealizedGainTrading: Rational;
+  readonly unrealizedGainBase: Rational;
   readonly totalReturnTrading: Rational;
+  readonly totalReturnBase: Rational;
 }
 
 export function computeInvestmentHoldings(
@@ -352,22 +423,21 @@ export function computeInvestmentHoldings(
   );
   if (stockAccounts.length === 0) return [];
 
-  const orderedTxs = sortTransactionsChronologically(Object.values(state.transactions));
+  const index = getLedgerIndex(state);
   const baseId = state.fileMeta.baseCurrencyId;
   const rows: InvestmentHoldingRow[] = [];
 
   for (const stockAcct of stockAccounts) {
     const sec = state.securities[stockAcct.currencyId];
     const tradingCurrency = sec?.tradingCurrency ?? baseId;
+    const entries = index.accountEntries.get(stockAcct.id) ?? [];
 
     let shares = ZERO_RATIONAL;
     let netInvestedTrading = ZERO_RATIONAL;
     let dividendsTrading = ZERO_RATIONAL;
 
-    for (const tx of orderedTxs) {
-      if (asOfDate && tx.postDate > asOfDate) continue;
-      const stockSplit = tx.splits.find((sp) => sp.accountId === stockAcct.id);
-      if (!stockSplit) continue;
+    for (const { transaction: tx, split: stockSplit } of entries) {
+      if (asOfDate && tx.postDate > asOfDate) break;
 
       if (stockSplit.action === 'split-shares') {
         shares = mulRational(shares, stockSplit.shares);
@@ -385,7 +455,6 @@ export function computeInvestmentHoldings(
       );
 
       if (stockSplit.action === 'dividend' || stockSplit.action === 'yield') {
-        // Cash dividend split on stock account has 0 shares/value while income category holds negative value
         const incomeSplits = tx.splits.filter((s) => {
           const a = state.accounts[s.accountId];
           return a && accountGroupForType(a.type) === 'income';
@@ -408,22 +477,40 @@ export function computeInvestmentHoldings(
       }
     }
 
-    const latestPrice = lookupExchangeRate(
+    const foundPrice = findExchangeRate(
       state,
       stockAcct.currencyId,
       tradingCurrency,
       asOfDate
     );
+    const latestPrice = foundPrice ?? ZERO_RATIONAL;
     const marketValueTrading = mulRational(shares, latestPrice);
-    const marketValueBase = convertCommodityAmount(
+    const mvBaseResult = convertCommodityAmountWithStatus(
       state,
       marketValueTrading,
       tradingCurrency,
       baseId,
       asOfDate
     );
+    const unpriced =
+      shares.num !== 0n && (foundPrice === null || mvBaseResult.unpriced);
+
     const unrealizedGainTrading = subRational(marketValueTrading, netInvestedTrading);
     const totalReturnTrading = addRational(unrealizedGainTrading, dividendsTrading);
+    const unrealizedGainBase = convertCommodityAmount(
+      state,
+      unrealizedGainTrading,
+      tradingCurrency,
+      baseId,
+      asOfDate
+    );
+    const totalReturnBase = convertCommodityAmount(
+      state,
+      totalReturnTrading,
+      tradingCurrency,
+      baseId,
+      asOfDate
+    );
 
     rows.push({
       stockAccountId: stockAcct.id,
@@ -434,12 +521,15 @@ export function computeInvestmentHoldings(
       tradingCurrency,
       shares,
       latestPrice,
+      unpriced,
       marketValueTrading,
-      marketValueBase,
+      marketValueBase: mvBaseResult.value,
       netInvestedTrading,
       dividendsTrading,
       unrealizedGainTrading,
+      unrealizedGainBase,
       totalReturnTrading,
+      totalReturnBase,
     });
   }
 

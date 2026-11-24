@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Canonical normalized `LedgerState` entity graph and opaque `kmyMeta` passthrough
- * structures for lossless KMyMoney 5.x round-tripping.
+ * Canonical normalized `LedgerState` entity types and lossless `kmyMeta` / `codecHints`
+ * structures for KMyMoney 5.x interoperability.
  */
 
-import type { IsoDate, ScheduleFrequency, WeekendOption } from './calendar.js';
+import type { IsoDate } from './calendar.js';
 import type { Rational } from './rational.js';
 
 export type RawXmlChild = RawXmlElement | RawXmlText | RawXmlComment;
@@ -29,10 +29,30 @@ export interface RawXmlComment {
   readonly text: string;
 }
 
+export interface EntityCodecHints {
+  readonly subAccountOrder?: readonly string[];
+  readonly paymentsBeforeTransaction?: boolean;
+  readonly emptyTemplatePostDate?: boolean;
+  readonly rawSplitAction?: string;
+}
+
+export interface FileCodecHints {
+  readonly xmlDeclaration?: string;
+  readonly hasDoctype?: boolean;
+  readonly topLevelOrder?: ReadonlyArray<
+    | { readonly kind: 'standard'; readonly section: string }
+    | { readonly kind: 'passthrough'; readonly index: number }
+  >;
+  readonly presentStandardSections?: readonly string[];
+  readonly creationDateMissing?: boolean;
+  readonly lastModifiedRaw?: string;
+}
+
 export interface KmyPassthroughMeta {
   readonly rawAttrs?: ReadonlyArray<readonly [string, string]>;
   readonly kvp?: Readonly<Record<string, string>>;
   readonly extraChildren?: readonly RawXmlElement[];
+  readonly codecHints?: EntityCodecHints;
 }
 
 export interface CurrencyDef {
@@ -42,6 +62,7 @@ export interface CurrencyDef {
   readonly smallestCashFraction: number;
   readonly smallestAccountFraction: number;
   readonly pricePrecision: number;
+  readonly roundingMethod?: number;
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
@@ -197,6 +218,8 @@ export interface Payee {
   readonly id: string;
   readonly uuid: string;
   readonly name: string;
+  readonly email?: string;
+  readonly reference?: string;
   readonly notes?: string;
   readonly defaultAccountId?: string;
   readonly matchingEnabled?: boolean;
@@ -214,7 +237,7 @@ export interface Tag {
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
-export type ReconcileState = 'not-reconciled' | 'cleared' | 'reconciled';
+export type ReconcileState = 'not-reconciled' | 'cleared' | 'reconciled' | 'frozen';
 
 export type SplitAction =
   | ''
@@ -230,7 +253,8 @@ export type SplitAction =
   | 'reinvest-dividend'
   | 'yield'
   | 'add-shares'
-  | 'split-shares';
+  | 'split-shares'
+  | (string & {});
 
 export interface Split {
   readonly id: string;
@@ -261,6 +285,26 @@ export interface Transaction {
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
+export type ScheduleFrequency =
+  | 'once'
+  | 'daily'
+  | 'weekly'
+  | 'every-other-week'
+  | 'every-half-month'
+  | 'every-three-weeks'
+  | 'every-thirty-days'
+  | 'every-four-weeks'
+  | 'monthly'
+  | 'every-eight-weeks'
+  | 'every-two-months'
+  | 'every-three-months'
+  | 'every-four-months'
+  | 'twice-yearly'
+  | 'yearly'
+  | 'every-other-year';
+
+export type WeekendOption = 'move-before' | 'move-after' | 'move-nothing';
+
 export type ScheduleType = 'bill' | 'deposit' | 'transfer' | 'loan-payment';
 
 export interface ScheduledTransaction {
@@ -275,6 +319,7 @@ export interface ScheduledTransaction {
   readonly nextDueDate: IsoDate;
   readonly lastPaymentDate?: IsoDate;
   readonly weekendOption: WeekendOption;
+  readonly lastDayInMonth?: boolean;
   readonly fixed: boolean;
   readonly autoEnter: boolean;
   readonly finished: boolean;
@@ -332,6 +377,7 @@ export interface FileMetadata {
   readonly doctype?: string;
   readonly nextCounters: EntityIdCounters;
   readonly passthroughBlocks: readonly RawXmlElement[];
+  readonly codecHints?: FileCodecHints;
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
@@ -347,186 +393,4 @@ export interface LedgerState {
   readonly transactions: Readonly<Record<string, Transaction>>;
   readonly schedules: Readonly<Record<string, ScheduledTransaction>>;
   readonly reports: Readonly<Record<string, SavedReportConfig>>;
-}
-
-export const COMMON_CURRENCIES: readonly CurrencyDef[] = Object.freeze([
-  {
-    id: 'USD',
-    name: 'US Dollar',
-    symbol: '$',
-    smallestCashFraction: 100,
-    smallestAccountFraction: 100,
-    pricePrecision: 4,
-  },
-  {
-    id: 'EUR',
-    name: 'Euro',
-    symbol: '€',
-    smallestCashFraction: 100,
-    smallestAccountFraction: 100,
-    pricePrecision: 4,
-  },
-  {
-    id: 'CAD',
-    name: 'Canadian Dollar',
-    symbol: 'CA$',
-    smallestCashFraction: 100,
-    smallestAccountFraction: 100,
-    pricePrecision: 4,
-  },
-  {
-    id: 'GBP',
-    name: 'British Pound',
-    symbol: '£',
-    smallestCashFraction: 100,
-    smallestAccountFraction: 100,
-    pricePrecision: 4,
-  },
-  {
-    id: 'CHF',
-    name: 'Swiss Franc',
-    symbol: 'CHF',
-    smallestCashFraction: 100,
-    smallestAccountFraction: 100,
-    pricePrecision: 4,
-  },
-  {
-    id: 'JPY',
-    name: 'Japanese Yen',
-    symbol: '¥',
-    smallestCashFraction: 1,
-    smallestAccountFraction: 1,
-    pricePrecision: 4,
-  },
-]);
-
-export function formatKmyId(
-  prefix: 'I' | 'A' | 'T' | 'P' | 'G' | 'E' | 'SCH' | 'R' | 'S',
-  index: number,
-  padWidth?: number
-): string {
-  const defaultWidth =
-    prefix === 'T' ? 18 : prefix === 'S' ? 4 : 6;
-  const width = padWidth ?? defaultWidth;
-  return `${prefix}${String(Math.max(1, Math.trunc(index))).padStart(width, '0')}`;
-}
-
-export function generateEntityUuid(): string {
-  const g = globalThis as { crypto?: { randomUUID?: () => string } };
-  if (g.crypto && typeof g.crypto.randomUUID === 'function') {
-    return g.crypto.randomUUID();
-  }
-  const hex = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
-  return `${hex()}${hex()}-${hex()}-4${hex().slice(1)}-a${hex().slice(1)}-${hex()}${hex()}${hex()}`;
-}
-
-export function createEmptyLedgerState(
-  baseCurrencyId: string = 'USD',
-  createdDate: IsoDate = '2026-01-01'
-): LedgerState {
-  const currencies: Record<string, CurrencyDef> = {};
-  for (const c of COMMON_CURRENCIES) {
-    currencies[c.id] = c;
-  }
-  if (!currencies[baseCurrencyId]) {
-    currencies[baseCurrencyId] = {
-      id: baseCurrencyId,
-      name: baseCurrencyId,
-      symbol: baseCurrencyId,
-      smallestCashFraction: 100,
-      smallestAccountFraction: 100,
-      pricePrecision: 4,
-    };
-  }
-
-  const accounts: Record<string, Account> = {
-    [STANDARD_ACCOUNT_IDS.asset]: {
-      id: STANDARD_ACCOUNT_IDS.asset,
-      uuid: 'std-root-asset',
-      name: 'Asset',
-      type: 'asset',
-      parentId: null,
-      institutionId: null,
-      currencyId: baseCurrencyId,
-      closed: false,
-      favorite: false,
-    },
-    [STANDARD_ACCOUNT_IDS.liability]: {
-      id: STANDARD_ACCOUNT_IDS.liability,
-      uuid: 'std-root-liability',
-      name: 'Liability',
-      type: 'liability',
-      parentId: null,
-      institutionId: null,
-      currencyId: baseCurrencyId,
-      closed: false,
-      favorite: false,
-    },
-    [STANDARD_ACCOUNT_IDS.expense]: {
-      id: STANDARD_ACCOUNT_IDS.expense,
-      uuid: 'std-root-expense',
-      name: 'Expense',
-      type: 'expense',
-      parentId: null,
-      institutionId: null,
-      currencyId: baseCurrencyId,
-      closed: false,
-      favorite: false,
-    },
-    [STANDARD_ACCOUNT_IDS.income]: {
-      id: STANDARD_ACCOUNT_IDS.income,
-      uuid: 'std-root-income',
-      name: 'Income',
-      type: 'income',
-      parentId: null,
-      institutionId: null,
-      currencyId: baseCurrencyId,
-      closed: false,
-      favorite: false,
-    },
-    [STANDARD_ACCOUNT_IDS.equity]: {
-      id: STANDARD_ACCOUNT_IDS.equity,
-      uuid: 'std-root-equity',
-      name: 'Equity',
-      type: 'equity',
-      parentId: null,
-      institutionId: null,
-      currencyId: baseCurrencyId,
-      closed: false,
-      favorite: false,
-    },
-  };
-
-  return {
-    fileMeta: {
-      baseCurrencyId,
-      createdDate,
-      lastModifiedDate: createdDate,
-      fixVersion: '5',
-      appVersion: '5.1.3',
-      xmlDialect: 'kmy-5.1-upper',
-      doctype: '<!DOCTYPE KMYMONEY-FILE>',
-      nextCounters: {
-        institution: 1,
-        account: 1,
-        transaction: 1,
-        payee: 1,
-        tag: 1,
-        security: 1,
-        schedule: 1,
-        report: 1,
-      },
-      passthroughBlocks: [],
-    },
-    currencies,
-    securities: {},
-    prices: [],
-    institutions: {},
-    accounts,
-    payees: {},
-    tags: {},
-    transactions: {},
-    schedules: {},
-    reports: {},
-  };
 }

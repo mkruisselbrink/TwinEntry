@@ -424,4 +424,142 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     });
     expect(state.schedules['SCH000001'].nextDueDate).toBe('2026-05-10');
   });
+
+  it('never uses future prices or fabricates 1:1 rates, includes weekend move-before at horizon boundary, and preserves counter-split reconcile state on edits', () => {
+    let state = createEmptyLedgerState('USD', '2026-01-01');
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Checking USD',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000002',
+        name: 'Savings USD',
+        type: 'savings',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000003',
+        name: 'Tokyo Cash JPY',
+        type: 'cash',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'JPY',
+        closed: false,
+        favorite: false,
+      },
+    });
+
+    // Deposit ¥10,000 on 2026-03-01 while the only JPY->USD price is in the future (2026-04-01)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000001',
+        postDate: '2026-03-01',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-67, 1),
+            shares: rational(-67, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000003',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(67, 1),
+            shares: rational(10000, 1),
+          },
+        ],
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-price',
+      price: {
+        fromId: 'JPY',
+        toId: 'USD',
+        date: '2026-04-01',
+        rate: rational(7, 1000),
+        source: 'User',
+      },
+    });
+
+    // As of 2026-03-15 (before 2026-04-01 price), JPY must be flagged unpriced (0 USD, NOT 10,000 USD @ 1:1 and NOT 70 USD from future!)
+    const marchSnap = computeAccountBalances(state, '2026-03-15');
+    expect(marchSnap.unpricedAccountIds).toEqual(['A000003']);
+    expect(formatDecimal(marchSnap.byAccount['A000003'].baseTotal, 2)).toBe('0.00');
+
+    // As of 2026-04-05 (after 2026-04-01 price), JPY converts cleanly at 0.007 -> $70.00
+    const aprilSnap = computeAccountBalances(state, '2026-04-05');
+    expect(aprilSnap.unpricedAccountIds).toEqual([]);
+    expect(formatDecimal(aprilSnap.byAccount['A000003'].baseTotal, 2)).toBe('70.00');
+
+    // Weekend move-before boundary: cutoff 2026-04-17 (Fri) with raw due 2026-04-18 (Sat, move-before -> Fri 2026-04-17)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-schedule',
+      schedule: {
+        id: 'SCH000010',
+        name: 'Weekend Boundary Bill',
+        type: 'bill',
+        occurrence: 'monthly',
+        occurrenceMultiplier: 1,
+        startDate: '2026-04-18',
+        nextDueDate: '2026-04-18',
+        weekendOption: 'move-before',
+        fixed: true,
+        autoEnter: false,
+        finished: false,
+        recordedDates: [],
+        templateTransaction: {
+          id: '',
+          uuid: 'tmpl-wknd',
+          postDate: '2026-04-18',
+          commodity: 'USD',
+          splits: [
+            {
+              id: 'S0001',
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-50, 1),
+              shares: rational(-50, 1),
+            },
+            {
+              id: 'S0002',
+              accountId: STANDARD_ACCOUNT_IDS.expense,
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(50, 1),
+              shares: rational(50, 1),
+            },
+          ],
+        },
+      },
+    });
+    const boundaryUpcoming = getUpcomingScheduleOccurrences(state, '2026-04-15', 2);
+    expect(boundaryUpcoming).toHaveLength(1);
+    expect(boundaryUpcoming[0].rawDueDate).toBe('2026-04-18');
+    expect(boundaryUpcoming[0].adjustedDueDate).toBe('2026-04-17');
+  });
 });

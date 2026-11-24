@@ -2,37 +2,131 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Scheduled recurring transaction projection, overdue/upcoming occurrence evaluation,
- * and amortized loan principal/interest calculation.
+ * KMyMoney schedule recurrence rules (`advanceScheduleDate`, `adjustForWeekend`,
+ * `isScheduleFinished`, `computeNextScheduleDueDate`) and upcoming/consolidated-overdue
+ * occurrence projection (`getUpcomingScheduleOccurrences`).
  */
 
 import {
   addDaysIso,
-  adjustForWeekend,
-  advanceScheduleDate,
+  addMonthsIso,
   compareIsoDates,
+  dayOfWeekIso,
   daysBetweenIso,
+  daysInMonth,
+  formatIsoDateParts,
+  parseIsoDateParts,
   type IsoDate,
 } from './calendar.js';
 import {
   isCategoryAccountType,
   type LedgerState,
+  type ScheduleFrequency,
   type ScheduleType,
   type ScheduledTransaction,
+  type WeekendOption,
 } from './entities.js';
-import {
-  ZERO_RATIONAL,
-  absRational,
-  cmpRational,
-  divRational,
-  mulRational,
-  parseRational,
-  quantizeRational,
-  rational,
-  rationalToApproxNumber,
-  subRational,
-  type Rational,
-} from './rational.js';
+import { ZERO_RATIONAL, type Rational } from './rational.js';
+
+export function adjustForWeekend(iso: IsoDate, weekendOption: WeekendOption): IsoDate {
+  if (weekendOption === 'move-nothing') return iso;
+  const dow = dayOfWeekIso(iso);
+  if (dow === 6) {
+    return addDaysIso(iso, weekendOption === 'move-before' ? -1 : 2);
+  }
+  if (dow === 0) {
+    return addDaysIso(iso, weekendOption === 'move-before' ? -2 : 1);
+  }
+  return iso;
+}
+
+function stepSingleHalfMonth(
+  currentIso: IsoDate,
+  anchorDay: number | undefined,
+  lastDayInMonth: boolean
+): IsoDate {
+  const p = parseIsoDateParts(currentIso);
+  if (!p) throw new RangeError(`Invalid ISO date: "${currentIso}"`);
+
+  const maxDayThisMonth = daysInMonth(p.year, p.month);
+  const firstHalfAnchor =
+    anchorDay !== undefined
+      ? anchorDay <= 15
+        ? anchorDay
+        : Math.max(1, anchorDay - 15)
+      : undefined;
+
+  if (p.day <= 15) {
+    if (p.day === 15 && lastDayInMonth) {
+      return formatIsoDateParts({ year: p.year, month: p.month, day: maxDayThisMonth });
+    }
+    const secondHalfTarget =
+      anchorDay !== undefined && anchorDay > 15 ? anchorDay : p.day + 15;
+    return formatIsoDateParts({
+      year: p.year,
+      month: p.month,
+      day: Math.min(secondHalfTarget, maxDayThisMonth),
+    });
+  }
+
+  const nextMonthTargetDay =
+    firstHalfAnchor ?? (lastDayInMonth && p.day === maxDayThisMonth ? 15 : Math.max(1, p.day - 15));
+  return addMonthsIso(currentIso, 1, nextMonthTargetDay);
+}
+
+export function advanceScheduleDate(
+  currentIso: IsoDate,
+  occurrence: ScheduleFrequency,
+  multiplier: number = 1,
+  anchorDateIso?: IsoDate,
+  lastDayInMonth: boolean = false
+): IsoDate | null {
+  const mult = Math.max(1, Math.trunc(multiplier));
+  const anchorParts = anchorDateIso
+    ? parseIsoDateParts(anchorDateIso)
+    : parseIsoDateParts(currentIso);
+  const anchorDay = lastDayInMonth ? 31 : anchorParts?.day;
+
+  switch (occurrence) {
+    case 'once':
+      return null;
+    case 'daily':
+      return addDaysIso(currentIso, 1 * mult);
+    case 'weekly':
+      return addDaysIso(currentIso, 7 * mult);
+    case 'every-other-week':
+      return addDaysIso(currentIso, 14 * mult);
+    case 'every-three-weeks':
+      return addDaysIso(currentIso, 21 * mult);
+    case 'every-thirty-days':
+      return addDaysIso(currentIso, 30 * mult);
+    case 'every-four-weeks':
+      return addDaysIso(currentIso, 28 * mult);
+    case 'every-eight-weeks':
+      return addDaysIso(currentIso, 56 * mult);
+    case 'every-half-month': {
+      let cursor = currentIso;
+      for (let i = 0; i < mult; i++) {
+        cursor = stepSingleHalfMonth(cursor, anchorParts?.day, lastDayInMonth);
+      }
+      return cursor;
+    }
+    case 'monthly':
+      return addMonthsIso(currentIso, 1 * mult, anchorDay);
+    case 'every-two-months':
+      return addMonthsIso(currentIso, 2 * mult, anchorDay);
+    case 'every-three-months':
+      return addMonthsIso(currentIso, 3 * mult, anchorDay);
+    case 'every-four-months':
+      return addMonthsIso(currentIso, 4 * mult, anchorDay);
+    case 'twice-yearly':
+      return addMonthsIso(currentIso, 6 * mult, anchorDay);
+    case 'yearly':
+      return addMonthsIso(currentIso, 12 * mult, anchorDay);
+    case 'every-other-year':
+      return addMonthsIso(currentIso, 24 * mult, anchorDay);
+  }
+}
 
 export interface UpcomingScheduleOccurrence {
   readonly scheduleId: string;
@@ -110,7 +204,8 @@ export function computeNextScheduleDueDate(
     completedRawDueDate,
     schedule.occurrence,
     schedule.occurrenceMultiplier,
-    schedule.startDate
+    schedule.startDate,
+    Boolean(schedule.lastDayInMonth)
   );
   if (!next) {
     return { nextDueDate: completedRawDueDate, finished: true };
@@ -140,6 +235,9 @@ export function getUpcomingScheduleOccurrences(
   horizonDays: number = 30
 ): UpcomingScheduleOccurrence[] {
   const cutoffDate = addDaysIso(referenceDate, Math.max(0, Math.trunc(horizonDays)));
+  // Extend raw due-date scan by 3 days so weekend `move-before` occurrences whose raw date
+  // falls on Saturday/Sunday just past `cutoffDate` (adjusting back to Friday <= cutoffDate) are included.
+  const rawScanLimit = addDaysIso(cutoffDate, 3);
   const occurrences: UpcomingScheduleOccurrence[] = [];
 
   for (const sch of Object.values(state.schedules)) {
@@ -154,7 +252,7 @@ export function getUpcomingScheduleOccurrences(
     let oldestOverdueDays = 0;
     let overdueCount = 0;
 
-    while (cursor && compareIsoDates(cursor, cutoffDate) <= 0 && safety++ < 2000) {
+    while (cursor && compareIsoDates(cursor, rawScanLimit) <= 0 && safety++ < 2000) {
       if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) {
         break;
       }
@@ -170,7 +268,6 @@ export function getUpcomingScheduleOccurrences(
           }
           overdueCount++;
         } else if (overdueCount > 0) {
-          // Once all overdue instances (< referenceDate) are counted, emit only the single consolidated overdue row
           break;
         } else if (compareIsoDates(adjusted, cutoffDate) <= 0) {
           occurrences.push({
@@ -192,7 +289,8 @@ export function getUpcomingScheduleOccurrences(
         cursor,
         sch.occurrence,
         sch.occurrenceMultiplier,
-        sch.startDate
+        sch.startDate,
+        Boolean(sch.lastDayInMonth)
       );
     }
 
@@ -218,90 +316,4 @@ export function getUpcomingScheduleOccurrences(
     if (cmp !== 0) return cmp;
     return a.name.localeCompare(b.name);
   });
-}
-
-export interface LoanAmortizationBreakdown {
-  readonly totalPayment: Rational;
-  readonly interestPortion: Rational;
-  readonly principalPortion: Rational;
-  readonly remainingPrincipal: Rational;
-}
-
-/**
- * Computes standard fixed-rate periodic loan payment $P \cdot \frac{r(1+r)^n}{(1+r)^n - 1}$,
- * quantized to the loan currency's smallest fraction.
- */
-export function computeLoanPeriodicPayment(
-  principalAmount: Rational,
-  annualRatePercent: Rational,
-  termMonths: number,
-  paymentsPerYear: number = 12,
-  smallestFraction: number = 100
-): Rational {
-  const absPrincipal = absRational(principalAmount);
-  const periods = Math.max(1, Math.round((termMonths * paymentsPerYear) / 12));
-  if (annualRatePercent.num === 0n) {
-    return quantizeRational(divRational(absPrincipal, rational(periods, 1)), smallestFraction);
-  }
-
-  const p = rationalToApproxNumber(absPrincipal);
-  const r = rationalToApproxNumber(annualRatePercent) / 100 / Math.max(1, paymentsPerYear);
-  const factor = (1 + r) ** periods;
-  const payment = (p * r * factor) / (factor - 1);
-  return quantizeRational(parseRational(payment.toFixed(6)), smallestFraction);
-}
-
-/**
- * Splits a scheduled loan payment into exact `interestPortion` and `principalPortion`
- * given the current unpaid principal magnitude (`currentPrincipalBalance`).
- */
-export function computeLoanAmortizationBreakdown(
-  currentPrincipalBalance: Rational,
-  annualRatePercent: Rational,
-  scheduledPeriodicPayment: Rational,
-  paymentsPerYear: number = 12,
-  smallestFraction: number = 100
-): LoanAmortizationBreakdown {
-  const unpaid = absRational(currentPrincipalBalance);
-  if (unpaid.num === 0n) {
-    return {
-      totalPayment: ZERO_RATIONAL,
-      interestPortion: ZERO_RATIONAL,
-      principalPortion: ZERO_RATIONAL,
-      remainingPrincipal: ZERO_RATIONAL,
-    };
-  }
-
-  const ratePerPeriod = divRational(
-    annualRatePercent,
-    rational(100 * Math.max(1, Math.trunc(paymentsPerYear)), 1)
-  );
-  const rawInterest = mulRational(unpaid, ratePerPeriod);
-  const interestPortion = quantizeRational(rawInterest, smallestFraction);
-
-  const desiredPayment = absRational(scheduledPeriodicPayment);
-  const maxNeededPayment = quantizeRational(
-    {
-      num: unpaid.num * interestPortion.denom + interestPortion.num * unpaid.denom,
-      denom: unpaid.denom * interestPortion.denom,
-    },
-    smallestFraction
-  );
-
-  const totalPayment =
-    cmpRational(desiredPayment, maxNeededPayment) > 0 ? maxNeededPayment : desiredPayment;
-
-  const rawPrincipal = subRational(totalPayment, interestPortion);
-  const principalPortion =
-    rawPrincipal.num < 0n ? ZERO_RATIONAL : quantizeRational(rawPrincipal, smallestFraction);
-
-  const remainingRaw = subRational(unpaid, principalPortion);
-  const remainingPrincipal = remainingRaw.num < 0n ? ZERO_RATIONAL : remainingRaw;
-
-  return {
-    totalPayment,
-    interestPortion,
-    principalPortion,
-    remainingPrincipal,
-  };
 }

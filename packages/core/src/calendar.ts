@@ -2,30 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Timezone-independent ISO-8601 civil date (`YYYY-MM-DD`) arithmetic and KMyMoney
- * schedule recurrence / weekend-adjustment rules.
+ * Timezone-independent ISO-8601 civil date (`YYYY-MM-DD`) arithmetic.
  */
 
 export type IsoDate = string;
-
-export type ScheduleFrequency =
-  | 'once'
-  | 'daily'
-  | 'weekly'
-  | 'every-other-week'
-  | 'every-half-month'
-  | 'every-three-weeks'
-  | 'every-four-weeks'
-  | 'monthly'
-  | 'every-eight-weeks'
-  | 'every-two-months'
-  | 'every-three-months'
-  | 'every-four-months'
-  | 'twice-yearly'
-  | 'yearly'
-  | 'every-other-year';
-
-export type WeekendOption = 'move-before' | 'move-after' | 'move-nothing';
 
 export interface CivilDateParts {
   readonly year: number;
@@ -136,20 +116,6 @@ export function dayOfWeekIso(iso: IsoDate): number {
   return new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay();
 }
 
-export function adjustForWeekend(iso: IsoDate, weekendOption: WeekendOption): IsoDate {
-  if (weekendOption === 'move-nothing') return iso;
-  const dow = dayOfWeekIso(iso);
-  if (dow === 6) {
-    // Saturday -> Friday (-1) or Monday (+2)
-    return addDaysIso(iso, weekendOption === 'move-before' ? -1 : 2);
-  }
-  if (dow === 0) {
-    // Sunday -> Friday (-2) or Monday (+1)
-    return addDaysIso(iso, weekendOption === 'move-before' ? -2 : 1);
-  }
-  return iso;
-}
-
 export function startOfMonthIso(iso: IsoDate): IsoDate {
   const p = parseIsoDateParts(iso);
   if (!p) throw new RangeError(`Invalid ISO date: "${iso}"`);
@@ -176,57 +142,4 @@ export function endOfYearIso(iso: IsoDate): IsoDate {
   const p = parseIsoDateParts(iso);
   if (!p) throw new RangeError(`Invalid ISO date: "${iso}"`);
   return formatIsoDateParts({ year: p.year, month: 12, day: 31 });
-}
-
-export function advanceScheduleDate(
-  currentDate: IsoDate,
-  frequency: ScheduleFrequency,
-  multiplier: number = 1,
-  anchorStartDate?: IsoDate
-): IsoDate | null {
-  const mult = Math.max(1, Math.trunc(multiplier));
-  const anchorDay = anchorStartDate ? parseIsoDateParts(anchorStartDate)?.day : undefined;
-
-  switch (frequency) {
-    case 'once':
-      return null;
-    case 'daily':
-      return addDaysIso(currentDate, mult);
-    case 'weekly':
-      return addDaysIso(currentDate, 7 * mult);
-    case 'every-other-week':
-      return addDaysIso(currentDate, 14 * mult);
-    case 'every-half-month': {
-      const p = parseIsoDateParts(currentDate);
-      if (!p) return null;
-      if (p.day < 15) {
-        return formatIsoDateParts({ year: p.year, month: p.month, day: 15 });
-      }
-      if (p.day === 15) {
-        return endOfMonthIso(currentDate);
-      }
-      const nextMonth = addMonthsIso(currentDate, 1, 1);
-      return nextMonth;
-    }
-    case 'every-three-weeks':
-      return addDaysIso(currentDate, 21 * mult);
-    case 'every-four-weeks':
-      return addDaysIso(currentDate, 28 * mult);
-    case 'every-eight-weeks':
-      return addDaysIso(currentDate, 56 * mult);
-    case 'monthly':
-      return addMonthsIso(currentDate, 1 * mult, anchorDay);
-    case 'every-two-months':
-      return addMonthsIso(currentDate, 2 * mult, anchorDay);
-    case 'every-three-months':
-      return addMonthsIso(currentDate, 3 * mult, anchorDay);
-    case 'every-four-months':
-      return addMonthsIso(currentDate, 4 * mult, anchorDay);
-    case 'twice-yearly':
-      return addMonthsIso(currentDate, 6 * mult, anchorDay);
-    case 'yearly':
-      return addYearsIso(currentDate, 1 * mult, anchorDay);
-    case 'every-other-year':
-      return addYearsIso(currentDate, 2 * mult, anchorDay);
-  }
 }

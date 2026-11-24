@@ -8,9 +8,8 @@
  */
 
 import type { IsoDate } from './calendar.js';
+import { formatKmyId, generateEntityUuid } from './defaults.js';
 import {
-  formatKmyId,
-  generateEntityUuid,
   isStandardRootAccountId,
   type Account,
   type CurrencyDef,
@@ -26,7 +25,7 @@ import {
   type Tag,
   type Transaction,
 } from './entities.js';
-import { computeNextScheduleDueDate } from './loans-and-schedules.js';
+import { computeNextScheduleDueDate } from './schedules.js';
 import {
   ZERO_RATIONAL,
   addRational,

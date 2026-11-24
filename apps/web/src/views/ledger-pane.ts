@@ -441,6 +441,11 @@ export class TeLedgerPane extends LitElement {
       counterAcct.currencyId,
       this.entryDate || this.referenceDate
     );
+    if (!rate) {
+      this.fxRateInput = '';
+      this.fxTargetAmountInput = '';
+      return;
+    }
     this.fxRateInput = formatDecimal(rate, 4, { groupThousands: false });
     const primaryAbs = this.parsedPrimaryMagnitude();
     if (primaryAbs) {
@@ -645,6 +650,10 @@ export class TeLedgerPane extends LitElement {
             targetAcct.currencyId,
             this.entryDate
           );
+          if (!rate) {
+            this.formError = `Missing exchange rate for ${acct.currencyId} → ${targetAcct.currencyId}.`;
+            return;
+          }
           targetShares = quantizeRational(
             mulRational(val, rate),
             this.smallestFractionFor(targetAcct.currencyId)

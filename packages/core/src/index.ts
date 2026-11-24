@@ -1,10 +1,202 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-export * from './rational.js';
-export * from './calendar.js';
-export * from './entities.js';
-export * from './balances.js';
-export * from './loans-and-schedules.js';
-export * from './reports.js';
-export * from './ledger-commands.js';
+export {
+  ONE_RATIONAL,
+  ZERO_RATIONAL,
+  absRational,
+  addRational,
+  cmpRational,
+  decimalsForSmallestFraction,
+  divRational,
+  eqRational,
+  formatDecimal,
+  formatMoney,
+  formatRational,
+  gcdBigInt,
+  isNegativeRational,
+  isPositiveRational,
+  isZeroRational,
+  mulRational,
+  negRational,
+  normalizeLocalizedDecimalToken,
+  normalizeRational,
+  parseAmountExpression,
+  parseRational,
+  powRational,
+  quantizeRational,
+  rational,
+  rationalToApproxNumber,
+  roundToMinorUnits,
+  subRational,
+  sumRationals,
+  tryParseRational,
+  type CurrencyFormatSpec,
+  type FormatDecimalOptions,
+  type Rational,
+} from './rational.js';
+
+export {
+  addDaysIso,
+  addMonthsIso,
+  addYearsIso,
+  compareIsoDates,
+  dayOfWeekIso,
+  daysBetweenIso,
+  daysInMonth,
+  endOfMonthIso,
+  endOfYearIso,
+  formatIsoDateParts,
+  isLeapYear,
+  isValidIsoDate,
+  parseIsoDateParts,
+  startOfMonthIso,
+  startOfYearIso,
+  todayIsoDate,
+  type CivilDateParts,
+  type IsoDate,
+} from './calendar.js';
+
+export {
+  STANDARD_ACCOUNT_IDS,
+  accountGroupForType,
+  isCategoryAccountType,
+  isPaymentAccountType,
+  isStandardRootAccountId,
+  type Account,
+  type AccountGroup,
+  type AccountType,
+  type CurrencyDef,
+  type EntityCodecHints,
+  type EntityIdCounters,
+  type FileCodecHints,
+  type FileMetadata,
+  type Institution,
+  type KmyPassthroughMeta,
+  type KmyXmlDialect,
+  type LedgerState,
+  type LoanMetadata,
+  type Payee,
+  type PriceEntry,
+  type RawXmlChild,
+  type RawXmlComment,
+  type RawXmlElement,
+  type RawXmlText,
+  type ReconcileState,
+  type ReportInterval,
+  type ReportKind,
+  type SavedReportConfig,
+  type ScheduleFrequency,
+  type ScheduleType,
+  type ScheduledTransaction,
+  type SecurityDef,
+  type SecurityType,
+  type Split,
+  type SplitAction,
+  type Tag,
+  type Transaction,
+  type WeekendOption,
+} from './entities.js';
+
+export {
+  COMMON_CURRENCIES,
+  createEmptyLedgerState,
+  formatKmyId,
+  generateEntityUuid,
+  parseNumericIdSuffix,
+  type KmyEntityPrefix,
+} from './defaults.js';
+
+export {
+  currencySpecForCommodity,
+  defaultParentForAccountType,
+  findPayeeByName,
+  formatAccountPath,
+  hasAccountParentCycle,
+  smallestFractionForCommodity,
+} from './lookup.js';
+
+export {
+  applySplitToShareBalance,
+  getLedgerIndex,
+  pricePairKey,
+  sliceTransactionsByDateRange,
+  sortTransactionsChronologically,
+  type IndexedAccountSplitEntry,
+  type LedgerIndex,
+} from './index-cache.js';
+
+export {
+  convertCommodityAmount,
+  convertCommodityAmountWithStatus,
+  extractImpliedLedgerPrices,
+  findExchangeRate,
+  lookupExchangeRate,
+  parsePriceCsv,
+  type ConvertedCommodityAmount,
+} from './prices.js';
+
+export {
+  computeAccountBalances,
+  type AccountBalanceSummary,
+  type NetWorthSummary,
+} from './balances.js';
+
+export { computeAccountRegisterRows, type RegisterRow } from './register.js';
+
+export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
+
+export {
+  adjustForWeekend,
+  advanceScheduleDate,
+  computeNextScheduleDueDate,
+  extractSchedulePrimaryDisplay,
+  getUpcomingScheduleOccurrences,
+  isScheduleFinished,
+  type UpcomingScheduleOccurrence,
+} from './schedules.js';
+
+export {
+  buildLoanPaymentSplits,
+  computeLoanAmortizationBreakdown,
+  computeLoanPeriodicPayment,
+  type LoanAmortizationBreakdown,
+} from './loans.js';
+
+export {
+  buildTransactionFromDraft,
+  type BuiltRegisterTransaction,
+  type DraftCounterSplitInput,
+  type RegisterTransactionDraft,
+} from './transaction-draft.js';
+
+export {
+  buildInvestmentTrade,
+  type BuiltInvestmentTrade,
+  type InvestmentTradeAction,
+  type InvestmentTradeSpec,
+} from './investments.js';
+
+export {
+  buildPeriodBuckets,
+  computeCategoryBreakdown,
+  computeIncomeExpenseByPeriod,
+  computeInvestmentHoldings,
+  computeNetWorthTimeline,
+  computePayeeSummary,
+  computeTagSummary,
+  type CategoryBreakdownRow,
+  type EntitySummaryRow,
+  type IncomeExpenseBucketRow,
+  type InvestmentHoldingRow,
+  type NetWorthPoint,
+  type PeriodBucket,
+} from './reports.js';
+
+export { deserializeWithRationals, serializeWithRationals } from './serialization.js';
+
+export {
+  applyLedgerCommand,
+  validateTransactionSplits,
+  type LedgerCommand,
+} from './ledger-commands.js';
