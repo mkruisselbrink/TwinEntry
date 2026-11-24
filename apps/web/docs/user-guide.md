@@ -32,9 +32,9 @@
 
 ### Home (Dashboard)
 Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney summary cards:
-1. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Enter`** and **`Skip`** buttons.
-2. **Payment & Preferred Accounts** — Shows checking, savings, credit card, cash, and starred (`★`) accounts with cleared and current balances.
-3. **Assets & Liabilities Summary** — Groups active asset and liability accounts side-by-side in native and base currencies.
+1. **Assets & Liabilities Summary** — Groups active asset and liability accounts side-by-side in native and base currencies.
+2. **Preferred Accounts** — Shows your starred (`★`) preferred accounts with institution, last reconciled date, cleared balance, and current balance.
+3. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Enter`** and **`Skip`** buttons.
 
 ### Ledgers
 - **Virtualized Register:** Smoothly scrolls tens of thousands of rows while keeping sticky column headers visible.

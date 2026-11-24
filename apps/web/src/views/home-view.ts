@@ -3,21 +3,19 @@
 
 /**
  * KMyMoney-inspired Home Dashboard (`<te-home-view>`):
- * 1. Upcoming & Overdue Scheduled Payments (`<te-upcoming-occurrences>`),
- * 2. Payment & Favorite Accounts quick-access table,
- * 3. Assets & Liabilities + Net Worth summary in base currency.
+ * 1. Assets & Liabilities + Net Worth summary in base currency,
+ * 2. Preferred Accounts (`★`) quick-access table,
+ * 3. Upcoming & Overdue Scheduled Payments (`<te-upcoming-occurrences>`).
  */
 
 import {
   STANDARD_ACCOUNT_IDS,
-  accountGroupForType,
   buildAccountHierarchyRows,
   computeAccountBalances,
   currencySpecForCommodity,
   formatMoney,
   getUpcomingScheduleOccurrences,
   isNegativeRational,
-  isPaymentAccountType,
   isStandardRootAccountId,
   smallestFractionForCommodity,
   type Account,
@@ -242,14 +240,10 @@ export class TeHomeView extends LitElement {
       (a) => !isStandardRootAccountId(a.id) && !a.closed
     );
 
-    const paymentAndFavorites: Account[] = allAccounts
-      .filter((a) => a.type !== 'stock' && (a.favorite || isPaymentAccountType(a.type)))
+    const preferredAccounts: Account[] = allAccounts
+      .filter((a) => a.type !== 'stock' && a.favorite)
       .sort((a, b) =>
-        a.favorite !== b.favorite
-          ? a.favorite
-            ? -1
-            : 1
-          : a.name.localeCompare(b.name)
+        a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
       );
 
     const assetTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
@@ -316,105 +310,6 @@ export class TeHomeView extends LitElement {
             <div class="kpi-sub">Bills, deposits & loan payments</div>
           </div>
         </div>
-
-        <section class="card" data-doc-region="home-schedules">
-          <div class="card-head">
-            <h2 class="card-title">Upcoming & Overdue Scheduled Payments</h2>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.emitNavigate('scheduled')}
-            >
-              Manage Schedules
-            </button>
-          </div>
-          <te-upcoming-occurrences
-            .ledgerState=${this.ledgerState}
-            .occurrences=${upcoming}
-            enterButtonLabel="Enter"
-            enterTestIdPrefix="home-enter-schedule-"
-            emptyMessage="No scheduled transactions due in the next 30 days."
-          ></te-upcoming-occurrences>
-        </section>
-
-        <section class="card" data-doc-region="home-accounts">
-          <div class="card-head">
-            <h2 class="card-title">Payment & Preferred Accounts</h2>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.emitNavigate('accounts')}
-            >
-              All Accounts
-            </button>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col">Institution</th>
-                <th scope="col">Last Reconciled</th>
-                <th scope="col" class="te-num">Cleared</th>
-                <th scope="col" class="te-num">Current Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${paymentAndFavorites.map((acct) => {
-                const bal = summary.byAccount[acct.id];
-                const acctSpec = currencySpecForCommodity(
-                  this.ledgerState,
-                  acct.currencyId
-                );
-                const sf = smallestFractionForCommodity(
-                  this.ledgerState,
-                  acct.currencyId
-                );
-                const displayVal =
-                  acct.type === 'investment' ? bal.rollupBaseTotal : bal.nativeTotal;
-                const displaySpec = acct.type === 'investment' ? baseSpec : acctSpec;
-                const displaySf = acct.type === 'investment' ? baseSf : sf;
-                const instName = acct.institutionId
-                  ? (this.ledgerState.institutions[acct.institutionId]?.name ?? '')
-                  : '';
-
-                return html`
-                  <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
-                    <td>
-                      <button
-                        type="button"
-                        class="acct-link"
-                        @click=${(e: Event) => {
-                          e.stopPropagation();
-                          this.activateAccount(acct);
-                        }}
-                      >
-                        ${acct.favorite ? '★ ' : ''}${acct.name}
-                      </button>
-                      ${bal.unpriced
-                        ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                        : nothing}
-                    </td>
-                    <td style="color:var(--_te-text-muted)">${instName || '—'}</td>
-                    <td style="color:var(--_te-text-muted)">
-                      ${acct.lastReconciledDate || 'Never'}
-                    </td>
-                    <td class="te-num">
-                      ${acct.type === 'investment'
-                        ? '—'
-                        : formatMoney(bal.nativeCleared, acctSpec, sf)}
-                    </td>
-                    <td
-                      class="te-num ${isNegativeRational(displayVal) ? 'te-neg' : ''}"
-                      style="font-weight:600"
-                    >
-                      ${formatMoney(displayVal, displaySpec, displaySf)}
-                    </td>
-                  </tr>
-                `;
-              })}
-            </tbody>
-          </table>
-        </section>
 
         <section class="card" data-doc-region="home-net-worth">
           <div class="card-head">
@@ -548,6 +443,112 @@ export class TeHomeView extends LitElement {
               ${formatMoney(summary.netWorth, baseSpec, baseSf)}
             </span>
           </div>
+        </section>
+
+        <section class="card" data-doc-region="home-accounts">
+          <div class="card-head">
+            <h2 class="card-title">Preferred Accounts</h2>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              @click=${() => this.emitNavigate('accounts')}
+            >
+              All Accounts
+            </button>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Account</th>
+                <th scope="col">Institution</th>
+                <th scope="col">Last Reconciled</th>
+                <th scope="col" class="te-num">Cleared</th>
+                <th scope="col" class="te-num">Current Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${preferredAccounts.length === 0
+                ? html`<tr>
+                    <td colspan="5" style="color:var(--_te-text-muted)">
+                      No preferred accounts starred yet. Star (★) accounts in All Accounts to
+                      pin them here.
+                    </td>
+                  </tr>`
+                : preferredAccounts.map((acct) => {
+                    const bal = summary.byAccount[acct.id];
+                    const acctSpec = currencySpecForCommodity(
+                      this.ledgerState,
+                      acct.currencyId
+                    );
+                    const sf = smallestFractionForCommodity(
+                      this.ledgerState,
+                      acct.currencyId
+                    );
+                    const displayVal =
+                      acct.type === 'investment' ? bal.rollupBaseTotal : bal.nativeTotal;
+                    const displaySpec = acct.type === 'investment' ? baseSpec : acctSpec;
+                    const displaySf = acct.type === 'investment' ? baseSf : sf;
+                    const instName = acct.institutionId
+                      ? (this.ledgerState.institutions[acct.institutionId]?.name ?? '')
+                      : '';
+
+                    return html`
+                      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
+                        <td>
+                          <button
+                            type="button"
+                            class="acct-link"
+                            @click=${(e: Event) => {
+                              e.stopPropagation();
+                              this.activateAccount(acct);
+                            }}
+                          >
+                            ★ ${acct.name}
+                          </button>
+                          ${bal.unpriced
+                            ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
+                            : nothing}
+                        </td>
+                        <td style="color:var(--_te-text-muted)">${instName || '—'}</td>
+                        <td style="color:var(--_te-text-muted)">
+                          ${acct.lastReconciledDate || 'Never'}
+                        </td>
+                        <td class="te-num">
+                          ${acct.type === 'investment'
+                            ? '—'
+                            : formatMoney(bal.nativeCleared, acctSpec, sf)}
+                        </td>
+                        <td
+                          class="te-num ${isNegativeRational(displayVal) ? 'te-neg' : ''}"
+                          style="font-weight:600"
+                        >
+                          ${formatMoney(displayVal, displaySpec, displaySf)}
+                        </td>
+                      </tr>
+                    `;
+                  })}
+            </tbody>
+          </table>
+        </section>
+
+        <section class="card" data-doc-region="home-schedules">
+          <div class="card-head">
+            <h2 class="card-title">Upcoming & Overdue Scheduled Payments</h2>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              @click=${() => this.emitNavigate('scheduled')}
+            >
+              Manage Schedules
+            </button>
+          </div>
+          <te-upcoming-occurrences
+            .ledgerState=${this.ledgerState}
+            .occurrences=${upcoming}
+            enterButtonLabel="Enter"
+            enterTestIdPrefix="home-enter-schedule-"
+            emptyMessage="No scheduled transactions due in the next 30 days."
+          ></te-upcoming-occurrences>
         </section>
       </div>
     `;
