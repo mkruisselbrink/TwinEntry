@@ -23,6 +23,12 @@ import {
   type Rational,
 } from './rational.js';
 
+export interface RegisterCounterSplitLink {
+  readonly splitId: string;
+  readonly accountId: string;
+  readonly label: string;
+}
+
 export interface RegisterRow {
   readonly transactionId: string;
   readonly splitId: string;
@@ -33,6 +39,7 @@ export interface RegisterRow {
   readonly payeeName: string;
   readonly counterAccountId: string;
   readonly counterAccountLabel: string;
+  readonly counterSplits?: readonly RegisterCounterSplitLink[];
   readonly isMultiSplit: boolean;
   readonly tagIds: readonly string[];
   readonly memo: string;
@@ -56,6 +63,19 @@ export function computeAccountRegisterRows(
     const isMultiSplit = otherSplits.length > 1;
     const counterSplit = otherSplits[0];
     const counterAccountId = isMultiSplit ? '' : (counterSplit?.accountId ?? '');
+    const counterSplits: RegisterCounterSplitLink[] = otherSplits.map((other) => {
+      const otherAcct = state.accounts[other.accountId];
+      const label = otherAcct
+        ? isCategoryAccountType(otherAcct.type)
+          ? formatAccountPath(state.accounts, other.accountId)
+          : otherAcct.name
+        : other.accountId;
+      return {
+        splitId: other.id,
+        accountId: other.accountId,
+        label,
+      };
+    });
     const counterAccountLabel = isMultiSplit
       ? `Split (${otherSplits.length} items)`
       : counterSplit
@@ -80,6 +100,7 @@ export function computeAccountRegisterRows(
       payeeName,
       counterAccountId,
       counterAccountLabel,
+      counterSplits,
       isMultiSplit,
       tagIds: sp.tagIds,
       memo: sp.memo || tx.memo || '',

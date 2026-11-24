@@ -10,11 +10,13 @@
 import {
   STANDARD_ACCOUNT_IDS,
   accountGroupForType,
+  isStandardRootAccountId,
   type Account,
   type AccountType,
   type LedgerState,
   type Payee,
 } from './entities.js';
+import { getLedgerIndex } from './index-cache.js';
 import type { CurrencyFormatSpec } from './rational.js';
 
 export function smallestFractionForCommodity(
@@ -103,4 +105,127 @@ export function hasAccountParentCycle(
     cursorId = accounts[cursorId]?.parentId ?? null;
   }
   return false;
+}
+
+export interface AccountHierarchyNode {
+  readonly account: Account;
+  readonly depth: number;
+  readonly isRootGroup: boolean;
+  readonly childIds: readonly string[];
+  readonly hasVisibleChildren: boolean;
+  readonly isCollapsed: boolean;
+  readonly fullPath: string;
+}
+
+export interface AccountHierarchyOptions {
+  readonly rootIds: readonly string[];
+  readonly includeRootNodes?: boolean;
+  readonly includeClosed?: boolean;
+  readonly collapsedIds?: ReadonlySet<string>;
+  readonly filterAccount?: (account: Account) => boolean;
+}
+
+/**
+ * Projects KMyMoney's hierarchical account/category forest (`parentId` -> children)
+ * into depth-annotated tree rows supporting collapsible parent nodes (`collapsedIds`)
+ * and closed-account filtering while preserving ancestor paths.
+ */
+export function buildAccountHierarchyRows(
+  state: LedgerState,
+  options: AccountHierarchyOptions
+): AccountHierarchyNode[] {
+  const {
+    rootIds,
+    includeRootNodes = false,
+    includeClosed = false,
+    collapsedIds,
+    filterAccount,
+  } = options;
+  const index = getLedgerIndex(state);
+  const visited = new Set<string>();
+  const rows: AccountHierarchyNode[] = [];
+
+  const getSortedChildren = (parentId: string): Account[] => {
+    const ids = index.childrenByParent.get(parentId) ?? [];
+    const list: Account[] = [];
+    for (const id of ids) {
+      const acct = state.accounts[id];
+      if (!acct) continue;
+      if (filterAccount && !filterAccount(acct)) continue;
+      list.push(acct);
+    }
+    list.sort((a, b) =>
+      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+    );
+    return list;
+  };
+
+  const hasVisibleNodeOrDescendant = (
+    acct: Account,
+    guard: Set<string> = new Set()
+  ): boolean => {
+    if (guard.has(acct.id)) return false;
+    guard.add(acct.id);
+    if (!isStandardRootAccountId(acct.id) && (includeClosed || !acct.closed)) {
+      return true;
+    }
+    for (const child of getSortedChildren(acct.id)) {
+      if (hasVisibleNodeOrDescendant(child, guard)) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  const walk = (acct: Account, depth: number, isRootGroup: boolean): void => {
+    if (visited.has(acct.id)) return;
+    visited.add(acct.id);
+
+    const visibleChildren = getSortedChildren(acct.id).filter((child) =>
+      hasVisibleNodeOrDescendant(child)
+    );
+    if (!isRootGroup && !includeClosed && acct.closed && visibleChildren.length === 0) {
+      return;
+    }
+    if (isRootGroup && visibleChildren.length === 0) {
+      return;
+    }
+
+    const isCollapsed = Boolean(collapsedIds?.has(acct.id));
+    rows.push({
+      account: acct,
+      depth,
+      isRootGroup,
+      childIds: visibleChildren.map((c) => c.id),
+      hasVisibleChildren: visibleChildren.length > 0,
+      isCollapsed,
+      fullPath: isRootGroup
+        ? acct.name
+        : formatAccountPath(state.accounts, acct.id),
+    });
+
+    if (!isCollapsed) {
+      for (const child of visibleChildren) {
+        walk(child, depth + 1, false);
+      }
+    }
+  };
+
+  for (const rootId of rootIds) {
+    const rootAcct = state.accounts[rootId];
+    if (!rootAcct) continue;
+    if (includeRootNodes) {
+      walk(rootAcct, 0, true);
+    } else {
+      visited.add(rootId);
+      const topChildren = getSortedChildren(rootId).filter((child) =>
+        hasVisibleNodeOrDescendant(child)
+      );
+      for (const child of topChildren) {
+        walk(child, 0, false);
+      }
+    }
+  }
+
+  return rows;
 }

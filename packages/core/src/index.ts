@@ -108,12 +108,15 @@ export {
 } from './defaults.js';
 
 export {
+  buildAccountHierarchyRows,
   currencySpecForCommodity,
   defaultParentForAccountType,
   findPayeeByName,
   formatAccountPath,
   hasAccountParentCycle,
   smallestFractionForCommodity,
+  type AccountHierarchyNode,
+  type AccountHierarchyOptions,
 } from './lookup.js';
 
 export {
@@ -145,6 +148,7 @@ export {
 export {
   computeAccountRegisterRows,
   summarizeTransactionForEntityView,
+  type RegisterCounterSplitLink,
   type RegisterRow,
   type TransactionEntitySummary,
   type TransactionSplitLink,

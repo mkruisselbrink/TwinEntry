@@ -188,6 +188,35 @@ export class TeVirtualLedger extends LitElement {
         color: var(--_te-text-muted);
       }
 
+      .cell-link {
+        display: inline;
+        padding: 0;
+        margin: 0;
+        border: none;
+        background: transparent;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .cell-link:hover {
+        color: var(--_te-accent);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .cell-link:focus-visible {
+        color: var(--_te-accent);
+        outline: 2px solid var(--_te-accent);
+        outline-offset: 1px;
+        border-radius: 2px;
+      }
+
+      .split-sep {
+        color: var(--_te-text-muted);
+      }
+
       .empty-row td {
         height: 84px;
         text-align: center;
@@ -395,6 +424,31 @@ export class TeVirtualLedger extends LitElement {
     );
   }
 
+  private emitNavigatePayee(row: RegisterRow): void {
+    if (!row.payeeId) return;
+    this.dispatchEvent(
+      new CustomEvent('navigate-payee', {
+        detail: { payeeId: row.payeeId, transactionId: row.transactionId },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  private emitNavigateCounterAccount(
+    transactionId: string,
+    accountId: string,
+    splitId: string
+  ): void {
+    this.dispatchEvent(
+      new CustomEvent('navigate-counter-account', {
+        detail: { accountId, transactionId, splitId },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   private applyScrollToBottom(): void {
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
     const bodyHeight = Math.max(
@@ -509,6 +563,7 @@ export class TeVirtualLedger extends LitElement {
                     (row, sliceIdx) => {
                       const isSelected = this.isRowSelected(row);
                       const isEven = (startIdx + sliceIdx) % 2 === 1;
+                      const counterSplits = row.counterSplits ?? [];
                       const recChar =
                         row.reconcileState === 'frozen'
                           ? 'F'
@@ -540,9 +595,62 @@ export class TeVirtualLedger extends LitElement {
                         >
                           <td class="col-date">${row.postDate}</td>
                           <td class="col-num">${row.number}</td>
-                          <td class="col-payee" title=${row.payeeName}>${row.payeeName || '—'}</td>
+                          <td class="col-payee" title=${row.payeeName}>
+                            ${row.payeeId && row.payeeName
+                              ? html`<button
+                                  type="button"
+                                  class="cell-link"
+                                  data-testid="ledger-payee-link-${row.transactionId}"
+                                  title="View payee ${row.payeeName}"
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this.emitNavigatePayee(row);
+                                  }}
+                                >
+                                  ${row.payeeName}
+                                </button>`
+                              : row.payeeName || '—'}
+                          </td>
                           <td class="col-cat" title=${row.counterAccountLabel}>
-                            ${row.counterAccountLabel}
+                            ${counterSplits.length === 1
+                              ? html`<button
+                                  type="button"
+                                  class="cell-link"
+                                  data-testid="ledger-counter-link-${row.transactionId}-${counterSplits[0].accountId}"
+                                  title="Open ${counterSplits[0].label} ledger at this transaction"
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this.emitNavigateCounterAccount(
+                                      row.transactionId,
+                                      counterSplits[0].accountId,
+                                      counterSplits[0].splitId
+                                    );
+                                  }}
+                                >
+                                  ${counterSplits[0].label}
+                                </button>`
+                              : counterSplits.length > 1
+                                ? html`${counterSplits.map(
+                                    (cs, csIdx) => html`${csIdx > 0
+                                        ? html`<span class="split-sep"> · </span>`
+                                        : nothing}<button
+                                        type="button"
+                                        class="cell-link"
+                                        data-testid="ledger-counter-link-${row.transactionId}-${cs.accountId}"
+                                        title="Open ${cs.label} ledger at this transaction"
+                                        @click=${(e: Event) => {
+                                          e.stopPropagation();
+                                          this.emitNavigateCounterAccount(
+                                            row.transactionId,
+                                            cs.accountId,
+                                            cs.splitId
+                                          );
+                                        }}
+                                      >
+                                        ${cs.label}
+                                      </button>`
+                                  )}`
+                                : row.counterAccountLabel}
                           </td>
                           <td class="col-memo" title=${row.memo}>
                             ${row.memo}

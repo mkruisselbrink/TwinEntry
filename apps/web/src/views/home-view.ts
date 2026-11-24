@@ -9,7 +9,9 @@
  */
 
 import {
+  STANDARD_ACCOUNT_IDS,
   accountGroupForType,
+  buildAccountHierarchyRows,
   computeAccountBalances,
   currencySpecForCommodity,
   formatMoney,
@@ -250,12 +252,19 @@ export class TeHomeView extends LitElement {
           : a.name.localeCompare(b.name)
       );
 
-    const assetAccounts = allAccounts
-      .filter((a) => accountGroupForType(a.type) === 'asset' && a.type !== 'stock')
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const liabilityAccounts = allAccounts
-      .filter((a) => accountGroupForType(a.type) === 'liability')
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const assetTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: [STANDARD_ACCOUNT_IDS.asset],
+      includeRootNodes: false,
+      includeClosed: false,
+      filterAccount: (a) => a.type !== 'stock',
+    });
+    const liabilityTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: [STANDARD_ACCOUNT_IDS.liability],
+      includeRootNodes: false,
+      includeClosed: false,
+    });
+    const assetAccounts = assetTreeNodes.map((n) => n.account);
+    const liabilityAccounts = liabilityTreeNodes.map((n) => n.account);
 
     return html`
       <div class="dash-grid" data-doc-region="home-dashboard">
@@ -425,20 +434,33 @@ export class TeHomeView extends LitElement {
               </div>
               <table>
                 <tbody>
-                  ${assetAccounts.map((acct) => {
+                  ${assetTreeNodes.map((node) => {
+                    const acct = node.account;
                     const bal = summary.byAccount[acct.id];
                     const val =
-                      acct.type === 'investment' ? bal.rollupBaseTotal : bal.nativeTotal;
-                    const ccy = acct.type === 'investment' ? baseCcy : acct.currencyId;
+                      node.hasVisibleChildren || acct.type === 'investment'
+                        ? bal.rollupBaseTotal
+                        : bal.nativeTotal;
+                    const ccy =
+                      node.hasVisibleChildren || acct.type === 'investment'
+                        ? baseCcy
+                        : acct.currencyId;
                     const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
                     const ccySf = smallestFractionForCommodity(this.ledgerState, ccy);
                     return html`
                       <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
-                        <td>
+                        <td style="padding-inline-start:${12 + node.depth * 16}px">
+                          ${node.depth > 0
+                            ? html`<span style="color:var(--_te-text-muted);margin-right:4px"
+                                >└</span
+                              >`
+                            : nothing}
                           <button
                             type="button"
                             class="acct-link"
-                            style="color:inherit;font-weight:500"
+                            style="color:inherit;font-weight:${node.hasVisibleChildren
+                              ? '600'
+                              : '500'}"
                             @click=${(e: Event) => {
                               e.stopPropagation();
                               this.activateAccount(acct);
@@ -470,7 +492,8 @@ export class TeHomeView extends LitElement {
               </div>
               <table>
                 <tbody>
-                  ${liabilityAccounts.map((acct) => {
+                  ${liabilityTreeNodes.map((node) => {
+                    const acct = node.account;
                     const bal = summary.byAccount[acct.id];
                     const ccySpec = currencySpecForCommodity(
                       this.ledgerState,
@@ -482,11 +505,18 @@ export class TeHomeView extends LitElement {
                     );
                     return html`
                       <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
-                        <td>
+                        <td style="padding-inline-start:${12 + node.depth * 16}px">
+                          ${node.depth > 0
+                            ? html`<span style="color:var(--_te-text-muted);margin-right:4px"
+                                >└</span
+                              >`
+                            : nothing}
                           <button
                             type="button"
                             class="acct-link"
-                            style="color:inherit;font-weight:500"
+                            style="color:inherit;font-weight:${node.hasVisibleChildren
+                              ? '600'
+                              : '500'}"
                             @click=${(e: Event) => {
                               e.stopPropagation();
                               this.activateAccount(acct);

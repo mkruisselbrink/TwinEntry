@@ -423,5 +423,45 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
+
+    // Bidirectional Ledger links: Account -> Category -> Account, plus Ledger -> Payee
+    const focusedRow = page.locator('tr.data-row.selected');
+    await focusedRow.locator('[data-testid^="ledger-counter-link-"]').click();
+    await driver.waitForUiSettled();
+
+    // Now viewing Groceries & Household category ledger with Historical Row #001 selected
+    await expect(
+      page.locator('te-ledger-pane select[aria-label="Active ledger account"]')
+    ).toHaveValue('A000025');
+    await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
+
+    // Click counter-link (Pacific Checking) inside Category ledger to jump back to Pacific Checking
+    await page
+      .locator('tr.data-row.selected [data-testid^="ledger-counter-link-"]')
+      .click();
+    await driver.waitForUiSettled();
+    await expect(
+      page.locator('te-ledger-pane select[aria-label="Active ledger account"]')
+    ).toHaveValue('A000001');
+    await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
+
+    // Click Payee link inside Ledger to jump straight to Ballard Town Market on Payees screen
+    await page
+      .locator('tr.data-row.selected [data-testid^="ledger-payee-link-"]')
+      .click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('active-payee-name-input')).toHaveValue(
+      'Ballard Town Market'
+    );
+
+    // Accounts & Categories render collapsible trees (e.g. Vanguard Taxable Portfolio -> VTI & VXUS)
+    await driver.navigate('accounts');
+    await expect(page.getByTestId('acct-tree-row-A000006')).toBeVisible();
+    await page.getByTestId('acct-tree-toggle-A000005').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('acct-tree-row-A000006')).toHaveCount(0);
+    await page.getByTestId('acct-tree-toggle-A000005').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('acct-tree-row-A000006')).toBeVisible();
   });
 });

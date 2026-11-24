@@ -10,13 +10,13 @@
  */
 
 import {
+  STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
+  buildAccountHierarchyRows,
   computeAccountBalances,
   currencySpecForCommodity,
-  formatAccountPath,
   formatMoney,
   isCategoryAccountType,
-  isStandardRootAccountId,
   smallestFractionForCommodity,
   type Account,
   type IsoDate,
@@ -220,27 +220,21 @@ export class TeLedgerPane extends LitElement {
     const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
 
-    const registerAccounts = Object.values(this.ledgerState.accounts)
-      .filter(
-        (a) =>
-          !isStandardRootAccountId(a.id) &&
-          !isCategoryAccountType(a.type) &&
-          (!a.closed || a.id === acct.id)
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const accountTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: [
+        STANDARD_ACCOUNT_IDS.asset,
+        STANDARD_ACCOUNT_IDS.liability,
+        STANDARD_ACCOUNT_IDS.equity,
+      ],
+      includeRootNodes: false,
+      includeClosed: acct.closed,
+    });
 
-    const categoryAccounts = Object.values(this.ledgerState.accounts)
-      .filter(
-        (a) =>
-          !isStandardRootAccountId(a.id) &&
-          isCategoryAccountType(a.type) &&
-          (!a.closed || a.id === acct.id)
-      )
-      .sort((a, b) =>
-        formatAccountPath(this.ledgerState.accounts, a.id).localeCompare(
-          formatAccountPath(this.ledgerState.accounts, b.id)
-        )
-      );
+    const categoryTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: [STANDARD_ACCOUNT_IDS.expense, STANDARD_ACCOUNT_IDS.income],
+      includeRootNodes: false,
+      includeClosed: acct.closed,
+    });
 
     const summary = computeAccountBalances(this.ledgerState);
     const acctBal = summary.byAccount[acct.id];
@@ -264,18 +258,20 @@ export class TeLedgerPane extends LitElement {
             this.emitAccountChange((e.currentTarget as HTMLSelectElement).value)}
         >
           <optgroup label="Accounts">
-            ${registerAccounts.map(
-              (a) =>
-                html`<option value=${a.id} ?selected=${a.id === acct.id}>
-                  ${a.name} (${a.currencyId})
+            ${accountTreeNodes.map(
+              (node) =>
+                html`<option value=${node.account.id} ?selected=${node.account.id === acct.id}>
+                  ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
+                  (${node.account.currencyId})
                 </option>`
             )}
           </optgroup>
           <optgroup label="Categories">
-            ${categoryAccounts.map(
-              (c) =>
-                html`<option value=${c.id} ?selected=${c.id === acct.id}>
-                  ${formatAccountPath(this.ledgerState.accounts, c.id)} (${c.currencyId})
+            ${categoryTreeNodes.map(
+              (node) =>
+                html`<option value=${node.account.id} ?selected=${node.account.id === acct.id}>
+                  ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
+                  (${node.account.currencyId})
                 </option>`
             )}
           </optgroup>
@@ -404,6 +400,28 @@ export class TeLedgerPane extends LitElement {
           }}
           @toggle-reconcile=${(e: CustomEvent<RegisterRow>) => {
             this.handleToggleRowReconcile(e.detail);
+          }}
+          @navigate-counter-account=${(
+            e: CustomEvent<{ accountId: string; transactionId: string; splitId: string }>
+          ) => {
+            this.dispatchEvent(
+              new CustomEvent('open-account-ledger', {
+                detail: e.detail,
+                bubbles: true,
+                composed: true,
+              })
+            );
+          }}
+          @navigate-payee=${(
+            e: CustomEvent<{ payeeId: string; transactionId: string }>
+          ) => {
+            this.dispatchEvent(
+              new CustomEvent('open-payee', {
+                detail: e.detail,
+                bubbles: true,
+                composed: true,
+              })
+            );
           }}
         ></te-virtual-ledger>
       </div>

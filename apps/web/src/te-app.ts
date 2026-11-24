@@ -165,6 +165,9 @@ export class TeApp extends LitElement {
   private drilldownFilter: LedgerFilterSpec = {};
 
   @state()
+  private focusedPayeeId = '';
+
+  @state()
   private swUpdateReady = false;
 
   @state()
@@ -523,6 +526,18 @@ export class TeApp extends LitElement {
                   }}
                   @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                     this.navigateTo('ledgers', e.detail.accountId)}
+                  @open-account-ledger=${(
+                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+                  ) =>
+                    this.openAccountLedgerAt(
+                      e.detail.accountId,
+                      e.detail.transactionId,
+                      e.detail.splitId
+                    )}
+                  @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
+                    this.focusedPayeeId = e.detail.payeeId;
+                    this.navigateTo('payees');
+                  }}
                 ></te-ledger-pane>
                 <te-ledger-pane
                   .ledgerState=${this.ledgerState}
@@ -530,6 +545,15 @@ export class TeApp extends LitElement {
                   .referenceDate=${this.referenceDate}
                   @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                     this.updatePrefs({ splitAccountId: e.detail.accountId })}
+                  @open-account-ledger=${(
+                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+                  ) => {
+                    this.updatePrefs({ splitAccountId: e.detail.accountId });
+                  }}
+                  @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
+                    this.focusedPayeeId = e.detail.payeeId;
+                    this.navigateTo('payees');
+                  }}
                 ></te-ledger-pane>
               </div>
             `
@@ -544,6 +568,18 @@ export class TeApp extends LitElement {
                 }}
                 @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                   this.navigateTo('ledgers', e.detail.accountId)}
+                @open-account-ledger=${(
+                  e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+                ) =>
+                  this.openAccountLedgerAt(
+                    e.detail.accountId,
+                    e.detail.transactionId,
+                    e.detail.splitId
+                  )}
+                @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
+                  this.focusedPayeeId = e.detail.payeeId;
+                  this.navigateTo('payees');
+                }}
               ></te-ledger-pane>
             `;
 
@@ -557,6 +593,7 @@ export class TeApp extends LitElement {
             .ledgerState=${this.ledgerState}
             .mode=${this.activeView}
             .referenceDate=${this.referenceDate}
+            .initialPayeeId=${this.focusedPayeeId}
             @open-account-ledger=${(
               e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
             ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
