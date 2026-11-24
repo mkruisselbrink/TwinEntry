@@ -40,10 +40,10 @@ import {
   LocalFileHandleBackend,
   ManualFileBackend,
   supportsFileSystemAccessApi,
-  syncBrowserQueryString,
   type FileSystemFileHandleLike,
   type StorageBackend,
 } from '@twinentry/state';
+import { syncBrowserQueryString } from './state/url-search-sync.js';
 import {
   applyThemePreferenceToDocument,
   dispatchKeyboardShortcut,
@@ -389,7 +389,7 @@ export class TeApp extends LitElement {
     applyThemePreferenceToDocument(this.themePref);
     void registerOfflineServiceWorker();
 
-    this.unsubUndo = this.sessionStore.undoStore.subscribe((next) => {
+    this.unsubUndo = this.sessionStore.subscribe((next) => {
       this.ledgerState = next;
       this.syncStoreFlags();
       void this.sessionStore.persistWorkingSnapshot();
@@ -431,8 +431,8 @@ export class TeApp extends LitElement {
   private syncStoreFlags(): void {
     this.bookName = this.sessionStore.bookName;
     this.hasUnsavedChanges = this.sessionStore.hasUnsavedFileChanges;
-    this.canUndo = this.sessionStore.undoStore.canUndo;
-    this.canRedo = this.sessionStore.undoStore.canRedo;
+    this.canUndo = this.sessionStore.canUndo;
+    this.canRedo = this.sessionStore.canRedo;
   }
 
   private showToast(message: string, tone: 'info' | 'error' = 'info'): void {
@@ -469,12 +469,12 @@ export class TeApp extends LitElement {
         this.quickQuery = '';
       },
       onUndo: () => {
-        if (this.sessionStore.undoStore.undo()) {
+        if (this.sessionStore.undo()) {
           this.showToast('Undid last change');
         }
       },
       onRedo: () => {
-        if (this.sessionStore.undoStore.redo()) {
+        if (this.sessionStore.redo()) {
           this.showToast('Redid change');
         }
       },
@@ -992,7 +992,7 @@ export class TeApp extends LitElement {
           class="te-btn te-btn-sm"
           title="Undo (Cmd/Ctrl+Z)"
           ?disabled=${!this.canUndo}
-          @click=${() => this.sessionStore.undoStore.undo()}
+          @click=${() => this.sessionStore.undo()}
         >
           Undo
         </button>
@@ -1001,7 +1001,7 @@ export class TeApp extends LitElement {
           class="te-btn te-btn-sm"
           title="Redo (Cmd/Ctrl+Shift+Z)"
           ?disabled=${!this.canRedo}
-          @click=${() => this.sessionStore.undoStore.redo()}
+          @click=${() => this.sessionStore.redo()}
         >
           Redo
         </button>

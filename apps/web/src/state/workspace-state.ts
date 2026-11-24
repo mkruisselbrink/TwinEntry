@@ -7,13 +7,12 @@
  */
 
 import { isValidIsoDate, todayIsoDate, type IsoDate } from '@twinentry/core';
+import { formatQueryString, parseSearchParams } from './url-search-sync.js';
 import {
-  formatQueryString,
-  parseSearchParams,
   readStorageJson,
   writeStorageJson,
   type StorageLike,
-} from '@twinentry/state';
+} from './workspace-autosave.js';
 
 export type NavSection =
   | 'home'

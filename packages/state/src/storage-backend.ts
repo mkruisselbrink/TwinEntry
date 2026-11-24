@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Pluggable `StorageBackend` contract decoupling TwinEntry's working ledger from
- * local disk handles (`FileSystemFileHandle`), browser downloads, future single-writer
- * cloud files (`GoogleDriveBackend` / `WebDavBackend` with optimistic `etag` / lease
- * locking), and custom multi-client sync servers.
+ * Pluggable `StorageBackend` (byte-level `.kmy` file storage with optimistic `etag` revision
+ * checks) and `CommandSyncBackend` (event-sourced `ResolvedLedgerCommand` push/pull sync)
+ * contracts.
  */
+
+import type { ResolvedLedgerCommand } from '@twinentry/core';
 
 export type StorageBackendKind =
   | 'local-file-handle'
@@ -58,6 +59,30 @@ export interface StorageBackend {
   releaseLease?(leaseId: string): Promise<void>;
 }
 
+export interface SyncedCommandEnvelope {
+  readonly seq: number;
+  readonly command: ResolvedLedgerCommand;
+}
+
+export interface CommandPushOutcome {
+  readonly ok: boolean;
+  readonly headSeq: number;
+  readonly conflictRemoteCommands?: readonly SyncedCommandEnvelope[];
+}
+
+export interface CommandSyncBackend {
+  readonly kind: 'command-sync';
+  readonly displayName: string;
+  push(
+    commands: readonly ResolvedLedgerCommand[],
+    baseSeq: number
+  ): Promise<CommandPushOutcome>;
+  pull(sinceSeq: number): Promise<{
+    readonly headSeq: number;
+    readonly commands: readonly SyncedCommandEnvelope[];
+  }>;
+}
+
 export interface FileSystemWritableLike {
   write(data: Uint8Array): Promise<void>;
   close(): Promise<void>;
@@ -92,6 +117,15 @@ export function supportsFileSystemAccessApi(win: unknown = globalThis): boolean 
   );
 }
 
+export function supportsSaveFilePickerApi(win: unknown = globalThis): boolean {
+  return Boolean(
+    win &&
+      typeof win === 'object' &&
+      'showSaveFilePicker' in win &&
+      typeof (win as { showSaveFilePicker?: unknown }).showSaveFilePicker === 'function'
+  );
+}
+
 /**
  * Chromium `FileSystemFileHandle` backend supporting direct `Cmd/Ctrl+S` writes back
  * to a local `.kmy` file while detecting concurrent edits made on disk by desktop KMyMoney.
@@ -113,21 +147,35 @@ export class LocalFileHandleBackend implements StorageBackend {
     return this.handle;
   }
 
-  private async ensurePermission(mode: 'read' | 'readwrite'): Promise<boolean> {
+  /**
+   * Non-prompting permission check safe to call outside user gestures (e.g. background
+   * revision checks or page reload handle restoration).
+   */
+  public async hasPermission(mode: 'read' | 'readwrite'): Promise<boolean> {
     if (typeof this.handle.queryPermission === 'function') {
       const current = await this.handle.queryPermission({ mode });
-      if (current === 'granted') return true;
+      return current === 'granted';
+    }
+    return true;
+  }
+
+  /**
+   * User-gesture permission check that requests access if not yet granted.
+   */
+  public async requestAccessPermission(mode: 'read' | 'readwrite'): Promise<boolean> {
+    if (await this.hasPermission(mode)) {
+      return true;
     }
     if (typeof this.handle.requestPermission === 'function') {
       const requested = await this.handle.requestPermission({ mode });
       return requested === 'granted';
     }
-    return true;
+    return false;
   }
 
   public async checkRemoteRevision(): Promise<StorageRevision | null> {
     try {
-      const ok = await this.ensurePermission('read');
+      const ok = await this.hasPermission('read');
       if (!ok) return null;
       const file = await this.handle.getFile();
       return buildLocalFileRevision(file.lastModified, file.size);
@@ -137,7 +185,7 @@ export class LocalFileHandleBackend implements StorageBackend {
   }
 
   public async load(): Promise<StorageLoadResult> {
-    const ok = await this.ensurePermission('read');
+    const ok = await this.requestAccessPermission('read');
     if (!ok) {
       throw new Error(`Read permission denied for ${this.handle.name}`);
     }
@@ -157,7 +205,7 @@ export class LocalFileHandleBackend implements StorageBackend {
       readonly forceOverwrite?: boolean;
     } = {}
   ): Promise<StorageSaveOutcome> {
-    const permitted = await this.ensurePermission('readwrite');
+    const permitted = await this.requestAccessPermission('readwrite');
     if (!permitted) {
       return {
         ok: false,

@@ -105,8 +105,23 @@ describe('@twinentry/state undo coalescing, IDB persistence & optimistic conflic
 
     // Simulate KMyMoney or Google Drive client B adding a different transaction on rev-2
     const remoteSession = new LedgerSessionStore(session.state);
-    remoteSession.undoStore.undo(); // back to rev-1
-    const remoteUpdated = remoteSession.dispatch({
+    remoteSession.undo(); // back to empty if undoable, or load rev-1 state
+    const rev1State = createEmptyLedgerState('USD', '2026-04-01');
+    const rev1Session = new LedgerSessionStore(rev1State);
+    rev1Session.dispatch({
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: true,
+      },
+    });
+    const { state: remoteUpdated } = rev1Session.dispatch({
       type: 'upsert-transaction',
       transaction: {
         id: 'T000000000000000001',

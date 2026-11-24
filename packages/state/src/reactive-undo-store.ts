@@ -9,6 +9,11 @@ export interface ReactiveUndoStoreOptions {
   readonly now?: () => number;
 }
 
+function defaultMonotonicNow(): number {
+  const g = globalThis as { performance?: { now?: () => number } };
+  return typeof g.performance?.now === 'function' ? g.performance.now() : Date.now();
+}
+
 /**
  * Headless immutable-state container with 60-deep transaction-coalesced Undo/Redo history.
  */
@@ -28,7 +33,7 @@ export class ReactiveUndoStore<T> {
     this.currentState = initialState;
     this.maxHistory = options.maxHistory ?? 60;
     this.coalesceWindowMs = options.coalesceWindowMs ?? 800;
-    this.now = options.now ?? (() => performance.now());
+    this.now = options.now ?? defaultMonotonicNow;
   }
 
   public get state(): T {
