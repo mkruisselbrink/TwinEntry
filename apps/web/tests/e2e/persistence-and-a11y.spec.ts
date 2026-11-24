@@ -294,8 +294,16 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
   test('scrolls large account ledgers to the most recent transactions by default and jumps to specific historical rows from Payees', async ({
     page,
   }) => {
-    // Build a ledger with 90 chronological transactions on Checking (A000001) so viewport virtualization is active
+    // Build a ledger with 90 chronological transactions + 200 payees so both register virtualization and independent Payee scroll panes are exercised
     let bulkState = createHouseholdDemoLedger();
+    for (let p = 1; p <= 200; p++) {
+      bulkState = applyLedgerCommand(bulkState, {
+        type: 'upsert-payee',
+        payee: {
+          name: `Zeta Vendor #${String(p).padStart(3, '0')}`,
+        },
+      });
+    }
     for (let i = 1; i <= 90; i++) {
       const day = String(((i - 1) % 28) + 1).padStart(2, '0');
       const month = String((Math.floor((i - 1) / 28) % 3) + 1).padStart(2, '0');
@@ -377,6 +385,20 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
 
     // Jumping from Payees to Historical Row #001 unpins from bottom, scrolls to 2025-01-01, and highlights that row
     await driver.navigate('payees');
+
+    // Verify scrolling to the 200th payee scrolls ONLY the left payee pane while the detail pane stays visible in viewport
+    const masterScroll = page.getByTestId('payee-master-scroll');
+    await masterScroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.locator('tr.selectable-row', { hasText: 'Zeta Vendor #200' }).click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('active-payee-name-input')).toBeInViewport();
+    await expect(page.getByTestId('active-payee-name-input')).toHaveValue('Zeta Vendor #200');
+
+    // Filter back to Ballard Town Market and jump to Historical Row #001
+    await page.getByTestId('payee-filter-input').fill('Ballard');
+    await driver.waitForUiSettled();
     await page.locator('tr.selectable-row', { hasText: 'Ballard Town Market' }).click();
     await driver.waitForUiSettled();
 

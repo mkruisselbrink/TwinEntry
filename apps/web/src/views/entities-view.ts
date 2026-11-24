@@ -42,18 +42,26 @@ export class TeEntitiesView extends LitElement {
     teTokensCss,
     css`
       :host {
-        display: block;
+        display: flex;
+        flex-direction: column;
         height: 100%;
         overflow-y: auto;
         padding: 16px 20px;
       }
 
       .wrap {
+        width: 100%;
         max-width: 1240px;
         margin: 0 auto;
         display: flex;
         flex-direction: column;
         gap: 14px;
+      }
+
+      .wrap.wrap-fill {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
       }
 
       .head-row {
@@ -131,15 +139,47 @@ export class TeEntitiesView extends LitElement {
       }
 
       .split-master {
+        flex: 1;
+        min-height: 0;
         display: grid;
-        grid-template-columns: minmax(300px, 400px) 1fr;
+        grid-template-columns: minmax(300px, 380px) 1fr;
+        grid-template-rows: minmax(0, 1fr);
         gap: 14px;
-        align-items: start;
+      }
+
+      .split-pane-card {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        height: 100%;
+      }
+
+      .pane-scroll {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+
+      .pane-scroll thead th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 1;
       }
 
       @media (max-width: 900px) {
+        .wrap.wrap-fill {
+          overflow: visible;
+        }
+
         .split-master {
           grid-template-columns: 1fr;
+          grid-template-rows: auto auto;
+        }
+
+        .split-pane-card {
+          height: auto;
+          max-height: 60vh;
         }
       }
 
@@ -227,13 +267,31 @@ export class TeEntitiesView extends LitElement {
   private selectedPayeeId = '';
 
   @state()
+  private payeeFilterQuery = '';
+
+  @state()
   private mergeTargetPayeeId = '';
 
   @state()
   private selectedTagId = '';
 
   @state()
+  private tagFilterQuery = '';
+
+  @state()
   private newTagColor = '#2563eb';
+
+  private selectPayee(payeeId: string): void {
+    this.selectedPayeeId = payeeId;
+    const txScroll = this.renderRoot.querySelector<HTMLElement>('#detail-tx-scroll');
+    if (txScroll) txScroll.scrollTop = 0;
+  }
+
+  private selectTag(tagId: string): void {
+    this.selectedTagId = tagId;
+    const txScroll = this.renderRoot.querySelector<HTMLElement>('#detail-tx-scroll');
+    if (txScroll) txScroll.scrollTop = 0;
+  }
 
   protected willUpdate(): void {
     if (!this.newCurrencyId && this.ledgerState) {
@@ -802,13 +860,18 @@ export class TeEntitiesView extends LitElement {
   }
 
   private renderPayeesView() {
-    const payees = Object.values(this.ledgerState.payees).sort((a, b) =>
+    const allPayees = Object.values(this.ledgerState.payees).sort((a, b) =>
       a.name.localeCompare(b.name)
     );
+    const filterNeedle = this.payeeFilterQuery.trim().toLowerCase();
+    const filteredPayees = filterNeedle
+      ? allPayees.filter((p) => p.name.toLowerCase().includes(filterNeedle))
+      : allPayees;
+
     const activeId =
       this.selectedPayeeId && this.ledgerState.payees[this.selectedPayeeId]
         ? this.selectedPayeeId
-        : (payees[0]?.id ?? '');
+        : (filteredPayees[0]?.id ?? allPayees[0]?.id ?? '');
     const activePayee = this.ledgerState.payees[activeId];
 
     const categories = Object.values(this.ledgerState.accounts)
@@ -823,10 +886,29 @@ export class TeEntitiesView extends LitElement {
     return html`
       <div class="head-row">
         <h1 class="head-title">Payees & Autofill Rules</h1>
+        <span style="font-size:12px;color:var(--_te-text-muted)">
+          ${filteredPayees.length === allPayees.length
+            ? `${allPayees.length} payees`
+            : `${filteredPayees.length} of ${allPayees.length} payees`}
+        </span>
       </div>
 
       <div class="split-master">
-        <div class="card">
+        <div class="card split-pane-card">
+          <div class="form-bar" style="padding-bottom:8px">
+            <input
+              type="search"
+              class="te-input"
+              style="width:100%"
+              aria-label="Filter payees"
+              data-testid="payee-filter-input"
+              placeholder="Search ${allPayees.length} payees…"
+              .value=${this.payeeFilterQuery}
+              @input=${(e: Event) => {
+                this.payeeFilterQuery = (e.currentTarget as HTMLInputElement).value;
+              }}
+            />
+          </div>
           <form
             class="form-bar"
             @submit=${(e: Event) => {
@@ -839,7 +921,7 @@ export class TeEntitiesView extends LitElement {
               if (out.ok) {
                 this.newName = '';
                 if (out.result.createdIds.payeeId) {
-                  this.selectedPayeeId = out.result.createdIds.payeeId;
+                  this.selectPayee(out.result.createdIds.payeeId);
                 }
               }
             }}
@@ -857,37 +939,67 @@ export class TeEntitiesView extends LitElement {
             />
             <button type="submit" class="te-btn te-btn-primary">Add</button>
           </form>
-          <table>
-            <tbody>
-              ${payees.map(
-                (p) => html`
-                  <tr
-                    tabindex="0"
-                    class="selectable-row ${p.id === activeId ? 'selected' : ''}"
-                    @click=${() => {
-                      this.selectedPayeeId = p.id;
-                    }}
-                    @keydown=${(e: KeyboardEvent) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        this.selectedPayeeId = p.id;
-                      }
-                    }}
-                  >
-                    <td><strong>${p.name}</strong></td>
-                    <td style="color:var(--_te-text-muted);text-align:right">
-                      ${p.defaultAccountId
-                        ? (this.ledgerState.accounts[p.defaultAccountId]?.name ?? '')
-                        : ''}
-                    </td>
-                  </tr>
-                `
-              )}
-            </tbody>
-          </table>
+          <div
+            class="pane-scroll"
+            data-testid="payee-master-scroll"
+            role="region"
+            aria-label="Payees list"
+          >
+            <table>
+              <tbody>
+                ${filteredPayees.length === 0
+                  ? html`<tr>
+                      <td style="color:var(--_te-text-muted)">No matching payees.</td>
+                    </tr>`
+                  : filteredPayees.map(
+                      (p, idx) => html`
+                        <tr
+                          tabindex="0"
+                          class="selectable-row ${p.id === activeId ? 'selected' : ''}"
+                          @click=${() => {
+                            this.selectPayee(p.id);
+                          }}
+                          @keydown=${(e: KeyboardEvent) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              this.selectPayee(p.id);
+                            } else if (
+                              e.key === 'ArrowDown' &&
+                              idx + 1 < filteredPayees.length
+                            ) {
+                              e.preventDefault();
+                              this.selectPayee(filteredPayees[idx + 1].id);
+                              const nextRow = (
+                                e.currentTarget as HTMLElement
+                              ).nextElementSibling as HTMLElement | null;
+                              nextRow?.focus();
+                              nextRow?.scrollIntoView({ block: 'nearest' });
+                            } else if (e.key === 'ArrowUp' && idx > 0) {
+                              e.preventDefault();
+                              this.selectPayee(filteredPayees[idx - 1].id);
+                              const prevRow = (
+                                e.currentTarget as HTMLElement
+                              ).previousElementSibling as HTMLElement | null;
+                              prevRow?.focus();
+                              prevRow?.scrollIntoView({ block: 'nearest' });
+                            }
+                          }}
+                        >
+                          <td><strong>${p.name}</strong></td>
+                          <td style="color:var(--_te-text-muted);text-align:right">
+                            ${p.defaultAccountId
+                              ? (this.ledgerState.accounts[p.defaultAccountId]?.name ?? '')
+                              : ''}
+                          </td>
+                        </tr>
+                      `
+                    )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="card split-pane-card">
           ${activePayee
             ? html`
                 <div class="form-bar">
@@ -896,6 +1008,7 @@ export class TeEntitiesView extends LitElement {
                     <input
                       type="text"
                       class="te-input"
+                      data-testid="active-payee-name-input"
                       .value=${activePayee.name}
                       @change=${(e: Event) => {
                         const nextName = (
@@ -956,7 +1069,7 @@ export class TeEntitiesView extends LitElement {
                       <option value="" ?selected=${!this.mergeTargetPayeeId}>
                         Select target payee…
                       </option>
-                      ${payees
+                      ${allPayees
                         .filter((p) => p.id !== activePayee.id)
                         .map(
                           (p) =>
@@ -981,7 +1094,7 @@ export class TeEntitiesView extends LitElement {
                         targetPayeeId: target,
                         sourcePayeeIds: [activePayee.id],
                       });
-                      this.selectedPayeeId = target;
+                      this.selectPayee(target);
                       this.mergeTargetPayeeId = '';
                     }}
                   >
@@ -1000,7 +1113,7 @@ export class TeEntitiesView extends LitElement {
                             type: 'delete-payee',
                             payeeId: activePayee.id,
                           });
-                          this.selectedPayeeId = '';
+                          this.selectPayee('');
                         },
                       })}
                   >
@@ -1008,9 +1121,17 @@ export class TeEntitiesView extends LitElement {
                   </button>
                 </div>
 
-                ${this.renderEntityTransactionTable(matchingTxs, {
-                  payeeId: activePayee.id,
-                })}
+                <div
+                  id="detail-tx-scroll"
+                  class="pane-scroll"
+                  data-testid="payee-detail-scroll"
+                  role="region"
+                  aria-label="Transactions for ${activePayee.name}"
+                >
+                  ${this.renderEntityTransactionTable(matchingTxs, {
+                    payeeId: activePayee.id,
+                  })}
+                </div>
               `
             : html`<div style="padding:18px">Select a payee.</div>`}
         </div>
@@ -1019,11 +1140,17 @@ export class TeEntitiesView extends LitElement {
   }
 
   private renderTagsView() {
-    const tags = Object.values(this.ledgerState.tags);
+    const allTags = Object.values(this.ledgerState.tags).sort((a, b) =>
+      a.name.localeCompare(b.name)
+    );
+    const filterNeedle = this.tagFilterQuery.trim().toLowerCase();
+    const tags = filterNeedle
+      ? allTags.filter((t) => t.name.toLowerCase().includes(filterNeedle))
+      : allTags;
     const activeId =
       this.selectedTagId && this.ledgerState.tags[this.selectedTagId]
         ? this.selectedTagId
-        : (tags[0]?.id ?? '');
+        : (tags[0]?.id ?? allTags[0]?.id ?? '');
     const activeTag = this.ledgerState.tags[activeId];
     const { sortedTransactions } = getLedgerIndex(this.ledgerState);
     const matchingTxs = sortedTransactions
@@ -1035,7 +1162,22 @@ export class TeEntitiesView extends LitElement {
         <h1 class="head-title">Tags</h1>
       </div>
       <div class="split-master">
-        <div class="card">
+        <div class="card split-pane-card">
+          ${allTags.length > 6
+            ? html`<div class="form-bar" style="padding-bottom:8px">
+                <input
+                  type="search"
+                  class="te-input"
+                  style="width:100%"
+                  aria-label="Filter tags"
+                  placeholder="Search tags…"
+                  .value=${this.tagFilterQuery}
+                  @input=${(e: Event) => {
+                    this.tagFilterQuery = (e.currentTarget as HTMLInputElement).value;
+                  }}
+                />
+              </div>`
+            : nothing}
           <form
             class="form-bar"
             @submit=${(e: Event) => {
@@ -1048,7 +1190,7 @@ export class TeEntitiesView extends LitElement {
               if (out.ok) {
                 this.newName = '';
                 if (out.result.createdIds.tagId) {
-                  this.selectedTagId = out.result.createdIds.tagId;
+                  this.selectTag(out.result.createdIds.tagId);
                 }
               }
             }}
@@ -1074,60 +1216,62 @@ export class TeEntitiesView extends LitElement {
             />
             <button type="submit" class="te-btn te-btn-primary">Add Tag</button>
           </form>
-          <table>
-            <tbody>
-              ${tags.map(
-                (t) => html`
-                  <tr
-                    tabindex="0"
-                    class="selectable-row ${t.id === activeId ? 'selected' : ''}"
-                    @click=${() => {
-                      this.selectedTagId = t.id;
-                    }}
-                    @keydown=${(e: KeyboardEvent) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        this.selectedTagId = t.id;
-                      }
-                    }}
-                  >
-                    <td>
-                      <span
-                        class="swatch"
-                        style="background:${t.color ?? '#64748b'}"
-                      ></span>
-                      <strong>${t.name}</strong>
-                    </td>
-                    <td class="te-num">
-                      <button
-                        type="button"
-                        class="te-btn te-btn-danger te-btn-sm"
-                        @click=${(e: Event) => {
-                          e.stopPropagation();
-                          requestActionConfirmation(this, {
-                            title: 'Delete Tag',
-                            message: `Delete tag "${t.name}" and remove it from tagged transactions?`,
-                            confirmLabel: 'Delete Tag',
-                            onConfirm: () => {
-                              emitLedgerCommand(this, {
-                                type: 'delete-tag',
-                                tagId: t.id,
-                              });
-                            },
-                          });
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                `
-              )}
-            </tbody>
-          </table>
+          <div class="pane-scroll" role="region" aria-label="Tags list">
+            <table>
+              <tbody>
+                ${tags.map(
+                  (t) => html`
+                    <tr
+                      tabindex="0"
+                      class="selectable-row ${t.id === activeId ? 'selected' : ''}"
+                      @click=${() => {
+                        this.selectTag(t.id);
+                      }}
+                      @keydown=${(e: KeyboardEvent) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          this.selectTag(t.id);
+                        }
+                      }}
+                    >
+                      <td>
+                        <span
+                          class="swatch"
+                          style="background:${t.color ?? '#64748b'}"
+                        ></span>
+                        <strong>${t.name}</strong>
+                      </td>
+                      <td class="te-num">
+                        <button
+                          type="button"
+                          class="te-btn te-btn-danger te-btn-sm"
+                          @click=${(e: Event) => {
+                            e.stopPropagation();
+                            requestActionConfirmation(this, {
+                              title: 'Delete Tag',
+                              message: `Delete tag "${t.name}" and remove it from tagged transactions?`,
+                              confirmLabel: 'Delete Tag',
+                              onConfirm: () => {
+                                emitLedgerCommand(this, {
+                                  type: 'delete-tag',
+                                  tagId: t.id,
+                                });
+                              },
+                            });
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  `
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div class="card">
+        <div class="card split-pane-card">
           ${activeTag
             ? html`
                 <div class="form-bar">
@@ -1135,9 +1279,16 @@ export class TeEntitiesView extends LitElement {
                 </div>
               `
             : nothing}
-          ${this.renderEntityTransactionTable(matchingTxs, {
-            tagId: activeTag?.id,
-          })}
+          <div
+            id="detail-tx-scroll"
+            class="pane-scroll"
+            role="region"
+            aria-label="Tagged transactions"
+          >
+            ${this.renderEntityTransactionTable(matchingTxs, {
+              tagId: activeTag?.id,
+            })}
+          </div>
         </div>
       </div>
     `;
@@ -1145,8 +1296,9 @@ export class TeEntitiesView extends LitElement {
 
   protected render() {
     if (!this.ledgerState) return nothing;
+    const isMasterDetail = this.mode === 'payees' || this.mode === 'tags';
     return html`
-      <div class="wrap">
+      <div class="wrap ${isMasterDetail ? 'wrap-fill' : ''}">
         ${this.mode === 'accounts'
           ? this.renderAccountsView()
           : this.mode === 'institutions'
