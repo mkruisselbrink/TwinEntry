@@ -40,46 +40,122 @@ import {
   type Rational,
 } from './rational.js';
 
+export interface LedgerDateBounds {
+  readonly earliestDate: IsoDate;
+  readonly latestDate: IsoDate;
+}
+
+export function getLedgerDateBounds(
+  state: LedgerState,
+  fallbackDate: IsoDate
+): LedgerDateBounds {
+  const { sortedTransactions } = getLedgerIndex(state);
+  if (sortedTransactions.length === 0) {
+    return { earliestDate: fallbackDate, latestDate: fallbackDate };
+  }
+  const earliestDate = sortedTransactions[0].postDate;
+  const lastTxDate = sortedTransactions[sortedTransactions.length - 1].postDate;
+  const latestDate =
+    compareIsoDates(earliestDate, fallbackDate) <= 0 ? fallbackDate : lastTxDate;
+  return { earliestDate, latestDate };
+}
+
+export function resolveAutoReportInterval(
+  startDate: IsoDate,
+  endDate: IsoDate,
+  reportKind: 'net-worth' | 'income-expense' = 'income-expense'
+): ReportInterval {
+  const s = parseIsoDateParts(startDate);
+  const e = parseIsoDateParts(endDate);
+  if (!s || !e) return 'month';
+  const totalMonths = (e.year - s.year) * 12 + (e.month - s.month) + 1;
+  if (reportKind === 'net-worth') {
+    if (totalMonths <= 48) return 'month';
+    if (totalMonths <= 144) return 'quarter';
+    return 'year';
+  }
+  if (totalMonths <= 24) return 'month';
+  if (totalMonths <= 72) return 'quarter';
+  return 'year';
+}
+
 export interface PeriodBucket {
   readonly label: string;
   readonly startDate: IsoDate;
   readonly endDate: IsoDate;
 }
 
+function formatFiscalYearLabel(startYear: number, fiscalStartMonth: number): string {
+  if (fiscalStartMonth === 1) {
+    return `${startYear}`;
+  }
+  const endYearShort = String((startYear + 1) % 100).padStart(2, '0');
+  return `FY ${startYear}–${endYearShort}`;
+}
+
+export function fiscalYearStartForDate(
+  date: IsoDate,
+  fiscalStartMonth: number = 1
+): IsoDate {
+  const m = Math.min(12, Math.max(1, Math.trunc(fiscalStartMonth) || 1));
+  if (m === 1) return startOfYearIso(date);
+  const p = parseIsoDateParts(date);
+  if (!p) return date;
+  const startYear = p.month >= m ? p.year : p.year - 1;
+  return `${String(startYear).padStart(4, '0')}-${String(m).padStart(2, '0')}-01`;
+}
+
 export function buildPeriodBuckets(
   startDate: IsoDate,
   endDate: IsoDate,
-  interval: ReportInterval
+  interval: ReportInterval,
+  fiscalStartMonth: number = 1
 ): PeriodBucket[] {
   const buckets: PeriodBucket[] = [];
   if (compareIsoDates(startDate, endDate) > 0) return buckets;
+  const fyMonth = Math.min(12, Math.max(1, Math.trunc(fiscalStartMonth) || 1));
 
   let cursor =
     interval === 'year'
-      ? startOfYearIso(startDate)
+      ? fiscalYearStartForDate(startDate, fyMonth)
       : interval === 'quarter'
         ? (() => {
             const p = parseIsoDateParts(startDate)!;
-            const qMonth = Math.floor((p.month - 1) / 3) * 3 + 1;
-            return `${String(p.year).padStart(4, '0')}-${String(qMonth).padStart(2, '0')}-01`;
+            const offsetFromFy = (p.month - fyMonth + 12) % 12;
+            const qOffset = offsetFromFy - (offsetFromFy % 3);
+            return addMonthsIso(
+              `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-01`,
+              -(offsetFromFy - qOffset),
+              1
+            );
           })()
         : startOfMonthIso(startDate);
 
   let guard = 0;
-  while (compareIsoDates(cursor, endDate) <= 0 && guard++ < 240) {
+  while (compareIsoDates(cursor, endDate) <= 0 && guard++ < 1200) {
     const p = parseIsoDateParts(cursor)!;
     let bucketEnd: IsoDate;
     let label: string;
     let nextCursor: IsoDate;
 
     if (interval === 'year') {
-      bucketEnd = endOfYearIso(cursor);
-      label = `${p.year}`;
+      bucketEnd =
+        fyMonth === 1
+          ? endOfYearIso(cursor)
+          : endOfMonthIso(addMonthsIso(cursor, 11, 1));
+      label = formatFiscalYearLabel(p.year, fyMonth);
       nextCursor = addMonthsIso(cursor, 12, 1);
     } else if (interval === 'quarter') {
-      const q = Math.floor((p.month - 1) / 3) + 1;
       bucketEnd = endOfMonthIso(addMonthsIso(cursor, 2, 1));
-      label = `${p.year} Q${q}`;
+      if (fyMonth === 1) {
+        const q = Math.floor((p.month - 1) / 3) + 1;
+        label = `${p.year} Q${q}`;
+      } else {
+        const fyStart = parseIsoDateParts(fiscalYearStartForDate(cursor, fyMonth))!;
+        const fq = Math.floor(((p.month - fyMonth + 12) % 12) / 3) + 1;
+        const endShort = String((fyStart.year + 1) % 100).padStart(2, '0');
+        label = `FY${String(fyStart.year % 100).padStart(2, '0')}–${endShort} Q${fq}`;
+      }
       nextCursor = addMonthsIso(cursor, 3, 1);
     } else {
       bucketEnd = endOfMonthIso(cursor);
@@ -108,9 +184,10 @@ export function computeNetWorthTimeline(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  interval: ReportInterval = 'month'
+  interval: ReportInterval = 'month',
+  fiscalStartMonth: number = 1
 ): NetWorthPoint[] {
-  const buckets = buildPeriodBuckets(startDate, endDate, interval);
+  const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
   return buckets.map((b) => {
     const snap = computeAccountBalances(state, b.endDate);
     return {
@@ -136,9 +213,10 @@ export function computeIncomeExpenseByPeriod(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  interval: ReportInterval = 'month'
+  interval: ReportInterval = 'month',
+  fiscalStartMonth: number = 1
 ): IncomeExpenseBucketRow[] {
-  const buckets = buildPeriodBuckets(startDate, endDate, interval);
+  const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
   const baseId = state.fileMeta.baseCurrencyId;
   const { sortedTransactions } = getLedgerIndex(state);
 

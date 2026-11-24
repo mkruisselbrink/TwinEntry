@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Interactive Financial Reports & Charts workspace (`<te-reports-view>`) with 1-click
- * and keyboard (`Enter`/`Space`) drilldown into `<te-ledger-pane>` via `LedgerFilterSpec`.
+ * Interactive Financial Reports & Charts workspace (`<te-reports-view>`) with:
+ * - Quick time-range presets (`This Month`, `This Quarter`, `YTD`, `Last 12M`, `3Y`, `5Y`, `All Time`),
+ * - 1-click Calendar / Fiscal Year stepper (`‹ Year ›`) + configurable Fiscal Year start month,
+ * - Smart `Auto` interval scaling across multi-year timelines (`Monthly` / `Quarterly` / `Yearly`),
+ * - 1-click and keyboard (`Enter`/`Space`) drilldown into `<te-ledger-pane>`.
  */
 
 import '@twinentry/charts';
 import type { ChartDatum } from '@twinentry/charts';
 import {
   addMonthsIso,
+  compareIsoDates,
   computeCategoryBreakdown,
   computeIncomeExpenseByPeriod,
   computeInvestmentHoldings,
@@ -17,10 +21,15 @@ import {
   computePayeeSummary,
   computeTagSummary,
   currencySpecForCommodity,
+  endOfMonthIso,
+  fiscalYearStartForDate,
   formatMoney,
+  getLedgerDateBounds,
   isNegativeRational,
+  parseIsoDateParts,
   rationalToApproxNumber,
-  startOfYearIso,
+  resolveAutoReportInterval,
+  startOfMonthIso,
   type CurrencyFormatSpec,
   type IsoDate,
   type LedgerState,
@@ -31,6 +40,50 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
+
+type RangePresetId =
+  | 'this-month'
+  | 'this-quarter'
+  | 'ytd'
+  | 'last-12m'
+  | '3y'
+  | '5y'
+  | 'all-time'
+  | 'year'
+  | 'custom';
+
+const MONTH_SHORT_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
+const FISCAL_MONTH_STORAGE_KEY = 'te:fiscal-start-month';
+
+function readInitialFiscalMonth(state?: LedgerState): number {
+  const kvpMonth = Number(state?.fileMeta?.kmyMeta?.kvp?.['kmm-fiscal-year-month'] ?? '');
+  if (Number.isInteger(kvpMonth) && kvpMonth >= 1 && kvpMonth <= 12) {
+    return kvpMonth;
+  }
+  try {
+    const saved = Number(localStorage.getItem(FISCAL_MONTH_STORAGE_KEY) ?? '');
+    if (Number.isInteger(saved) && saved >= 1 && saved <= 12) {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 1;
+}
 
 @customElement('te-reports-view')
 export class TeReportsView extends LitElement {
@@ -49,7 +102,7 @@ export class TeReportsView extends LitElement {
         margin: 0 auto;
         display: flex;
         flex-direction: column;
-        gap: 14px;
+        gap: 12px;
       }
 
       .preset-bar {
@@ -66,16 +119,56 @@ export class TeReportsView extends LitElement {
         gap: 6px;
       }
 
-      .filter-row {
+      .period-panel {
         display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-        padding: 8px 12px;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px;
         background: var(--_te-bg-surface);
         border: 1px solid var(--_te-border);
         border-radius: var(--_te-radius-md);
         font-size: 12px;
+      }
+
+      .period-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+      }
+
+      .quick-pills {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .year-stepper {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .custom-dates {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        color: var(--_te-text-muted);
+      }
+
+      .custom-dates label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .divider {
+        width: 1px;
+        height: 20px;
+        background: var(--_te-border);
       }
 
       .card {
@@ -137,22 +230,159 @@ export class TeReportsView extends LitElement {
   private reportKind: ReportKind = 'income-expense';
 
   @state()
+  private activePreset: RangePresetId = 'ytd';
+
+  @state()
+  private selectedYearStart: number | null = null;
+
+  @state()
+  private fiscalStartMonth = 1;
+
+  @state()
+  private fiscalMonthInitialized = false;
+
+  @state()
   private startDate: IsoDate = '';
 
   @state()
   private endDate: IsoDate = '';
 
   @state()
-  private datesCustomized = false;
+  private intervalChoice: 'auto' | ReportInterval = 'auto';
 
-  @state()
-  private interval: ReportInterval = 'month';
-
-  protected willUpdate(changed: PropertyValues<this>): void {
-    if (this.referenceDate && (!this.endDate || (changed.has('referenceDate') && !this.datesCustomized))) {
-      this.endDate = this.referenceDate;
-      this.startDate = startOfYearIso(this.referenceDate);
+  protected willUpdate(changed: PropertyValues): void {
+    if (!this.fiscalMonthInitialized && this.ledgerState) {
+      this.fiscalStartMonth = readInitialFiscalMonth(this.ledgerState);
+      this.fiscalMonthInitialized = true;
     }
+    if (
+      this.referenceDate &&
+      (!this.endDate ||
+        (changed.has('referenceDate') && this.activePreset === 'ytd'))
+    ) {
+      this.applyRangePreset('ytd');
+    }
+  }
+
+  private effectiveInterval(): ReportInterval {
+    if (this.intervalChoice !== 'auto') {
+      return this.intervalChoice;
+    }
+    return resolveAutoReportInterval(
+      this.startDate,
+      this.endDate,
+      this.reportKind === 'net-worth' ? 'net-worth' : 'income-expense'
+    );
+  }
+
+  private getAvailableYearStarts(): number[] {
+    const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
+    const earliestFy = parseIsoDateParts(
+      fiscalYearStartForDate(bounds.earliestDate, this.fiscalStartMonth)
+    );
+    const latestFy = parseIsoDateParts(
+      fiscalYearStartForDate(bounds.latestDate, this.fiscalStartMonth)
+    );
+    const minY = earliestFy?.year ?? 2026;
+    const maxY = latestFy?.year ?? minY;
+    const years: number[] = [];
+    for (let y = maxY; y >= minY; y--) {
+      years.push(y);
+    }
+    return years;
+  }
+
+  private applyFiscalOrCalendarYear(startYear: number): void {
+    const mStr = String(this.fiscalStartMonth).padStart(2, '0');
+    const fyStart = `${String(startYear).padStart(4, '0')}-${mStr}-01`;
+    const fyFullEnd = endOfMonthIso(addMonthsIso(fyStart, 11, 1));
+    // Clip the in-progress current year at referenceDate so future empty months don't dilute Net Worth / YTD charts
+    const clippedEnd =
+      compareIsoDates(fyStart, this.referenceDate) <= 0 &&
+      compareIsoDates(this.referenceDate, fyFullEnd) < 0
+        ? this.referenceDate
+        : fyFullEnd;
+
+    this.activePreset = 'year';
+    this.selectedYearStart = startYear;
+    this.startDate = fyStart;
+    this.endDate = clippedEnd;
+  }
+
+  private stepYear(delta: -1 | 1): void {
+    const years = this.getAvailableYearStarts(); // descending: [2026, 2025, ...]
+    if (years.length === 0) return;
+
+    const currentRefStart =
+      this.selectedYearStart ??
+      parseIsoDateParts(fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth))
+        ?.year ??
+      years[0];
+
+    const targetYear = currentRefStart + delta;
+    const minY = years[years.length - 1];
+    const maxY = years[0];
+    const clamped = Math.min(maxY, Math.max(minY, targetYear));
+    this.applyFiscalOrCalendarYear(clamped);
+  }
+
+  private applyRangePreset(preset: Exclude<RangePresetId, 'year' | 'custom'>): void {
+    const ref = this.referenceDate;
+    if (!ref) return;
+    this.activePreset = preset;
+    this.selectedYearStart = null;
+
+    switch (preset) {
+      case 'this-month': {
+        this.startDate = startOfMonthIso(ref);
+        this.endDate = ref;
+        break;
+      }
+      case 'this-quarter': {
+        const p = parseIsoDateParts(ref)!;
+        const offsetFromFy = (p.month - this.fiscalStartMonth + 12) % 12;
+        const qMod = offsetFromFy % 3;
+        this.startDate = addMonthsIso(startOfMonthIso(ref), -qMod, 1);
+        this.endDate = ref;
+        break;
+      }
+      case 'ytd': {
+        this.startDate = fiscalYearStartForDate(ref, this.fiscalStartMonth);
+        this.endDate = ref;
+        break;
+      }
+      case 'last-12m': {
+        this.startDate = addMonthsIso(startOfMonthIso(ref), -11, 1);
+        this.endDate = ref;
+        break;
+      }
+      case '3y': {
+        this.startDate = addMonthsIso(startOfMonthIso(ref), -35, 1);
+        this.endDate = ref;
+        break;
+      }
+      case '5y': {
+        this.startDate = addMonthsIso(startOfMonthIso(ref), -59, 1);
+        this.endDate = ref;
+        break;
+      }
+      case 'all-time': {
+        const bounds = getLedgerDateBounds(this.ledgerState, ref);
+        this.startDate = bounds.earliestDate;
+        this.endDate = bounds.latestDate;
+        break;
+      }
+    }
+  }
+
+  private formatYearOptionLabel(startYear: number): string {
+    if (this.fiscalStartMonth === 1) {
+      return `${startYear}`;
+    }
+    const endYear = startYear + 1;
+    const startM = MONTH_SHORT_NAMES[this.fiscalStartMonth - 1];
+    const endM = MONTH_SHORT_NAMES[(this.fiscalStartMonth + 10) % 12];
+    return `FY ${startYear}–${String(endYear % 100).padStart(2, '0')} (${startM} ${startYear} – ${endM} ${endYear})`;
   }
 
   private emitDrilldown(filter: LedgerFilterSpec): void {
@@ -173,11 +403,13 @@ export class TeReportsView extends LitElement {
   }
 
   private renderIncomeExpense(baseCcy: string, baseSpec: CurrencyFormatSpec) {
+    const interval = this.effectiveInterval();
     const rows = computeIncomeExpenseByPeriod(
       this.ledgerState,
       this.startDate,
       this.endDate,
-      this.interval
+      interval,
+      this.fiscalStartMonth
     );
 
     const chartData: ChartDatum[] = rows.map((r) => ({
@@ -225,7 +457,12 @@ export class TeReportsView extends LitElement {
                   @click=${() => this.emitDrilldown(spec)}
                   @keydown=${(e: KeyboardEvent) => this.handleDrillKey(e, spec)}
                 >
-                  <td><strong>${r.label}</strong></td>
+                  <td>
+                    <strong>${r.label}</strong>
+                    <span style="color:var(--_te-text-muted);font-size:11px">
+                      (${r.startDate} → ${r.endDate})
+                    </span>
+                  </td>
                   <td class="te-num te-pos">${formatMoney(r.income, baseSpec)}</td>
                   <td class="te-num te-neg">${formatMoney(r.expense, baseSpec)}</td>
                   <td
@@ -246,11 +483,13 @@ export class TeReportsView extends LitElement {
   }
 
   private renderNetWorth(baseCcy: string, baseSpec: CurrencyFormatSpec) {
+    const interval = this.effectiveInterval();
     const points = computeNetWorthTimeline(
       this.ledgerState,
       this.startDate,
       this.endDate,
-      this.interval
+      interval,
+      this.fiscalStartMonth
     );
 
     const chartData: ChartDatum[] = points.map((p) => ({
@@ -285,7 +524,7 @@ export class TeReportsView extends LitElement {
             </tr>
           </thead>
           <tbody>
-            ${points.map(
+            ${[...points].reverse().map(
               (p) => html`
                 <tr
                   tabindex="0"
@@ -531,6 +770,38 @@ export class TeReportsView extends LitElement {
       { id: 'investment-worth', label: 'Investment Performance' },
     ];
 
+    const rangePresets: ReadonlyArray<{
+      id: Exclude<RangePresetId, 'year' | 'custom'>;
+      label: string;
+    }> = [
+      { id: 'this-month', label: 'This Month' },
+      { id: 'this-quarter', label: 'This Quarter' },
+      { id: 'ytd', label: this.fiscalStartMonth === 1 ? 'YTD' : 'FYTD' },
+      { id: 'last-12m', label: 'Last 12M' },
+      { id: '3y', label: '3Y' },
+      { id: '5y', label: '5Y' },
+      { id: 'all-time', label: 'All Time' },
+    ];
+
+    const availableYears = this.getAvailableYearStarts();
+    const minYear = availableYears[availableYears.length - 1] ?? 2026;
+    const maxYear = availableYears[0] ?? 2026;
+    const currentEffectiveYear =
+      this.selectedYearStart ??
+      parseIsoDateParts(
+        fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth)
+      )?.year ??
+      maxYear;
+    const resolvedInterval = this.effectiveInterval();
+    const resolvedIntervalName =
+      resolvedInterval === 'year'
+        ? 'Yearly'
+        : resolvedInterval === 'quarter'
+          ? 'Quarterly'
+          : 'Monthly';
+    const showsPeriodInterval =
+      this.reportKind === 'income-expense' || this.reportKind === 'net-worth';
+
     return html`
       <div class="wrap" data-doc-region="reports-workspace">
         <div class="preset-bar">
@@ -552,72 +823,183 @@ export class TeReportsView extends LitElement {
           </div>
         </div>
 
-        <div class="filter-row">
-          <label>
-            From:
-            <input
-              type="date"
-              class="te-input"
-              .value=${this.startDate}
-              @input=${(e: Event) => {
-                this.datesCustomized = true;
-                this.startDate = (e.currentTarget as HTMLInputElement).value;
-              }}
-            />
-          </label>
-          <label>
-            To:
-            <input
-              type="date"
-              class="te-input"
-              .value=${this.endDate}
-              @input=${(e: Event) => {
-                this.datesCustomized = true;
-                this.endDate = (e.currentTarget as HTMLInputElement).value;
-              }}
-            />
-          </label>
-          <label>
-            Interval:
-            <select
-              class="te-select"
-              .value=${this.interval}
-              @change=${(e: Event) => {
-                this.interval = (e.currentTarget as HTMLSelectElement)
-                  .value as ReportInterval;
-              }}
-            >
-              <option value="month" ?selected=${this.interval === 'month'}>
-                Monthly
-              </option>
-              <option value="quarter" ?selected=${this.interval === 'quarter'}>
-                Quarterly
-              </option>
-              <option value="year" ?selected=${this.interval === 'year'}>Yearly</option>
-            </select>
-          </label>
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            @click=${() => {
-              this.datesCustomized = false;
-              this.startDate = startOfYearIso(this.referenceDate);
-              this.endDate = this.referenceDate;
-            }}
-          >
-            YTD
-          </button>
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            @click=${() => {
-              this.datesCustomized = true;
-              this.startDate = addMonthsIso(this.referenceDate, -5, 1);
-              this.endDate = this.referenceDate;
-            }}
-          >
-            Last 6 Months
-          </button>
+        <div class="period-panel">
+          <div class="period-row">
+            <div class="quick-pills" role="group" aria-label="Quick date range presets">
+              ${rangePresets.map(
+                (rp) => html`
+                  <button
+                    type="button"
+                    class="te-btn te-btn-sm ${this.activePreset === rp.id
+                      ? 'te-btn-primary'
+                      : ''}"
+                    data-testid="report-range-${rp.id}"
+                    @click=${() => this.applyRangePreset(rp.id)}
+                  >
+                    ${rp.label}
+                  </button>
+                `
+              )}
+            </div>
+
+            <div class="year-stepper">
+              <button
+                type="button"
+                class="te-btn te-btn-sm"
+                data-testid="report-prev-year-btn"
+                aria-label="Previous year"
+                title="Previous year"
+                ?disabled=${currentEffectiveYear <= minYear && this.activePreset === 'year'}
+                @click=${() => this.stepYear(-1)}
+              >
+                ‹
+              </button>
+              <select
+                class="te-select"
+                aria-label="Select specific year or fiscal year"
+                data-testid="report-year-select"
+                .value=${this.activePreset === 'year' && this.selectedYearStart !== null
+                  ? String(this.selectedYearStart)
+                  : ''}
+                @change=${(e: Event) => {
+                  const val = Number((e.currentTarget as HTMLSelectElement).value);
+                  if (Number.isInteger(val) && val > 0) {
+                    this.applyFiscalOrCalendarYear(val);
+                  }
+                }}
+              >
+                <option
+                  value=""
+                  ?selected=${this.activePreset !== 'year' || this.selectedYearStart === null}
+                >
+                  ${this.fiscalStartMonth === 1 ? 'Pick Year…' : 'Pick Fiscal Year…'}
+                </option>
+                ${availableYears.map(
+                  (y) =>
+                    html`<option
+                      value=${String(y)}
+                      ?selected=${this.activePreset === 'year' &&
+                      this.selectedYearStart === y}
+                    >
+                      ${this.formatYearOptionLabel(y)}
+                    </option>`
+                )}
+              </select>
+              <button
+                type="button"
+                class="te-btn te-btn-sm"
+                data-testid="report-next-year-btn"
+                aria-label="Next year"
+                title="Next year"
+                ?disabled=${currentEffectiveYear >= maxYear && this.activePreset === 'year'}
+                @click=${() => this.stepYear(1)}
+              >
+                ›
+              </button>
+
+              <span class="divider" aria-hidden="true"></span>
+
+              <label style="display:inline-flex;align-items:center;gap:4px;color:var(--_te-text-muted)">
+                Year Starts:
+                <select
+                  class="te-select"
+                  aria-label="Fiscal year start month"
+                  data-testid="report-fy-month-select"
+                  .value=${String(this.fiscalStartMonth)}
+                  @change=${(e: Event) => {
+                    const nextMonth = Number((e.currentTarget as HTMLSelectElement).value) || 1;
+                    this.fiscalStartMonth = nextMonth;
+                    try {
+                      localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(nextMonth));
+                    } catch {
+                      // Ignore storage write errors
+                    }
+                    if (this.activePreset === 'year' && this.selectedYearStart !== null) {
+                      this.applyFiscalOrCalendarYear(this.selectedYearStart);
+                    } else if (
+                      this.activePreset === 'ytd' ||
+                      this.activePreset === 'this-quarter'
+                    ) {
+                      this.applyRangePreset(this.activePreset);
+                    }
+                  }}
+                >
+                  ${MONTH_SHORT_NAMES.map(
+                    (name, idx) =>
+                      html`<option
+                        value=${String(idx + 1)}
+                        ?selected=${this.fiscalStartMonth === idx + 1}
+                      >
+                        ${idx === 0 ? 'Jan (Calendar)' : `${name} (Fiscal)`}
+                      </option>`
+                  )}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="period-row">
+            <div class="custom-dates">
+              <label>
+                From:
+                <input
+                  type="date"
+                  class="te-input"
+                  .value=${this.startDate}
+                  @input=${(e: Event) => {
+                    this.activePreset = 'custom';
+                    this.selectedYearStart = null;
+                    this.startDate = (e.currentTarget as HTMLInputElement).value;
+                  }}
+                />
+              </label>
+              <label>
+                To:
+                <input
+                  type="date"
+                  class="te-input"
+                  .value=${this.endDate}
+                  @input=${(e: Event) => {
+                    this.activePreset = 'custom';
+                    this.selectedYearStart = null;
+                    this.endDate = (e.currentTarget as HTMLInputElement).value;
+                  }}
+                />
+              </label>
+            </div>
+
+            ${showsPeriodInterval
+              ? html`<label
+                  style="display:inline-flex;align-items:center;gap:5px;color:var(--_te-text-muted)"
+                >
+                  Interval:
+                  <select
+                    class="te-select"
+                    aria-label="Report bucketing interval"
+                    data-testid="report-interval-select"
+                    .value=${this.intervalChoice}
+                    @change=${(e: Event) => {
+                      this.intervalChoice = (e.currentTarget as HTMLSelectElement).value as
+                        | 'auto'
+                        | ReportInterval;
+                    }}
+                  >
+                    <option value="auto" ?selected=${this.intervalChoice === 'auto'}>
+                      Auto (${resolvedIntervalName})
+                    </option>
+                    <option value="month" ?selected=${this.intervalChoice === 'month'}>
+                      Monthly
+                    </option>
+                    <option value="quarter" ?selected=${this.intervalChoice === 'quarter'}>
+                      Quarterly
+                    </option>
+                    <option value="year" ?selected=${this.intervalChoice === 'year'}>
+                      Yearly
+                    </option>
+                  </select>
+                </label>`
+              : nothing}
+          </div>
         </div>
 
         ${this.reportKind === 'income-expense'

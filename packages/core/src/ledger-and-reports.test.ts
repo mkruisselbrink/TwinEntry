@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   STANDARD_ACCOUNT_IDS,
   applyLedgerCommand,
+  buildPeriodBuckets,
   computeAccountBalances,
   computeAccountRegisterRows,
   computeCategoryBreakdown,
@@ -15,11 +16,13 @@ import {
   createEmptyLedgerState,
   deserializeWithRationals,
   findPayeeAutofillTemplate,
+  fiscalYearStartForDate,
   formatDecimal,
   formatRational,
   getUpcomingScheduleOccurrences,
   parseRational,
   rational,
+  resolveAutoReportInterval,
   serializeWithRationals,
   summarizeTransactionForEntityView,
   type LedgerCommand,
@@ -693,5 +696,21 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     expect(sumB.categoryOrTransferLinks[0].splitId).toBe('S0001');
     expect(formatDecimal(sumA.amount, 2)).toBe('-250.00');
     expect(formatDecimal(sumB.amount, 2)).toBe('-250.00');
+
+    // Fiscal year bucketing & multi-decade auto interval scaling
+    expect(fiscalYearStartForDate('2026-04-15', 7)).toBe('2025-07-01');
+    expect(fiscalYearStartForDate('2026-09-01', 7)).toBe('2026-07-01');
+
+    const fyBuckets = buildPeriodBuckets('2024-07-01', '2026-06-30', 'year', 7);
+    expect(fyBuckets.map((b) => b.label)).toEqual(['FY 2024–25', 'FY 2025–26']);
+    expect(fyBuckets[0]).toEqual({
+      label: 'FY 2024–25',
+      startDate: '2024-07-01',
+      endDate: '2025-06-30',
+    });
+
+    expect(resolveAutoReportInterval('2012-01-01', '2026-04-15', 'income-expense')).toBe('year');
+    expect(resolveAutoReportInterval('2012-01-01', '2026-04-15', 'net-worth')).toBe('year');
+    expect(resolveAutoReportInterval('2023-05-01', '2026-04-15', 'net-worth')).toBe('month');
   });
 });

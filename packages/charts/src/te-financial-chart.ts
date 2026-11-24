@@ -35,6 +35,38 @@ export function computeNiceAxisBound(maxAbs: number): number {
   return niceFrac * base;
 }
 
+function formatCompactAxisTick(tv: number): string {
+  const abs = Math.abs(tv);
+  if (abs >= 1_000_000) {
+    const m = tv / 1_000_000;
+    return `${Number.isInteger(m) ? m.toFixed(0) : m.toFixed(1)}M`;
+  }
+  if (abs >= 1_000) {
+    const k = tv / 1_000;
+    return `${Math.abs(k) < 10 && !Number.isInteger(k) ? k.toFixed(1) : k.toFixed(0)}k`;
+  }
+  return tv.toFixed(0);
+}
+
+export function selectAxisLabelIndices(totalPoints: number, maxLabels: number = 10): ReadonlySet<number> {
+  const indices = new Set<number>();
+  if (totalPoints <= 0) return indices;
+  if (totalPoints <= maxLabels) {
+    for (let i = 0; i < totalPoints; i++) indices.add(i);
+    return indices;
+  }
+  const stride = Math.ceil(totalPoints / maxLabels);
+  for (let i = 0; i < totalPoints; i += stride) {
+    indices.add(i);
+  }
+  const lastAdded = Math.floor((totalPoints - 1) / stride) * stride;
+  if (totalPoints - 1 - lastAdded < Math.ceil(stride * 0.55)) {
+    indices.delete(lastAdded);
+  }
+  indices.add(totalPoints - 1);
+  return indices;
+}
+
 @customElement('te-financial-chart')
 export class TeFinancialChart extends LitElement {
   static styles = [
@@ -239,23 +271,32 @@ export class TeFinancialChart extends LitElement {
     const zeroY = yToPx(0);
     const n = this.data.length;
     const slotW = plotW / n;
+    const visibleLabelIndices = selectAxisLabelIndices(n, 10);
 
     const gridTicks = yMin < 0 ? [yMin, yMin / 2, 0, yMax / 2, yMax] : [0, yMax / 3, (2 * yMax) / 3, yMax];
 
-    const netPoints = this.data
-      .map((d, i) => {
-        const cx = padL + slotW * (i + 0.5);
-        const cy = yToPx(d.net ?? d.primary);
-        return `${cx.toFixed(1)},${cy.toFixed(1)}`;
-      })
+    const netCoords = this.data.map((d, i) => ({
+      cx: padL + slotW * (i + 0.5),
+      cy: yToPx(d.net ?? d.primary),
+    }));
+    const netPoints = netCoords
+      .map((pt) => `${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`)
       .join(' ');
+    const netAreaPoints =
+      this.mode === 'net-worth' && netCoords.length >= 2
+        ? `${netCoords[0].cx.toFixed(1)},${zeroY.toFixed(1)} ${netPoints} ${netCoords[
+            netCoords.length - 1
+          ].cx.toFixed(1)},${zeroY.toFixed(1)}`
+        : '';
+    const dotRadius = n > 60 ? 0 : n > 24 ? 2.5 : 4;
+    const activeHoverIdx =
+      this.hoveredIndex >= 0 && this.hoveredIndex < n ? this.hoveredIndex : -1;
 
     return html`
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label=${this.chartTitle || 'Financial chart'}>
         ${gridTicks.map((tv) => {
           const y = yToPx(tv);
-          const compact =
-            Math.abs(tv) >= 1000 ? `${(tv / 1000).toFixed(0)}k` : tv.toFixed(0);
+          const compact = formatCompactAxisTick(tv);
           return svg`
             <line
               x1=${padL}
@@ -277,11 +318,21 @@ export class TeFinancialChart extends LitElement {
           `;
         })}
 
+        ${netAreaPoints
+          ? svg`<polygon
+              points=${netAreaPoints}
+              fill="color-mix(in srgb, var(--_te-accent-strong) 12%, transparent)"
+            />`
+          : nothing}
+
         ${this.data.map((d, i) => {
           const cx = padL + slotW * (i + 0.5);
-          const barW = Math.min(26, Math.max(8, slotW * 0.32));
+          const slotLeft = padL + slotW * i;
+          const showLabel = visibleLabelIndices.has(i);
 
           if (this.mode === 'income-expense') {
+            const pairGap = slotW > 14 ? 2 : 0.5;
+            const barW = Math.min(26, Math.max(1.2, slotW * 0.36));
             const incTop = Math.min(zeroY, yToPx(d.primary));
             const incH = Math.max(1.5, Math.abs(zeroY - yToPx(d.primary)));
             const expVal = Math.abs(d.secondary ?? 0);
@@ -306,35 +357,45 @@ export class TeFinancialChart extends LitElement {
                 @keydown=${(e: KeyboardEvent) => this.handleSvgItemKeyDown(e, d)}
               >
                 <rect
-                  x=${cx - barW - 2}
+                  x=${slotLeft}
+                  y=${padT}
+                  width=${slotW}
+                  height=${plotH}
+                  fill="transparent"
+                />
+                <rect
+                  x=${cx - barW - pairGap / 2}
                   y=${incTop}
                   width=${barW}
                   height=${incH}
-                  rx="2"
+                  rx=${barW >= 4 ? 2 : 0}
                   fill="var(--_te-positive)"
                 />
                 <rect
-                  x=${cx + 2}
+                  x=${cx + pairGap / 2}
                   y=${expTop}
                   width=${barW}
                   height=${expH}
-                  rx="2"
+                  rx=${barW >= 4 ? 2 : 0}
                   fill="var(--_te-negative)"
                 />
-                <text
-                  x=${cx}
-                  y=${H - 8}
-                  text-anchor="middle"
-                  fill="var(--_te-text-muted)"
-                  font-size="10"
-                >
-                  ${d.label}
-                </text>
+                ${showLabel
+                  ? svg`<text
+                      x=${cx}
+                      y=${H - 8}
+                      text-anchor="middle"
+                      fill="var(--_te-text-muted)"
+                      font-size="10"
+                    >
+                      ${d.label}
+                    </text>`
+                  : nothing}
               </g>
             `;
           }
 
           // Net worth mode: asset positive bar + liability negative bar
+          const barW = Math.min(26, Math.max(1.2, slotW * 0.56));
           const assetY = Math.min(zeroY, yToPx(d.primary));
           const assetH = Math.max(1.5, Math.abs(zeroY - yToPx(d.primary)));
           const liabVal = d.secondary ?? 0;
@@ -359,12 +420,19 @@ export class TeFinancialChart extends LitElement {
               @keydown=${(e: KeyboardEvent) => this.handleSvgItemKeyDown(e, d)}
             >
               <rect
+                x=${slotLeft}
+                y=${padT}
+                width=${slotW}
+                height=${plotH}
+                fill="transparent"
+              />
+              <rect
                 x=${cx - barW / 2}
                 y=${assetY}
                 width=${barW}
                 height=${assetH}
-                rx="2"
-                fill="color-mix(in srgb, var(--_te-positive) 45%, transparent)"
+                rx=${barW >= 4 ? 2 : 0}
+                fill="color-mix(in srgb, var(--_te-positive) 38%, transparent)"
               />
               ${liabVal !== 0
                 ? svg`<rect
@@ -372,19 +440,21 @@ export class TeFinancialChart extends LitElement {
                     y=${liabY}
                     width=${barW}
                     height=${liabH}
-                    rx="2"
-                    fill="color-mix(in srgb, var(--_te-negative) 45%, transparent)"
+                    rx=${barW >= 4 ? 2 : 0}
+                    fill="color-mix(in srgb, var(--_te-negative) 38%, transparent)"
                   />`
                 : nothing}
-              <text
-                x=${cx}
-                y=${H - 8}
-                text-anchor="middle"
-                fill="var(--_te-text-muted)"
-                font-size="10"
-              >
-                ${d.label}
-              </text>
+              ${showLabel
+                ? svg`<text
+                    x=${cx}
+                    y=${H - 8}
+                    text-anchor="middle"
+                    fill="var(--_te-text-muted)"
+                    font-size="10"
+                  >
+                    ${d.label}
+                  </text>`
+                : nothing}
             </g>
           `;
         })}
@@ -392,26 +462,51 @@ export class TeFinancialChart extends LitElement {
         <polyline
           fill="none"
           stroke="var(--_te-accent-strong)"
-          stroke-width="2.4"
+          stroke-width=${n > 72 ? '1.9' : '2.4'}
+          stroke-linejoin="round"
           points=${netPoints}
+          style="pointer-events:none"
         />
-        ${this.data.map((d, i) => {
-          const cx = padL + slotW * (i + 0.5);
-          const cy = yToPx(d.net ?? d.primary);
-          return svg`
-            <circle
-              class="hit-target"
-              cx=${cx}
-              cy=${cy}
-              r="4"
-              fill="var(--_te-accent-strong)"
-              @mouseenter=${() => {
-                this.hoveredIndex = i;
-              }}
-              @click=${() => this.emitDrilldown(d)}
-            />
-          `;
-        })}
+        ${dotRadius > 0
+          ? this.data.map((d, i) => {
+              const { cx, cy } = netCoords[i];
+              return svg`
+                <circle
+                  class="hit-target"
+                  cx=${cx}
+                  cy=${cy}
+                  r=${dotRadius}
+                  fill="var(--_te-accent-strong)"
+                  @mouseenter=${() => {
+                    this.hoveredIndex = i;
+                  }}
+                  @click=${() => this.emitDrilldown(d)}
+                />
+              `;
+            })
+          : nothing}
+        ${activeHoverIdx >= 0
+          ? svg`
+              <line
+                x1=${netCoords[activeHoverIdx].cx}
+                x2=${netCoords[activeHoverIdx].cx}
+                y1=${padT}
+                y2=${padT + plotH}
+                stroke="var(--_te-accent)"
+                stroke-dasharray="2 2"
+                style="pointer-events:none"
+              />
+              <circle
+                cx=${netCoords[activeHoverIdx].cx}
+                cy=${netCoords[activeHoverIdx].cy}
+                r="4.5"
+                fill="var(--_te-accent-strong)"
+                stroke="var(--_te-bg-surface)"
+                stroke-width="1.5"
+                style="pointer-events:none"
+              />
+            `
+          : nothing}
       </svg>
     `;
   }

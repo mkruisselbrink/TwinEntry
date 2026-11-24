@@ -463,5 +463,21 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('acct-tree-toggle-A000005').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('acct-tree-row-A000006')).toBeVisible();
+
+    // Reports All Time Net Worth & Fiscal Year stepper
+    await driver.navigate('reports');
+    await page.getByTestId('report-tab-net-worth').click();
+    await page.getByTestId('report-range-all-time').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('2025-01').first()).toBeVisible();
+
+    // Step to previous year via ‹ button and switch to July Fiscal Year
+    await page.getByTestId('report-prev-year-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-year-select')).toHaveValue('2025');
+
+    await page.getByTestId('report-fy-month-select').selectOption('7');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-year-select')).toContainText('FY 2025–26');
   });
 });
