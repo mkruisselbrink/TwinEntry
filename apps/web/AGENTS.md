@@ -1,13 +1,20 @@
 # AGENTS.md — `apps/web` (`twin-entry-web`)
 
-App-specific storage contracts, URL routing rules, and E2E/screenshot invariants for the TwinEntry web application.
+App-specific storage contracts, URL routing rules, component architecture, and E2E/screenshot invariants for the TwinEntry web application.
+
+## Architecture & Decomposition
+
+- **`src/te-app.ts`:** Top-level application shell delegating file/IDB persistence to `src/controllers/file-persistence-controller.ts` (`FilePersistenceController`) and UI chrome to `src/components/` (`<te-topbar>`, `<te-nav-rail>`, `<te-quick-switcher>`, `<te-conflict-dialog>`, `<te-confirm-dialog>`, `<te-upcoming-occurrences>`).
+- **Views (`src/views/`):** Focused view components (`home-view.ts`, `ledger-pane.ts` + `ledger/`, `schedules-view.ts` + `schedules/te-loan-wizard.ts`, `investments-view.ts` + `investments/`, `prices-view.ts`, `entities-view.ts`, `reports-view.ts`) emitting synchronous `ledger-command` events via `src/state/command-event.ts` (`emitLedgerCommand`).
 
 ## Storage & Privacy Contracts
 
-- **URL Parameters (`src/state/workspace-state.ts`):**
+- **URL Parameters (`src/state/workspace-state.ts`, `src/state/url-search-sync.ts`):**
   - `view` (`home` | `ledgers` | `accounts` | `institutions` | `scheduled` | `categories` | `payees` | `tags` | `investments` | `prices` | `reports`)
   - `acct` (opaque account ID, e.g. `A000001`)
-  - `demoDate` (`YYYY-MM-DD` optional deterministic clock override for E2E & screenshot scenes)
+  - `demoDate` (`YYYY-MM-DD` optional deterministic clock & `InMemorySnapshotRepository` override for E2E & screenshot scenes so demo sessions never overwrite real IndexedDB sessions)
   - Never place financial amounts, payee names, or memos in URL parameters.
-- **`localStorage` Workspace Key:** `'twin-entry:workspace:v1'` (non-sensitive UI layout state: open account tabs, split-pane account ID, collapsed nav rail).
+- **`localStorage` Keys:**
+  - `'twin-entry:workspace:v1'` (non-sensitive UI layout state: open account tabs, split-pane account ID, collapsed nav rail)
+  - `'te:color-scheme'` (`'light'` | `'dark'`; removed when `'system'`)
 - **`IndexedDB` Database:** `'twin-entry-db'` (`version: 1`, stores: `'sessions'`, `'file-handles'`).

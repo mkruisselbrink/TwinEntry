@@ -1,36 +1,38 @@
 # 03. Command-Sourced Store & Pluggable Sync Backends
 
-While TwinEntry operates 100% locally in the browser with zero required backend server, [`@twinentry/state`](../../packages/state/README.md) separates **domain command history** from **byte-level storage backends** so both single-file cloud sync (Google Drive / WebDAV) and custom multi-client servers remain cleanly open.
+While TwinEntry operates 100% locally in the browser with zero required backend server, [`@twinentry/state`](../../packages/state/README.md) (`"lib": ["es2022"]`, zero DOM dependencies) separates **resolved domain command history** from **byte-level and command-level storage backends** so both single-file cloud sync (Google Drive / WebDAV) and custom multi-client servers remain cleanly open.
 
 ---
 
-## 1. Command-Sourced State (`LedgerSessionStore`)
+## 1. Intent vs. Resolved Events (`LedgerSessionStore`)
 
-Every user action dispatches a pure, JSON-serializable `LedgerCommand` (`upsert-transaction`, `set-split-reconcile-state`, `finish-reconciliation`, `enter-schedule-occurrence`, `merge-payees`, etc.):
+Every user action dispatches a `LedgerCommandInput` (`upsert-transaction`, `record-investment-trade`, `create-amortized-loan`, `import-prices`, `set-split-reconcile-state`, `finish-reconciliation`, `enter-schedule-occurrence`, `merge-payees`, etc.) which `normalizeLedgerCommand` resolves once at dispatch time into a deterministic, clock- and RNG-free `ResolvedLedgerCommand`:
 
-- **60-Deep Undo/Redo (`ReactiveUndoStore`):** Immutable structural sharing keeps 60 undo snapshots over 50k-transaction ledgers lightweight, coalescing rapid interactive edits sharing a `txKey`.
-- **Crash-Safe Working Ledger (`IdbRepository`):** Persists the serialized `LedgerState` (`BigInt` rationals encoded losslessly as `"N/D"`) alongside `pendingCommands: LedgerCommand[]` recorded since `lastSyncedRevision`.
-- **Deterministic Conflict Replay (`replayPendingOntoRemote`):** If an external tool (desktop KMyMoney or another device via cloud drive) updates the base `.kmy` file while local edits are queued, TwinEntry can load the newer `.kmy` snapshot and replay `pendingCommands` deterministically on top.
+- **Encapsulated 60-Deep Undo/Redo:** `LedgerSessionStore` encapsulates `ReactiveUndoStore` privately so `undo()` and `redo()` stay strictly synchronized with `pendingCommands` (emitting a deterministic `computeStateDeltaCommand` if the user undoes across a `markSynced` boundary).
+- **Crash-Safe Working Ledger (`IdbRepository` & `InMemorySnapshotRepository`):** Persists the serialized `LedgerState` (`BigInt` rationals encoded losslessly as `"N/D"`) alongside `pendingCommands: ResolvedLedgerCommand[]` recorded since `lastSyncedRevision`. Demo sessions (`?demoDate=...`) bind `InMemorySnapshotRepository` so automated previews never clobber a user's persisted `'active-session'` ledger.
+- **Deterministic Conflict Replay (`replayPendingOntoRemote`):** If an external tool (desktop KMyMoney or another device via cloud drive) updates the base `.kmy` file while local edits are queued, TwinEntry loads the newer `.kmy` snapshot and replays `pendingCommands` deterministically on top, surfacing any rejected commands in `failedReplayCommands`.
 
 ---
 
-## 2. Pluggable `StorageBackend` Contract
+## 2. Pluggable `StorageBackend` & `CommandSyncBackend` Contracts
 
 ```mermaid
 graph TD
-  STORE["LedgerSessionStore (Undo + pendingCommands)"]
-  IFACE["StorageBackend Interface (load / save / expectedRevision / acquireLease)"]
+  STORE["LedgerSessionStore (Encapsulated Undo + pendingCommands)"]
+  IFACE["StorageBackend Interface (load / save / expectedRevision / hasPermission / acquireLease)"]
+  CMD_IFACE["CommandSyncBackend Interface (pushCommands / pullCommands)"]
   FS["LocalFileHandleBackend (Chromium FileSystemFileHandle)"]
   MANUAL["ManualFileBackend (Import / Download .kmy)"]
   CLOUD["Future: GoogleDriveBackend / WebDavBackend (ETag + Lease)"]
-  SRV["Future: CustomSyncServerBackend (LedgerCommand Stream)"]
+  SRV["Future: CustomSyncServerBackend (ResolvedLedgerCommand Stream)"]
 
   STORE --> IFACE
+  STORE --> CMD_IFACE
   IFACE --> FS
   IFACE --> MANUAL
   IFACE --> CLOUD
-  STORE --> SRV
+  CMD_IFACE --> SRV
 ```
 
-- **`LocalFileHandleBackend`:** Uses Chromium's `FileSystemFileHandle` for direct `Cmd/Ctrl+S` writes back to a local `.kmy` file on disk, checking `mtime`/`size` `expectedRevision` before writing so concurrent edits in desktop KMyMoney are never overwritten silently.
-- **`ManualFileBackend`:** Provides explicit `.kmy` / `.xml` Import and Export on Safari and Firefox while tracking unsaved changes in the top workspace bar.
+- **`LocalFileHandleBackend`:** Uses Chromium's `FileSystemFileHandle` (persisted in IndexedDB `'file-handles'`) for direct `Cmd/Ctrl+S` writes back to a local `.kmy` file on disk, checking `hasPermission('read')` passively on focus and verifying `mtime`/`size` `expectedRevision` before writing so concurrent edits in desktop KMyMoney are never overwritten silently.
+- **`ManualFileBackend`:** Provides explicit `.kmy` / `.xml` Import and Export (or upgrades via `showSaveFilePicker` when supported) while tracking unexported changes in `<te-topbar>` and warning on `beforeunload`.

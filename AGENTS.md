@@ -19,7 +19,7 @@ Imports must flow strictly top-down with **zero circular dependencies** and **`l
 1. **Zero-DOM / Worker & Node-Safe Core (`0` `lit` or browser DOM dependencies):**
    - `@twinentry/core` (`0` dependencies; `"lib": ["es2022"]`)
    - `@twinentry/kmy` (depends only on `@twinentry/core`; `"lib": ["es2022"]`)
-   - `@twinentry/state` (depends only on `@twinentry/core`; `IndexedDB` must preserve `'memory'` fallback for Node tests)
+   - `@twinentry/state` (depends only on `@twinentry/core`; `"lib": ["es2022"]`; `IndexedDB` must preserve `'memory'` fallback for Node tests)
    - `@twinentry/pwa` (`./client`, `./sw`, `./vite` entrypoints; `0` dependencies)
 2. **Browser Rendering & UI Layer (`lit` dependency):**
    - `@twinentry/ui` (depends on `lit`, `@twinentry/core`)
@@ -31,7 +31,7 @@ Imports must flow strictly top-down with **zero circular dependencies** and **`l
 
 - **Exact `Rational` Math Only:** Never use IEEE-754 `number` for account balances, split sums, share counts, or currency conversions. Use `Rational` (`{ readonly num: bigint; readonly denom: bigint }`) from `@twinentry/core`; reserve `rationalToApproxNumber` strictly for chart pixel scaling.
 - **Lossless `.kmy` Round-Trip Contract:** Unknown top-level XML blocks, unknown attributes, and untouched `<KEYVALUEPAIRS>` must be preserved in `kmyMeta` / `fileMeta.passthroughBlocks` so round-tripping between TwinEntry and desktop KMyMoney never strips user data.
-- **Command-Sourced Mutations (`LedgerCommand`) & Pluggable `StorageBackend`:** Route every domain mutation through `LedgerSessionStore.dispatch(command)` (`applyLedgerCommand`) and file I/O through `StorageBackend` so undo/redo, offline `pendingCommands` conflict replay, future cloud file sync (Google Drive / WebDAV), and future multi-client sync servers work seamlessly.
+- **Command-Sourced Mutations (`LedgerCommandInput` → `ResolvedLedgerCommand`) & Pluggable `StorageBackend`:** Route every domain mutation through `LedgerSessionStore.dispatch(command)` (`normalizeLedgerCommand` + `applyResolvedLedgerCommand`) and file I/O through `StorageBackend` so undo/redo, offline `pendingCommands` conflict replay, future cloud file sync (Google Drive / WebDAV), and future multi-client sync servers work seamlessly.
 - **Privacy-Safe URL & Storage State:** Never serialize account names, payee names, memos, or monetary amounts into URL query parameters (`?view=...&acct=A000001` opaque IDs only).
 - **Direct TypeScript Source Exports:** Every `@twinentry/*` package points its `exports` directly at `./src/index.ts` (resolved by Vite, Vitest, and `tsc --noEmit` with zero intermediate build steps). Use `.js` extensions on relative intra-package imports (`import { ... } from './rational.js'`) and bare workspace specifiers (`@twinentry/core`) across packages.
 - **Light + Dark Theme & Shadow-DOM Styling:** Declare `<meta name="color-scheme" content="light dark">` + `:root { color-scheme: light dark }`, use `light-dark()` custom property tokens, set `font-variant-numeric: tabular-nums` on all monetary/numeric columns, set `font: inherit; color: inherit` on native controls inside Shadow DOM, and never use `:host-context()`.

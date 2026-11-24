@@ -1,0 +1,293 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { expect, test } from '@playwright/test';
+import { applyLedgerCommand, parseAmountExpression } from '@twinentry/core';
+import { encodeKmyBytes } from '@twinentry/kmy';
+import { createHouseholdDemoLedger } from '@twinentry/kmy/fixtures';
+import { TwinEntryPageDriver } from './te-page-driver.ts';
+
+test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialog A11y', () => {
+  test('persists real working ledger in IndexedDB across reloads and isolates ?demoDate sessions', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await page.goto('/?view=ledgers');
+    await driver.waitForUiSettled();
+
+    await page.getByTestId('entry-payee-input').fill('Reload Persistence Bistro');
+    await page.getByTestId('entry-category-select').selectOption('A000025');
+    await page.getByTestId('entry-decrease-input').fill('18.50');
+    await page.getByTestId('entry-memo-input').fill('Saved in IndexedDB');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Saved in IndexedDB')).toBeVisible();
+
+    // Wait past the 250ms IDB debounce and reload the real session
+    await page.waitForTimeout(320);
+    await page.reload();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Saved in IndexedDB')).toBeVisible();
+
+    // Opening ?demoDate=... in the same browser context uses InMemorySnapshotRepository
+    await driver.gotoDemo('', 'ledgers', '2026-04-15');
+    await expect(page.getByText('Saved in IndexedDB')).toHaveCount(0);
+
+    await page.getByTestId('entry-payee-input').fill('Demo Ephemeral Shop');
+    await page.getByTestId('entry-category-select').selectOption('A000025');
+    await page.getByTestId('entry-decrease-input').fill('9.99');
+    await page.getByTestId('entry-memo-input').fill('Ephemeral Demo Only');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Ephemeral Demo Only')).toBeVisible();
+
+    // Returning to the real session preserves Saved in IndexedDB without demo leakage
+    await page.goto('/?view=ledgers');
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Saved in IndexedDB')).toBeVisible();
+    await expect(page.getByText('Ephemeral Demo Only')).toHaveCount(0);
+  });
+
+  test('saves via FileSystemFileHandle, detects external disk edits, and merges pending edits without resurrecting undone commands', async ({
+    page,
+  }) => {
+    const baseState = createHouseholdDemoLedger();
+    const baseXml = new TextDecoder().decode(
+      await encodeKmyBytes(baseState, { compress: false })
+    );
+
+    const amt = parseAmountExpression('42.00')!;
+    const negAmt = { num: -amt.num, denom: amt.denom };
+    const remoteState = applyLedgerCommand(baseState, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-04-14',
+        commodity: 'USD',
+        memo: 'Desktop KMyMoney External Entry',
+        splits: [
+          {
+            accountId: 'A000001',
+            value: negAmt,
+            shares: negAmt,
+            memo: 'Desktop KMyMoney External Entry',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+          },
+          {
+            accountId: 'A000025',
+            value: amt,
+            shares: amt,
+            memo: 'Desktop KMyMoney External Entry',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+          },
+        ],
+      },
+    });
+    const remoteXml = new TextDecoder().decode(
+      await encodeKmyBytes(remoteState, { compress: false })
+    );
+
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'ledgers', '2026-04-15');
+
+    // Install mock FileSystemFileHandle backed by an in-memory disk record
+    await page.evaluate((initialContent) => {
+      const disk = {
+        name: 'SharedBook.xml',
+        content: initialContent,
+        lastModified: 1700000000000,
+      };
+      (window as unknown as { __mockDisk: typeof disk }).__mockDisk = disk;
+
+      const handle = {
+        get name() {
+          return disk.name;
+        },
+        async queryPermission() {
+          return 'granted';
+        },
+        async requestPermission() {
+          return 'granted';
+        },
+        async getFile() {
+          const encoded = new TextEncoder().encode(disk.content);
+          return {
+            name: disk.name,
+            lastModified: disk.lastModified,
+            size: encoded.byteLength,
+            async arrayBuffer() {
+              return encoded.buffer.slice(
+                encoded.byteOffset,
+                encoded.byteOffset + encoded.byteLength
+              );
+            },
+          };
+        },
+        async createWritable() {
+          let nextBytes = new Uint8Array();
+          return {
+            async write(data: Uint8Array) {
+              nextBytes = new Uint8Array(data);
+            },
+            async close() {
+              disk.content = new TextDecoder().decode(nextBytes);
+              disk.lastModified += 1000;
+            },
+          };
+        },
+      };
+
+      (window as unknown as { showOpenFilePicker: () => Promise<unknown[]> }).showOpenFilePicker =
+        async () => [handle];
+    }, baseXml);
+
+    await page.getByTestId('open-kmy-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('SharedBook.xml', { exact: true })).toBeVisible();
+
+    // Local edit 1 (kept)
+    await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
+    await page.getByTestId('entry-decrease-input').fill('25.00');
+    await page.getByTestId('entry-memo-input').fill('Keep Local Entry');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+
+    // Local edit 2 (immediately undone — must NOT be resurrected during conflict replay!)
+    await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
+    await page.getByTestId('entry-decrease-input').fill('99.00');
+    await page.getByTestId('entry-memo-input').fill('Undone Mistake Entry');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Undone Mistake Entry')).toBeVisible();
+
+    await page.keyboard.press('ControlOrMeta+z');
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Undone Mistake Entry')).toHaveCount(0);
+
+    // Simulate desktop KMyMoney modifying SharedBook.xml on disk
+    await page.evaluate((updatedXml) => {
+      const disk = (
+        window as unknown as {
+          __mockDisk: { content: string; lastModified: number };
+        }
+      ).__mockDisk;
+      disk.content = updatedXml;
+      disk.lastModified += 50000;
+    }, remoteXml);
+
+    // Saving triggers optimistic revision conflict modal
+    await page.getByTestId('save-kmy-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('conflict-modal')).toBeVisible();
+
+    // Merge local edits onto updated disk file
+    await page.getByTestId('conflict-merge-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Desktop KMyMoney External Entry')).toBeVisible();
+    await expect(page.getByText('Keep Local Entry')).toBeVisible();
+    await expect(page.getByText('Undone Mistake Entry')).toHaveCount(0);
+
+    // Save merged book back to disk cleanly
+    await page.getByTestId('save-kmy-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('unsaved-badge')).toHaveCount(0);
+
+    const savedDiskXml = await page.evaluate(
+      () => (window as unknown as { __mockDisk: { content: string } }).__mockDisk.content
+    );
+    expect(savedDiskXml).toContain('Desktop KMyMoney External Entry');
+    expect(savedDiskXml).toContain('Keep Local Entry');
+    expect(savedDiskXml).not.toContain('Undone Mistake Entry');
+  });
+
+  test('preserves counter-split reconciled status when editing a transfer from the other account', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'ledgers', '2026-04-15');
+
+    // Record transfer from Checking (A000001) -> High-Yield Savings (A000002)
+    await page.getByTestId('entry-category-select').selectOption('A000002');
+    await page.getByTestId('entry-decrease-input').fill('125.00');
+    await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+
+    // Switch to High-Yield Savings (A000002) and mark its counter-split Reconciled ('R')
+    await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000002');
+    await driver.waitForUiSettled();
+
+    const savingsRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
+    await expect(savingsRow).toBeVisible();
+    const recBtn = savingsRow.locator('button.rec-pill');
+    await recBtn.click(); // not-reconciled -> cleared ('C')
+    await driver.waitForUiSettled();
+    await recBtn.click(); // cleared -> reconciled ('R')
+    await driver.waitForUiSettled();
+    await expect(recBtn).toHaveText('R');
+
+    // Switch back to Checking (A000001), edit the transfer memo, and save
+    await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000001');
+    await driver.waitForUiSettled();
+
+    const checkingRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
+    await checkingRow.dblclick();
+    await driver.waitForUiSettled();
+
+    await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard Updated');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+
+    // Verify High-Yield Savings counter-split kept its Reconciled ('R') status
+    await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000002');
+    await driver.waitForUiSettled();
+    const updatedSavingsRow = page.locator('tr.data-row', {
+      hasText: 'Transfer Reconcile Guard Updated',
+    });
+    await expect(updatedSavingsRow.locator('button.rec-pill')).toHaveText('R');
+  });
+
+  test('creates an amortized loan + schedule atomically and supports keyboard-only <dialog> Escape & Enter navigation', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'scheduled', '2026-04-15');
+
+    await page.getByTestId('open-loan-wizard-btn').click();
+    await driver.waitForUiSettled();
+
+    await page.getByTestId('loan-name-input').fill('Solar Roof Loan');
+    await page.getByTestId('create-loan-submit-btn').click();
+    await driver.waitForUiSettled();
+
+    // Both the amortized loan card and scheduled loan payment exist
+    await expect(page.locator('[data-doc-region="loans-summary"]')).toContainText(
+      'Solar Roof Loan'
+    );
+    await expect(page.getByText('Solar Roof Loan Payment').first()).toBeVisible();
+
+    // Keyboard-only Quick Switcher (<dialog>): Cmd/Ctrl+K -> Escape closes cleanly
+    await page.keyboard.press('ControlOrMeta+k');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('quick-switch-modal')).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('quick-switch-modal')).not.toBeVisible();
+
+    // Re-open Quick Switcher, filter to Solar Roof Loan, and press Enter to jump to its ledger
+    await page.keyboard.press('ControlOrMeta+k');
+    await driver.waitForUiSettled();
+    await page.keyboard.type('Solar Roof Loan');
+    await driver.waitForUiSettled();
+    await page.keyboard.press('Enter');
+    await driver.waitForUiSettled();
+
+    await expect(page.locator('te-ledger-pane')).toHaveCount(1);
+    await expect(page.getByRole('tab', { name: 'Solar Roof Loan' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+  });
+});
