@@ -196,7 +196,30 @@ export {
 export { deserializeWithRationals, serializeWithRationals } from './serialization.js';
 
 export {
-  applyLedgerCommand,
+  allocateEntityId,
+  normalizeSplits,
+  stripUndefinedProps,
   validateTransactionSplits,
+} from './commands/helpers.js';
+
+export {
+  applyAtomicCommand,
+  applyLedgerCommand,
+  applyResolvedLedgerCommand,
+  normalizeAndApplyLedgerCommand,
+  normalizeLedgerCommand,
+  type NormalizedCommandExecution,
+} from './commands/normalize.js';
+
+export {
+  isResolvedLedgerCommand,
+  type CommandCreatedIds,
+  type CreateAmortizedLoanSpec,
   type LedgerCommand,
-} from './ledger-commands.js';
+  type LedgerCommandInput,
+  type NormalizeCommandOptions,
+  type ResolvedAtomicCommand,
+  type ResolvedLedgerCommand,
+  type SplitInput,
+  type TransactionInput,
+} from './commands/types.js';

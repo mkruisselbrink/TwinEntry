@@ -1,0 +1,291 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * Command-sourcing types separating caller intent (`LedgerCommandInput`) from normalized,
+ * deterministic, JSON-serializable events (`ResolvedLedgerCommand`).
+ */
+
+import type { IsoDate } from '../calendar.js';
+import type {
+  Account,
+  CurrencyDef,
+  Institution,
+  Payee,
+  PriceEntry,
+  ReconcileState,
+  SavedReportConfig,
+  ScheduleFrequency,
+  ScheduledTransaction,
+  SecurityDef,
+  Split,
+  Tag,
+  Transaction,
+} from '../entities.js';
+import type { InvestmentTradeSpec } from '../investments.js';
+import type { Rational } from '../rational.js';
+
+export type SplitInput = Omit<Split, 'id'> & { readonly id?: string };
+
+export type TransactionInput = Omit<Transaction, 'id' | 'uuid' | 'splits'> & {
+  readonly id?: string;
+  readonly uuid?: string;
+  readonly splits: readonly SplitInput[];
+};
+
+export interface CreateAmortizedLoanSpec {
+  readonly name: string;
+  readonly accountType?: 'loan' | 'asset-loan';
+  readonly currencyId?: string;
+  readonly institutionId?: string | null;
+  readonly openingDate: IsoDate;
+  readonly principalAmount: Rational;
+  readonly annualRatePercent: Rational;
+  readonly termMonths: number;
+  readonly paymentFrequency?: ScheduleFrequency;
+  readonly paymentsPerYear?: number;
+  readonly firstDueDate: IsoDate;
+  readonly paymentAccountId: string;
+  readonly interestCategoryId: string;
+  readonly disbursementAccountId?: string;
+  readonly borrower?: string;
+}
+
+export type LedgerCommandInput =
+  | {
+      readonly type: 'upsert-account';
+      readonly account: Omit<Account, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-account'; readonly accountId: string }
+  | { readonly type: 'toggle-account-favorite'; readonly accountId: string }
+  | {
+      readonly type: 'upsert-institution';
+      readonly institution: Omit<Institution, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-institution'; readonly institutionId: string }
+  | {
+      readonly type: 'upsert-payee';
+      readonly payee: Omit<Payee, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-payee'; readonly payeeId: string }
+  | {
+      readonly type: 'merge-payees';
+      readonly targetPayeeId: string;
+      readonly sourcePayeeIds: readonly string[];
+    }
+  | {
+      readonly type: 'upsert-tag';
+      readonly tag: Omit<Tag, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-tag'; readonly tagId: string }
+  | { readonly type: 'upsert-currency'; readonly currency: CurrencyDef }
+  | {
+      readonly type: 'upsert-security';
+      readonly security: Omit<SecurityDef, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'upsert-price'; readonly price: PriceEntry }
+  | { readonly type: 'import-prices'; readonly prices: readonly PriceEntry[] }
+  | {
+      readonly type: 'delete-price';
+      readonly fromId: string;
+      readonly toId: string;
+      readonly date: IsoDate;
+    }
+  | {
+      readonly type: 'upsert-transaction';
+      readonly transaction: TransactionInput;
+      /** Optional payee name resolved or created atomically for splits lacking an explicit `payeeId`. */
+      readonly newPayeeName?: string;
+      readonly impliedPrices?: readonly PriceEntry[];
+    }
+  | { readonly type: 'delete-transaction'; readonly transactionId: string }
+  | {
+      readonly type: 'set-split-reconcile-state';
+      readonly transactionId: string;
+      readonly splitId: string;
+      readonly reconcileState: ReconcileState;
+      readonly reconcileDate?: IsoDate;
+    }
+  | {
+      readonly type: 'finish-reconciliation';
+      readonly accountId: string;
+      readonly statementDate: IsoDate;
+      readonly endingBalance: Rational;
+    }
+  | {
+      readonly type: 'upsert-schedule';
+      readonly schedule: Omit<ScheduledTransaction, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-schedule'; readonly scheduleId: string }
+  | {
+      readonly type: 'enter-schedule-occurrence';
+      readonly scheduleId: string;
+      readonly rawDueDate: IsoDate;
+      readonly postDate: IsoDate;
+      readonly overrideSplits?: readonly SplitInput[];
+      readonly overrideMemo?: string;
+    }
+  | {
+      readonly type: 'skip-schedule-occurrence';
+      readonly scheduleId: string;
+      readonly rawDueDate: IsoDate;
+    }
+  | {
+      readonly type: 'upsert-report';
+      readonly report: Omit<SavedReportConfig, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-report'; readonly reportId: string }
+  | { readonly type: 'record-investment-trade'; readonly spec: InvestmentTradeSpec }
+  | { readonly type: 'create-amortized-loan'; readonly spec: CreateAmortizedLoanSpec }
+  | {
+      readonly type: 'batch';
+      readonly commands: readonly LedgerCommandInput[];
+      readonly label?: string;
+    };
+
+export type ResolvedAtomicCommand =
+  | {
+      readonly type: 'upsert-account';
+      readonly account: Account;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-account'; readonly accountId: string }
+  | { readonly type: 'toggle-account-favorite'; readonly accountId: string }
+  | {
+      readonly type: 'upsert-institution';
+      readonly institution: Institution;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-institution'; readonly institutionId: string }
+  | {
+      readonly type: 'upsert-payee';
+      readonly payee: Payee;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-payee'; readonly payeeId: string }
+  | {
+      readonly type: 'merge-payees';
+      readonly targetPayeeId: string;
+      readonly sourcePayeeIds: readonly string[];
+    }
+  | {
+      readonly type: 'upsert-tag';
+      readonly tag: Tag;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-tag'; readonly tagId: string }
+  | { readonly type: 'upsert-currency'; readonly currency: CurrencyDef }
+  | {
+      readonly type: 'upsert-security';
+      readonly security: SecurityDef;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'upsert-price'; readonly price: PriceEntry }
+  | { readonly type: 'import-prices'; readonly prices: readonly PriceEntry[] }
+  | {
+      readonly type: 'delete-price';
+      readonly fromId: string;
+      readonly toId: string;
+      readonly date: IsoDate;
+    }
+  | {
+      readonly type: 'upsert-transaction';
+      readonly transaction: Transaction;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-transaction'; readonly transactionId: string }
+  | {
+      readonly type: 'set-split-reconcile-state';
+      readonly transactionId: string;
+      readonly splitId: string;
+      readonly reconcileState: ReconcileState;
+      readonly reconcileDate?: IsoDate;
+    }
+  | {
+      readonly type: 'finish-reconciliation';
+      readonly accountId: string;
+      readonly statementDate: IsoDate;
+      readonly endingBalance: Rational;
+    }
+  | {
+      readonly type: 'upsert-schedule';
+      readonly schedule: ScheduledTransaction;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-schedule'; readonly scheduleId: string }
+  | {
+      readonly type: 'enter-schedule-occurrence';
+      readonly scheduleId: string;
+      readonly rawDueDate: IsoDate;
+      readonly postDate: IsoDate;
+      readonly transaction: Transaction;
+    }
+  | {
+      readonly type: 'skip-schedule-occurrence';
+      readonly scheduleId: string;
+      readonly rawDueDate: IsoDate;
+    }
+  | {
+      readonly type: 'upsert-report';
+      readonly report: SavedReportConfig;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-report'; readonly reportId: string };
+
+export interface ResolvedLedgerCommand {
+  readonly __resolved: true;
+  readonly commandId: string;
+  readonly seq?: number;
+  readonly actions: readonly ResolvedAtomicCommand[];
+}
+
+export type LedgerCommand = LedgerCommandInput | ResolvedLedgerCommand;
+
+export interface CommandCreatedIds {
+  readonly accountId?: string;
+  readonly institutionId?: string;
+  readonly payeeId?: string;
+  readonly tagId?: string;
+  readonly securityId?: string;
+  readonly transactionId?: string;
+  readonly scheduleId?: string;
+  readonly reportId?: string;
+}
+
+export interface NormalizeCommandOptions {
+  readonly uuidGenerator?: () => string;
+  readonly commandId?: string;
+  readonly seq?: number;
+}
+
+export function isResolvedLedgerCommand(
+  command: LedgerCommand
+): command is ResolvedLedgerCommand {
+  return Boolean(
+    command &&
+      typeof command === 'object' &&
+      '__resolved' in command &&
+      command.__resolved === true
+  );
+}
