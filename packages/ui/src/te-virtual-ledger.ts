@@ -20,6 +20,7 @@ import {
 } from '@twinentry/core';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { teTokensCss } from './tokens.css.js';
 
 const ROW_HEIGHT_PX = 31;
@@ -41,6 +42,8 @@ export class TeVirtualLedger extends LitElement {
       .viewport {
         height: 100%;
         overflow: auto;
+        overflow-anchor: none;
+        overscroll-behavior: contain;
         background: var(--_te-bg-surface);
         border: 1px solid var(--_te-border);
         border-radius: var(--_te-radius-md);
@@ -87,7 +90,7 @@ export class TeVirtualLedger extends LitElement {
         cursor: pointer;
       }
 
-      tbody tr.data-row:nth-child(even) td {
+      tbody tr.data-row.even td {
         background: color-mix(in srgb, var(--_te-bg-subtle) 42%, var(--_te-bg-surface));
       }
 
@@ -101,12 +104,15 @@ export class TeVirtualLedger extends LitElement {
 
       td {
         height: 31px;
+        max-height: 31px;
+        line-height: 30px;
         padding: 0 8px;
         border-bottom: 1px solid var(--_te-border);
         background: var(--_te-bg-surface);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+        vertical-align: middle;
       }
 
       .col-date {
@@ -222,14 +228,29 @@ export class TeVirtualLedger extends LitElement {
   public ariaLabel = 'Account transaction register';
 
   @state()
-  private virtualScrollTop = 0;
+  private windowStartIdx = 0;
 
   @state()
   private viewportHeight = 520;
 
+  private lastScrollTop = 0;
+
   private pinnedToBottom = true;
 
   private resizeObserver?: ResizeObserver;
+
+  private computeStartIdxForScrollTop(scrollTop: number): number {
+    return Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS);
+  }
+
+  private syncWindowFromScrollTop(scrollTop: number): void {
+    const clampedTop = Math.max(0, scrollTop);
+    this.lastScrollTop = clampedTop;
+    const nextStart = this.computeStartIdxForScrollTop(clampedTop);
+    if (nextStart !== this.windowStartIdx) {
+      this.windowStartIdx = nextStart;
+    }
+  }
 
   protected firstUpdated(): void {
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
@@ -302,24 +323,32 @@ export class TeVirtualLedger extends LitElement {
     const visibleBottom = vp.scrollTop + Math.max(ROW_HEIGHT_PX, vp.clientHeight - HEADER_HEIGHT_PX);
 
     if (rowTop < visibleTop) {
+      this.pinnedToBottom = false;
       vp.scrollTop = rowTop;
-      this.virtualScrollTop = vp.scrollTop;
+      this.syncWindowFromScrollTop(vp.scrollTop);
     } else if (rowBottom > visibleBottom) {
       vp.scrollTop = rowBottom - (visibleBottom - visibleTop);
-      this.virtualScrollTop = vp.scrollTop;
+      this.syncWindowFromScrollTop(vp.scrollTop);
     }
   }
 
   private handleScroll = (ev: Event): void => {
     const el = ev.currentTarget as HTMLElement;
-    this.virtualScrollTop = el.scrollTop;
+    const currentTop = el.scrollTop;
+    const prevTop = this.lastScrollTop;
+
     if (el.clientHeight > 0 && el.clientHeight !== this.viewportHeight) {
       this.viewportHeight = el.clientHeight;
     }
-    if (el.scrollHeight > 0 && el.clientHeight > 0) {
-      const distanceFromBottom = el.scrollHeight - (el.scrollTop + el.clientHeight);
-      this.pinnedToBottom = distanceFromBottom <= ROW_HEIGHT_PX;
+
+    if (currentTop < prevTop - 1) {
+      this.pinnedToBottom = false;
+    } else if (el.scrollHeight > 0 && el.clientHeight > 0) {
+      const distanceFromBottom = el.scrollHeight - (currentTop + el.clientHeight);
+      this.pinnedToBottom = distanceFromBottom <= 2;
     }
+
+    this.syncWindowFromScrollTop(currentTop);
   };
 
   private handleKeyDown = (ev: KeyboardEvent): void => {
@@ -373,20 +402,17 @@ export class TeVirtualLedger extends LitElement {
       (vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight) - HEADER_HEIGHT_PX
     );
     const targetScrollTop = Math.max(0, this.rows.length * ROW_HEIGHT_PX - bodyHeight);
-    if (this.virtualScrollTop !== targetScrollTop) {
-      this.virtualScrollTop = targetScrollTop;
-    }
+    this.syncWindowFromScrollTop(targetScrollTop);
     if (vp) {
       vp.scrollTop = Math.max(targetScrollTop, vp.scrollHeight);
+      this.lastScrollTop = vp.scrollTop;
     }
     void this.updateComplete.then(() => {
       if (!this.pinnedToBottom) return;
       const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
       if (latestVp) {
         latestVp.scrollTop = latestVp.scrollHeight;
-        if (this.virtualScrollTop !== latestVp.scrollTop) {
-          this.virtualScrollTop = latestVp.scrollTop;
-        }
+        this.syncWindowFromScrollTop(latestVp.scrollTop);
       }
     });
   }
@@ -409,7 +435,7 @@ export class TeVirtualLedger extends LitElement {
       0,
       idx * ROW_HEIGHT_PX - Math.floor((bodyHeight - ROW_HEIGHT_PX) / 2)
     );
-    this.virtualScrollTop = centeredTop;
+    this.syncWindowFromScrollTop(centeredTop);
     if (vp) {
       vp.scrollTop = centeredTop;
     }
@@ -417,17 +443,16 @@ export class TeVirtualLedger extends LitElement {
       const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
       if (latestVp) {
         latestVp.scrollTop = centeredTop;
+        this.lastScrollTop = latestVp.scrollTop;
       }
     });
   }
 
   protected render() {
     const totalRows = this.rows.length;
-    const startIdx = Math.max(
-      0,
-      Math.floor(this.virtualScrollTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS
-    );
     const visibleCount = Math.ceil(this.viewportHeight / ROW_HEIGHT_PX) + OVERSCAN_ROWS * 2;
+    const maxStartIdx = Math.max(0, totalRows - visibleCount);
+    const startIdx = Math.min(this.windowStartIdx, maxStartIdx);
     const endIdx = Math.min(totalRows, startIdx + visibleCount);
 
     const topSpacerPx = startIdx * ROW_HEIGHT_PX;
@@ -478,80 +503,85 @@ export class TeVirtualLedger extends LitElement {
                         ></td>
                       </tr>`
                     : nothing}
-                  ${slice.map((row) => {
-                    const isSelected = this.isRowSelected(row);
-                    const recChar =
-                      row.reconcileState === 'frozen'
-                        ? 'F'
-                        : row.reconcileState === 'reconciled'
-                          ? 'R'
-                          : row.reconcileState === 'cleared'
-                            ? 'C'
-                            : '·';
-                    const decreaseStr = isNegativeRational(row.amount)
-                      ? formatMoney(absRational(row.amount), ccyTarget, this.smallestFraction)
-                      : '';
-                    const increaseStr = isPositiveRational(row.amount)
-                      ? formatMoney(row.amount, ccyTarget, this.smallestFraction)
-                      : '';
-                    const balStr = formatMoney(
-                      row.runningBalance,
-                      ccyTarget,
-                      this.smallestFraction
-                    );
+                  ${repeat(
+                    slice,
+                    (row) => `${row.transactionId}:${row.splitId}`,
+                    (row, sliceIdx) => {
+                      const isSelected = this.isRowSelected(row);
+                      const isEven = (startIdx + sliceIdx) % 2 === 1;
+                      const recChar =
+                        row.reconcileState === 'frozen'
+                          ? 'F'
+                          : row.reconcileState === 'reconciled'
+                            ? 'R'
+                            : row.reconcileState === 'cleared'
+                              ? 'C'
+                              : '·';
+                      const decreaseStr = isNegativeRational(row.amount)
+                        ? formatMoney(absRational(row.amount), ccyTarget, this.smallestFraction)
+                        : '';
+                      const increaseStr = isPositiveRational(row.amount)
+                        ? formatMoney(row.amount, ccyTarget, this.smallestFraction)
+                        : '';
+                      const balStr = formatMoney(
+                        row.runningBalance,
+                        ccyTarget,
+                        this.smallestFraction
+                      );
 
-                    return html`
-                      <tr
-                        class="data-row ${isSelected ? 'selected' : ''}"
-                        data-tx-id=${row.transactionId}
-                        data-split-id=${row.splitId}
-                        aria-selected=${isSelected ? 'true' : 'false'}
-                        @click=${() => this.emitSelect(row)}
-                        @dblclick=${() => this.emitEdit(row)}
-                      >
-                        <td class="col-date">${row.postDate}</td>
-                        <td class="col-num">${row.number}</td>
-                        <td class="col-payee" title=${row.payeeName}>${row.payeeName || '—'}</td>
-                        <td class="col-cat" title=${row.counterAccountLabel}>
-                          ${row.counterAccountLabel}
-                        </td>
-                        <td class="col-memo" title=${row.memo}>
-                          ${row.memo}
-                          ${row.tagIds.map((tid) => {
-                            const tag = this.tagsById[tid];
-                            return tag ? html`<span class="tag-chip">${tag.name}</span>` : nothing;
-                          })}
-                        </td>
-                        <td class="col-rec">
-                          <button
-                            type="button"
-                            class="rec-pill ${row.reconcileState}"
-                            ?disabled=${row.reconcileState === 'frozen'}
-                            aria-label="${row.reconcileState === 'frozen'
-                              ? 'Frozen split'
-                              : `Toggle cleared status for ${row.payeeName || row.postDate}`}"
-                            @click=${(e: Event) => {
-                              e.stopPropagation();
-                              if (row.reconcileState !== 'frozen') {
-                                this.emitToggleReconcile(row);
-                              }
-                            }}
-                          >
-                            ${recChar}
-                          </button>
-                        </td>
-                        <td class="col-amt te-num te-neg">${decreaseStr}</td>
-                        <td class="col-amt te-num te-pos">${increaseStr}</td>
-                        <td
-                          class="col-bal te-num ${isNegativeRational(row.runningBalance)
-                            ? 'te-neg'
-                            : ''}"
+                      return html`
+                        <tr
+                          class="data-row ${isEven ? 'even' : ''} ${isSelected ? 'selected' : ''}"
+                          data-tx-id=${row.transactionId}
+                          data-split-id=${row.splitId}
+                          aria-selected=${isSelected ? 'true' : 'false'}
+                          @click=${() => this.emitSelect(row)}
+                          @dblclick=${() => this.emitEdit(row)}
                         >
-                          ${balStr}
-                        </td>
-                      </tr>
-                    `;
-                  })}
+                          <td class="col-date">${row.postDate}</td>
+                          <td class="col-num">${row.number}</td>
+                          <td class="col-payee" title=${row.payeeName}>${row.payeeName || '—'}</td>
+                          <td class="col-cat" title=${row.counterAccountLabel}>
+                            ${row.counterAccountLabel}
+                          </td>
+                          <td class="col-memo" title=${row.memo}>
+                            ${row.memo}
+                            ${row.tagIds.map((tid) => {
+                              const tag = this.tagsById[tid];
+                              return tag ? html`<span class="tag-chip">${tag.name}</span>` : nothing;
+                            })}
+                          </td>
+                          <td class="col-rec">
+                            <button
+                              type="button"
+                              class="rec-pill ${row.reconcileState}"
+                              ?disabled=${row.reconcileState === 'frozen'}
+                              aria-label="${row.reconcileState === 'frozen'
+                                ? 'Frozen split'
+                                : `Toggle cleared status for ${row.payeeName || row.postDate}`}"
+                              @click=${(e: Event) => {
+                                e.stopPropagation();
+                                if (row.reconcileState !== 'frozen') {
+                                  this.emitToggleReconcile(row);
+                                }
+                              }}
+                            >
+                              ${recChar}
+                            </button>
+                          </td>
+                          <td class="col-amt te-num te-neg">${decreaseStr}</td>
+                          <td class="col-amt te-num te-pos">${increaseStr}</td>
+                          <td
+                            class="col-bal te-num ${isNegativeRational(row.runningBalance)
+                              ? 'te-neg'
+                              : ''}"
+                          >
+                            ${balStr}
+                          </td>
+                        </tr>
+                      `;
+                    }
+                  )}
                   ${bottomSpacerPx > 0
                     ? html`<tr aria-hidden="true">
                         <td

@@ -383,6 +383,22 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(page.getByText('Northwest Co-op Wholesale').first()).toBeVisible();
     await expect(page.getByText('Historical Row #001')).toHaveCount(0);
 
+    // Wheel/touchpad scrolling by small deltas must stay stable (no runaway CSS scroll-anchoring cascade)
+    const ledgerViewport = page.locator('te-virtual-ledger .viewport');
+    await ledgerViewport.hover();
+    const bottomScrollTop = await ledgerViewport.evaluate((el) => el.scrollTop);
+    await page.mouse.wheel(0, -140);
+    await page.waitForTimeout(200);
+    const afterWheelUpTop = await ledgerViewport.evaluate((el) => el.scrollTop);
+    expect(afterWheelUpTop).toBeLessThan(bottomScrollTop - 80);
+    expect(afterWheelUpTop).toBeGreaterThan(bottomScrollTop - 260);
+
+    await page.mouse.wheel(0, 70);
+    await page.waitForTimeout(200);
+    const afterWheelDownTop = await ledgerViewport.evaluate((el) => el.scrollTop);
+    expect(afterWheelDownTop).toBeGreaterThan(afterWheelUpTop + 30);
+    expect(afterWheelDownTop).toBeLessThan(bottomScrollTop);
+
     // Jumping from Payees to Historical Row #001 unpins from bottom, scrolls to 2025-01-01, and highlights that row
     await driver.navigate('payees');
 
