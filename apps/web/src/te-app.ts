@@ -56,7 +56,11 @@ import {
   type NavSection,
   type WorkspaceLayoutPrefs,
 } from './state/workspace-state.js';
-import './views/entities-view.js';
+import './views/entities/te-accounts-view.js';
+import './views/entities/te-categories-view.js';
+import './views/entities/te-institutions-view.js';
+import './views/entities/te-payees-view.js';
+import './views/entities/te-tags-view.js';
 import './views/home-view.js';
 import './views/investments-view.js';
 import './views/ledger-pane.js';
@@ -594,20 +598,51 @@ export class TeApp extends LitElement {
             `;
 
       case 'accounts':
-      case 'institutions':
-      case 'categories':
-      case 'payees':
-      case 'tags':
         return html`
-          <te-entities-view
+          <te-accounts-view
             .ledgerState=${this.ledgerState}
-            .mode=${this.activeView}
             .referenceDate=${this.referenceDate}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+          ></te-accounts-view>
+        `;
+
+      case 'institutions':
+        return html`
+          <te-institutions-view .ledgerState=${this.ledgerState}></te-institutions-view>
+        `;
+
+      case 'categories':
+        return html`
+          <te-categories-view
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+          ></te-categories-view>
+        `;
+
+      case 'payees':
+        return html`
+          <te-payees-view
+            .ledgerState=${this.ledgerState}
             .initialPayeeId=${this.focusedPayeeId}
             @open-account-ledger=${(
               e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
             ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
-          ></te-entities-view>
+          ></te-payees-view>
+        `;
+
+      case 'tags':
+        return html`
+          <te-tags-view
+            .ledgerState=${this.ledgerState}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+          ></te-tags-view>
         `;
 
       case 'scheduled':

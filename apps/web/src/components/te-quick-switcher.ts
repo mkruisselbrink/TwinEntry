@@ -112,6 +112,13 @@ export class TeQuickSwitcher extends LitElement {
   }
 
   protected render() {
+    if (!this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle="Jump to Account or Category"
+        dialogTestId="quick-switch-modal"
+      ></te-modal>`;
+    }
     const matches = this.getMatches();
     const clampedIdx = Math.min(this.activeIndex, Math.max(0, matches.length - 1));
 
@@ -126,6 +133,7 @@ export class TeQuickSwitcher extends LitElement {
         <input
           type="search"
           class="te-input"
+          autofocus
           style="width:100%"
           aria-label="Search accounts and categories"
           placeholder="Type account or category name…"

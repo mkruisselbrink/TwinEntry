@@ -478,6 +478,40 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await expect(page.getByTestId('acct-tree-row-A000006')).toBeVisible();
 
+    // Create a new sub-account with an Opening Balance via Account Modal, edit an existing account, and verify Cancel/Undo
+    await page.getByTestId('new-account-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('account-modal')).toBeVisible();
+
+    await page.getByTestId('account-modal-name-input').fill('Vacation Reserve');
+    await page.getByTestId('account-modal-parent-select').selectOption('A000002');
+    await page.getByTestId('account-modal-opening-balance').fill('1500.00');
+    await page.getByTestId('account-modal-save-btn').click();
+    await driver.waitForUiSettled();
+
+    await expect(page.getByRole('button', { name: 'Vacation Reserve', exact: true })).toBeVisible();
+    await expect(page.getByText('$1,500.00').first()).toBeVisible();
+
+    // Undo coalesces both new account creation AND its opening balance transaction in a single Cmd/Ctrl+Z step
+    await page.keyboard.press('ControlOrMeta+z');
+    await driver.waitForUiSettled();
+    await expect(page.getByRole('button', { name: 'Vacation Reserve', exact: true })).toHaveCount(0);
+
+    // Edit existing account via modal (Cancel discards, Save persists)
+    await page.getByTestId('edit-account-btn-A000002').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('account-modal-name-input').fill('Discarded Rename');
+    await page.getByTestId('account-modal-cancel-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Discarded Rename')).toHaveCount(0);
+
+    await page.getByTestId('edit-account-btn-A000002').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('account-modal-name-input').fill('Emergency Reserve Savings');
+    await page.getByTestId('account-modal-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('acct-tree-row-A000002')).toContainText('Emergency Reserve Savings');
+
     // Reports All Time Net Worth & Fiscal Year stepper
     await driver.navigate('reports');
     await page.getByTestId('report-tab-net-worth').click();

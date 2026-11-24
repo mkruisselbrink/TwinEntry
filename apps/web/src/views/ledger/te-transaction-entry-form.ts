@@ -13,7 +13,6 @@ import {
   ZERO_RATIONAL,
   absRational,
   addDaysIso,
-  addRational,
   buildAccountHierarchyRows,
   buildTransactionFromDraft,
   decimalsForSmallestFraction,
@@ -28,12 +27,9 @@ import {
   isStandardRootAccountId,
   isValidIsoDate,
   mulRational,
-  negRational,
   parseAmountExpression,
   smallestFractionForCommodity,
-  subRational,
   type Account,
-  type DraftCounterSplitInput,
   type IsoDate,
   type LedgerState,
   type Rational,
@@ -46,24 +42,22 @@ import {
   emitLedgerCommand,
   requestActionConfirmation,
 } from '../../state/command-event.js';
+import { teModalFormCss } from '../../styles/modal-form.css.js';
 import './te-split-editor.js';
 import type { DraftSplitRow } from './te-split-editor.js';
+import {
+  buildCounterSplitsFromDraftForm,
+  computeDraftSplitUnassigned,
+  hydrateTransactionDraft,
+  parseSignedPrimaryAmount,
+} from './transaction-entry-helpers.js';
 
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {
   static styles = [
     teTokensCss,
+    teModalFormCss,
     css`
-      :host {
-        display: contents;
-      }
-
-      .tx-form {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
       .row-grid-top {
         display: grid;
         grid-template-columns: 145px 110px minmax(200px, 1fr);
@@ -93,31 +87,6 @@ export class TeTransactionEntryForm extends LitElement {
         }
       }
 
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        min-width: 0;
-      }
-
-      .field-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-      }
-
-      .field-label {
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--_te-text-muted);
-      }
-
-      .field-hint {
-        font-size: 10px;
-        color: var(--_te-text-muted);
-      }
-
       .fx-bar {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -134,32 +103,6 @@ export class TeTransactionEntryForm extends LitElement {
         grid-column: 1 / -1;
         font-weight: 700;
         font-size: 12px;
-      }
-
-      .error-msg {
-        padding: 8px 10px;
-        border-radius: var(--_te-radius-sm);
-        background: color-mix(in srgb, var(--_te-negative) 12%, var(--_te-bg-surface));
-        border: 1px solid var(--_te-negative);
-        font-size: 12px;
-        color: var(--_te-negative);
-        font-weight: 500;
-      }
-
-      .modal-footer {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding-top: 10px;
-        border-top: 1px solid var(--_te-border);
-      }
-
-      .footer-group {
-        display: flex;
-        align-items: center;
-        gap: 8px;
       }
     `,
   ];
@@ -277,99 +220,27 @@ export class TeTransactionEntryForm extends LitElement {
   }
 
   public loadTransaction(transactionId: string): void {
-    const tx = this.ledgerState?.transactions[transactionId];
-    if (!tx || !this.account) return;
-
-    const primarySplit =
-      tx.splits.find((s) => s.accountId === this.account.id) ?? tx.splits[0];
-    if (!primarySplit) return;
-
-    const others = tx.splits.filter((s) => s.id !== primarySplit.id);
-    this.editingTransactionId = tx.id;
-    this.entryDate = tx.postDate;
-    this.entryNumber = primarySplit.number ?? '';
-    const pId =
-      primarySplit.payeeId || tx.splits.find((s) => Boolean(s.payeeId))?.payeeId || '';
-    this.entryPayeeName = pId ? (this.ledgerState.payees[pId]?.name ?? '') : '';
-    this.entryTagId = primarySplit.tagIds[0] ?? '';
-    this.entryMemo = primarySplit.memo || tx.memo || '';
-
-    const primarySf = smallestFractionForCommodity(
+    if (!this.ledgerState || !this.account) return;
+    const hydrated = hydrateTransactionDraft(
       this.ledgerState,
-      this.account.currencyId
+      this.account,
+      transactionId
     );
-    const primaryDec = decimalsForSmallestFraction(primarySf);
+    if (!hydrated) return;
 
-    if (isNegativeRational(primarySplit.shares)) {
-      this.entryDecrease = formatDecimal(absRational(primarySplit.shares), primaryDec, {
-        groupThousands: false,
-      });
-      this.entryIncrease = '';
-    } else {
-      this.entryIncrease = formatDecimal(primarySplit.shares, primaryDec, {
-        groupThousands: false,
-      });
-      this.entryDecrease = '';
-    }
-
-    if (others.length > 1) {
-      this.splitMode = true;
-      this.entryCounterAccountId = '';
-      this.draftSplits = others.map((o, i) => {
-        const targetAcct = this.ledgerState.accounts[o.accountId];
-        const targetDecimals = targetAcct
-          ? decimalsForSmallestFraction(
-              smallestFractionForCommodity(this.ledgerState, targetAcct.currencyId)
-            )
-          : primaryDec;
-        return {
-          key: `sp-${i}-${o.id}`,
-          splitId: o.id,
-          accountId: o.accountId,
-          memo: o.memo ?? '',
-          decreaseInput: isPositiveRational(o.value)
-            ? formatDecimal(o.value, primaryDec, { groupThousands: false })
-            : '',
-          increaseInput: isNegativeRational(o.value)
-            ? formatDecimal(absRational(o.value), primaryDec, { groupThousands: false })
-            : '',
-          fxTargetSharesInput:
-            targetAcct && targetAcct.currencyId !== this.account.currencyId
-              ? formatDecimal(absRational(o.shares), targetDecimals, {
-                   groupThousands: false,
-                })
-              : '',
-        };
-      });
-    } else {
-      this.splitMode = false;
-      this.draftSplits = [];
-      const counter = others[0];
-      this.entryCounterAccountId = counter?.accountId ?? '';
-      if (counter) {
-        const counterAcct = this.ledgerState.accounts[counter.accountId];
-        if (counterAcct && counterAcct.currencyId !== this.account.currencyId) {
-          const counterDec = decimalsForSmallestFraction(
-            smallestFractionForCommodity(this.ledgerState, counterAcct.currencyId)
-          );
-          this.fxTargetAmountInput = formatDecimal(
-            absRational(counter.shares),
-            counterDec,
-            { groupThousands: false }
-          );
-          if (primarySplit.shares.num !== 0n) {
-            const implied = divRational(
-              absRational(counter.shares),
-              absRational(primarySplit.shares)
-            );
-            this.fxRateInput = formatDecimal(implied, 4, { groupThousands: false });
-          }
-        } else {
-          this.fxTargetAmountInput = '';
-          this.fxRateInput = '';
-        }
-      }
-    }
+    this.editingTransactionId = hydrated.editingTransactionId;
+    this.entryDate = hydrated.entryDate;
+    this.entryNumber = hydrated.entryNumber;
+    this.entryPayeeName = hydrated.entryPayeeName;
+    this.entryCounterAccountId = hydrated.entryCounterAccountId;
+    this.entryTagId = hydrated.entryTagId;
+    this.entryMemo = hydrated.entryMemo;
+    this.entryDecrease = hydrated.entryDecrease;
+    this.entryIncrease = hydrated.entryIncrease;
+    this.fxTargetAmountInput = hydrated.fxTargetAmountInput;
+    this.fxRateInput = hydrated.fxRateInput;
+    this.splitMode = hydrated.splitMode;
+    this.draftSplits = hydrated.draftSplits;
     this.formError = '';
   }
 
@@ -380,16 +251,7 @@ export class TeTransactionEntryForm extends LitElement {
   }
 
   private parsedPrimarySignedAmount(): Rational | null {
-    const dec = this.entryDecrease.trim()
-      ? parseAmountExpression(this.entryDecrease)
-      : null;
-    const inc = this.entryIncrease.trim()
-      ? parseAmountExpression(this.entryIncrease)
-      : null;
-    if (dec && inc) return subRational(inc, dec);
-    if (dec) return negRational(absRational(dec));
-    if (inc) return absRational(inc);
-    return null;
+    return parseSignedPrimaryAmount(this.entryDecrease, this.entryIncrease);
   }
 
   private parsedPrimaryMagnitude(): Rational | null {
@@ -522,34 +384,11 @@ export class TeTransactionEntryForm extends LitElement {
     }
   }
 
-  private computeSplitUnassigned(): Rational {
-    const primarySigned = this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL;
-    const targetCounterSum = negRational(primarySigned);
-    let currentCounterSum = ZERO_RATIONAL;
-
-    for (const row of this.draftSplits) {
-      const expOut = row.decreaseInput.trim()
-        ? parseAmountExpression(row.decreaseInput)
-        : null;
-      const incIn = row.increaseInput.trim()
-        ? parseAmountExpression(row.increaseInput)
-        : null;
-      const rowValue =
-        expOut && incIn
-          ? subRational(expOut, incIn)
-          : expOut
-            ? absRational(expOut)
-            : incIn
-              ? negRational(absRational(incIn))
-              : ZERO_RATIONAL;
-      currentCounterSum = addRational(currentCounterSum, rowValue);
-    }
-
-    return subRational(targetCounterSum, currentCounterSum);
-  }
-
   private fillRemainderIntoSplit(index: number): void {
-    const rem = this.computeSplitUnassigned();
+    const rem = computeDraftSplitUnassigned(
+      this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
+      this.draftSplits
+    );
     if (rem.num === 0n) return;
     const next = [...this.draftSplits];
     const row = { ...next[index] };
@@ -590,68 +429,23 @@ export class TeTransactionEntryForm extends LitElement {
       return;
     }
 
+    const counterRes = buildCounterSplitsFromDraftForm({
+      splitMode: this.splitMode,
+      draftSplits: this.draftSplits,
+      entryCounterAccountId: this.entryCounterAccountId,
+      signedPrimary,
+      fxTargetAmountInput: this.fxTargetAmountInput,
+      fxRateInput: this.fxRateInput,
+    });
+    if (!counterRes.ok) {
+      this.formError = counterRes.error;
+      return;
+    }
+
     const trimmedPayee = this.entryPayeeName.trim();
     const existingPayee = trimmedPayee
       ? findPayeeByName(this.ledgerState, trimmedPayee)
       : undefined;
-
-    const counterSplits: DraftCounterSplitInput[] = [];
-    if (this.splitMode) {
-      const activeRows = this.draftSplits.filter(
-        (r) => r.accountId || r.decreaseInput.trim() || r.increaseInput.trim()
-      );
-      if (activeRows.length === 0) {
-        this.formError = 'Add at least one split line with a category/account and amount.';
-        return;
-      }
-      for (const r of activeRows) {
-        if (!r.accountId) {
-          this.formError = 'Select a category or account for every non-empty split line.';
-          return;
-        }
-        const expOut = r.decreaseInput.trim()
-          ? parseAmountExpression(rowOrEmpty(r.decreaseInput))
-          : null;
-        const incIn = r.increaseInput.trim()
-          ? parseAmountExpression(rowOrEmpty(r.increaseInput))
-          : null;
-        const rowVal =
-          expOut && incIn
-            ? subRational(expOut, incIn)
-            : expOut
-              ? absRational(expOut)
-              : incIn
-                ? negRational(absRational(incIn))
-                : ZERO_RATIONAL;
-        const fxTarget = r.fxTargetSharesInput.trim()
-          ? (parseAmountExpression(r.fxTargetSharesInput) ?? undefined)
-          : undefined;
-        counterSplits.push({
-          splitId: r.splitId,
-          accountId: r.accountId,
-          memo: r.memo,
-          value: rowVal,
-          targetSharesMagnitude: fxTarget,
-        });
-      }
-    } else {
-      if (!this.entryCounterAccountId) {
-        this.formError = 'Select a Category or Transfer Account.';
-        return;
-      }
-      const parsedTargetAbs = this.fxTargetAmountInput.trim()
-        ? (parseAmountExpression(this.fxTargetAmountInput) ?? undefined)
-        : undefined;
-      const parsedRate = this.fxRateInput.trim()
-        ? (parseAmountExpression(this.fxRateInput) ?? undefined)
-        : undefined;
-      counterSplits.push({
-        accountId: this.entryCounterAccountId,
-        value: negRational(signedPrimary),
-        targetSharesMagnitude: parsedTargetAbs,
-        fxRate: parsedRate,
-      });
-    }
 
     try {
       const built = buildTransactionFromDraft(this.ledgerState, {
@@ -663,7 +457,7 @@ export class TeTransactionEntryForm extends LitElement {
         tagIds: this.entryTagId ? [this.entryTagId] : [],
         memo: this.entryMemo,
         primarySignedAmount: signedPrimary,
-        counterSplits,
+        counterSplits: counterRes.counterSplits,
         saveImpliedFxPrice: this.saveFxToPriceTable,
       });
 
@@ -693,6 +487,15 @@ export class TeTransactionEntryForm extends LitElement {
 
   protected render() {
     if (!this.ledgerState || !this.account) return nothing;
+    if (!this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle="Transaction"
+        maxWidth="760px"
+        dialogTestId="transaction-modal"
+        docRegion="ledger-entry-bar"
+      ></te-modal>`;
+    }
     const ccy = this.account.currencyId;
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
     const isCategoryAcct = isCategoryAccountType(this.account.type);
@@ -745,7 +548,7 @@ export class TeTransactionEntryForm extends LitElement {
         @close-modal=${() => this.closeModal()}
       >
         <form
-          class="tx-form"
+          class="dlg-form"
           @submit=${(e: Event) => {
             e.preventDefault();
             this.submitTransaction(false);
@@ -795,6 +598,7 @@ export class TeTransactionEntryForm extends LitElement {
                 id="entry-payee-field"
                 type="text"
                 class="te-input"
+                autofocus
                 style="width:100%"
                 list="payees-list-${this.account.id}"
                 placeholder="Merchant, employer, or counterparty…"
@@ -1020,7 +824,10 @@ export class TeTransactionEntryForm extends LitElement {
                   .smallestFraction=${sf}
                   .selectableAccounts=${selectableAccounts}
                   .rows=${this.draftSplits}
-                  .unassigned=${this.computeSplitUnassigned()}
+                  .unassigned=${computeDraftSplitUnassigned(
+                    this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
+                    this.draftSplits
+                  )}
                   @splits-change=${(
                     e: CustomEvent<{ rows: readonly DraftSplitRow[] }>
                   ) => {
@@ -1111,10 +918,6 @@ export class TeTransactionEntryForm extends LitElement {
       </te-modal>
     `;
   }
-}
-
-function rowOrEmpty(v: string): string {
-  return v;
 }
 
 declare global {

@@ -1,0 +1,298 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * Hierarchical Accounts directory view (`<te-accounts-view>`) with collapsible Asset,
+ * Liability, and Equity subtrees, own vs. rollup balances, preferred-account toggles,
+ * and `<te-account-dialog>` creation/editing.
+ */
+
+import {
+  STANDARD_ACCOUNT_IDS,
+  buildAccountHierarchyRows,
+  computeAccountBalances,
+  currencySpecForCommodity,
+  formatMoney,
+  isNegativeRational,
+  isStandardRootAccountId,
+  smallestFractionForCommodity,
+  type IsoDate,
+  type LedgerState,
+} from '@twinentry/core';
+import { teTokensCss } from '@twinentry/ui';
+import { LitElement, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { emitLedgerCommand } from '../../state/command-event.js';
+import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.css.js';
+import './te-account-dialog.js';
+import type { TeAccountDialog } from './te-account-dialog.js';
+
+@customElement('te-accounts-view')
+export class TeAccountsView extends LitElement {
+  static styles = [teTokensCss, teEntitiesSharedCss];
+
+  @property({ attribute: false })
+  public ledgerState!: LedgerState;
+
+  @property({ type: String })
+  public referenceDate: IsoDate = '';
+
+  @state()
+  private showClosedAccounts = false;
+
+  @state()
+  private collapsedAccountIds: ReadonlySet<string> = new Set();
+
+  private get accountDialog(): TeAccountDialog | null {
+    return this.renderRoot.querySelector<TeAccountDialog>('te-account-dialog');
+  }
+
+  private toggleCollapsedAccount(id: string): void {
+    const next = new Set(this.collapsedAccountIds);
+    if (next.has(id)) {
+      next.delete(id);
+    } else {
+      next.add(id);
+    }
+    this.collapsedAccountIds = next;
+  }
+
+  protected render() {
+    if (!this.ledgerState) return nothing;
+
+    const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
+    const baseSpec = currencySpecForCommodity(this.ledgerState, summary.baseCurrencyId);
+    const baseSf = smallestFractionForCommodity(this.ledgerState, summary.baseCurrencyId);
+    const accountRoots = [
+      STANDARD_ACCOUNT_IDS.asset,
+      STANDARD_ACCOUNT_IDS.liability,
+      STANDARD_ACCOUNT_IDS.equity,
+    ];
+    const treeRows = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: accountRoots,
+      includeRootNodes: true,
+      includeClosed: this.showClosedAccounts,
+      collapsedIds: this.collapsedAccountIds,
+    });
+    const allCollapsibleIds = buildAccountHierarchyRows(this.ledgerState, {
+      rootIds: accountRoots,
+      includeRootNodes: true,
+      includeClosed: this.showClosedAccounts,
+    })
+      .filter((n) => n.hasVisibleChildren)
+      .map((n) => n.account.id);
+
+    return html`
+      <div class="wrap">
+        <div class="head-row">
+          <h1 class="head-title">Accounts Hierarchy</h1>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+              <input
+                type="checkbox"
+                .checked=${this.showClosedAccounts}
+                @change=${(e: Event) => {
+                  this.showClosedAccounts = (e.currentTarget as HTMLInputElement).checked;
+                }}
+              />
+              Show closed
+            </label>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              @click=${() => {
+                this.collapsedAccountIds = new Set();
+              }}
+            >
+              Expand All
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              @click=${() => {
+                this.collapsedAccountIds = new Set(
+                  allCollapsibleIds.filter((id) => !isStandardRootAccountId(id))
+                );
+              }}
+            >
+              Collapse Subtrees
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-primary te-btn-sm"
+              data-testid="new-account-btn"
+              @click=${() => this.accountDialog?.openNewAccount()}
+            >
+              + New Account
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Preferred</th>
+                <th scope="col">Account Hierarchy</th>
+                <th scope="col">Type</th>
+                <th scope="col">Institution</th>
+                <th scope="col">Currency</th>
+                <th scope="col" class="te-num">Transactions</th>
+                <th scope="col" class="te-num">Own Balance</th>
+                <th scope="col" class="te-num">Total (${summary.baseCurrencyId})</th>
+                <th scope="col" class="te-num">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${treeRows.map((node) => {
+                const a = node.account;
+                const bal = summary.byAccount[a.id];
+                if (node.isRootGroup) {
+                  return html`
+                    <tr class="tree-root-row" data-testid="acct-tree-row-${a.id}">
+                      <td></td>
+                      <td>
+                        <span class="tree-cell">
+                          <button
+                            type="button"
+                            class="tree-toggle"
+                            data-testid="acct-tree-toggle-${a.id}"
+                            aria-expanded=${node.isCollapsed ? 'false' : 'true'}
+                            aria-label="${node.isCollapsed ? 'Expand' : 'Collapse'} ${a.name}"
+                            @click=${() => this.toggleCollapsedAccount(a.id)}
+                          >
+                            ${node.isCollapsed ? '▸' : '▾'}
+                          </button>
+                          <span>${a.name}</span>
+                        </span>
+                      </td>
+                      <td><span class="te-badge">${a.type}</span></td>
+                      <td>—</td>
+                      <td>${summary.baseCurrencyId}</td>
+                      <td class="te-num">—</td>
+                      <td class="te-num">—</td>
+                      <td
+                        class="te-num ${isNegativeRational(bal.rollupBaseTotal)
+                          ? 'te-neg'
+                          : ''}"
+                      >
+                        ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
+                      </td>
+                      <td></td>
+                    </tr>
+                  `;
+                }
+
+                const ccySpec = currencySpecForCommodity(this.ledgerState, a.currencyId);
+                const sf = smallestFractionForCommodity(this.ledgerState, a.currencyId);
+                const instName = a.institutionId
+                  ? (this.ledgerState.institutions[a.institutionId]?.name ?? '')
+                  : '';
+                const indentPx = Math.max(0, (node.depth - 1) * 18);
+
+                return html`
+                  <tr data-testid="acct-tree-row-${a.id}">
+                    <td>
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        aria-label="${a.favorite
+                          ? `Remove ${a.name} from preferred accounts`
+                          : `Mark ${a.name} as preferred account`}"
+                        title="Toggle preferred on Home Dashboard"
+                        @click=${() =>
+                          emitLedgerCommand(this, {
+                            type: 'toggle-account-favorite',
+                            accountId: a.id,
+                          })}
+                      >
+                        ${a.favorite ? '★' : '☆'}
+                      </button>
+                    </td>
+                    <td style="padding-inline-start:${12 + indentPx}px">
+                      <span class="tree-cell">
+                        ${node.hasVisibleChildren
+                          ? html`<button
+                              type="button"
+                              class="tree-toggle"
+                              data-testid="acct-tree-toggle-${a.id}"
+                              aria-expanded=${node.isCollapsed ? 'false' : 'true'}
+                              aria-label="${node.isCollapsed ? 'Expand' : 'Collapse'} ${a.name}"
+                              @click=${() => this.toggleCollapsedAccount(a.id)}
+                            >
+                              ${node.isCollapsed ? '▸' : '▾'}
+                            </button>`
+                          : html`<span class="tree-spacer"></span>`}
+                        ${node.depth > 1
+                          ? html`<span class="tree-branch">└</span>`
+                          : nothing}
+                        <button
+                          type="button"
+                          class="ledger-link"
+                          style="color:var(--_te-text);font-weight:${node.hasVisibleChildren
+                            ? '700'
+                            : '600'}"
+                          @click=${() => emitOpenAccountLedger(this, a.id)}
+                        >
+                          ${a.name}
+                        </button>
+                        ${a.closed ? html`<span class="te-badge">Closed</span>` : nothing}
+                      </span>
+                    </td>
+                    <td><span class="te-badge">${a.type}</span></td>
+                    <td>${instName || '—'}</td>
+                    <td>${a.currencyId}</td>
+                    <td class="te-num">${bal.transactionCount}</td>
+                    <td
+                      class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}"
+                    >
+                      ${formatMoney(bal.nativeTotal, ccySpec, sf)}
+                    </td>
+                    <td
+                      class="te-num ${isNegativeRational(bal.rollupBaseTotal)
+                        ? 'te-neg'
+                        : ''}"
+                      style="font-weight:600"
+                    >
+                      ${bal.unpriced && !node.hasVisibleChildren
+                        ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
+                        : formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
+                    </td>
+                    <td class="te-num" style="white-space:nowrap">
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        @click=${() => emitOpenAccountLedger(this, a.id)}
+                      >
+                        Open Ledger
+                      </button>
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        data-testid="edit-account-btn-${a.id}"
+                        @click=${() => this.accountDialog?.openEdit(a.id)}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                `;
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <te-account-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+      ></te-account-dialog>
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'te-accounts-view': TeAccountsView;
+  }
+}
