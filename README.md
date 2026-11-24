@@ -40,7 +40,11 @@ npm run verify:kmy -- /path/to/finances.kmy
 
 ## Documentation
 
+- **End-User Tutorials:**
+  - [Step-by-Step Tutorial Series (`docs/tutorials/`)](docs/tutorials/README.md)
 - **Developer Architecture:**
   - [01. Monorepo & Package Boundaries](docs/architecture/01-monorepo-and-packages.md)
+  - [02. Exact Rational Math & Lossless `.kmy` Codec](docs/architecture/02-rational-math-and-kmy-codec.md)
+  - [03. Command-Sourced Store & Pluggable Sync Backends](docs/architecture/03-command-store-and-sync-backends.md)
 - **Agent Operational Rules:**
   - [AGENTS.md](AGENTS.md)

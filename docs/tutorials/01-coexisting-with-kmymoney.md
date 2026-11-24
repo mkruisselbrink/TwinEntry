@@ -1,0 +1,36 @@
+# 01. Coexisting Safely with Desktop KMyMoney
+
+TwinEntry is built so you do not have to make an all-or-nothing jump away from desktop KMyMoney. You can open an existing `.kmy` file in TwinEntry, enter or reconcile transactions, save back to `.kmy`, and reopen the same file in KMyMoney without losing budgets, custom reports, online-banking metadata, or precision.
+
+---
+
+## 1. Pre-Flight Verification (Optional Local Check)
+
+Before editing your primary financial file for the first time, you can run TwinEntry's offline verifier locally from a terminal. Your file never leaves your machine:
+
+```bash
+npm run verify:kmy -- ~/Documents/Finances/my-books.kmy
+```
+
+The verifier decompresses the `.kmy` archive, validates every double-entry transaction split, re-serializes the XML tree, and confirms **zero structural diffs** against the original file.
+
+> [!TIP]
+> In desktop KMyMoney, you can also select **File → Save As…** and choose **Anonymous files (`*.anon.xml`)** to create a scrubbed copy with randomized balances and anonymized names if you ever want to test workflows or report an issue safely.
+
+---
+
+## 2. Opening & Saving `.kmy` Files in the Browser
+
+TwinEntry supports two local workflows depending on your browser:
+
+| Browser | File Workflow | How Saving Works |
+| :--- | :--- | :--- |
+| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk — and warns you first if desktop KMyMoney modified the file while TwinEntry was open. |
+| **Safari, Firefox** | **Import `.kmy` / Export `.kmy`** | Edits autosave immediately to your browser's local database (`IndexedDB`), and the top bar displays an **Unexported Changes** badge reminding you to click **Export `.kmy`** before opening the file in KMyMoney. |
+
+---
+
+## 3. Best Practices While Using Both Apps
+
+1. **Close or Save Before Switching:** Treat your `.kmy` file as single-writer at a time — save in KMyMoney before opening/reloading in TwinEntry, and press `Cmd/Ctrl+S` (or **Export `.kmy`**) in TwinEntry before reopening in KMyMoney.
+2. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files.
