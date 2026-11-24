@@ -290,4 +290,100 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
       'true'
     );
   });
+
+  test('scrolls large account ledgers to the most recent transactions by default and jumps to specific historical rows from Payees', async ({
+    page,
+  }) => {
+    // Build a ledger with 90 chronological transactions on Checking (A000001) so viewport virtualization is active
+    let bulkState = createHouseholdDemoLedger();
+    for (let i = 1; i <= 90; i++) {
+      const day = String(((i - 1) % 28) + 1).padStart(2, '0');
+      const month = String((Math.floor((i - 1) / 28) % 3) + 1).padStart(2, '0');
+      const amt = parseAmountExpression(`${10 + i}.00`)!;
+      const negAmt = { num: -amt.num, denom: amt.denom };
+      bulkState = applyLedgerCommand(bulkState, {
+        type: 'upsert-transaction',
+        transaction: {
+          postDate: `2025-${month}-${day}`,
+          commodity: 'USD',
+          memo: `Historical Row #${String(i).padStart(3, '0')}`,
+          splits: [
+            {
+              accountId: 'A000001',
+              payeeId: 'P000002',
+              value: negAmt,
+              shares: negAmt,
+              memo: `Historical Row #${String(i).padStart(3, '0')}`,
+              tagIds: [],
+              reconcileState: 'reconciled',
+            },
+            {
+              accountId: 'A000025',
+              payeeId: 'P000002',
+              value: amt,
+              shares: amt,
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+            },
+          ],
+        },
+      });
+    }
+    const bulkXml = new TextDecoder().decode(
+      await encodeKmyBytes(bulkState, { compress: false })
+    );
+
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'home', '2026-04-15');
+
+    await page.evaluate((xmlContent) => {
+      const encoded = new TextEncoder().encode(xmlContent);
+      const handle = {
+        name: 'LargeHistory.xml',
+        async queryPermission() {
+          return 'granted';
+        },
+        async requestPermission() {
+          return 'granted';
+        },
+        async getFile() {
+          return {
+            name: 'LargeHistory.xml',
+            lastModified: 1700000000000,
+            size: encoded.byteLength,
+            async arrayBuffer() {
+              return encoded.buffer.slice(
+                encoded.byteOffset,
+                encoded.byteOffset + encoded.byteLength
+              );
+            },
+          };
+        },
+        async createWritable() {
+          return { async write() {}, async close() {} };
+        },
+      };
+      (window as unknown as { showOpenFilePicker: () => Promise<unknown[]> }).showOpenFilePicker =
+        async () => [handle];
+    }, bulkXml);
+
+    await page.getByTestId('open-kmy-btn').click();
+    await driver.waitForUiSettled();
+
+    // Opening Ledgers scrolls automatically to the bottom (2026 newest transactions visible, earliest 2025-01-01 virtualized out)
+    await driver.navigate('ledgers');
+    await expect(page.getByText('Northwest Co-op Wholesale').first()).toBeVisible();
+    await expect(page.getByText('Historical Row #001')).toHaveCount(0);
+
+    // Jumping from Payees to Historical Row #001 unpins from bottom, scrolls to 2025-01-01, and highlights that row
+    await driver.navigate('payees');
+    await page.locator('tr.selectable-row', { hasText: 'Ballard Town Market' }).click();
+    await driver.waitForUiSettled();
+
+    const oldestPayeeRow = page.locator('tr', { hasText: 'Historical Row #001' });
+    await oldestPayeeRow.locator('[data-testid^="entity-tx-acct-link-"]').click();
+    await driver.waitForUiSettled();
+
+    await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
+  });
 });

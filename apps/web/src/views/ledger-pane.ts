@@ -13,6 +13,7 @@ import {
   ZERO_RATIONAL,
   computeAccountBalances,
   currencySpecForCommodity,
+  formatAccountPath,
   formatMoney,
   isCategoryAccountType,
   isStandardRootAccountId,
@@ -24,7 +25,7 @@ import {
   type RegisterRow,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { teTokensCss, type TeVirtualLedger } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
@@ -102,18 +103,27 @@ export class TeLedgerPane extends LitElement {
   private cachedRows: RegisterRow[] = [];
 
   protected willUpdate(changed: PropertyValues): void {
-    if (changed.has('externalFilter') && this.externalFilter) {
-      if (this.externalFilter.query !== undefined) {
-        this.searchQuery = this.externalFilter.query;
-      }
-      if (this.externalFilter.globalAllAccounts !== undefined) {
-        this.searchAllAccounts = this.externalFilter.globalAllAccounts;
-      }
-    }
     if (changed.has('accountId')) {
       this.reconciling = false;
       this.selectedTransactionId = '';
       this.selectedSplitId = '';
+    }
+    if (changed.has('externalFilter') && this.externalFilter) {
+      if (this.externalFilter.query !== undefined) {
+        this.searchQuery = this.externalFilter.query;
+      } else if (this.externalFilter.focusTransactionId) {
+        this.searchQuery = '';
+      }
+      if (this.externalFilter.globalAllAccounts !== undefined) {
+        this.searchAllAccounts = this.externalFilter.globalAllAccounts;
+      } else if (this.externalFilter.focusTransactionId) {
+        this.searchAllAccounts = false;
+        this.statusFilter = 'all';
+      }
+      if (this.externalFilter.focusTransactionId) {
+        this.selectedTransactionId = this.externalFilter.focusTransactionId;
+        this.selectedSplitId = this.externalFilter.focusSplitId ?? '';
+      }
     }
     if (
       this.ledgerState &&
@@ -134,6 +144,22 @@ export class TeLedgerPane extends LitElement {
         tagId: this.externalFilter.tagId,
         startDate: this.externalFilter.startDate,
         endDate: this.externalFilter.endDate,
+      });
+    }
+  }
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    const virtualLedger = this.renderRoot.querySelector<TeVirtualLedger>('te-virtual-ledger');
+    if (!virtualLedger) return;
+
+    if (changed.has('externalFilter') && this.externalFilter?.focusTransactionId) {
+      queueMicrotask(() => {
+        virtualLedger.scrollToSelectedRow();
+      });
+    } else if (changed.has('accountId')) {
+      queueMicrotask(() => {
+        virtualLedger.scrollToBottom();
       });
     }
   }
@@ -196,12 +222,29 @@ export class TeLedgerPane extends LitElement {
 
     const registerAccounts = Object.values(this.ledgerState.accounts)
       .filter(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+        (a) =>
+          !isStandardRootAccountId(a.id) &&
+          !isCategoryAccountType(a.type) &&
+          (!a.closed || a.id === acct.id)
       )
       .sort((a, b) => a.name.localeCompare(b.name));
 
+    const categoryAccounts = Object.values(this.ledgerState.accounts)
+      .filter(
+        (a) =>
+          !isStandardRootAccountId(a.id) &&
+          isCategoryAccountType(a.type) &&
+          (!a.closed || a.id === acct.id)
+      )
+      .sort((a, b) =>
+        formatAccountPath(this.ledgerState.accounts, a.id).localeCompare(
+          formatAccountPath(this.ledgerState.accounts, b.id)
+        )
+      );
+
     const summary = computeAccountBalances(this.ledgerState);
     const acctBal = summary.byAccount[acct.id];
+    const isCategoryLedger = isCategoryAccountType(acct.type);
 
     const hasActiveDrilldown = Boolean(
       this.externalFilter.categoryId ||
@@ -220,12 +263,22 @@ export class TeLedgerPane extends LitElement {
           @change=${(e: Event) =>
             this.emitAccountChange((e.currentTarget as HTMLSelectElement).value)}
         >
-          ${registerAccounts.map(
-            (a) =>
-              html`<option value=${a.id} ?selected=${a.id === acct.id}>
-                ${a.name} (${a.currencyId})
-              </option>`
-          )}
+          <optgroup label="Accounts">
+            ${registerAccounts.map(
+              (a) =>
+                html`<option value=${a.id} ?selected=${a.id === acct.id}>
+                  ${a.name} (${a.currencyId})
+                </option>`
+            )}
+          </optgroup>
+          <optgroup label="Categories">
+            ${categoryAccounts.map(
+              (c) =>
+                html`<option value=${c.id} ?selected=${c.id === acct.id}>
+                  ${formatAccountPath(this.ledgerState.accounts, c.id)} (${c.currencyId})
+                </option>`
+            )}
+          </optgroup>
         </select>
 
         <input
@@ -303,7 +356,7 @@ export class TeLedgerPane extends LitElement {
           </strong>
         </span>
 
-        ${!this.reconciling
+        ${!this.reconciling && !isCategoryLedger
           ? html`
               <button
                 type="button"

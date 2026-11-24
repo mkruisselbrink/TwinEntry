@@ -21,6 +21,7 @@ import {
   parseRational,
   rational,
   serializeWithRationals,
+  summarizeTransactionForEntityView,
   type LedgerCommand,
   type LedgerState,
 } from './index.js';
@@ -561,5 +562,136 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     expect(boundaryUpcoming).toHaveLength(1);
     expect(boundaryUpcoming[0].rawDueDate).toBe('2026-04-18');
     expect(boundaryUpcoming[0].adjustedDueDate).toBe('2026-04-17');
+  });
+
+  it('summarizes Account vs Category/Transfer links consistently regardless of KMyMoney split ordering', () => {
+    let state = createEmptyLedgerState('USD', '2026-01-01');
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Visa Card',
+        type: 'credit-card',
+        parentId: STANDARD_ACCOUNT_IDS.liability,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000002',
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000020',
+        name: 'Moving & Storage',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-payee',
+      payee: { id: 'P000001', name: '1-800-Pack Rat LLC' },
+    });
+
+    // Tx A: S0001 = credit card account, S0002 = expense category
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000001',
+        postDate: '2026-03-01',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'reconciled',
+            value: rational(-250, 1),
+            shares: rational(-250, 1),
+            memo: 'Pod delivery',
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000020',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(250, 1),
+            shares: rational(250, 1),
+          },
+        ],
+      },
+    });
+
+    // Tx B: S0001 = expense category FIRST, S0002 = credit card account SECOND
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000002',
+        postDate: '2026-04-01',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000020',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(250, 1),
+            shares: rational(250, 1),
+            memo: 'Monthly storage',
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-250, 1),
+            shares: rational(-250, 1),
+          },
+        ],
+      },
+    });
+
+    const sumA = summarizeTransactionForEntityView(
+      state,
+      state.transactions['T000000000000000001'],
+      { payeeId: 'P000001' }
+    );
+    const sumB = summarizeTransactionForEntityView(
+      state,
+      state.transactions['T000000000000000002'],
+      { payeeId: 'P000001' }
+    );
+
+    expect(sumA.accountLinks.map((l) => l.label)).toEqual(['Visa Card']);
+    expect(sumB.accountLinks.map((l) => l.label)).toEqual(['Visa Card']);
+    expect(sumA.categoryOrTransferLinks.map((l) => l.label)).toEqual(['Moving & Storage']);
+    expect(sumB.categoryOrTransferLinks.map((l) => l.label)).toEqual(['Moving & Storage']);
+    expect(sumA.accountLinks[0].splitId).toBe('S0001');
+    expect(sumB.accountLinks[0].splitId).toBe('S0002');
+    expect(sumA.categoryOrTransferLinks[0].splitId).toBe('S0002');
+    expect(sumB.categoryOrTransferLinks[0].splitId).toBe('S0001');
+    expect(formatDecimal(sumA.amount, 2)).toBe('-250.00');
+    expect(formatDecimal(sumB.amount, 2)).toBe('-250.00');
   });
 });

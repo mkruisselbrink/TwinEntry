@@ -88,5 +88,27 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     // Should navigate into Ledgers filtered to Utilities & Fiber
     await expect(page.locator('te-ledger-pane')).toHaveCount(1);
     await expect(page.getByText('Metro City Light & Gas').first()).toBeVisible();
+
+    // Payees view shows both Account and Category links and jumps directly to the selected transaction in either ledger
+    await driver.navigate('payees');
+    await page.locator('tr.selectable-row', { hasText: 'Ballard Town Market' }).click();
+    await driver.waitForUiSettled();
+
+    const acctLink = page.locator('[data-testid^="entity-tx-acct-link-"]').first();
+    const catLink = page.locator('[data-testid^="entity-tx-cat-link-"]').first();
+    await expect(acctLink).toBeVisible();
+    await expect(catLink).toBeVisible();
+
+    await catLink.click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-ledger-pane')).toHaveCount(1);
+    await expect(page.locator('tr.data-row.selected')).toContainText('Ballard Town Market');
+
+    await driver.navigate('payees');
+    await page.locator('tr.selectable-row', { hasText: 'Ballard Town Market' }).click();
+    await driver.waitForUiSettled();
+    await page.locator('[data-testid^="entity-tx-acct-link-"]').first().click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('tr.data-row.selected')).toContainText('Ballard Town Market');
   });
 });

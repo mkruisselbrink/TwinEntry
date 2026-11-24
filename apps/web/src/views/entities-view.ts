@@ -22,9 +22,11 @@ import {
   isNegativeRational,
   isStandardRootAccountId,
   smallestFractionForCommodity,
+  summarizeTransactionForEntityView,
   type AccountType,
   type IsoDate,
   type LedgerState,
+  type Transaction,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
@@ -149,6 +151,47 @@ export class TeEntitiesView extends LitElement {
         margin-right: 6px;
         vertical-align: middle;
       }
+
+      .ledger-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 1px 5px;
+        margin: -1px -5px;
+        border: none;
+        border-radius: var(--_te-radius-sm);
+        background: transparent;
+        color: var(--_te-accent);
+        font: inherit;
+        font-weight: 500;
+        text-align: left;
+        cursor: pointer;
+        text-decoration: underline;
+        text-decoration-color: transparent;
+        text-underline-offset: 2px;
+      }
+
+      .ledger-link:hover {
+        background: var(--_te-bg-hover);
+        text-decoration-color: currentColor;
+      }
+
+      .ledger-link:focus-visible {
+        outline: 2px solid var(--_te-accent);
+        outline-offset: 1px;
+      }
+
+      .link-stack {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+      }
+
+      .transfer-prefix {
+        color: var(--_te-text-muted);
+        font-size: 11px;
+      }
     `,
   ];
 
@@ -198,14 +241,142 @@ export class TeEntitiesView extends LitElement {
     }
   }
 
-  private emitOpenAccount(accountId: string): void {
+  private emitOpenAccount(
+    accountId: string,
+    transactionId?: string,
+    splitId?: string
+  ): void {
     this.dispatchEvent(
       new CustomEvent('open-account-ledger', {
-        detail: { accountId },
+        detail: { accountId, transactionId, splitId },
         bubbles: true,
         composed: true,
       })
     );
+  }
+
+  private renderEntityTransactionTable(
+    matchingTxs: readonly Transaction[],
+    filter: { readonly payeeId?: string; readonly tagId?: string }
+  ) {
+    return html`
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Date</th>
+            <th scope="col">Account</th>
+            <th scope="col">Category / Transfer</th>
+            <th scope="col">Memo</th>
+            <th scope="col" class="te-num">Amount</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${matchingTxs.length === 0
+            ? html`<tr>
+                <td colspan="5" style="color:var(--_te-text-muted)">
+                  No matching transactions.
+                </td>
+              </tr>`
+            : matchingTxs.map((tx) => {
+                const summary = summarizeTransactionForEntityView(
+                  this.ledgerState,
+                  tx,
+                  filter
+                );
+                const txSpec = currencySpecForCommodity(
+                  this.ledgerState,
+                  summary.amountCommodity
+                );
+                const txSf = smallestFractionForCommodity(
+                  this.ledgerState,
+                  summary.amountCommodity
+                );
+                const defaultTarget =
+                  summary.accountLinks[0] ?? summary.categoryOrTransferLinks[0];
+
+                return html`
+                  <tr>
+                    <td style="white-space:nowrap">
+                      ${defaultTarget
+                        ? html`<button
+                            type="button"
+                            class="ledger-link"
+                            title="View transaction in ${defaultTarget.label} ledger"
+                            @click=${() =>
+                              this.emitOpenAccount(
+                                defaultTarget.accountId,
+                                summary.transactionId,
+                                defaultTarget.splitId
+                              )}
+                          >
+                            ${summary.postDate}
+                          </button>`
+                        : summary.postDate}
+                    </td>
+                    <td>
+                      ${summary.accountLinks.length > 0
+                        ? html`<div class="link-stack">
+                            ${summary.accountLinks.map(
+                              (link) => html`
+                                <button
+                                  type="button"
+                                  class="ledger-link"
+                                  data-testid="entity-tx-acct-link-${summary.transactionId}-${link.accountId}"
+                                  title="Open ${link.label} ledger at this transaction"
+                                  @click=${() =>
+                                    this.emitOpenAccount(
+                                      link.accountId,
+                                      summary.transactionId,
+                                      link.splitId
+                                    )}
+                                >
+                                  ${link.label}
+                                </button>
+                              `
+                            )}
+                          </div>`
+                        : '—'}
+                    </td>
+                    <td>
+                      ${summary.categoryOrTransferLinks.length > 0
+                        ? html`<div class="link-stack">
+                            ${summary.categoryOrTransferLinks.map(
+                              (link) => html`
+                                <button
+                                  type="button"
+                                  class="ledger-link"
+                                  data-testid="entity-tx-cat-link-${summary.transactionId}-${link.accountId}"
+                                  title="Open ${link.label} ledger at this transaction"
+                                  @click=${() =>
+                                    this.emitOpenAccount(
+                                      link.accountId,
+                                      summary.transactionId,
+                                      link.splitId
+                                    )}
+                                >
+                                  ${link.isTransfer
+                                    ? html`<span class="transfer-prefix">Transfer:</span>`
+                                    : nothing}
+                                  ${link.label}
+                                </button>
+                              `
+                            )}
+                          </div>`
+                        : '—'}
+                    </td>
+                    <td>${summary.memo || '—'}</td>
+                    <td
+                      class="te-num ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
+                      style="white-space:nowrap"
+                    >
+                      ${formatMoney(summary.amount, txSpec, txSf)}
+                    </td>
+                  </tr>
+                `;
+              })}
+        </tbody>
+      </table>
+    `;
   }
 
   private renderAccountsView() {
@@ -596,6 +767,7 @@ export class TeEntitiesView extends LitElement {
               <th scope="col">Group</th>
               <th scope="col" class="te-num">Transactions</th>
               <th scope="col" class="te-num">Cumulative Total</th>
+              <th scope="col" class="te-num">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -610,6 +782,15 @@ export class TeEntitiesView extends LitElement {
                   <td class="te-num">${bal.transactionCount}</td>
                   <td class="te-num">
                     ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
+                  </td>
+                  <td class="te-num">
+                    <button
+                      type="button"
+                      class="te-btn te-btn-sm"
+                      @click=${() => this.emitOpenAccount(cat.id)}
+                    >
+                      Open Ledger
+                    </button>
                   </td>
                 </tr>
               `;
@@ -635,9 +816,9 @@ export class TeEntitiesView extends LitElement {
       .sort((a, b) => a.name.localeCompare(b.name));
 
     const { sortedTransactions } = getLedgerIndex(this.ledgerState);
-    const matchingTxs = sortedTransactions.filter((tx) =>
-      tx.splits.some((s) => s.payeeId === activeId)
-    );
+    const matchingTxs = sortedTransactions
+      .filter((tx) => tx.splits.some((s) => s.payeeId === activeId))
+      .reverse();
 
     return html`
       <div class="head-row">
@@ -827,36 +1008,9 @@ export class TeEntitiesView extends LitElement {
                   </button>
                 </div>
 
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Date</th>
-                      <th scope="col">Account</th>
-                      <th scope="col">Memo</th>
-                      <th scope="col" class="te-num">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${matchingTxs.map((tx) => {
-                      const sp = tx.splits[0];
-                      const txSpec = currencySpecForCommodity(
-                        this.ledgerState,
-                        tx.commodity
-                      );
-                      return html`
-                        <tr>
-                          <td>${tx.postDate}</td>
-                          <td>
-                            ${this.ledgerState.accounts[sp.accountId]?.name ??
-                            sp.accountId}
-                          </td>
-                          <td>${sp.memo || tx.memo || '—'}</td>
-                          <td class="te-num">${formatMoney(sp.value, txSpec)}</td>
-                        </tr>
-                      `;
-                    })}
-                  </tbody>
-                </table>
+                ${this.renderEntityTransactionTable(matchingTxs, {
+                  payeeId: activePayee.id,
+                })}
               `
             : html`<div style="padding:18px">Select a payee.</div>`}
         </div>
@@ -872,9 +1026,9 @@ export class TeEntitiesView extends LitElement {
         : (tags[0]?.id ?? '');
     const activeTag = this.ledgerState.tags[activeId];
     const { sortedTransactions } = getLedgerIndex(this.ledgerState);
-    const matchingTxs = sortedTransactions.filter((tx) =>
-      tx.splits.some((s) => s.tagIds.includes(activeId))
-    );
+    const matchingTxs = sortedTransactions
+      .filter((tx) => tx.splits.some((s) => s.tagIds.includes(activeId)))
+      .reverse();
 
     return html`
       <div class="head-row">
@@ -981,30 +1135,9 @@ export class TeEntitiesView extends LitElement {
                 </div>
               `
             : nothing}
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Account</th>
-                <th scope="col">Memo</th>
-                <th scope="col" class="te-num">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${matchingTxs.map((tx) => {
-                const sp = tx.splits[0];
-                const txSpec = currencySpecForCommodity(this.ledgerState, tx.commodity);
-                return html`
-                  <tr>
-                    <td>${tx.postDate}</td>
-                    <td>${this.ledgerState.accounts[sp.accountId]?.name ?? sp.accountId}</td>
-                    <td>${sp.memo || tx.memo || '—'}</td>
-                    <td class="te-num">${formatMoney(sp.value, txSpec)}</td>
-                  </tr>
-                `;
-              })}
-            </tbody>
-          </table>
+          ${this.renderEntityTransactionTable(matchingTxs, {
+            tagId: activeTag?.id,
+          })}
         </div>
       </div>
     `;

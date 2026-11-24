@@ -396,6 +396,22 @@ export class TeApp extends LitElement {
     );
   }
 
+  private openAccountLedgerAt(
+    accountId: string,
+    transactionId?: string,
+    splitId?: string
+  ): void {
+    if (transactionId) {
+      this.drilldownFilter = {
+        focusTransactionId: transactionId,
+        focusSplitId: splitId,
+      };
+      this.navigateTo('ledgers', accountId, false);
+    } else {
+      this.navigateTo('ledgers', accountId, true);
+    }
+  }
+
   private closeAccountTab(tabId: string): void {
     const remaining = this.prefs.openAccountTabs.filter((id) => id !== tabId);
     if (remaining.length === 0) return;
@@ -477,8 +493,9 @@ export class TeApp extends LitElement {
           <te-home-view
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
-            @open-account-ledger=${(e: CustomEvent<{ accountId: string }>) =>
-              this.navigateTo('ledgers', e.detail.accountId)}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
             @navigate-view=${(e: CustomEvent<{ view: NavSection }>) =>
               this.navigateTo(e.detail.view)}
             @enter-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) =>
@@ -500,6 +517,10 @@ export class TeApp extends LitElement {
                   .ledgerState=${this.ledgerState}
                   .accountId=${this.prefs.activeAccountId}
                   .referenceDate=${this.referenceDate}
+                  .externalFilter=${this.drilldownFilter}
+                  @clear-drilldown-filter=${() => {
+                    this.drilldownFilter = {};
+                  }}
                   @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                     this.navigateTo('ledgers', e.detail.accountId)}
                 ></te-ledger-pane>
@@ -536,8 +557,9 @@ export class TeApp extends LitElement {
             .ledgerState=${this.ledgerState}
             .mode=${this.activeView}
             .referenceDate=${this.referenceDate}
-            @open-account-ledger=${(e: CustomEvent<{ accountId: string }>) =>
-              this.navigateTo('ledgers', e.detail.accountId)}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
           ></te-entities-view>
         `;
 

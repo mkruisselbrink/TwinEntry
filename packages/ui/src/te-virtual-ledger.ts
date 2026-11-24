@@ -18,7 +18,7 @@ import {
   type RegisterRow,
   type Tag,
 } from '@twinentry/core';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -227,6 +227,8 @@ export class TeVirtualLedger extends LitElement {
   @state()
   private viewportHeight = 520;
 
+  private pinnedToBottom = true;
+
   private resizeObserver?: ResizeObserver;
 
   protected firstUpdated(): void {
@@ -235,14 +237,29 @@ export class TeVirtualLedger extends LitElement {
     if (vp.clientHeight > 0) {
       this.viewportHeight = vp.clientHeight;
     }
+    if (this.selectedTransactionId) {
+      this.scrollToSelectedRow();
+    } else if (this.pinnedToBottom) {
+      this.applyScrollToBottom();
+    }
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
-        const height = entries[0]?.contentRect.height ?? vp.clientHeight;
+        const height = Math.round(entries[0]?.contentRect.height ?? vp.clientHeight);
         if (height > 0 && height !== this.viewportHeight) {
           this.viewportHeight = height;
+          if (this.pinnedToBottom) {
+            this.applyScrollToBottom();
+          }
         }
       });
       this.resizeObserver.observe(vp);
+    }
+  }
+
+  protected updated(changed: PropertyValues): void {
+    super.updated(changed);
+    if (changed.has('rows') && this.pinnedToBottom) {
+      this.applyScrollToBottom();
     }
   }
 
@@ -299,6 +316,10 @@ export class TeVirtualLedger extends LitElement {
     if (el.clientHeight > 0 && el.clientHeight !== this.viewportHeight) {
       this.viewportHeight = el.clientHeight;
     }
+    if (el.scrollHeight > 0 && el.clientHeight > 0) {
+      const distanceFromBottom = el.scrollHeight - (el.scrollTop + el.clientHeight);
+      this.pinnedToBottom = distanceFromBottom <= ROW_HEIGHT_PX;
+    }
   };
 
   private handleKeyDown = (ev: KeyboardEvent): void => {
@@ -312,7 +333,8 @@ export class TeVirtualLedger extends LitElement {
       this.emitSelect(this.rows[nextIdx]);
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      const prevIdx = Math.max(0, idx <= 0 ? 0 : idx - 1);
+      const prevIdx =
+        idx < 0 ? this.rows.length - 1 : Math.max(0, idx - 1);
       this.ensureRowIndexVisible(prevIdx);
       this.emitSelect(this.rows[prevIdx]);
     } else if ((ev.key === 'c' || ev.key === 'C' || ev.key === ' ') && idx >= 0) {
@@ -344,12 +366,59 @@ export class TeVirtualLedger extends LitElement {
     );
   }
 
-  public scrollToBottom(): void {
+  private applyScrollToBottom(): void {
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
-    if (vp) {
-      vp.scrollTop = vp.scrollHeight;
-      this.virtualScrollTop = vp.scrollTop;
+    const bodyHeight = Math.max(
+      ROW_HEIGHT_PX,
+      (vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight) - HEADER_HEIGHT_PX
+    );
+    const targetScrollTop = Math.max(0, this.rows.length * ROW_HEIGHT_PX - bodyHeight);
+    if (this.virtualScrollTop !== targetScrollTop) {
+      this.virtualScrollTop = targetScrollTop;
     }
+    if (vp) {
+      vp.scrollTop = Math.max(targetScrollTop, vp.scrollHeight);
+    }
+    void this.updateComplete.then(() => {
+      if (!this.pinnedToBottom) return;
+      const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+      if (latestVp) {
+        latestVp.scrollTop = latestVp.scrollHeight;
+        if (this.virtualScrollTop !== latestVp.scrollTop) {
+          this.virtualScrollTop = latestVp.scrollTop;
+        }
+      }
+    });
+  }
+
+  public scrollToBottom(): void {
+    this.pinnedToBottom = true;
+    this.applyScrollToBottom();
+  }
+
+  public scrollToSelectedRow(): void {
+    const idx = this.findSelectedRowIndex();
+    if (idx < 0) return;
+    this.pinnedToBottom = false;
+    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+    const bodyHeight = Math.max(
+      ROW_HEIGHT_PX,
+      (vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight) - HEADER_HEIGHT_PX
+    );
+    const centeredTop = Math.max(
+      0,
+      idx * ROW_HEIGHT_PX - Math.floor((bodyHeight - ROW_HEIGHT_PX) / 2)
+    );
+    this.virtualScrollTop = centeredTop;
+    if (vp) {
+      vp.scrollTop = centeredTop;
+    }
+    void this.updateComplete.then(() => {
+      const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+      if (latestVp) {
+        latestVp.scrollTop = centeredTop;
+      }
+    });
   }
 
   protected render() {

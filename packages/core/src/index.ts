@@ -142,7 +142,13 @@ export {
   type NetWorthSummary,
 } from './balances.js';
 
-export { computeAccountRegisterRows, type RegisterRow } from './register.js';
+export {
+  computeAccountRegisterRows,
+  summarizeTransactionForEntityView,
+  type RegisterRow,
+  type TransactionEntitySummary,
+  type TransactionSplitLink,
+} from './register.js';
 
 export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
 

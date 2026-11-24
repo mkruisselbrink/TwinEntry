@@ -6,10 +6,22 @@
  */
 
 import type { IsoDate } from './calendar.js';
-import type { LedgerState, ReconcileState } from './entities.js';
+import {
+  isCategoryAccountType,
+  type LedgerState,
+  type ReconcileState,
+  type Split,
+  type Transaction,
+} from './entities.js';
 import { getLedgerIndex } from './index-cache.js';
 import { formatAccountPath } from './lookup.js';
-import type { Rational } from './rational.js';
+import {
+  ZERO_RATIONAL,
+  isNegativeRational,
+  negRational,
+  sumRationals,
+  type Rational,
+} from './rational.js';
 
 export interface RegisterRow {
   readonly transactionId: string;
@@ -80,4 +92,188 @@ export function computeAccountRegisterRows(
   }
 
   return rows;
+}
+
+export interface TransactionSplitLink {
+  readonly splitId: string;
+  readonly accountId: string;
+  readonly label: string;
+  readonly isCategory: boolean;
+  readonly isTransfer: boolean;
+}
+
+export interface TransactionEntitySummary {
+  readonly transactionId: string;
+  readonly postDate: IsoDate;
+  readonly commodity: string;
+  readonly memo: string;
+  readonly amount: Rational;
+  readonly amountCommodity: string;
+  readonly accountLinks: readonly TransactionSplitLink[];
+  readonly categoryOrTransferLinks: readonly TransactionSplitLink[];
+}
+
+/**
+ * Summarizes a transaction's real Account(s) vs. Category / Transfer counterpart(s)
+ * independently of KMyMoney `<SPLITS>` ordering (`S0001` vs. `S0002`), preserving split
+ * IDs so UI tables (Payees, Tags, Search) can link directly to either the Account's
+ * ledger or the Category's ledger at that exact transaction.
+ */
+export function summarizeTransactionForEntityView(
+  state: LedgerState,
+  tx: Transaction,
+  filter?: { readonly payeeId?: string; readonly tagId?: string }
+): TransactionEntitySummary {
+  const splitMatchesFilter = (sp: Split): boolean => {
+    if (filter?.payeeId && sp.payeeId !== filter.payeeId) return false;
+    if (filter?.tagId && !sp.tagIds.includes(filter.tagId)) return false;
+    return true;
+  };
+
+  const nonCategorySplits: Split[] = [];
+  const categorySplits: Split[] = [];
+  for (const sp of tx.splits) {
+    const acct = state.accounts[sp.accountId];
+    if (acct && isCategoryAccountType(acct.type)) {
+      categorySplits.push(sp);
+    } else {
+      nonCategorySplits.push(sp);
+    }
+  }
+
+  const toLink = (
+    sp: Split,
+    isCategory: boolean,
+    isTransfer: boolean
+  ): TransactionSplitLink => {
+    const acct = state.accounts[sp.accountId];
+    const label = acct
+      ? isCategory
+        ? formatAccountPath(state.accounts, sp.accountId)
+        : acct.name
+      : sp.accountId;
+    return {
+      splitId: sp.id,
+      accountId: sp.accountId,
+      label,
+      isCategory,
+      isTransfer,
+    };
+  };
+
+  // Case 1: Standard or multi-split transaction involving >= 1 real account and >= 1 category
+  if (nonCategorySplits.length > 0 && categorySplits.length > 0) {
+    const matchingNonCat = filter ? nonCategorySplits.filter(splitMatchesFilter) : [];
+    const matchingCat = filter ? categorySplits.filter(splitMatchesFilter) : [];
+
+    // If only specific category splits match the Payee/Tag (e.g. per-split payee on a multi-split bill)
+    const scopedToSpecificCategories =
+      Boolean(filter?.payeeId || filter?.tagId) &&
+      matchingNonCat.length === 0 &&
+      matchingCat.length > 0;
+
+    const displayedAccounts =
+      matchingNonCat.length > 0 ? matchingNonCat : nonCategorySplits;
+    const nonConflictingCategories = filter?.payeeId
+      ? categorySplits.filter((s) => !s.payeeId || s.payeeId === filter.payeeId)
+      : categorySplits;
+    const displayedCategories = scopedToSpecificCategories
+      ? matchingCat
+      : nonConflictingCategories.length > 0
+        ? nonConflictingCategories
+        : categorySplits;
+
+    let amount: Rational;
+    let amountCommodity = tx.commodity;
+    if (scopedToSpecificCategories) {
+      amount = negRational(sumRationals(matchingCat.map((s) => s.value)));
+    } else if (displayedAccounts.length === 1) {
+      const singleAcct = state.accounts[displayedAccounts[0].accountId];
+      amount = displayedAccounts[0].shares;
+      amountCommodity = singleAcct?.currencyId ?? tx.commodity;
+    } else {
+      amount = sumRationals(displayedAccounts.map((s) => s.value));
+    }
+
+    const matchedMemo =
+      [...matchingCat, ...matchingNonCat].find((s) => Boolean(s.memo))?.memo ||
+      tx.memo ||
+      tx.splits.find((s) => Boolean(s.memo))?.memo ||
+      '';
+
+    return {
+      transactionId: tx.id,
+      postDate: tx.postDate,
+      commodity: tx.commodity,
+      memo: matchedMemo,
+      amount,
+      amountCommodity,
+      accountLinks: displayedAccounts.map((s) => toLink(s, false, false)),
+      categoryOrTransferLinks: displayedCategories.map((s) => toLink(s, true, false)),
+    };
+  }
+
+  // Case 2: Transfer between >= 2 non-category accounts (no income/expense category)
+  if (nonCategorySplits.length >= 2) {
+    const matchingNonCat = filter ? nonCategorySplits.filter(splitMatchesFilter) : [];
+    const primary =
+      matchingNonCat[0] ??
+      nonCategorySplits.find((s) => isNegativeRational(s.value)) ??
+      nonCategorySplits[0];
+    const primaryAcct = state.accounts[primary.accountId];
+    const counterparts = nonCategorySplits.filter((s) => s.id !== primary.id);
+    const matchedMemo =
+      primary.memo ||
+      tx.memo ||
+      counterparts.find((s) => Boolean(s.memo))?.memo ||
+      '';
+
+    return {
+      transactionId: tx.id,
+      postDate: tx.postDate,
+      commodity: tx.commodity,
+      memo: matchedMemo,
+      amount: primary.shares,
+      amountCommodity: primaryAcct?.currencyId ?? tx.commodity,
+      accountLinks: [toLink(primary, false, false)],
+      categoryOrTransferLinks: counterparts.map((s) => toLink(s, false, true)),
+    };
+  }
+
+  // Case 3: Single-split (e.g. stock split) or category-only reclassification
+  const fallbackPrimary =
+    (filter ? tx.splits.find(splitMatchesFilter) : undefined) ?? tx.splits[0];
+  if (!fallbackPrimary) {
+    return {
+      transactionId: tx.id,
+      postDate: tx.postDate,
+      commodity: tx.commodity,
+      memo: tx.memo ?? '',
+      amount: ZERO_RATIONAL,
+      amountCommodity: tx.commodity,
+      accountLinks: [],
+      categoryOrTransferLinks: [],
+    };
+  }
+  const primaryAcct = state.accounts[fallbackPrimary.accountId];
+  const primaryIsCat = Boolean(primaryAcct && isCategoryAccountType(primaryAcct.type));
+  const others = tx.splits.filter((s) => s.id !== fallbackPrimary.id);
+
+  return {
+    transactionId: tx.id,
+    postDate: tx.postDate,
+    commodity: tx.commodity,
+    memo: fallbackPrimary.memo || tx.memo || '',
+    amount: primaryIsCat ? negRational(fallbackPrimary.value) : fallbackPrimary.shares,
+    amountCommodity: primaryIsCat
+      ? tx.commodity
+      : (primaryAcct?.currencyId ?? tx.commodity),
+    accountLinks: primaryIsCat ? [] : [toLink(fallbackPrimary, false, false)],
+    categoryOrTransferLinks: primaryIsCat
+      ? [
+          toLink(fallbackPrimary, true, false),
+          ...others.map((s) => toLink(s, true, false)),
+        ]
+      : others.map((s) => toLink(s, false, true)),
+  };
 }

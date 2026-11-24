@@ -57,6 +57,8 @@ export interface LedgerFilterSpec {
   readonly startDate?: IsoDate;
   readonly endDate?: IsoDate;
   readonly globalAllAccounts?: boolean;
+  readonly focusTransactionId?: string;
+  readonly focusSplitId?: string;
 }
 
 export interface WorkspaceLayoutPrefs {
