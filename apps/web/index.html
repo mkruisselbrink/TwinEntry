@@ -4,14 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <script>
-      try {
-        const pref =
-          localStorage.getItem('te:color-scheme') ?? localStorage.getItem('color-scheme');
-        document.querySelector('meta[name="color-scheme"]').content =
-          pref === 'light' || pref === 'dark' ? pref : 'light dark';
-      } catch {}
-    </script>
+    <script src="/theme-init.js"></script>
     <meta
       name="description"
       content="Client-only double-entry personal finance ledger with lossless KMyMoney (.kmy) round-trip support."

@@ -11,6 +11,7 @@ export default defineConfig({
       cacheVersion: 'v1',
       staticPaths: [
         '/index.html',
+        '/theme-init.js',
         '/manifest.webmanifest',
         '/icons/icon.svg',
         '/screenshots/01-home-dashboard.png',
