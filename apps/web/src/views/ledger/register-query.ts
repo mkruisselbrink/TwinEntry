@@ -37,7 +37,11 @@ export function computeFilteredRegisterRows(
 
   if (options.searchAllAccounts) {
     const registerAccounts = Object.values(state.accounts).filter(
-      (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+      (a) =>
+        !isStandardRootAccountId(a.id) &&
+        !isCategoryAccountType(a.type) &&
+        a.type !== 'investment' &&
+        !a.closed
     );
     for (const acct of registerAccounts) {
       rows.push(...computeAccountRegisterRows(state, acct.id));

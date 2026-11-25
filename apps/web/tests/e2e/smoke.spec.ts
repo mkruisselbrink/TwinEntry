@@ -79,11 +79,43 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.gotoDemo('', 'investments', '2026-04-15');
 
     await expect(page.getByText('Vanguard Total Stock Market ETF').first()).toBeVisible();
+    await page.getByTestId('new-investment-tx-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('investment-tx-modal')).toBeVisible();
+
     await page.getByTestId('inv-shares-input').fill('5');
     await page.getByTestId('inv-price-input').fill('290.00');
+    await page.getByTestId('inv-memo-input').fill('April ETF purchase');
     await page.getByTestId('inv-submit-btn').click();
     await driver.waitForUiSettled();
     await expect(page.getByText('45.5')).toBeVisible(); // 40.5 + 5 shares of VTI
+
+    // Switching to Ledgers -> Vanguard Cash Settlement (A000004) shows the brokerage split & double-click opens Investment Transaction modal
+    await driver.navigate('ledgers');
+    await page
+      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      .selectOption('A000004');
+    await driver.waitForUiSettled();
+    const cashBuyRow = page.locator('tr.data-row', { hasText: 'April ETF purchase' });
+    await expect(cashBuyRow).toBeVisible();
+    await cashBuyRow.dblclick();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('investment-tx-modal')).toBeVisible();
+    await expect(page.getByTestId('inv-shares-input')).toHaveValue('5');
+    await page.getByTestId('inv-cancel-btn').click();
+    await driver.waitForUiSettled();
+
+    // Selecting parent Vanguard Taxable Portfolio (A000005) shows unified investment register and + New opens Investment Transaction modal
+    await page
+      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      .selectOption('A000005');
+    await driver.waitForUiSettled();
+    await expect(page.locator('tr.data-row', { hasText: 'VTI · Buy' }).first()).toBeVisible();
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('investment-tx-modal')).toBeVisible();
+    await page.getByTestId('inv-cancel-btn').click();
+    await driver.waitForUiSettled();
 
     // Prices / FX view
     await driver.navigate('prices');

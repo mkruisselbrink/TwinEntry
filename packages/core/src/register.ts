@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Chronological account register row projection built on `LedgerIndex.accountEntries`.
+ * Chronological account register row projection built on `LedgerIndex.accountEntries`,
+ * including unified KMyMoney Investment Portfolio registers aggregating child `stock`
+ * sub-account activity.
  */
 
 import type { IsoDate } from './calendar.js';
@@ -14,9 +16,18 @@ import {
   type Transaction,
 } from './entities.js';
 import { getLedgerIndex } from './index-cache.js';
-import { formatAccountPath } from './lookup.js';
+import { formatInvestmentActionLabel } from './investments-parse.js';
+import {
+  currencySpecForCommodity,
+  formatAccountPath,
+  smallestFractionForCommodity,
+} from './lookup.js';
 import {
   ZERO_RATIONAL,
+  absRational,
+  addRational,
+  formatDecimal,
+  formatMoney,
   isNegativeRational,
   negRational,
   sumRationals,
@@ -50,10 +61,146 @@ export interface RegisterRow {
   readonly runningBalance: Rational;
 }
 
+function buildInvestmentPortfolioRegisterRows(
+  state: LedgerState,
+  investmentAccountId: string
+): RegisterRow[] {
+  const index = getLedgerIndex(state);
+  const childStockAccounts = Object.values(state.accounts).filter(
+    (a) => a.parentId === investmentAccountId && a.type === 'stock'
+  );
+
+  const collected: Array<{ readonly transaction: Transaction; readonly split: Split }> = [];
+  for (const directEntry of index.accountEntries.get(investmentAccountId) ?? []) {
+    collected.push({
+      transaction: directEntry.transaction,
+      split: directEntry.split,
+    });
+  }
+  for (const stockAcct of childStockAccounts) {
+    for (const entry of index.accountEntries.get(stockAcct.id) ?? []) {
+      collected.push({
+        transaction: entry.transaction,
+        split: entry.split,
+      });
+    }
+  }
+
+  collected.sort((a, b) =>
+    a.transaction.postDate !== b.transaction.postDate
+      ? a.transaction.postDate.localeCompare(b.transaction.postDate)
+      : a.transaction.id !== b.transaction.id
+        ? a.transaction.id.localeCompare(b.transaction.id)
+        : a.split.id.localeCompare(b.split.id)
+  );
+
+  let runningCostBasis = ZERO_RATIONAL;
+  const rows: RegisterRow[] = [];
+
+  for (const { transaction: tx, split: sp } of collected) {
+    const stockAcct = state.accounts[sp.accountId];
+    const sec = stockAcct ? state.securities[stockAcct.currencyId] : undefined;
+    const ticker = sec?.symbol || stockAcct?.name || sp.accountId;
+    const actLabel = formatInvestmentActionLabel(sp.action, sp.shares);
+    const otherSplits = tx.splits.filter((other) => other.id !== sp.id);
+    const isMultiSplit = otherSplits.length > 1;
+    const counterSplit = otherSplits[0];
+    const counterSplits: RegisterCounterSplitLink[] = otherSplits.map((other) => {
+      const otherAcct = state.accounts[other.accountId];
+      const label = otherAcct
+        ? isCategoryAccountType(otherAcct.type)
+          ? formatAccountPath(state.accounts, other.accountId)
+          : otherAcct.name
+        : other.accountId;
+      return {
+        splitId: other.id,
+        accountId: other.accountId,
+        label,
+      };
+    });
+
+    const counterAccountLabel = isMultiSplit
+      ? `Split (${otherSplits.length} items)`
+      : counterSplit
+        ? formatAccountPath(state.accounts, counterSplit.accountId)
+        : sp.action === 'split-shares'
+          ? `Stock Split (${sp.shares.num}:${sp.shares.denom})`
+          : `${ticker} (${actLabel})`;
+
+    const resolvedPayeeId =
+      sp.payeeId || tx.splits.find((cand) => Boolean(cand.payeeId))?.payeeId || '';
+    const rawPayeeName = resolvedPayeeId
+      ? (state.payees[resolvedPayeeId]?.name ?? resolvedPayeeId)
+      : '';
+    const payeeName = rawPayeeName || `${ticker} · ${actLabel}`;
+
+    const txSpec = currencySpecForCommodity(state, tx.commodity);
+    const txSf = smallestFractionForCommodity(state, tx.commodity);
+    let tradeSummary = '';
+    if (sp.action === 'split-shares') {
+      tradeSummary = `${sp.shares.num}:${sp.shares.denom} split`;
+    } else if (sp.action === 'dividend' || sp.action === 'yield') {
+      const cashSplit = otherSplits.find(
+        (s) => !isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset')
+      );
+      if (cashSplit && cashSplit.value.num !== 0n) {
+        tradeSummary = `${actLabel} ${formatMoney(absRational(cashSplit.value), txSpec, txSf)}`;
+      }
+    } else if (sp.shares.num !== 0n) {
+      const shStr = formatDecimal(absRational(sp.shares), 4, { trimTrailingZeros: true });
+      const prStr =
+        sp.price && sp.price.num > 0n
+          ? ` @ ${formatMoney(sp.price, txSpec, txSf)}`
+          : '';
+      tradeSummary = `${shStr} sh${prStr}`;
+    }
+
+    const baseMemo = sp.memo || tx.memo || '';
+    const prefix = rawPayeeName ? `[${ticker} · ${actLabel}] ` : '';
+    const memo = [
+      prefix + tradeSummary,
+      baseMemo && baseMemo !== tradeSummary ? baseMemo : '',
+    ]
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(' — ');
+
+    runningCostBasis = addRational(runningCostBasis, sp.value);
+
+    rows.push({
+      transactionId: tx.id,
+      splitId: sp.id,
+      accountId: investmentAccountId,
+      postDate: tx.postDate,
+      number: sp.number ?? '',
+      payeeId: resolvedPayeeId,
+      payeeName,
+      counterAccountId: isMultiSplit ? '' : (counterSplit?.accountId ?? ''),
+      counterAccountLabel,
+      counterSplits,
+      isMultiSplit,
+      tagIds: sp.tagIds,
+      memo,
+      reconcileState: sp.reconcileState,
+      action: sp.action ?? '',
+      amount: sp.value,
+      valueInTxCurrency: sp.value,
+      runningBalance: runningCostBasis,
+    });
+  }
+
+  return rows;
+}
+
 export function computeAccountRegisterRows(
   state: LedgerState,
   accountId: string
 ): RegisterRow[] {
+  const acct = state.accounts[accountId];
+  if (acct?.type === 'investment') {
+    return buildInvestmentPortfolioRegisterRows(state, accountId);
+  }
+
   const entries = getLedgerIndex(state).accountEntries.get(accountId) ?? [];
   const rows: RegisterRow[] = [];
 
@@ -88,7 +235,9 @@ export function computeAccountRegisterRows(
       sp.payeeId || tx.splits.find((cand) => Boolean(cand.payeeId))?.payeeId || '';
     const payeeName = resolvedPayeeId
       ? (state.payees[resolvedPayeeId]?.name ?? resolvedPayeeId)
-      : '';
+      : acct?.type === 'stock'
+        ? formatInvestmentActionLabel(sp.action, sp.shares)
+        : '';
 
     rows.push({
       transactionId: tx.id,

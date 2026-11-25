@@ -20,6 +20,8 @@ import {
   formatDecimal,
   formatRational,
   getUpcomingScheduleOccurrences,
+  isInvestmentTransaction,
+  parseInvestmentTransaction,
   parseRational,
   rational,
   resolveAutoReportInterval,
@@ -712,5 +714,159 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     expect(resolveAutoReportInterval('2012-01-01', '2026-04-15', 'income-expense')).toBe('year');
     expect(resolveAutoReportInterval('2012-01-01', '2026-04-15', 'net-worth')).toBe('year');
     expect(resolveAutoReportInterval('2023-05-01', '2026-04-15', 'net-worth')).toBe('month');
+  });
+
+  it('projects unified investment portfolio registers and edits investment trades while preserving reconciled splits', () => {
+    let state = createEmptyLedgerState('USD', '2026-01-01');
+    state = applyLedgerCommand(state, {
+      type: 'upsert-security',
+      security: {
+        id: 'E000001',
+        name: 'Vanguard Total Stock ETF',
+        symbol: 'VTI',
+        type: 'stock',
+        tradingCurrency: 'USD',
+        smallestAccountFraction: 10000,
+        pricePrecision: 4,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000010',
+        name: 'Brokerage Cash',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000011',
+        name: 'Taxable Portfolio',
+        type: 'investment',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        brokerageAccountId: 'A000010',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000013',
+        name: 'Dividends',
+        type: 'income',
+        parentId: STANDARD_ACCOUNT_IDS.income,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000014',
+        name: 'Broker Commissions',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+
+    // Record Buy 10 VTI @ $250 + $4.95 commission
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000011',
+        securityId: 'E000001',
+        postDate: '2026-02-10',
+        action: 'buy',
+        brokerageAccountId: 'A000010',
+        feeCategoryId: 'A000014',
+        shares: rational(10, 1),
+        pricePerShare: rational(250, 1),
+        feeAmount: parseRational('4.95'),
+        memo: 'Initial lot',
+      },
+    });
+
+    const buyTxId = Object.keys(state.transactions)[0];
+    const buyTx = state.transactions[buyTxId];
+    expect(isInvestmentTransaction(state, buyTx)).toBe(true);
+
+    // Reconcile the brokerage split on A000010
+    const brokSplit = buyTx.splits.find((s) => s.accountId === 'A000010')!;
+    state = applyLedgerCommand(state, {
+      type: 'set-split-reconcile-state',
+      transactionId: buyTxId,
+      splitId: brokSplit.id,
+      reconcileState: 'reconciled',
+      reconcileDate: '2026-02-28',
+    });
+
+    // Parse & edit in-place -> brokerage split keeps its split ID and 'reconciled' state
+    const parsed = parseInvestmentTransaction(state, state.transactions[buyTxId]);
+    expect(parsed?.action).toBe('buy');
+    expect(parsed?.investmentAccountId).toBe('A000011');
+    expect(formatDecimal(parsed!.shares!, 0)).toBe('10');
+    expect(formatDecimal(parsed!.pricePerShare!, 2)).toBe('250.00');
+    expect(formatDecimal(parsed!.feeAmount!, 2)).toBe('4.95');
+
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        editingTransactionId: buyTxId,
+        investmentAccountId: parsed!.investmentAccountId,
+        securityId: parsed!.securityId,
+        postDate: parsed!.postDate,
+        action: 'buy',
+        brokerageAccountId: parsed!.brokerageAccountId,
+        feeCategoryId: parsed!.feeCategoryId,
+        shares: parsed!.shares,
+        pricePerShare: parsed!.pricePerShare,
+        feeAmount: parsed!.feeAmount,
+        memo: 'Initial lot (updated note)',
+      },
+    });
+
+    const updatedTx = state.transactions[buyTxId];
+    const updatedBrokSplit = updatedTx.splits.find((s) => s.accountId === 'A000010')!;
+    expect(updatedBrokSplit.id).toBe(brokSplit.id);
+    expect(updatedBrokSplit.reconcileState).toBe('reconciled');
+    expect(updatedTx.memo).toBe('Initial lot (updated note)');
+
+    // Record Cash Dividend of $35.00
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000011',
+        securityId: 'E000001',
+        postDate: '2026-03-25',
+        action: 'dividend',
+        brokerageAccountId: 'A000010',
+        incomeCategoryId: 'A000013',
+        dividendCashAmount: rational(35, 1),
+        memo: 'Q1 distribution',
+      },
+    });
+
+    // Parent 'investment' account register aggregates child 'stock' sub-account rows
+    const portfolioRows = computeAccountRegisterRows(state, 'A000011');
+    expect(portfolioRows).toHaveLength(2);
+    expect(portfolioRows[0].payeeName).toBe('VTI · Buy');
+    expect(portfolioRows[0].memo).toContain('10 sh @ $250.00');
+    expect(portfolioRows[1].payeeName).toBe('VTI · Dividend');
+    expect(portfolioRows[1].memo).toContain('Dividend $35.00');
   });
 });

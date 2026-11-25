@@ -17,6 +17,7 @@ import {
   currencySpecForCommodity,
   formatMoney,
   isCategoryAccountType,
+  isInvestmentTransaction,
   smallestFractionForCommodity,
   type Account,
   type IsoDate,
@@ -30,6 +31,8 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
+import './investments/te-investment-transaction-dialog.js';
+import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import {
   computeFilteredRegisterRows,
   type RegisterStatusFilter,
@@ -226,20 +229,48 @@ export class TeLedgerPane extends LitElement {
     });
   }
 
-  public openNewTransactionModal(): void {
-    const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
+  private get transactionForm(): TeTransactionEntryForm | null {
+    return this.renderRoot.querySelector<TeTransactionEntryForm>(
       'te-transaction-entry-form'
     );
-    form?.openNew();
+  }
+
+  private get investmentDialog(): TeInvestmentTransactionDialog | null {
+    return this.renderRoot.querySelector<TeInvestmentTransactionDialog>(
+      'te-investment-transaction-dialog'
+    );
+  }
+
+  public openNewTransactionModal(): void {
+    const acct = this.currentAccount;
+    if (acct?.type === 'investment') {
+      this.investmentDialog?.openNew({ investmentAccountId: acct.id });
+      return;
+    }
+    if (acct?.type === 'stock') {
+      this.investmentDialog?.openNew({
+        investmentAccountId: acct.parentId ?? undefined,
+        securityId: acct.currencyId,
+      });
+      return;
+    }
+    this.transactionForm?.openNew();
+  }
+
+  private openEditForTransaction(transactionId: string): void {
+    const tx = this.ledgerState?.transactions[transactionId];
+    if (!tx) return;
+    if (isInvestmentTransaction(this.ledgerState, tx)) {
+      this.investmentDialog?.openEdit(transactionId);
+      return;
+    }
+    this.transactionForm?.openEdit(transactionId);
   }
 
   private handleEditRow(row: RegisterRow): void {
     this.selectedTransactionId = row.transactionId;
     this.selectedSplitId = row.splitId;
-    const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
-      'te-transaction-entry-form'
-    );
-    form?.openEdit(row.transactionId);
+    this.openEditForTransaction(row.transactionId);
   }
 
   protected render() {
@@ -271,9 +302,12 @@ export class TeLedgerPane extends LitElement {
       includeClosed: acct.closed,
     });
 
-    const summary = computeAccountBalances(this.ledgerState);
+    const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
     const acctBal = summary.byAccount[acct.id];
+    const baseSpec = currencySpecForCommodity(this.ledgerState, summary.baseCurrencyId);
+    const baseSf = smallestFractionForCommodity(this.ledgerState, summary.baseCurrencyId);
     const isCategoryLedger = isCategoryAccountType(acct.type);
+    const isPortfolioContainer = acct.type === 'investment';
 
     const hasActiveDrilldown = Boolean(
       this.externalFilter.categoryId ||
@@ -379,20 +413,33 @@ export class TeLedgerPane extends LitElement {
         <div class="toolbar-spacer"></div>
 
         <span class="bal-summary">
-          <span class="cleared-part">
-            Cleared:
-            <strong class="te-num">
-              ${formatMoney(acctBal?.nativeCleared ?? ZERO_RATIONAL, ccySpec, sf)}
-            </strong>
-            ·
-          </span>
-          Balance:
-          <strong class="te-num">
-            ${formatMoney(acctBal?.nativeTotal ?? ZERO_RATIONAL, ccySpec, sf)}
-          </strong>
+          ${isPortfolioContainer
+            ? html`
+                Market Value:
+                <strong class="te-num">
+                  ${formatMoney(
+                    acctBal?.rollupBaseTotal ?? ZERO_RATIONAL,
+                    baseSpec,
+                    baseSf
+                  )}
+                </strong>
+              `
+            : html`
+                <span class="cleared-part">
+                  Cleared:
+                  <strong class="te-num">
+                    ${formatMoney(acctBal?.nativeCleared ?? ZERO_RATIONAL, ccySpec, sf)}
+                  </strong>
+                  ·
+                </span>
+                Balance:
+                <strong class="te-num">
+                  ${formatMoney(acctBal?.nativeTotal ?? ZERO_RATIONAL, ccySpec, sf)}
+                </strong>
+              `}
         </span>
 
-        ${!isCategoryLedger
+        ${!isCategoryLedger && !isPortfolioContainer
           ? html`
               <button
                 type="button"
@@ -418,10 +465,7 @@ export class TeLedgerPane extends LitElement {
           ?disabled=${!this.selectedTransactionId}
           @click=${() => {
             if (!this.selectedTransactionId) return;
-            const form = this.renderRoot.querySelector<TeTransactionEntryForm>(
-              'te-transaction-entry-form'
-            );
-            form?.openEdit(this.selectedTransactionId);
+            this.openEditForTransaction(this.selectedTransactionId);
           }}
         >
           Edit
@@ -502,6 +546,17 @@ export class TeLedgerPane extends LitElement {
         .account=${acct}
         .referenceDate=${this.referenceDate}
       ></te-transaction-entry-form>
+
+      <te-investment-transaction-dialog
+        .ledgerState=${this.ledgerState}
+        .defaultInvestmentAccountId=${acct.type === 'investment'
+          ? acct.id
+          : acct.type === 'stock' && acct.parentId
+            ? acct.parentId
+            : ''}
+        .preferredSecurityId=${acct.type === 'stock' ? acct.currencyId : ''}
+        .referenceDate=${this.referenceDate}
+      ></te-investment-transaction-dialog>
     `;
   }
 }

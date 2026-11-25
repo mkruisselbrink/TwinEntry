@@ -188,6 +188,16 @@ export {
 } from './investments.js';
 
 export {
+  classifyExistingInvestmentSplits,
+  formatInvestmentActionLabel,
+  isInvestmentSplitAction,
+  isInvestmentTransaction,
+  parseInvestmentTransaction,
+  type ExistingInvestmentSplitRoles,
+  type ParsedInvestmentTransaction,
+} from './investments-parse.js';
+
+export {
   buildPeriodBuckets,
   computeCategoryBreakdown,
   computeIncomeExpenseByPeriod,

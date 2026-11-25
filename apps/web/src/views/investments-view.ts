@@ -2,19 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Streamlined Investments & Securities workspace (`<te-investments-view>`).
+ * Streamlined Investments & Securities workspace (`<te-investments-view>`) paired with
+ * `<te-investment-transaction-dialog>` for creating and editing Buy, Sell, Dividend,
+ * Reinvest, Yield, and Stock Split transactions.
  */
 
 import {
   ZERO_RATIONAL,
+  absRational,
   addRational,
   computeAccountBalances,
   computeInvestmentHoldings,
   convertCommodityAmount,
   currencySpecForCommodity,
   formatDecimal,
+  formatInvestmentActionLabel,
   formatMoney,
   getLedgerIndex,
+  isCategoryAccountType,
   isNegativeRational,
   smallestFractionForCommodity,
   type IsoDate,
@@ -23,8 +28,9 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import './investments/te-investment-transaction-dialog.js';
+import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
-import './investments/te-trade-form.js';
 
 @customElement('te-investments-view')
 export class TeInvestmentsView extends LitElement {
@@ -136,6 +142,14 @@ export class TeInvestmentsView extends LitElement {
       tr:last-child td {
         border-bottom: none;
       }
+
+      tr.clickable-row {
+        cursor: pointer;
+      }
+
+      tr.clickable-row:hover td {
+        background: var(--_te-bg-hover);
+      }
     `,
   ];
 
@@ -153,6 +167,12 @@ export class TeInvestmentsView extends LitElement {
 
   @state()
   private showNewSecurity = false;
+
+  private get tradeDialog(): TeInvestmentTransactionDialog | null {
+    return this.renderRoot.querySelector<TeInvestmentTransactionDialog>(
+      'te-investment-transaction-dialog'
+    );
+  }
 
   protected willUpdate(): void {
     if (!this.ledgerState) return;
@@ -206,10 +226,19 @@ export class TeInvestmentsView extends LitElement {
       totalReturnBase = addRational(totalReturnBase, h.totalReturnBase);
     }
 
-    const stockSubIds = new Set(holdings.map((h) => h.stockAccountId));
+    const stockSubIds = new Set(
+      Object.values(this.ledgerState.accounts)
+        .filter(
+          (a) =>
+            a.type === 'stock' &&
+            (!this.selectedInvestmentAccountId ||
+              a.parentId === this.selectedInvestmentAccountId)
+        )
+        .map((a) => a.id)
+    );
     const { sortedTransactions } = getLedgerIndex(this.ledgerState);
     const recentInvTxs = [];
-    for (let i = sortedTransactions.length - 1; i >= 0 && recentInvTxs.length < 12; i--) {
+    for (let i = sortedTransactions.length - 1; i >= 0 && recentInvTxs.length < 15; i--) {
       const tx = sortedTransactions[i];
       if (tx.splits.some((s) => stockSubIds.has(s.accountId))) {
         recentInvTxs.push(tx);
@@ -243,16 +272,30 @@ export class TeInvestmentsView extends LitElement {
             </select>
           </div>
 
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            data-testid="new-security-btn"
-            @click=${() => {
-              this.showNewSecurity = !this.showNewSecurity;
-            }}
-          >
-            + New Security / ETF
-          </button>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              data-testid="new-security-btn"
+              @click=${() => {
+                this.showNewSecurity = !this.showNewSecurity;
+              }}
+            >
+              + New Security / ETF
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-primary te-btn-sm"
+              data-testid="new-investment-tx-btn"
+              @click=${() =>
+                this.tradeDialog?.openNew({
+                  investmentAccountId: this.selectedInvestmentAccountId,
+                  securityId: this.preferredSecurityId || undefined,
+                })}
+            >
+              + Record Investment Activity
+            </button>
+          </div>
         </div>
 
         ${this.showNewSecurity
@@ -312,6 +355,7 @@ export class TeInvestmentsView extends LitElement {
                 <th scope="col" class="te-num">Market Value</th>
                 <th scope="col" class="te-num">Unrealized Gain</th>
                 <th scope="col" class="te-num">Dividends</th>
+                <th scope="col" class="te-num">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -349,19 +393,25 @@ export class TeInvestmentsView extends LitElement {
                     <td class="te-num te-pos">
                       ${formatMoney(h.dividendsTrading, trSpec)}
                     </td>
+                    <td class="te-num">
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        @click=${() =>
+                          this.tradeDialog?.openNew({
+                            investmentAccountId: this.selectedInvestmentAccountId,
+                            securityId: h.securityId,
+                          })}
+                      >
+                        Trade…
+                      </button>
+                    </td>
                   </tr>
                 `;
               })}
             </tbody>
           </table>
         </section>
-
-        <te-trade-form
-          .ledgerState=${this.ledgerState}
-          .investmentAccountId=${this.selectedInvestmentAccountId}
-          .preferredSecurityId=${this.preferredSecurityId}
-          .referenceDate=${this.referenceDate}
-        ></te-trade-form>
 
         <section class="card">
           <div class="card-head">
@@ -372,10 +422,11 @@ export class TeInvestmentsView extends LitElement {
               <tr>
                 <th scope="col">Date</th>
                 <th scope="col">Security</th>
-                <th scope="col">Action</th>
+                <th scope="col">Activity</th>
                 <th scope="col" class="te-num">Shares</th>
-                <th scope="col" class="te-num">Value</th>
+                <th scope="col" class="te-num">Amount</th>
                 <th scope="col">Memo</th>
+                <th scope="col" class="te-num">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -383,17 +434,54 @@ export class TeInvestmentsView extends LitElement {
                 const sp = tx.splits.find((s) => stockSubIds.has(s.accountId))!;
                 const acct = this.ledgerState.accounts[sp.accountId];
                 const txSpec = currencySpecForCommodity(this.ledgerState, tx.commodity);
+                const isCashDiv = sp.action === 'dividend' || sp.action === 'yield';
+                const cashSplit = isCashDiv
+                  ? tx.splits.find(
+                      (s) =>
+                        s.id !== sp.id &&
+                        !isCategoryAccountType(
+                          this.ledgerState.accounts[s.accountId]?.type ?? 'asset'
+                        )
+                    )
+                  : undefined;
+                const displayVal = isCashDiv
+                  ? absRational(cashSplit?.value ?? ZERO_RATIONAL)
+                  : sp.value;
+
                 return html`
-                  <tr>
+                  <tr
+                    class="clickable-row"
+                    title="Double-click to edit investment transaction"
+                    @dblclick=${() => this.tradeDialog?.openEdit(tx.id)}
+                  >
                     <td>${tx.postDate}</td>
                     <td><strong>${acct?.name ?? sp.accountId}</strong></td>
-                    <td><span class="te-badge">${sp.action || 'trade'}</span></td>
-                    <td class="te-num">
-                      ${formatDecimal(sp.shares, 4, { trimTrailingZeros: true })}
+                    <td>
+                      <span class="te-badge">
+                        ${formatInvestmentActionLabel(sp.action, sp.shares)}
+                      </span>
                     </td>
-                    <td class="te-num">${formatMoney(sp.value, txSpec)}</td>
+                    <td class="te-num">
+                      ${isCashDiv
+                        ? '—'
+                        : formatDecimal(sp.shares, 4, { trimTrailingZeros: true })}
+                    </td>
+                    <td class="te-num">${formatMoney(displayVal, txSpec)}</td>
                     <td style="color:var(--_te-text-muted)">
                       ${sp.memo || tx.memo || '—'}
+                    </td>
+                    <td class="te-num">
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        data-testid="edit-inv-tx-btn-${tx.id}"
+                        @click=${(e: Event) => {
+                          e.stopPropagation();
+                          this.tradeDialog?.openEdit(tx.id);
+                        }}
+                      >
+                        Edit
+                      </button>
                     </td>
                   </tr>
                 `;
@@ -402,6 +490,13 @@ export class TeInvestmentsView extends LitElement {
           </table>
         </section>
       </div>
+
+      <te-investment-transaction-dialog
+        .ledgerState=${this.ledgerState}
+        .defaultInvestmentAccountId=${this.selectedInvestmentAccountId}
+        .preferredSecurityId=${this.preferredSecurityId}
+        .referenceDate=${this.referenceDate}
+      ></te-investment-transaction-dialog>
     `;
   }
 }
