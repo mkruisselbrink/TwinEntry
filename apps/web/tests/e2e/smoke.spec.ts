@@ -59,9 +59,17 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     expect(afterClickBox?.height).toBe(beforeClickBox?.height);
     await expect(page.getByTestId('edit-selected-tx-btn')).toBeEnabled();
 
-    // Reconcile statement
+    // Reconcile statement via KMyMoney-style setup modal (including statement bank interest)
     await page.getByTestId('start-reconcile-btn').click();
     await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconcile-setup-modal')).toBeVisible();
+    // Cleared balance before interest is $25,596.00; add $4.00 statement interest -> $25,600.00 ending balance
+    await page.getByTestId('reconcile-ending-input').fill('25600.00');
+    await page.getByTestId('reconcile-interest-amount-input').fill('4.00');
+    await page.getByTestId('reconcile-setup-continue-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconcile-setup-modal')).not.toBeVisible();
+    await expect(page.getByText('Bank statement interest')).toBeVisible();
     await expect(page.getByTestId('finish-reconcile-btn')).toBeEnabled();
     await page.getByTestId('finish-reconcile-btn').click();
     await driver.waitForUiSettled();

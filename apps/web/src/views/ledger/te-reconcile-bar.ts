@@ -2,29 +2,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Statement Reconciliation banner (`<te-reconcile-bar>`) computing cleared & reconciled
- * balances strictly as of `statementDate` with commodity-accurate decimal precision.
+ * Active Statement Reconciliation status banner (`<te-reconcile-bar>`) displayed above
+ * the account register after `<te-reconcile-setup-dialog>` locks in the statement date
+ * and target ending balance.
  */
 
 import {
   ZERO_RATIONAL,
   computeAccountBalances,
   currencySpecForCommodity,
-  decimalsForSmallestFraction,
-  formatDecimal,
   formatMoney,
   isValidIsoDate,
-  parseAmountExpression,
   quantizeRational,
   smallestFractionForCommodity,
   subRational,
   type Account,
   type IsoDate,
   type LedgerState,
+  type Rational,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 
 @customElement('te-reconcile-bar')
@@ -40,7 +39,7 @@ export class TeReconcileBar extends LitElement {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 12px;
+        gap: 10px 14px;
         padding: 8px 12px;
         background: var(--_te-warning-bg);
         border: 1px solid var(--_te-warning);
@@ -56,6 +55,13 @@ export class TeReconcileBar extends LitElement {
       .spacer {
         flex: 1;
       }
+
+      .hide-rec-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+      }
     `,
   ];
 
@@ -66,51 +72,22 @@ export class TeReconcileBar extends LitElement {
   public account!: Account;
 
   @property({ type: String })
-  public referenceDate: IsoDate = '';
+  public statementDate: IsoDate = '';
 
-  @state()
-  private statementDate: IsoDate = '';
+  @property({ attribute: false })
+  public endingBalance: Rational = ZERO_RATIONAL;
 
-  @state()
-  private statementEndingInput = '';
-
-  @state()
-  private endingTouchedByUser = false;
-
-  protected willUpdate(changed: PropertyValues<this>): void {
-    if (!this.ledgerState || !this.account) return;
-    if (!this.statementDate && this.referenceDate) {
-      this.statementDate = this.referenceDate;
-    }
-    if (
-      (changed.has('account') || changed.has('referenceDate')) &&
-      !this.endingTouchedByUser
-    ) {
-      this.prefillEndingForDate(this.statementDate || this.referenceDate);
-    }
-  }
-
-  private prefillEndingForDate(date: IsoDate): void {
-    if (!isValidIsoDate(date)) return;
-    const sf = smallestFractionForCommodity(this.ledgerState, this.account.currencyId);
-    const decimals = decimalsForSmallestFraction(sf);
-    const snap = computeAccountBalances(this.ledgerState, date);
-    const cleared = snap.byAccount[this.account.id]?.nativeCleared ?? ZERO_RATIONAL;
-    this.statementEndingInput = formatDecimal(cleared, decimals, {
-      groupThousands: false,
-    });
-  }
+  @property({ type: Boolean })
+  public hideReconciled = false;
 
   private handleFinish(): void {
     if (!isValidIsoDate(this.statementDate)) return;
-    const parsed = parseAmountExpression(this.statementEndingInput);
-    if (!parsed) return;
     const sf = smallestFractionForCommodity(this.ledgerState, this.account.currencyId);
     const outcome = emitLedgerCommand(this, {
       type: 'finish-reconciliation',
       accountId: this.account.id,
       statementDate: this.statementDate,
-      endingBalance: quantizeRational(parsed, sf),
+      endingBalance: quantizeRational(this.endingBalance, sf),
     });
     if (outcome.ok) {
       this.dispatchEvent(
@@ -120,78 +97,84 @@ export class TeReconcileBar extends LitElement {
   }
 
   protected render() {
-    if (!this.ledgerState || !this.account) return nothing;
+    if (!this.ledgerState || !this.account || !isValidIsoDate(this.statementDate)) {
+      return nothing;
+    }
     const ccy = this.account.currencyId;
     const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
 
-    const effectiveDate = isValidIsoDate(this.statementDate)
-      ? this.statementDate
-      : this.referenceDate;
-    const snap = computeAccountBalances(this.ledgerState, effectiveDate);
+    const snap = computeAccountBalances(this.ledgerState, this.statementDate);
     const acctBal = snap.byAccount[this.account.id];
     const startingReconciled = acctBal?.nativeReconciled ?? ZERO_RATIONAL;
     const clearedAsOfStmt = acctBal?.nativeCleared ?? ZERO_RATIONAL;
 
-    const parsedEnding = this.statementEndingInput.trim()
-      ? parseAmountExpression(this.statementEndingInput)
-      : null;
-    const targetEnding = parsedEnding ?? ZERO_RATIONAL;
+    const targetEnding = quantizeRational(this.endingBalance, sf);
     const reconcileDiff = subRational(targetEnding, clearedAsOfStmt);
-    const isBalanced =
-      parsedEnding !== null &&
-      isValidIsoDate(this.statementDate) &&
-      quantizeRational(reconcileDiff, sf).num === 0n;
+    const isBalanced = quantizeRational(reconcileDiff, sf).num === 0n;
 
     return html`
       <div
         class="reconcile-bar ${isBalanced ? 'balanced' : ''}"
         data-doc-region="reconcile-banner"
       >
-        <strong>Reconcile ${this.account.name}</strong>
-        <label>
-          Statement Date:
-          <input
-            type="date"
-            class="te-input"
-            .value=${this.statementDate}
-            @input=${(e: Event) => {
-              const nextDate = (e.currentTarget as HTMLInputElement).value;
-              this.statementDate = nextDate;
-              if (!this.endingTouchedByUser) {
-                this.prefillEndingForDate(nextDate);
-              }
-            }}
-          />
-        </label>
+        <strong>Reconciling ${this.account.name} (${this.statementDate})</strong>
+
         <span>
           Starting:
           <strong class="te-num">
             ${formatMoney(startingReconciled, ccySpec, sf)}
           </strong>
         </span>
-        <label>
-          Ending Balance (${ccy}):
-          <input
-            type="text"
-            class="te-input te-num"
-            style="width:110px"
-            data-testid="reconcile-ending-input"
-            .value=${this.statementEndingInput}
-            @input=${(e: Event) => {
-              this.endingTouchedByUser = true;
-              this.statementEndingInput = (e.currentTarget as HTMLInputElement).value;
-            }}
-          />
-        </label>
+
+        <span>
+          Statement Ending:
+          <strong class="te-num">${formatMoney(targetEnding, ccySpec, sf)}</strong>
+        </span>
+
         <span>
           Cleared:
           <strong class="te-num">${formatMoney(clearedAsOfStmt, ccySpec, sf)}</strong>
         </span>
+
         <span class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}">
           Difference: ${formatMoney(reconcileDiff, ccySpec, sf)}
         </span>
+
         <div class="spacer"></div>
+
+        <label class="hide-rec-toggle">
+          <input
+            type="checkbox"
+            .checked=${this.hideReconciled}
+            @change=${(e: Event) => {
+              this.dispatchEvent(
+                new CustomEvent('toggle-hide-reconciled', {
+                  detail: { checked: (e.currentTarget as HTMLInputElement).checked },
+                  bubbles: true,
+                  composed: true,
+                })
+              );
+            }}
+          />
+          Hide reconciled
+        </label>
+
+        <button
+          type="button"
+          class="te-btn te-btn-sm"
+          data-testid="edit-reconcile-setup-btn"
+          @click=${() =>
+            this.dispatchEvent(
+              new CustomEvent('edit-reconcile-setup', {
+                bubbles: true,
+                composed: true,
+              })
+            )}
+        >
+          Statement Info…
+        </button>
+
         <button
           type="button"
           class="te-btn te-btn-primary te-btn-sm"
@@ -201,15 +184,18 @@ export class TeReconcileBar extends LitElement {
         >
           Finish Reconciliation
         </button>
+
         <button
           type="button"
           class="te-btn te-btn-sm"
+          data-testid="cancel-reconcile-btn"
+          title="Exit reconciliation mode while keeping cleared (C) marks"
           @click=${() =>
             this.dispatchEvent(
               new CustomEvent('close-reconcile', { bubbles: true, composed: true })
             )}
         >
-          Cancel
+          Postpone
         </button>
       </div>
     `;

@@ -128,16 +128,19 @@ async function main(): Promise<void> {
       padding: 10,
     });
 
-    // Close modal and capture t03: Statement Reconciliation Banner
+    // Close modal, complete Reconciliation Setup modal, and capture t03: Statement Reconciliation Banner
     await page.getByTestId('entry-cancel-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('start-reconcile-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('reconcile-setup-continue-btn').click();
+    await driver.waitForUiSettled();
     await driver.captureScreenshot({
       path: path.join(tutImgDir, 't03-reconcile-banner.png'),
       region: 'reconcile-banner',
       padding: 10,
     });
-    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByTestId('cancel-reconcile-btn').click();
 
     // 03: 2-Pane Side-by-Side Split Ledger (Dark Theme)
     await driver.setColorScheme('dark');
