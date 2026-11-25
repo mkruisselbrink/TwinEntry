@@ -21,6 +21,11 @@ export default defineConfig({
   optimizeDeps: {
     entries: ['index.html'],
   },
+  server: {
+    watch: {
+      ignored: ['**/dist/**', '**/test-results/**', '**/playwright-report/**'],
+    },
+  },
   worker: {
     format: 'es',
   },

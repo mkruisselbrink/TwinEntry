@@ -28,6 +28,16 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import '../components/te-finnhub-settings-dialog.js';
+import type {
+  FinnhubKeySavedDetail,
+  TeFinnhubSettingsDialog,
+} from '../components/te-finnhub-settings-dialog.js';
+import { emitLedgerCommand } from '../state/command-event.js';
+import {
+  fetchFinnhubSecurityQuotes,
+  loadFinnhubApiKey,
+} from '../state/quote-provider.js';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
@@ -168,10 +178,61 @@ export class TeInvestmentsView extends LitElement {
   @state()
   private showNewSecurity = false;
 
+  @state()
+  private fetchingQuotes = false;
+
+  @state()
+  private quoteStatusMsg = '';
+
+  @state()
+  private quoteStatusTone: 'ok' | 'warn' = 'ok';
+
   private get tradeDialog(): TeInvestmentTransactionDialog | null {
     return this.renderRoot.querySelector<TeInvestmentTransactionDialog>(
       'te-investment-transaction-dialog'
     );
+  }
+
+  private get finnhubDialog(): TeFinnhubSettingsDialog | null {
+    return this.renderRoot.querySelector<TeFinnhubSettingsDialog>(
+      'te-finnhub-settings-dialog'
+    );
+  }
+
+  private async handleUpdateQuotes(explicitKey?: string): Promise<void> {
+    const apiKey = explicitKey ?? loadFinnhubApiKey();
+    if (!apiKey) {
+      this.finnhubDialog?.openModal();
+      return;
+    }
+
+    this.fetchingQuotes = true;
+    this.quoteStatusMsg = '';
+    try {
+      const outcome = await fetchFinnhubSecurityQuotes({
+        ledgerState: this.ledgerState,
+        apiKey,
+        fallbackDate: this.referenceDate,
+      });
+      if (!outcome.ok) {
+        this.quoteStatusTone = 'warn';
+        this.quoteStatusMsg = outcome.error;
+        return;
+      }
+      if (outcome.prices.length > 0) {
+        emitLedgerCommand(this, { type: 'import-prices', prices: outcome.prices });
+      }
+      this.quoteStatusTone = outcome.prices.length > 0 ? 'ok' : 'warn';
+      this.quoteStatusMsg =
+        outcome.prices.length > 0
+          ? `Updated ${outcome.prices.length} Finnhub quote(s) (${outcome.updatedSymbols.join(', ')}).`
+          : 'No matching security quotes returned.';
+    } catch (err) {
+      this.quoteStatusTone = 'warn';
+      this.quoteStatusMsg = `Quote fetch failed (${err instanceof Error ? err.message : String(err)}).`;
+    } finally {
+      this.fetchingQuotes = false;
+    }
   }
 
   protected willUpdate(): void {
@@ -276,6 +337,16 @@ export class TeInvestmentsView extends LitElement {
             <button
               type="button"
               class="te-btn te-btn-sm"
+              data-testid="inv-fetch-quotes-btn"
+              ?disabled=${this.fetchingQuotes}
+              title="Fetch latest market quotes from Finnhub"
+              @click=${() => void this.handleUpdateQuotes()}
+            >
+              ${this.fetchingQuotes ? 'Updating Quotes…' : 'Update Quotes'}
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
               data-testid="new-security-btn"
               @click=${() => {
                 this.showNewSecurity = !this.showNewSecurity;
@@ -297,6 +368,18 @@ export class TeInvestmentsView extends LitElement {
             </button>
           </div>
         </div>
+
+        ${this.quoteStatusMsg
+          ? html`<div
+              role="status"
+              class="te-badge ${this.quoteStatusTone === 'warn'
+                ? 'te-badge-warn'
+                : 'te-badge-ok'}"
+              style="align-self:start;padding:4px 10px"
+            >
+              ${this.quoteStatusMsg}
+            </div>`
+          : nothing}
 
         ${this.showNewSecurity
           ? html`
@@ -497,6 +580,14 @@ export class TeInvestmentsView extends LitElement {
         .preferredSecurityId=${this.preferredSecurityId}
         .referenceDate=${this.referenceDate}
       ></te-investment-transaction-dialog>
+
+      <te-finnhub-settings-dialog
+        @finnhub-key-saved=${(e: CustomEvent<FinnhubKeySavedDetail>) => {
+          if (e.detail.fetchNow) {
+            void this.handleUpdateQuotes(e.detail.apiKey);
+          }
+        }}
+      ></te-finnhub-settings-dialog>
     `;
   }
 }

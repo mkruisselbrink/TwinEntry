@@ -25,6 +25,15 @@ import {
   emitLedgerCommand,
   requestActionConfirmation,
 } from '../state/command-event.js';
+import '../components/te-finnhub-settings-dialog.js';
+import type {
+  FinnhubKeySavedDetail,
+  TeFinnhubSettingsDialog,
+} from '../components/te-finnhub-settings-dialog.js';
+import {
+  fetchFinnhubSecurityQuotes,
+  loadFinnhubApiKey,
+} from '../state/quote-provider.js';
 
 @customElement('te-prices-view')
 export class TePricesView extends LitElement {
@@ -142,6 +151,18 @@ export class TePricesView extends LitElement {
   @state()
   private statusMsg = '';
 
+  @state()
+  private statusTone: 'ok' | 'warn' = 'ok';
+
+  @state()
+  private fetchingQuotes = false;
+
+  private get finnhubDialog(): TeFinnhubSettingsDialog | null {
+    return this.renderRoot.querySelector<TeFinnhubSettingsDialog>(
+      'te-finnhub-settings-dialog'
+    );
+  }
+
   protected willUpdate(): void {
     if (!this.priceDate && this.referenceDate) {
       this.priceDate = this.referenceDate;
@@ -224,9 +245,51 @@ export class TePricesView extends LitElement {
       if (batch.length > 0) {
         emitLedgerCommand(this, { type: 'import-prices', prices: batch });
       }
+      this.statusTone = 'ok';
       this.statusMsg = `Fetched ${batch.length} public ECB currency rate(s) for ${date}.`;
     } catch (err) {
+      this.statusTone = 'warn';
       this.statusMsg = `ECB fetch unavailable offline (${err instanceof Error ? err.message : String(err)}).`;
+    }
+  }
+
+  private async handleFetchSecurityQuotes(explicitKey?: string): Promise<void> {
+    const apiKey = explicitKey ?? loadFinnhubApiKey();
+    if (!apiKey) {
+      this.finnhubDialog?.openModal();
+      return;
+    }
+
+    this.fetchingQuotes = true;
+    this.statusMsg = '';
+    try {
+      const outcome = await fetchFinnhubSecurityQuotes({
+        ledgerState: this.ledgerState,
+        apiKey,
+        fallbackDate: this.referenceDate,
+      });
+      if (!outcome.ok) {
+        this.statusTone = 'warn';
+        this.statusMsg = outcome.error;
+        return;
+      }
+      if (outcome.prices.length > 0) {
+        emitLedgerCommand(this, { type: 'import-prices', prices: outcome.prices });
+      }
+      this.statusTone = outcome.prices.length > 0 ? 'ok' : 'warn';
+      const skippedNote =
+        outcome.skippedSymbols.length > 0
+          ? ` (skipped unsupported/unquoted: ${outcome.skippedSymbols.join(', ')})`
+          : '';
+      this.statusMsg =
+        outcome.prices.length > 0
+          ? `Fetched ${outcome.prices.length} Finnhub quote(s): ${outcome.updatedSymbols.join(', ')}${skippedNote}.`
+          : `No active security quotes returned${skippedNote}.`;
+    } catch (err) {
+      this.statusTone = 'warn';
+      this.statusMsg = `Finnhub quote fetch failed (${err instanceof Error ? err.message : String(err)}).`;
+    } finally {
+      this.fetchingQuotes = false;
     }
   }
 
@@ -252,7 +315,7 @@ export class TePricesView extends LitElement {
       <div class="wrap" data-doc-region="prices-table">
         <div class="head-row">
           <h1 class="head-title">Commodity Prices & Foreign Exchange Rates</h1>
-          <div style="display:flex;gap:8px">
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button
               type="button"
               class="te-btn te-btn-sm"
@@ -265,7 +328,10 @@ export class TePricesView extends LitElement {
             <button
               type="button"
               class="te-btn te-btn-sm"
-              @click=${() => this.handleExtractImpliedRates()}
+              @click=${() => {
+                this.statusTone = 'ok';
+                this.handleExtractImpliedRates();
+              }}
             >
               Extract Implied Ledger Rates
             </button>
@@ -277,13 +343,34 @@ export class TePricesView extends LitElement {
             >
               Fetch Public ECB FX Rates
             </button>
+            <button
+              type="button"
+              class="te-btn te-btn-primary te-btn-sm"
+              data-testid="fetch-finnhub-quotes-btn"
+              ?disabled=${this.fetchingQuotes}
+              title="Fetch latest US stock & ETF quotes directly from Finnhub using your local API key"
+              @click=${() => void this.handleFetchSecurityQuotes()}
+            >
+              ${this.fetchingQuotes ? 'Fetching Quotes…' : 'Fetch Security Quotes'}
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              data-testid="finnhub-config-btn"
+              title="Configure or remove your local Finnhub API key"
+              @click=${() => this.finnhubDialog?.openModal()}
+            >
+              Finnhub Key…
+            </button>
           </div>
         </div>
 
         ${this.statusMsg
           ? html`<div
               role="status"
-              class="te-badge te-badge-ok"
+              class="te-badge ${this.statusTone === 'warn'
+                ? 'te-badge-warn'
+                : 'te-badge-ok'}"
               style="align-self:start;padding:4px 10px"
             >
               ${this.statusMsg}
@@ -449,6 +536,19 @@ export class TePricesView extends LitElement {
           </table>
         </section>
       </div>
+
+      <te-finnhub-settings-dialog
+        @finnhub-key-saved=${(e: CustomEvent<FinnhubKeySavedDetail>) => {
+          if (e.detail.fetchNow) {
+            void this.handleFetchSecurityQuotes(e.detail.apiKey);
+          } else {
+            this.statusTone = 'ok';
+            this.statusMsg = e.detail.apiKey
+              ? 'Saved Finnhub API key locally.'
+              : 'Removed saved Finnhub API key.';
+          }
+        }}
+      ></te-finnhub-settings-dialog>
     `;
   }
 }

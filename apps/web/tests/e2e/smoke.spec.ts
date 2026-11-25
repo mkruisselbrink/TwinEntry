@@ -117,8 +117,33 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByTestId('inv-cancel-btn').click();
     await driver.waitForUiSettled();
 
-    // Prices / FX view
+    // Prices / FX view + Finnhub API key setup & one-click quote fetch (mocked simple GET)
+    await page.route('https://finnhub.io/api/v1/quote*', async (route) => {
+      const reqUrl = new URL(route.request().url());
+      const sym = reqUrl.searchParams.get('symbol');
+      const quotes: Record<string, number> = { VTI: 298.5, VXUS: 66.25 };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: { 'access-control-allow-origin': '*' },
+        body: JSON.stringify({
+          c: quotes[sym ?? ''] ?? 0,
+          pc: quotes[sym ?? ''] ?? 0,
+          t: 1776211200,
+        }),
+      });
+    });
+
     await driver.navigate('prices');
+    await page.getByTestId('fetch-finnhub-quotes-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('finnhub-settings-modal')).toBeVisible();
+    await page.getByTestId('finnhub-api-key-input').fill('demo_finnhub_token');
+    await page.getByTestId('finnhub-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('298.5000')).toBeVisible();
+    await expect(page.getByText('66.2500')).toBeVisible();
+
     await page.getByTestId('price-rate-input').fill('1.1200');
     await page.getByTestId('price-save-btn').click();
     await driver.waitForUiSettled();

@@ -17,4 +17,5 @@ App-specific storage contracts, URL routing rules, component architecture, and E
 - **`localStorage` Keys:**
   - `'twin-entry:workspace:v1'` (non-sensitive UI layout state: open account tabs, split-pane account ID, collapsed nav rail)
   - `'te:color-scheme'` (`'light'` | `'dark'`; removed when `'system'`)
+  - `'twin-entry:finnhub-api-key'` (optional user-supplied Finnhub API key for client-side quote updates; never written into `.kmy` exports)
 - **`IndexedDB` Database:** `'twin-entry-db'` (`version: 1`, stores: `'sessions'`, `'file-handles'`).
