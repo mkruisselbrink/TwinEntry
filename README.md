@@ -41,7 +41,7 @@ npm run verify:kmy -- /path/to/finances.kmy
 ## Documentation
 
 - **End-User Reference & Tutorials:**
-  - [TwinEntry End-User Reference Guide](apps/web/docs/user-guide.md)
+  - [TwinEntry End-User Reference Guide](app/docs/user-guide.md)
   - [Step-by-Step Tutorial Series (`docs/tutorials/`)](docs/tutorials/README.md)
 - **Developer Architecture:**
   - [01. Monorepo & Package Boundaries](docs/architecture/01-monorepo-and-packages.md)
@@ -49,4 +49,4 @@ npm run verify:kmy -- /path/to/finances.kmy
   - [03. Command-Sourced Store & Pluggable Sync Backends](docs/architecture/03-command-store-and-sync-backends.md)
   - [04. Light/Dark Design Tokens, Virtualized Register & Overlays](docs/architecture/04-ui-tokens-and-virtual-ledger.md)
 - **Agent Operational Rules:**
-  - [AGENTS.md](AGENTS.md) and [apps/web/AGENTS.md](apps/web/AGENTS.md)
+  - [AGENTS.md](AGENTS.md) and [app/AGENTS.md](app/AGENTS.md)

@@ -7,7 +7,7 @@ Operational rules and invariants for coding agents working in `TwinEntry`. Read 
 - **Typecheck all workspaces, tools & docs:** `npm run typecheck`
 - **Run all unit, integration & docs-integrity tests:** `npm test`
 - **Run a single workspace project's tests:** `npx vitest run --project <name>` (`@twinentry/core`, `@twinentry/kmy`, `@twinentry/state`, `@twinentry/pwa`, `@twinentry/ui`, `@twinentry/charts`, `twin-entry-web`, `docs`)
-- **Build production PWA bundle (`apps/web/dist/`):** `npm run build`
+- **Build production PWA bundle (`app/dist/`):** `npm run build`
 - **Run Playwright E2E suites:** `npm run test:e2e` (`http://localhost:5173`)
 - **Verify lossless `.kmy` round-tripping locally:** `npm run verify:kmy -- <path-to-file.kmy>`
 - **Regenerate all Retina documentation & PWA screenshots:** `npm run docs:screenshots`
@@ -24,8 +24,8 @@ Imports must flow strictly top-down with **zero circular dependencies** and **`l
 2. **Browser Rendering & UI Layer (`lit` dependency):**
    - `@twinentry/ui` (depends on `lit`, `@twinentry/core`)
    - `@twinentry/charts` (depends on `lit`, `@twinentry/core`, `@twinentry/ui`)
-3. **Applications & Tooling (`apps/web`, `tools/`, `docs/`):**
-   - Never import from `apps/*`, `tools/*`, or `docs/*` back into `packages/*`.
+3. **Applications & Tooling (`app/`, `tools/`, `docs/`):**
+   - Never import from `app/`, `tools/*`, or `docs/*` back into `packages/*`.
 
 ## Core Accounting, Sync & UI Guardrails
 

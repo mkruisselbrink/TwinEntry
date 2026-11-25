@@ -5,5 +5,5 @@
     "types": ["node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["./**/*.ts", "../apps/web/src/vite-env.d.ts"]
+  "include": ["./**/*.ts", "../app/src/vite-env.d.ts"]
 }

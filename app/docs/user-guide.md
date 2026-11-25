@@ -2,7 +2,7 @@
 
 **TwinEntry** is a local-first, double-entry personal finance application for the browser with lossless **KMyMoney (`.kmy` / `.xml`)** compatibility. Your financial data stays on your device (`IndexedDB` and your local `.kmy` file) with zero required cloud accounts or servers.
 
-> **Looking for hands-on workflows?** See the **[Step-by-Step Tutorial Series](../../../docs/tutorials/README.md)** for KMyMoney coexistence, daily split entry, statement reconciliation, recurring bills & loans, investments, and drilldown reporting.
+> **Looking for hands-on workflows?** See the **[Step-by-Step Tutorial Series](../../docs/tutorials/README.md)** for KMyMoney coexistence, daily split entry, statement reconciliation, recurring bills & loans, investments, and drilldown reporting.
 
 ![TwinEntry Home Dashboard (Light Theme)](./images/01-home-dashboard-light.png)
 

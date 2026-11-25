@@ -6,7 +6,7 @@
 
 ## 1. Dual Light & Dark Color-Scheme Architecture
 
-1. **Zero-FOUC Initialization (`apps/web/index.html` + `apps/web/public/theme-init.js`):** Declares `<meta name="color-scheme" content="light dark">` followed immediately by a synchronous `<script src="/theme-init.js">` (compatible with `script-src 'self'` CSP without `'unsafe-inline'`) restoring any user-selected `'light'` or `'dark'` override from `localStorage` (`'te:color-scheme'`).
+1. **Zero-FOUC Initialization (`app/index.html` + `app/public/theme-init.js`):** Declares `<meta name="color-scheme" content="light dark">` followed immediately by a synchronous `<script src="/theme-init.js">` (compatible with `script-src 'self'` CSP without `'unsafe-inline'`) restoring any user-selected `'light'` or `'dark'` override from `localStorage` (`'te:color-scheme'`).
 2. **CSS Cascade Synchronization:** `:root` maps `<meta name="color-scheme">` overrides via `:has(> head > meta[name="color-scheme"][content="dark"])` and `content="light"`, defaulting cleanly to OS `prefers-color-scheme` when unset (`'system'`).
 3. **Shadow-DOM Token Boundary (`teTokensCss`):** Components expose public `--te-*` custom properties without seeding them on `:host`, binding private `--_te-*` aliases backed by `light-dark()` (including WCAG AA `--_te-accent` / `--_te-accent-fg` pairs) so ancestor theme overrides cross every shadow root cleanly without Chromium-only `:host-context()`.
 4. **Tabular Numerals & Control Inheritance:** All monetary columns apply `font-variant-numeric: tabular-nums`, and native `<button>`, `<input>`, `<select>`, and `<textarea>` elements inside Shadow DOM declare `font: inherit; color: inherit`.

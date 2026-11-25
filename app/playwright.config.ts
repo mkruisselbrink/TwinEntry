@@ -3,6 +3,9 @@
 
 import { defineConfig, devices } from '@playwright/test';
 
+const E2E_PORT = Number(process.env.TE_E2E_PORT || 5173);
+const BASE_URL = `http://localhost:${E2E_PORT}`;
+
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
@@ -11,7 +14,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: BASE_URL,
     actionTimeout: 6000,
     trace: 'retain-on-failure',
   },
@@ -22,8 +25,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `"${process.execPath}" ../../node_modules/.bin/vite --port 5173`,
-    url: 'http://localhost:5173',
+    command: `"${process.execPath}" ../node_modules/.bin/vite --port ${E2E_PORT} --strictPort`,
+    url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 30000,
   },

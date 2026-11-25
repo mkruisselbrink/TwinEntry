@@ -10,7 +10,7 @@ Dependencies flow strictly downward with zero circular references:
 
 ```mermaid
 graph TD
-  WEB["apps/web — TwinEntry PWA Shell, Home Dash & Views"]
+  WEB["app — TwinEntry PWA Shell, Home Dash & Views"]
   CLI["tools/verify-kmy.ts — Local Node Round-Trip Verifier"]
   DOCS["docs/ — Architecture, Tutorials, Integrity Suite & Screenshot Generator"]
 

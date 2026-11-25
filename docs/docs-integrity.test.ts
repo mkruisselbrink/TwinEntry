@@ -108,7 +108,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
   const allMarkdownFiles = collectFiles(REPO_ROOT, '.md', IGNORE_DIRS);
   const docRoots = [
     path.join(REPO_ROOT, 'docs'),
-    path.join(REPO_ROOT, 'apps/web/docs'),
+    path.join(REPO_ROOT, 'app/docs'),
   ];
   const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'] as const;
 
@@ -209,7 +209,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     const pkgFiles = [
       path.join(REPO_ROOT, 'package.json'),
       ...collectFiles(path.join(REPO_ROOT, 'packages'), 'package.json', IGNORE_DIRS),
-      ...collectFiles(path.join(REPO_ROOT, 'apps'), 'package.json', IGNORE_DIRS),
+      path.join(REPO_ROOT, 'app/package.json'),
     ];
 
     const disallowed: string[] = [];

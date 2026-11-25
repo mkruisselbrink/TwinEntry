@@ -1,4 +1,4 @@
-# AGENTS.md — `apps/web` (`twin-entry-web`)
+# AGENTS.md — `app` (`twin-entry-web`)
 
 App-specific storage contracts, URL routing rules, component architecture, and E2E/screenshot invariants for the TwinEntry web application.
 

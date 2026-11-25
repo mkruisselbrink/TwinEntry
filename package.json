@@ -6,12 +6,12 @@
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "app"
   ],
   "scripts": {
     "dev": "npm --workspace twin-entry-web run dev",
     "preview": "npm --workspace twin-entry-web run preview",
-    "typecheck": "npm --workspaces --if-present run typecheck && tsc --noEmit -p apps/web/tests/e2e/tsconfig.json && tsc --noEmit -p docs/tsconfig.json && tsc --noEmit -p tools/tsconfig.json",
+    "typecheck": "npm --workspaces --if-present run typecheck && tsc --noEmit -p app/tests/e2e/tsconfig.json && tsc --noEmit -p docs/tsconfig.json && tsc --noEmit -p tools/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "build": "npm --workspace twin-entry-web run build",

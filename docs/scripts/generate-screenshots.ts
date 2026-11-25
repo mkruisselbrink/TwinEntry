@@ -13,7 +13,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
-import { TwinEntryPageDriver } from '../../apps/web/tests/e2e/te-page-driver.ts';
+import { TwinEntryPageDriver } from '../../app/tests/e2e/te-page-driver.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const PREVIEW_PORT = Number(process.env.TE_SCREENSHOT_PORT || 5375);
@@ -24,7 +24,7 @@ function startPreviewServer(port: number): Promise<ChildProcess> {
     process.execPath,
     [viteBin, 'preview', '--port', String(port), '--strictPort'],
     {
-      cwd: path.join(REPO_ROOT, 'apps/web'),
+      cwd: path.join(REPO_ROOT, 'app'),
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
@@ -62,9 +62,9 @@ function resetDirPngs(dir: string): void {
 }
 
 async function main(): Promise<void> {
-  const guideImgDir = path.join(REPO_ROOT, 'apps/web/docs/images');
+  const guideImgDir = path.join(REPO_ROOT, 'app/docs/images');
   const tutImgDir = path.join(REPO_ROOT, 'docs/tutorials/images');
-  const pwaShotDir = path.join(REPO_ROOT, 'apps/web/public/screenshots');
+  const pwaShotDir = path.join(REPO_ROOT, 'app/public/screenshots');
 
   resetDirPngs(guideImgDir);
   resetDirPngs(tutImgDir);
