@@ -248,6 +248,27 @@ export class TeVirtualLedger extends LitElement {
         color: var(--_te-positive);
       }
 
+      .rec-divider-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .rec-divider-link {
+        padding: 0;
+        border: none;
+        background: transparent;
+        font: inherit;
+        font-weight: 600;
+        color: var(--_te-accent);
+        cursor: pointer;
+      }
+
+      .rec-divider-link:hover {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
       @container (width < 760px) {
         .col-num,
         .col-memo {
@@ -629,15 +650,35 @@ export class TeVirtualLedger extends LitElement {
                                 <span class="rec-divider-badge">
                                   ✓ Reconciled ${item.statementDate}
                                 </span>
-                                <span class="te-num">
-                                  Statement Balance:
-                                  <strong>
-                                    ${formatMoney(
-                                      item.endingBalance,
-                                      ccyTarget,
-                                      this.smallestFraction
-                                    )}
-                                  </strong>
+                                <span class="rec-divider-right">
+                                  <span class="te-num">
+                                    Statement Balance:
+                                    <strong>
+                                      ${formatMoney(
+                                        item.endingBalance,
+                                        ccyTarget,
+                                        this.smallestFraction
+                                      )}
+                                    </strong>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    class="rec-divider-link"
+                                    data-testid="reconcile-divider-report-btn-${item.statementDate}"
+                                    title="Open reconciliation report for ${item.statementDate}"
+                                    @click=${(e: Event) => {
+                                      e.stopPropagation();
+                                      this.dispatchEvent(
+                                        new CustomEvent('select-reconcile-divider', {
+                                          detail: { statementDate: item.statementDate },
+                                          bubbles: true,
+                                          composed: true,
+                                        })
+                                      );
+                                    }}
+                                  >
+                                    Report →
+                                  </button>
                                 </span>
                               </span>
                             </td>

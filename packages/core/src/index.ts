@@ -167,6 +167,12 @@ export {
   type ReconcileStatementFilterTarget,
 } from './reconciliation.js';
 
+export {
+  computeReconciliationReport,
+  type ReconciliationReportLineItem,
+  type ReconciliationStatementReport,
+} from './reconciliation-report.js';
+
 export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
 
 export {

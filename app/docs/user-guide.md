@@ -53,4 +53,4 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 - Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, or opt-in public ECB FX rate lookup.
 
 ### Reports & Charts
-- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, and **Investment Performance**. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.
+- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.

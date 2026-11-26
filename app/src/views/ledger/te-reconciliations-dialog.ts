@@ -171,6 +171,20 @@ export class TeReconciliationsDialog extends LitElement {
     );
   }
 
+  private handleOpenReport(acct: Account, statementDate: string): void {
+    this.closeModal();
+    this.dispatchEvent(
+      new CustomEvent('open-reconciliation-report', {
+        detail: {
+          accountId: acct.id,
+          statementDate,
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   private handleDeleteLatest(acct: Account, entry: AccountReconciliationEntry): void {
     const ccySpec = currencySpecForCommodity(this.ledgerState, acct.currencyId);
     const sf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
@@ -222,9 +236,10 @@ export class TeReconciliationsDialog extends LitElement {
       >
         <div class="dlg-form">
           <div class="hint-box">
-            Click a statement to view its reconciled splits in the ledger. Reconciliations
-            are reverted in reverse chronological order: deleting the latest reconciliation
-            returns its <strong>R</strong> splits to <strong>Cleared (C)</strong>.
+            Click a statement date (or <strong>Report</strong>) to open its full
+            Reconciliation Statement Report, or <strong>View Splits</strong> to filter the
+            ledger. Deleting the latest reconciliation returns its <strong>R</strong>
+            splits to <strong>Cleared (C)</strong>.
           </div>
 
           ${entries.length === 0
@@ -260,9 +275,16 @@ export class TeReconciliationsDialog extends LitElement {
                               <button
                                 type="button"
                                 class="stmt-link"
-                                data-testid="filter-reconciliation-btn-${entry.filterToken}"
-                                ?disabled=${entry.reconciledSplitCount === 0}
-                                @click=${() => this.handleViewSplits(acct, entry)}
+                                data-testid="reconciliation-date-link-${entry.filterToken}"
+                                ?disabled=${!entry.statementDate &&
+                                entry.reconciledSplitCount === 0}
+                                @click=${() => {
+                                  if (entry.statementDate) {
+                                    this.handleOpenReport(acct, entry.statementDate);
+                                  } else {
+                                    this.handleViewSplits(acct, entry);
+                                  }
+                                }}
                               >
                                 ${dateLabel}
                               </button>
@@ -294,9 +316,26 @@ export class TeReconciliationsDialog extends LitElement {
                               <div
                                 style="display:inline-flex;align-items:center;gap:6px"
                               >
+                                ${entry.statementDate
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        class="te-btn te-btn-sm"
+                                        data-testid="open-reconciliation-report-btn-${entry.statementDate}"
+                                        @click=${() =>
+                                          this.handleOpenReport(
+                                            acct,
+                                            entry.statementDate!
+                                          )}
+                                      >
+                                        Report
+                                      </button>
+                                    `
+                                  : nothing}
                                 <button
                                   type="button"
                                   class="te-btn te-btn-sm"
+                                  data-testid="filter-reconciliation-btn-${entry.filterToken}"
                                   ?disabled=${entry.reconciledSplitCount === 0}
                                   @click=${() => this.handleViewSplits(acct, entry)}
                                 >

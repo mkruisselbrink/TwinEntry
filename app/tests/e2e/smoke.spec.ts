@@ -100,6 +100,18 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByText('Midweek groceries')).toBeVisible();
 
+    // Clicking Report -> on the inline statement divider opens the Reconciliation Statement Report in Reports
+    await page.getByTestId('reconcile-divider-report-btn-2026-04-15').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconciliation-report-sheet')).toBeVisible();
+    await expect(page.getByTestId('rec-report-beginning-bal')).toContainText('$20,931.40');
+    await expect(page.getByTestId('rec-report-ending-bal')).toContainText('$25,600.00');
+    await expect(
+      page.getByTestId('rec-report-uncleared-disbursements')
+    ).toContainText('Midweek groceries');
+
+    await driver.navigate('ledgers');
+
     // Toggle 2-pane split ledger
     await page.getByTestId('split-pane-btn').click();
     await driver.waitForUiSettled();

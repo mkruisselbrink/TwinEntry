@@ -335,7 +335,8 @@ export type ReportKind =
   | 'category-breakdown'
   | 'payee-summary'
   | 'tag-summary'
-  | 'investment-worth';
+  | 'investment-worth'
+  | 'reconciliation';
 
 export type ReportInterval = 'month' | 'quarter' | 'year';
 

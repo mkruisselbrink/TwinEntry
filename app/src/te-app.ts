@@ -67,6 +67,7 @@ import './views/ledger-pane.js';
 import type { TeLedgerPane } from './views/ledger-pane.js';
 import './views/prices-view.js';
 import './views/reports-view.js';
+import type { ReconciliationReportTarget } from './views/reports-view.js';
 import './views/schedules-view.js';
 
 @customElement('te-app')
@@ -106,6 +107,22 @@ export class TeApp extends LitElement {
 
       .split-ledgers > *:first-child {
         border-inline-end: 1px solid var(--_te-border-strong);
+      }
+
+      @media print {
+        :host {
+          height: auto;
+          overflow: visible;
+          background: #ffffff;
+        }
+        te-topbar,
+        te-nav-rail,
+        te-toast {
+          display: none !important;
+        }
+        main.workspace {
+          overflow: visible;
+        }
       }
     `,
   ];
@@ -171,6 +188,11 @@ export class TeApp extends LitElement {
 
   @state()
   private focusedPayeeId = '';
+
+  @state()
+  private reconciliationReportTarget?: ReconciliationReportTarget;
+
+  private recReportSeq = 0;
 
   @state()
   private swUpdateReady = false;
@@ -245,6 +267,10 @@ export class TeApp extends LitElement {
     window.addEventListener('storage', this.handleCrossTabStorage);
     this.addEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
     this.addEventListener('request-confirm', this.handleRequestConfirm as EventListener);
+    this.addEventListener(
+      'open-reconciliation-report',
+      this.handleOpenReconciliationReport as EventListener
+    );
   }
 
   public disconnectedCallback(): void {
@@ -262,6 +288,10 @@ export class TeApp extends LitElement {
     this.removeEventListener(
       'request-confirm',
       this.handleRequestConfirm as EventListener
+    );
+    this.removeEventListener(
+      'open-reconciliation-report',
+      this.handleOpenReconciliationReport as EventListener
     );
   }
 
@@ -323,6 +353,18 @@ export class TeApp extends LitElement {
   private handleRequestConfirm = (ev: CustomEvent<ConfirmActionRequest>): void => {
     ev.stopPropagation();
     this.confirmRequest = ev.detail;
+  };
+
+  private handleOpenReconciliationReport = (
+    ev: CustomEvent<{ accountId: string; statementDate: IsoDate }>
+  ): void => {
+    ev.stopPropagation();
+    this.reconciliationReportTarget = {
+      accountId: ev.detail.accountId,
+      statementDate: ev.detail.statementDate,
+      seq: ++this.recReportSeq,
+    };
+    this.navigateTo('reports');
   };
 
   private executeCommand(command: LedgerCommand): boolean {
@@ -738,9 +780,24 @@ export class TeApp extends LitElement {
           <te-reports-view
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
+            .reconciliationTarget=${this.reconciliationReportTarget}
             @report-drilldown=${(e: CustomEvent<LedgerFilterSpec>) => {
               this.drilldownFilter = e.detail;
               this.navigateTo('ledgers', this.prefs.activeAccountId, false);
+            }}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+            @filter-account-reconciliation=${(
+              e: CustomEvent<{
+                accountId: string;
+                filterToken: LedgerFilterSpec['reconcileStatementFilter'];
+              }>
+            ) => {
+              this.drilldownFilter = {
+                reconcileStatementFilter: e.detail.filterToken,
+              };
+              this.navigateTo('ledgers', e.detail.accountId, false);
             }}
           ></te-reports-view>
         `;

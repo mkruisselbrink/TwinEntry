@@ -40,6 +40,13 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
+import './reports/te-reconciliation-report.js';
+
+export interface ReconciliationReportTarget {
+  readonly accountId: string;
+  readonly statementDate: IsoDate;
+  readonly seq: number;
+}
 
 type RangePresetId =
   | 'this-month'
@@ -217,6 +224,18 @@ export class TeReportsView extends LitElement {
       tr:last-child td {
         border-bottom: none;
       }
+
+      @media print {
+        :host {
+          height: auto;
+          overflow: visible;
+          padding: 0;
+        }
+        .preset-bar,
+        .period-panel {
+          display: none !important;
+        }
+      }
     `,
   ];
 
@@ -225,6 +244,9 @@ export class TeReportsView extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
+
+  @property({ attribute: false })
+  public reconciliationTarget?: ReconciliationReportTarget;
 
   @state()
   private reportKind: ReportKind = 'income-expense';
@@ -251,6 +273,9 @@ export class TeReportsView extends LitElement {
   private intervalChoice: 'auto' | ReportInterval = 'auto';
 
   protected willUpdate(changed: PropertyValues): void {
+    if (changed.has('reconciliationTarget') && this.reconciliationTarget) {
+      this.reportKind = 'reconciliation';
+    }
     if (!this.fiscalMonthInitialized && this.ledgerState) {
       this.fiscalStartMonth = readInitialFiscalMonth(this.ledgerState);
       this.fiscalMonthInitialized = true;
@@ -768,6 +793,7 @@ export class TeReportsView extends LitElement {
       { id: 'payee-summary', label: 'Transactions by Payee' },
       { id: 'tag-summary', label: 'Transactions by Tag' },
       { id: 'investment-worth', label: 'Investment Performance' },
+      { id: 'reconciliation', label: 'Reconciliations' },
     ];
 
     const rangePresets: ReadonlyArray<{
@@ -823,6 +849,8 @@ export class TeReportsView extends LitElement {
           </div>
         </div>
 
+        ${this.reportKind !== 'reconciliation'
+          ? html`
         <div class="period-panel">
           <div class="period-row">
             <div class="quick-pills" role="group" aria-label="Quick date range presets">
@@ -1001,18 +1029,29 @@ export class TeReportsView extends LitElement {
               : nothing}
           </div>
         </div>
+          `
+          : nothing}
 
-        ${this.reportKind === 'income-expense'
-          ? this.renderIncomeExpense(baseCcy, baseSpec)
-          : this.reportKind === 'net-worth'
-            ? this.renderNetWorth(baseCcy, baseSpec)
-            : this.reportKind === 'category-breakdown'
-              ? this.renderCategories(baseCcy, baseSpec)
-              : this.reportKind === 'payee-summary'
-                ? this.renderPayeeSummary(baseSpec)
-                : this.reportKind === 'tag-summary'
-                  ? this.renderTagSummary(baseSpec)
-                  : this.renderInvestmentReport(baseCcy, baseSpec)}
+        ${this.reportKind === 'reconciliation'
+          ? html`
+              <te-reconciliation-report
+                .ledgerState=${this.ledgerState}
+                .initialAccountId=${this.reconciliationTarget?.accountId ?? ''}
+                .initialStatementDate=${this.reconciliationTarget?.statementDate ?? ''}
+                .targetSeq=${this.reconciliationTarget?.seq ?? 0}
+              ></te-reconciliation-report>
+            `
+          : this.reportKind === 'income-expense'
+            ? this.renderIncomeExpense(baseCcy, baseSpec)
+            : this.reportKind === 'net-worth'
+              ? this.renderNetWorth(baseCcy, baseSpec)
+              : this.reportKind === 'category-breakdown'
+                ? this.renderCategories(baseCcy, baseSpec)
+                : this.reportKind === 'payee-summary'
+                  ? this.renderPayeeSummary(baseSpec)
+                  : this.reportKind === 'tag-summary'
+                    ? this.renderTagSummary(baseSpec)
+                    : this.renderInvestmentReport(baseCcy, baseSpec)}
       </div>
     `;
   }

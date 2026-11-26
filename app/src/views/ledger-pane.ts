@@ -666,6 +666,20 @@ export class TeLedgerPane extends LitElement {
               })
             );
           }}
+          @select-reconcile-divider=${(
+            e: CustomEvent<{ statementDate: IsoDate }>
+          ) => {
+            this.dispatchEvent(
+              new CustomEvent('open-reconciliation-report', {
+                detail: {
+                  accountId: acct.id,
+                  statementDate: e.detail.statementDate,
+                },
+                bubbles: true,
+                composed: true,
+              })
+            );
+          }}
         ></te-virtual-ledger>
       </div>
 
