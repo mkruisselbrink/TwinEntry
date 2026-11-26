@@ -8,6 +8,7 @@
 
 import {
   COMMON_CURRENCIES,
+  formatRational,
   parseNumericIdSuffix,
   type Account,
   type AccountType,
@@ -659,12 +660,24 @@ export function serializeAccountsSection(
         delete kvp['kmm-brokerage-account'];
       }
 
+      const origRecHistRaw = acct.kmyMeta?.kvp?.['reconciliationHistory'];
       const recHistStr = formatReconciliationHistoryKvp(
         acct.reconciliationHistory,
-        acct.kmyMeta?.kvp?.['reconciliationHistory']
+        origRecHistRaw
       );
       if (recHistStr) {
         kvp['reconciliationHistory'] = recHistStr;
+      } else {
+        delete kvp['reconciliationHistory'];
+      }
+      if (recHistStr !== origRecHistRaw) {
+        const histDates = Object.keys(acct.reconciliationHistory ?? {}).sort();
+        if (histDates.length > 0 && acct.reconciliationHistory) {
+          const latestBal = acct.reconciliationHistory[histDates[histDates.length - 1]];
+          kvp['lastStatementBalance'] = formatRational(latestBal);
+        } else {
+          delete kvp['lastStatementBalance'];
+        }
       }
       if (acct.loan) {
         syncLoanIntoKvp(kvp, acct.loan, acct.openingDate ?? createdDate);

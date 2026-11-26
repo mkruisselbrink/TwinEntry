@@ -535,6 +535,23 @@ export class TeApp extends LitElement {
                   .accountId=${this.prefs.activeAccountId}
                   .referenceDate=${this.referenceDate}
                   .externalFilter=${this.drilldownFilter}
+                  .showReconciliationDividers=${this.prefs.showReconciliationDividers}
+                  @toggle-reconciliation-dividers=${(
+                    e: CustomEvent<{ checked: boolean }>
+                  ) => {
+                    this.updatePrefs({ showReconciliationDividers: e.detail.checked });
+                  }}
+                  @filter-account-reconciliation=${(
+                    e: CustomEvent<{
+                      accountId: string;
+                      filterToken: LedgerFilterSpec['reconcileStatementFilter'];
+                    }>
+                  ) => {
+                    this.drilldownFilter = {
+                      reconcileStatementFilter: e.detail.filterToken,
+                    };
+                    this.navigateTo('ledgers', e.detail.accountId, false);
+                  }}
                   @clear-drilldown-filter=${() => {
                     this.drilldownFilter = {};
                   }}
@@ -557,6 +574,23 @@ export class TeApp extends LitElement {
                   .ledgerState=${this.ledgerState}
                   .accountId=${this.prefs.splitAccountId}
                   .referenceDate=${this.referenceDate}
+                  .showReconciliationDividers=${this.prefs.showReconciliationDividers}
+                  @toggle-reconciliation-dividers=${(
+                    e: CustomEvent<{ checked: boolean }>
+                  ) => {
+                    this.updatePrefs({ showReconciliationDividers: e.detail.checked });
+                  }}
+                  @filter-account-reconciliation=${(
+                    e: CustomEvent<{
+                      accountId: string;
+                      filterToken: LedgerFilterSpec['reconcileStatementFilter'];
+                    }>
+                  ) => {
+                    this.drilldownFilter = {
+                      reconcileStatementFilter: e.detail.filterToken,
+                    };
+                    this.navigateTo('ledgers', e.detail.accountId, false);
+                  }}
                   @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                     this.updatePrefs({ splitAccountId: e.detail.accountId })}
                   @open-account-ledger=${(
@@ -577,6 +611,23 @@ export class TeApp extends LitElement {
                 .accountId=${this.prefs.activeAccountId}
                 .referenceDate=${this.referenceDate}
                 .externalFilter=${this.drilldownFilter}
+                .showReconciliationDividers=${this.prefs.showReconciliationDividers}
+                @toggle-reconciliation-dividers=${(
+                  e: CustomEvent<{ checked: boolean }>
+                ) => {
+                  this.updatePrefs({ showReconciliationDividers: e.detail.checked });
+                }}
+                @filter-account-reconciliation=${(
+                  e: CustomEvent<{
+                    accountId: string;
+                    filterToken: LedgerFilterSpec['reconcileStatementFilter'];
+                  }>
+                ) => {
+                  this.drilldownFilter = {
+                    reconcileStatementFilter: e.detail.filterToken,
+                  };
+                  this.navigateTo('ledgers', e.detail.accountId, false);
+                }}
                 @clear-drilldown-filter=${() => {
                   this.drilldownFilter = {};
                 }}
@@ -605,6 +656,17 @@ export class TeApp extends LitElement {
             @open-account-ledger=${(
               e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
             ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+            @filter-account-reconciliation=${(
+              e: CustomEvent<{
+                accountId: string;
+                filterToken: LedgerFilterSpec['reconcileStatementFilter'];
+              }>
+            ) => {
+              this.drilldownFilter = {
+                reconcileStatementFilter: e.detail.filterToken,
+              };
+              this.navigateTo('ledgers', e.detail.accountId, false);
+            }}
           ></te-accounts-view>
         `;
 

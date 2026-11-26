@@ -198,6 +198,34 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     }
     const decodedLatin1 = await decodeKmyBytes(latin1Bytes);
     expect(decodedLatin1.state.payees['P000001'].name).toBe('Café');
-    void rational;
+  });
+
+  it('syncs reconciliationHistory and lastStatementBalance KVP on finish and removes them cleanly when deleting the last reconciliation', () => {
+    const demo = createHouseholdDemoLedger();
+    expect(demo.accounts['A000001'].reconciliationHistory).toEqual({
+      '2026-03-31': rational(2093140, 100),
+    });
+
+    const xmlBefore = serializeLedgerToKmyXml(demo);
+    expect(xmlBefore).toContain('key="reconciliationHistory" value="2026-03-31:104657/5"');
+
+    // Parse back so kmyMeta.kvp holds the original reconciliationHistory + lastStatementBalance
+    const parsed = parseKmyXmlString(xmlBefore);
+    const afterDelete = applyLedgerCommand(parsed, {
+      type: 'delete-latest-reconciliation',
+      accountId: 'A000001',
+    });
+    const xmlAfterDelete = serializeLedgerToKmyXml(afterDelete);
+    const reparsedAfterDelete = parseKmyXmlString(xmlAfterDelete);
+    expect(reparsedAfterDelete.accounts['A000001'].lastReconciledDate).toBeUndefined();
+    expect(
+      reparsedAfterDelete.accounts['A000001'].reconciliationHistory
+    ).toBeUndefined();
+    expect(
+      reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['reconciliationHistory']
+    ).toBeUndefined();
+    expect(
+      reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['lastStatementBalance']
+    ).toBeUndefined();
   });
 });

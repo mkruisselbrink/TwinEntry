@@ -128,6 +128,10 @@ export type LedgerCommandInput =
       readonly endingBalance: Rational;
     }
   | {
+      readonly type: 'delete-latest-reconciliation';
+      readonly accountId: string;
+    }
+  | {
       readonly type: 'upsert-schedule';
       readonly schedule: Omit<ScheduledTransaction, 'id' | 'uuid'> & {
         readonly id?: string;
@@ -227,6 +231,10 @@ export type ResolvedAtomicCommand =
       readonly accountId: string;
       readonly statementDate: IsoDate;
       readonly endingBalance: Rational;
+    }
+  | {
+      readonly type: 'delete-latest-reconciliation';
+      readonly accountId: string;
     }
   | {
       readonly type: 'upsert-schedule';

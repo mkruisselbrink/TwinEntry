@@ -160,7 +160,14 @@ export class TeReconcileSetupDialog extends LitElement {
   public openSetup(existing?: ReconcileSetupConfirmedDetail): void {
     if (!this.ledgerState || !this.account) return;
 
-    const initDate = existing?.statementDate || this.referenceDate;
+    let initDate = existing?.statementDate || this.referenceDate;
+    if (
+      !existing &&
+      this.account.lastReconciledDate &&
+      initDate <= this.account.lastReconciledDate
+    ) {
+      initDate = addDaysIso(this.account.lastReconciledDate, 1);
+    }
     this.statementDate = initDate;
     if (existing) {
       this.endingBalanceInput = this.formatAccountDecimal(existing.endingBalance);
@@ -220,6 +227,13 @@ export class TeReconcileSetupDialog extends LitElement {
 
     if (!isValidIsoDate(this.statementDate)) {
       this.formError = 'Enter a valid YYYY-MM-DD statement date.';
+      return;
+    }
+    if (
+      this.account.lastReconciledDate &&
+      this.statementDate <= this.account.lastReconciledDate
+    ) {
+      this.formError = `Statement date must be after Last Reconciled (${this.account.lastReconciledDate}). Open History… to delete the latest reconciliation if you need to redo it.`;
       return;
     }
 
@@ -422,9 +436,27 @@ export class TeReconcileSetupDialog extends LitElement {
       >
         <form class="dlg-form" @submit=${(e: Event) => this.handleSubmit(e)}>
           <div class="prev-summary">
-            <span>
-              Last Reconciled:
-              <strong>${this.account.lastReconciledDate || 'Never'}</strong>
+            <span style="display:inline-flex;align-items:center;gap:8px">
+              <span>
+                Last Reconciled:
+                <strong>${this.account.lastReconciledDate || 'Never'}</strong>
+              </span>
+              <button
+                type="button"
+                class="te-btn te-btn-sm"
+                data-testid="open-reconciliations-from-setup-btn"
+                @click=${() => {
+                  this.closeModal();
+                  this.dispatchEvent(
+                    new CustomEvent('open-reconciliations-history', {
+                      bubbles: true,
+                      composed: true,
+                    })
+                  );
+                }}
+              >
+                History…
+              </button>
             </span>
             <span>
               Starting Balance:
@@ -443,6 +475,9 @@ export class TeReconcileSetupDialog extends LitElement {
               <input
                 type="date"
                 class="te-input"
+                min=${this.account.lastReconciledDate
+                  ? addDaysIso(this.account.lastReconciledDate, 1)
+                  : ''}
                 data-testid="reconcile-statement-date-input"
                 .value=${this.statementDate}
                 @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}

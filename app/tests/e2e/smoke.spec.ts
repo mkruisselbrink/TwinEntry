@@ -86,6 +86,19 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('finish-reconcile-btn')).toBeEnabled();
     await page.getByTestId('finish-reconcile-btn').click();
     await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconcile-divider-2026-04-15')).toBeVisible();
+
+    // Open Reconciliations history modal, filter ledger to 2026-04-15 statement splits, then clear filter
+    await page.getByTestId('open-reconciliations-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconciliations-modal')).toBeVisible();
+    await page.getByTestId('filter-reconciliation-btn-2026-04-15').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Bank statement interest')).toBeVisible();
+    await expect(page.getByText('Midweek groceries')).toHaveCount(0);
+    await page.getByRole('button', { name: /Clear Filter/ }).click();
+    await driver.waitForUiSettled();
+    await expect(page.getByText('Midweek groceries')).toBeVisible();
 
     // Toggle 2-pane split ledger
     await page.getByTestId('split-pane-btn').click();

@@ -12,7 +12,9 @@ import {
   STANDARD_ACCOUNT_IDS,
   addDaysIso,
   buildAccountHierarchyRows,
+  buildInvestmentTrade,
   decimalsForSmallestFraction,
+  detectReconciledSplitImpact,
   findExchangeRate,
   formatDecimal,
   formatRational,
@@ -22,6 +24,7 @@ import {
   smallestFractionForCommodity,
   type AccountHierarchyNode,
   type InvestmentTradeAction,
+  type InvestmentTradeSpec,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
@@ -260,41 +263,13 @@ export class TeInvestmentTransactionDialog extends LitElement {
     }
   }
 
-  private submitTrade(keepOpenForAnother: boolean): void {
-    this.formError = '';
-
-    const shares = this.tradeSharesInput.trim()
-      ? (parseAmountExpression(this.tradeSharesInput) ?? undefined)
-      : undefined;
-    const pricePerShare = this.tradePriceInput.trim()
-      ? (parseAmountExpression(this.tradePriceInput) ?? undefined)
-      : undefined;
-    const feeAmount = this.tradeFeeInput.trim()
-      ? (parseAmountExpression(this.tradeFeeInput) ?? undefined)
-      : undefined;
-    const dividendCashAmount = this.tradeDividendCashInput.trim()
-      ? (parseAmountExpression(this.tradeDividendCashInput) ?? undefined)
-      : undefined;
-
+  private commitTradeSpec(
+    spec: InvestmentTradeSpec,
+    keepOpenForAnother: boolean
+  ): void {
     const outcome = emitLedgerCommand(this, {
       type: 'record-investment-trade',
-      spec: {
-        editingTransactionId: this.editingTransactionId ?? undefined,
-        investmentAccountId: this.investmentAccountId,
-        securityId: this.tradeSecurityId,
-        postDate: this.tradeDate,
-        action: this.tradeAction,
-        brokerageAccountId: this.tradeBrokerageAccountId || undefined,
-        incomeCategoryId: this.tradeIncomeCategoryId || undefined,
-        feeCategoryId: this.tradeFeeCategoryId || undefined,
-        shares,
-        pricePerShare,
-        feeAmount,
-        dividendCashAmount,
-        number: this.tradeNumber,
-        tagIds: this.tradeTagId ? [this.tradeTagId] : [],
-        memo: this.tradeMemo,
-      },
+      spec,
     });
 
     if (!outcome.ok) {
@@ -314,6 +289,71 @@ export class TeInvestmentTransactionDialog extends LitElement {
     } else {
       this.closeModal();
     }
+  }
+
+  private submitTrade(keepOpenForAnother: boolean): void {
+    this.formError = '';
+
+    const shares = this.tradeSharesInput.trim()
+      ? (parseAmountExpression(this.tradeSharesInput) ?? undefined)
+      : undefined;
+    const pricePerShare = this.tradePriceInput.trim()
+      ? (parseAmountExpression(this.tradePriceInput) ?? undefined)
+      : undefined;
+    const feeAmount = this.tradeFeeInput.trim()
+      ? (parseAmountExpression(this.tradeFeeInput) ?? undefined)
+      : undefined;
+    const dividendCashAmount = this.tradeDividendCashInput.trim()
+      ? (parseAmountExpression(this.tradeDividendCashInput) ?? undefined)
+      : undefined;
+
+    const spec: InvestmentTradeSpec = {
+      editingTransactionId: this.editingTransactionId ?? undefined,
+      investmentAccountId: this.investmentAccountId,
+      securityId: this.tradeSecurityId,
+      postDate: this.tradeDate,
+      action: this.tradeAction,
+      brokerageAccountId: this.tradeBrokerageAccountId || undefined,
+      incomeCategoryId: this.tradeIncomeCategoryId || undefined,
+      feeCategoryId: this.tradeFeeCategoryId || undefined,
+      shares,
+      pricePerShare,
+      feeAmount,
+      dividendCashAmount,
+      number: this.tradeNumber,
+      tagIds: this.tradeTagId ? [this.tradeTagId] : [],
+      memo: this.tradeMemo,
+    };
+
+    if (this.editingTransactionId) {
+      try {
+        const previewBuilt = buildInvestmentTrade(this.ledgerState, spec);
+        const previewTx = previewBuilt.buildTransaction(
+          previewBuilt.existingStockAccountId ?? '__new_stock__'
+        );
+        const recWarning = detectReconciledSplitImpact(
+          this.ledgerState,
+          this.editingTransactionId,
+          previewTx
+        );
+        if (recWarning) {
+          requestActionConfirmation(this, {
+            title: 'Modify Reconciled Investment Transaction',
+            message: recWarning,
+            confirmLabel: 'Save Changes',
+            onConfirm: () => {
+              this.commitTradeSpec(spec, keepOpenForAnother);
+            },
+          });
+          return;
+        }
+      } catch (err) {
+        this.formError = err instanceof Error ? err.message : String(err);
+        return;
+      }
+    }
+
+    this.commitTradeSpec(spec, keepOpenForAnother);
   }
 
   protected render() {
@@ -775,9 +815,17 @@ export class TeInvestmentTransactionDialog extends LitElement {
                       @click=${() => {
                         const txId = this.editingTransactionId;
                         if (!txId) return;
+                        const recWarning = detectReconciledSplitImpact(
+                          this.ledgerState,
+                          txId,
+                          null
+                        );
                         requestActionConfirmation(this, {
-                          title: 'Delete Investment Transaction',
+                          title: recWarning
+                            ? 'Delete Reconciled Investment Transaction'
+                            : 'Delete Investment Transaction',
                           message:
+                            recWarning ??
                             'Delete this investment transaction and remove all of its splits from the ledger?',
                           confirmLabel: 'Delete Transaction',
                           onConfirm: () => {

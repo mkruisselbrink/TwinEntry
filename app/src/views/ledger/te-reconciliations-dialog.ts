@@ -1,0 +1,351 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * Per-Account Statement Reconciliations History Modal (`<te-reconciliations-dialog>`).
+ *
+ * Displays all completed statement reconciliations newest-first (including fallback
+ * entries for legacy `.kmy` reconciled splits), supports clicking any statement to
+ * filter the account ledger to its reconciled splits, and allows deleting the most
+ * recent reconciliation (reverting its `R` splits back to `C`).
+ */
+
+import {
+  computeAccountReconciliationEntries,
+  currencySpecForCommodity,
+  formatMoney,
+  smallestFractionForCommodity,
+  type Account,
+  type AccountReconciliationEntry,
+  type LedgerState,
+  type ReconcileStatementFilterTarget,
+} from '@twinentry/core';
+import '@twinentry/ui';
+import { teTokensCss } from '@twinentry/ui';
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import {
+  emitLedgerCommand,
+  requestActionConfirmation,
+} from '../../state/command-event.js';
+import { teModalFormCss } from '../../styles/modal-form.css.js';
+
+export interface FilterReconciliationStatementDetail {
+  readonly accountId: string;
+  readonly filterToken: ReconcileStatementFilterTarget;
+}
+
+@customElement('te-reconciliations-dialog')
+export class TeReconciliationsDialog extends LitElement {
+  static styles = [
+    teTokensCss,
+    teModalFormCss,
+    css`
+      .hint-box {
+        font-size: 12px;
+        color: var(--_te-text-muted);
+        line-height: 1.45;
+      }
+
+      .table-wrap {
+        max-block-size: min(380px, 60vh);
+        overflow: auto;
+        border: 1px solid var(--_te-border);
+        border-radius: var(--_te-radius-sm);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        font-size: 12px;
+      }
+
+      thead th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 1;
+        padding: 6px 10px;
+        background: var(--_te-bg-subtle);
+        border-bottom: 1px solid var(--_te-border-strong);
+        color: var(--_te-text-muted);
+        font-weight: 600;
+        text-align: left;
+        white-space: nowrap;
+      }
+
+      thead th.te-num,
+      tbody td.te-num {
+        text-align: right;
+      }
+
+      tbody td {
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--_te-border);
+        vertical-align: middle;
+        white-space: nowrap;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .stmt-link {
+        padding: 0;
+        border: none;
+        background: transparent;
+        font: inherit;
+        font-weight: 600;
+        color: var(--_te-accent);
+        cursor: pointer;
+      }
+
+      .stmt-link:hover:not(:disabled) {
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .stmt-link:disabled {
+        color: var(--_te-text);
+        cursor: default;
+      }
+
+      .empty-state {
+        padding: 22px 14px;
+        text-align: center;
+        color: var(--_te-text-muted);
+        font-size: 12px;
+        border: 1px solid var(--_te-border);
+        border-radius: var(--_te-radius-sm);
+        background: var(--_te-bg-subtle);
+      }
+    `,
+  ];
+
+  @property({ attribute: false })
+  public ledgerState!: LedgerState;
+
+  @property({ attribute: false })
+  public account?: Account;
+
+  @state()
+  private open = false;
+
+  @state()
+  private targetAccountId = '';
+
+  public openForAccount(accountId?: string): void {
+    if (accountId) {
+      this.targetAccountId = accountId;
+    } else if (this.account) {
+      this.targetAccountId = this.account.id;
+    }
+    this.open = true;
+  }
+
+  public closeModal(): void {
+    this.open = false;
+  }
+
+  private get resolvedAccount(): Account | undefined {
+    if (this.targetAccountId && this.ledgerState?.accounts[this.targetAccountId]) {
+      return this.ledgerState.accounts[this.targetAccountId];
+    }
+    return this.account;
+  }
+
+  private handleViewSplits(acct: Account, entry: AccountReconciliationEntry): void {
+    this.closeModal();
+    this.dispatchEvent(
+      new CustomEvent<FilterReconciliationStatementDetail>(
+        'filter-account-reconciliation',
+        {
+          detail: {
+            accountId: acct.id,
+            filterToken: entry.filterToken,
+          },
+          bubbles: true,
+          composed: true,
+        }
+      )
+    );
+  }
+
+  private handleDeleteLatest(acct: Account, entry: AccountReconciliationEntry): void {
+    const ccySpec = currencySpecForCommodity(this.ledgerState, acct.currencyId);
+    const sf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
+    const label = entry.statementDate
+      ? `statement ${entry.statementDate}${
+          entry.endingBalance !== null
+            ? ` (${formatMoney(entry.endingBalance, ccySpec, sf)})`
+            : ''
+        }`
+      : 'legacy reconciled splits';
+    const splitWord = entry.reconciledSplitCount === 1 ? 'split' : 'splits';
+
+    requestActionConfirmation(this, {
+      title: 'Delete Latest Reconciliation',
+      message: `Delete ${label} on "${acct.name}"? ${entry.reconciledSplitCount} reconciled ${splitWord} will revert from Reconciled (R) back to Cleared (C).`,
+      confirmLabel: 'Delete Reconciliation',
+      onConfirm: () => {
+        emitLedgerCommand(this, {
+          type: 'delete-latest-reconciliation',
+          accountId: acct.id,
+        });
+      },
+    });
+  }
+
+  protected render() {
+    const acct = this.resolvedAccount;
+    if (!this.ledgerState || !acct || !this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle="Reconciliations"
+        maxWidth="620px"
+        dialogTestId="reconciliations-modal"
+      ></te-modal>`;
+    }
+
+    const ccy = acct.currencyId;
+    const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
+    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
+    const entries = computeAccountReconciliationEntries(this.ledgerState, acct.id);
+
+    return html`
+      <te-modal
+        .open=${this.open}
+        .modalTitle=${`Reconciliations — ${acct.name}`}
+        maxWidth="620px"
+        dialogTestId="reconciliations-modal"
+        @close-modal=${() => this.closeModal()}
+      >
+        <div class="dlg-form">
+          <div class="hint-box">
+            Click a statement to view its reconciled splits in the ledger. Reconciliations
+            are reverted in reverse chronological order: deleting the latest reconciliation
+            returns its <strong>R</strong> splits to <strong>Cleared (C)</strong>.
+          </div>
+
+          ${entries.length === 0
+            ? html`
+                <div class="empty-state" data-testid="reconciliations-empty-state">
+                  No completed statement reconciliations for ${acct.name} yet.
+                </div>
+              `
+            : html`
+                <div
+                  class="table-wrap"
+                  tabindex="0"
+                  role="region"
+                  aria-label="${acct.name} reconciliation history"
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Statement Date</th>
+                        <th scope="col" class="te-num">Ending Balance (${ccy})</th>
+                        <th scope="col" class="te-num">Splits</th>
+                        <th scope="col" class="te-num">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${entries.map((entry, idx) => {
+                        const isLatest = idx === 0;
+                        const dateLabel =
+                          entry.statementDate ?? 'Legacy Reconciled Splits';
+                        return html`
+                          <tr data-testid="reconciliation-row-${entry.filterToken}">
+                            <td>
+                              <button
+                                type="button"
+                                class="stmt-link"
+                                data-testid="filter-reconciliation-btn-${entry.filterToken}"
+                                ?disabled=${entry.reconciledSplitCount === 0}
+                                @click=${() => this.handleViewSplits(acct, entry)}
+                              >
+                                ${dateLabel}
+                              </button>
+                              ${isLatest
+                                ? html`<span
+                                    class="te-badge te-badge-ok"
+                                    style="margin-inline-start:6px"
+                                  >
+                                    Latest
+                                  </span>`
+                                : nothing}
+                              ${entry.source === 'inferred-date'
+                                ? html`<span
+                                    class="te-badge"
+                                    style="margin-inline-start:4px"
+                                    title="Derived from split reconcile dates"
+                                  >
+                                    Imported
+                                  </span>`
+                                : nothing}
+                            </td>
+                            <td class="te-num">
+                              ${entry.endingBalance !== null
+                                ? formatMoney(entry.endingBalance, ccySpec, sf)
+                                : '—'}
+                            </td>
+                            <td class="te-num">${entry.reconciledSplitCount}</td>
+                            <td class="te-num">
+                              <div
+                                style="display:inline-flex;align-items:center;gap:6px"
+                              >
+                                <button
+                                  type="button"
+                                  class="te-btn te-btn-sm"
+                                  ?disabled=${entry.reconciledSplitCount === 0}
+                                  @click=${() => this.handleViewSplits(acct, entry)}
+                                >
+                                  View Splits
+                                </button>
+                                ${isLatest
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        class="te-btn te-btn-danger te-btn-sm"
+                                        data-testid="delete-latest-reconciliation-btn"
+                                        @click=${() =>
+                                          this.handleDeleteLatest(acct, entry)}
+                                      >
+                                        Delete Latest
+                                      </button>
+                                    `
+                                  : nothing}
+                              </div>
+                            </td>
+                          </tr>
+                        `;
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              `}
+
+          <div class="modal-footer">
+            <div></div>
+            <div class="footer-group">
+              <button
+                type="button"
+                class="te-btn"
+                data-testid="reconciliations-close-btn"
+                @click=${() => this.closeModal()}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      </te-modal>
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'te-reconciliations-dialog': TeReconciliationsDialog;
+  }
+}

@@ -14,7 +14,9 @@ import {
   formatMoney,
   isNegativeRational,
   isPositiveRational,
+  isRegisterReconciliationDivider,
   type CurrencyFormatSpec,
+  type RegisterDisplayItem,
   type RegisterRow,
   type Tag,
 } from '@twinentry/core';
@@ -223,6 +225,29 @@ export class TeVirtualLedger extends LitElement {
         color: var(--_te-text-muted);
       }
 
+      tbody tr.rec-divider-row td.rec-divider-cell {
+        height: 31px;
+        max-height: 31px;
+        padding: 0 10px;
+        background: color-mix(in srgb, var(--_te-positive-bg) 55%, var(--_te-bg-subtle));
+        border-bottom: 1px solid
+          color-mix(in srgb, var(--_te-positive) 45%, var(--_te-border));
+        color: var(--_te-text);
+        font-size: 11.5px;
+      }
+
+      .rec-divider-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .rec-divider-badge {
+        font-weight: 700;
+        color: var(--_te-positive);
+      }
+
       @container (width < 760px) {
         .col-num,
         .col-memo {
@@ -233,7 +258,7 @@ export class TeVirtualLedger extends LitElement {
   ];
 
   @property({ attribute: false })
-  public rows: readonly RegisterRow[] = [];
+  public rows: readonly RegisterDisplayItem[] = [];
 
   @property({ type: String })
   public currencyId = 'USD';
@@ -335,12 +360,30 @@ export class TeVirtualLedger extends LitElement {
     if (this.selectedSplitId) {
       const exact = this.rows.findIndex(
         (r) =>
+          !isRegisterReconciliationDivider(r) &&
           r.transactionId === this.selectedTransactionId &&
           r.splitId === this.selectedSplitId
       );
       if (exact >= 0) return exact;
     }
-    return this.rows.findIndex((r) => r.transactionId === this.selectedTransactionId);
+    return this.rows.findIndex(
+      (r) =>
+        !isRegisterReconciliationDivider(r) &&
+        r.transactionId === this.selectedTransactionId
+    );
+  }
+
+  private findAdjacentDataRowIndex(fromIdx: number, delta: 1 | -1): number {
+    if (this.rows.length === 0) return -1;
+    let cursor =
+      fromIdx < 0 ? (delta > 0 ? 0 : this.rows.length - 1) : fromIdx + delta;
+    while (cursor >= 0 && cursor < this.rows.length) {
+      if (!isRegisterReconciliationDivider(this.rows[cursor])) {
+        return cursor;
+      }
+      cursor += delta;
+    }
+    return fromIdx;
   }
 
   private ensureRowIndexVisible(index: number): void {
@@ -386,23 +429,34 @@ export class TeVirtualLedger extends LitElement {
 
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      const nextIdx = Math.min(this.rows.length - 1, idx < 0 ? 0 : idx + 1);
-      this.ensureRowIndexVisible(nextIdx);
-      this.emitSelect(this.rows[nextIdx]);
+      const nextIdx = this.findAdjacentDataRowIndex(idx, 1);
+      if (nextIdx >= 0 && !isRegisterReconciliationDivider(this.rows[nextIdx])) {
+        this.ensureRowIndexVisible(nextIdx);
+        this.emitSelect(this.rows[nextIdx]);
+      }
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      const prevIdx =
-        idx < 0 ? this.rows.length - 1 : Math.max(0, idx - 1);
-      this.ensureRowIndexVisible(prevIdx);
-      this.emitSelect(this.rows[prevIdx]);
+      const prevIdx = this.findAdjacentDataRowIndex(idx, -1);
+      if (prevIdx >= 0 && !isRegisterReconciliationDivider(this.rows[prevIdx])) {
+        this.ensureRowIndexVisible(prevIdx);
+        this.emitSelect(this.rows[prevIdx]);
+      }
     } else if ((ev.key === 'c' || ev.key === 'C' || ev.key === ' ') && idx >= 0) {
       ev.preventDefault();
-      if (this.rows[idx].reconcileState !== 'frozen') {
-        this.emitToggleReconcile(this.rows[idx]);
+      const item = this.rows[idx];
+      if (
+        !isRegisterReconciliationDivider(item) &&
+        item.reconcileState !== 'frozen' &&
+        item.reconcileState !== 'reconciled'
+      ) {
+        this.emitToggleReconcile(item);
       }
     } else if (ev.key === 'Enter' && idx >= 0) {
       ev.preventDefault();
-      this.emitEdit(this.rows[idx]);
+      const item = this.rows[idx];
+      if (!isRegisterReconciliationDivider(item)) {
+        this.emitEdit(item);
+      }
     }
   };
 
@@ -559,8 +613,38 @@ export class TeVirtualLedger extends LitElement {
                     : nothing}
                   ${repeat(
                     slice,
-                    (row) => `${row.transactionId}:${row.splitId}`,
-                    (row, sliceIdx) => {
+                    (item) =>
+                      isRegisterReconciliationDivider(item)
+                        ? item.key
+                        : `${item.transactionId}:${item.splitId}`,
+                    (item, sliceIdx) => {
+                      if (isRegisterReconciliationDivider(item)) {
+                        return html`
+                          <tr
+                            class="rec-divider-row"
+                            data-testid="reconcile-divider-${item.statementDate}"
+                          >
+                            <td colspan="9" class="rec-divider-cell">
+                              <span class="rec-divider-inner">
+                                <span class="rec-divider-badge">
+                                  ✓ Reconciled ${item.statementDate}
+                                </span>
+                                <span class="te-num">
+                                  Statement Balance:
+                                  <strong>
+                                    ${formatMoney(
+                                      item.endingBalance,
+                                      ccyTarget,
+                                      this.smallestFraction
+                                    )}
+                                  </strong>
+                                </span>
+                              </span>
+                            </td>
+                          </tr>
+                        `;
+                      }
+                      const row = item;
                       const isSelected = this.isRowSelected(row);
                       const isEven = (startIdx + sliceIdx) % 2 === 1;
                       const counterSplits = row.counterSplits ?? [];
@@ -663,13 +747,24 @@ export class TeVirtualLedger extends LitElement {
                             <button
                               type="button"
                               class="rec-pill ${row.reconcileState}"
-                              ?disabled=${row.reconcileState === 'frozen'}
+                              ?disabled=${row.reconcileState === 'frozen' ||
+                              row.reconcileState === 'reconciled'}
+                              title="${row.reconcileState === 'frozen'
+                                ? 'Frozen split'
+                                : row.reconcileState === 'reconciled'
+                                  ? 'Reconciled via statement (open Reconciliations to revert)'
+                                  : 'Toggle cleared (C) status'}"
                               aria-label="${row.reconcileState === 'frozen'
                                 ? 'Frozen split'
-                                : `Toggle cleared status for ${row.payeeName || row.postDate}`}"
+                                : row.reconcileState === 'reconciled'
+                                  ? 'Reconciled split'
+                                  : `Toggle cleared status for ${row.payeeName || row.postDate}`}"
                               @click=${(e: Event) => {
                                 e.stopPropagation();
-                                if (row.reconcileState !== 'frozen') {
+                                if (
+                                  row.reconcileState !== 'frozen' &&
+                                  row.reconcileState !== 'reconciled'
+                                ) {
                                   this.emitToggleReconcile(row);
                                 }
                               }}

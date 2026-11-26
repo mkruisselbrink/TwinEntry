@@ -7,11 +7,13 @@
  */
 
 import {
+  computeAccountReconciliationEntries,
   computeAccountRegisterRows,
   isCategoryAccountType,
   isStandardRootAccountId,
   type IsoDate,
   type LedgerState,
+  type ReconcileStatementFilterTarget,
   type RegisterRow,
 } from '@twinentry/core';
 
@@ -27,6 +29,7 @@ export interface RegisterQueryOptions {
   readonly tagId?: string;
   readonly startDate?: IsoDate | '';
   readonly endDate?: IsoDate | '';
+  readonly reconcileStatementFilter?: ReconcileStatementFilterTarget;
 }
 
 export function computeFilteredRegisterRows(
@@ -58,6 +61,14 @@ export function computeFilteredRegisterRows(
   }
 
   const q = options.query.trim().toLowerCase();
+  const statementAllowedKeys = options.reconcileStatementFilter
+    ? new Set(
+        computeAccountReconciliationEntries(state, options.accountId).find(
+          (e) => e.filterToken === options.reconcileStatementFilter
+        )?.splitKeys ?? []
+      )
+    : null;
+
   const hasAnyFilter =
     options.statusFilter !== 'all' ||
     Boolean(options.categoryId) ||
@@ -65,6 +76,7 @@ export function computeFilteredRegisterRows(
     Boolean(options.tagId) ||
     Boolean(options.startDate) ||
     Boolean(options.endDate) ||
+    statementAllowedKeys !== null ||
     q.length > 0;
 
   if (!hasAnyFilter) {
@@ -72,6 +84,9 @@ export function computeFilteredRegisterRows(
   }
 
   return rows.filter((r) => {
+    if (statementAllowedKeys && !statementAllowedKeys.has(`${r.transactionId}:${r.splitId}`)) {
+      return false;
+    }
     if (
       options.statusFilter === 'unreconciled' &&
       (r.reconcileState === 'reconciled' || r.reconcileState === 'frozen')

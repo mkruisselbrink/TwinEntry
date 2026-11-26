@@ -16,6 +16,7 @@ import {
   computeAccountBalances,
   currencySpecForCommodity,
   formatMoney,
+  interleaveReconciliationDividers,
   isCategoryAccountType,
   isInvestmentTransaction,
   smallestFractionForCommodity,
@@ -23,6 +24,7 @@ import {
   type IsoDate,
   type LedgerState,
   type ReconcileState,
+  type RegisterDisplayItem,
   type RegisterRow,
 } from '@twinentry/core';
 import '@twinentry/ui';
@@ -43,6 +45,8 @@ import type {
   ReconcileSetupConfirmedDetail,
   TeReconcileSetupDialog,
 } from './ledger/te-reconcile-setup-dialog.js';
+import './ledger/te-reconciliations-dialog.js';
+import type { TeReconciliationsDialog } from './ledger/te-reconciliations-dialog.js';
 import './ledger/te-transaction-entry-form.js';
 import type { TeTransactionEntryForm } from './ledger/te-transaction-entry-form.js';
 
@@ -93,9 +97,28 @@ export class TeLedgerPane extends LitElement {
         flex-shrink: 0;
       }
 
-      @container (width < 920px) {
+      @container (width < 1040px) {
         .cleared-part {
           display: none;
+        }
+      }
+
+      @container (width < 880px) {
+        .secondary-toggle,
+        .history-toolbar-btn,
+        .bal-summary {
+          display: none !important;
+        }
+        .acct-select {
+          max-width: 140px;
+          min-width: 100px;
+        }
+        .search-input {
+          max-width: 130px;
+          min-width: 75px;
+        }
+        .status-select {
+          max-width: 106px;
         }
       }
 
@@ -117,6 +140,9 @@ export class TeLedgerPane extends LitElement {
 
   @property({ attribute: false })
   public externalFilter: LedgerFilterSpec = {};
+
+  @property({ type: Boolean })
+  public showReconciliationDividers = true;
 
   @state()
   private searchQuery = '';
@@ -141,6 +167,8 @@ export class TeLedgerPane extends LitElement {
 
   private cachedRows: RegisterRow[] = [];
 
+  private displayItems: readonly RegisterDisplayItem[] = [];
+
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has('accountId')) {
       this.activeReconciliation = null;
@@ -151,12 +179,18 @@ export class TeLedgerPane extends LitElement {
     if (changed.has('externalFilter') && this.externalFilter) {
       if (this.externalFilter.query !== undefined) {
         this.searchQuery = this.externalFilter.query;
-      } else if (this.externalFilter.focusTransactionId) {
+      } else if (
+        this.externalFilter.focusTransactionId ||
+        this.externalFilter.reconcileStatementFilter
+      ) {
         this.searchQuery = '';
       }
       if (this.externalFilter.globalAllAccounts !== undefined) {
         this.searchAllAccounts = this.externalFilter.globalAllAccounts;
-      } else if (this.externalFilter.focusTransactionId) {
+      } else if (
+        this.externalFilter.focusTransactionId ||
+        this.externalFilter.reconcileStatementFilter
+      ) {
         this.searchAllAccounts = false;
         this.statusFilter = 'all';
       }
@@ -174,7 +208,8 @@ export class TeLedgerPane extends LitElement {
         changed.has('statusFilter') ||
         changed.has('searchAllAccounts') ||
         changed.has('activeReconciliation') ||
-        changed.has('hideReconciledDuringReconcile'))
+        changed.has('hideReconciledDuringReconcile') ||
+        changed.has('showReconciliationDividers'))
     ) {
       const effectiveStatusFilter: RegisterStatusFilter =
         this.activeReconciliation &&
@@ -192,7 +227,26 @@ export class TeLedgerPane extends LitElement {
         tagId: this.externalFilter.tagId,
         startDate: this.externalFilter.startDate,
         endDate: this.externalFilter.endDate,
+        reconcileStatementFilter: this.externalFilter.reconcileStatementFilter,
       });
+
+      const acct = this.ledgerState.accounts[this.accountId];
+      const hasAnyFilter =
+        this.searchAllAccounts ||
+        Boolean(this.activeReconciliation) ||
+        effectiveStatusFilter !== 'all' ||
+        Boolean(this.searchQuery.trim()) ||
+        Boolean(this.externalFilter.categoryId) ||
+        Boolean(this.externalFilter.payeeId) ||
+        Boolean(this.externalFilter.tagId) ||
+        Boolean(this.externalFilter.startDate) ||
+        Boolean(this.externalFilter.endDate) ||
+        Boolean(this.externalFilter.reconcileStatementFilter);
+
+      this.displayItems =
+        acct && this.showReconciliationDividers && !hasAnyFilter
+          ? interleaveReconciliationDividers(this.ledgerState, acct, this.cachedRows)
+          : this.cachedRows;
     }
   }
 
@@ -227,28 +281,27 @@ export class TeLedgerPane extends LitElement {
   }
 
   private handleToggleRowReconcile(row: RegisterRow): void {
-    if (row.reconcileState === 'frozen') return;
+    if (row.reconcileState === 'frozen' || row.reconcileState === 'reconciled') return;
     const nextState: ReconcileState =
-      row.reconcileState === 'not-reconciled'
-        ? 'cleared'
-        : row.reconcileState === 'cleared'
-          ? this.activeReconciliation
-            ? 'not-reconciled'
-            : 'reconciled'
-          : 'not-reconciled';
+      row.reconcileState === 'not-reconciled' ? 'cleared' : 'not-reconciled';
 
     emitLedgerCommand(this, {
       type: 'set-split-reconcile-state',
       transactionId: row.transactionId,
       splitId: row.splitId,
       reconcileState: nextState,
-      reconcileDate: nextState === 'reconciled' ? this.referenceDate : undefined,
     });
   }
 
   private get reconcileSetupDialog(): TeReconcileSetupDialog | null {
     return this.renderRoot.querySelector<TeReconcileSetupDialog>(
       'te-reconcile-setup-dialog'
+    );
+  }
+
+  private get reconciliationsDialog(): TeReconciliationsDialog | null {
+    return this.renderRoot.querySelector<TeReconciliationsDialog>(
+      'te-reconciliations-dialog'
     );
   }
 
@@ -337,7 +390,8 @@ export class TeLedgerPane extends LitElement {
         this.externalFilter.payeeId ||
         this.externalFilter.tagId ||
         this.externalFilter.startDate ||
-        this.externalFilter.endDate
+        this.externalFilter.endDate ||
+        this.externalFilter.reconcileStatementFilter
     );
 
     return html`
@@ -381,7 +435,7 @@ export class TeLedgerPane extends LitElement {
         />
 
         <select
-          class="te-select"
+          class="te-select status-select"
           aria-label="Status filter"
           .value=${this.statusFilter}
           @change=${(e: Event) => {
@@ -404,6 +458,7 @@ export class TeLedgerPane extends LitElement {
         </select>
 
         <label
+          class="secondary-toggle"
           style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
         >
           <input
@@ -415,6 +470,34 @@ export class TeLedgerPane extends LitElement {
           />
           All accounts
         </label>
+
+        ${!isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
+          ? html`
+              <label
+                class="secondary-toggle"
+                style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
+                title="Show statement reconciliation divider rows in the register"
+              >
+                <input
+                  type="checkbox"
+                  data-testid="toggle-rec-dividers-checkbox"
+                  .checked=${this.showReconciliationDividers}
+                  @change=${(e: Event) => {
+                    this.dispatchEvent(
+                      new CustomEvent('toggle-reconciliation-dividers', {
+                        detail: {
+                          checked: (e.currentTarget as HTMLInputElement).checked,
+                        },
+                        bubbles: true,
+                        composed: true,
+                      })
+                    );
+                  }}
+                />
+                Statements
+              </label>
+            `
+          : nothing}
 
         ${hasActiveDrilldown
           ? html`<button
@@ -462,8 +545,18 @@ export class TeLedgerPane extends LitElement {
               `}
         </span>
 
-        ${!isCategoryLedger && !isPortfolioContainer
+        ${!isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
           ? html`
+              <button
+                type="button"
+                class="te-btn history-toolbar-btn"
+                style="flex-shrink:0"
+                data-testid="open-reconciliations-btn"
+                title="View previous statement reconciliations"
+                @click=${() => this.reconciliationsDialog?.openForAccount(acct.id)}
+              >
+                History
+              </button>
               <button
                 type="button"
                 class="te-btn"
@@ -533,7 +626,7 @@ export class TeLedgerPane extends LitElement {
 
       <div class="ledger-wrap" data-doc-region="ledger-grid">
         <te-virtual-ledger
-          .rows=${this.cachedRows}
+          .rows=${this.displayItems}
           .currencyId=${ccy}
           .currencySpec=${ccySpec}
           .smallestFraction=${sf}
@@ -599,7 +692,14 @@ export class TeLedgerPane extends LitElement {
         @reconcile-setup-confirmed=${(e: CustomEvent<ReconcileSetupConfirmedDetail>) => {
           this.activeReconciliation = e.detail;
         }}
+        @open-reconciliations-history=${() => {
+          this.reconciliationsDialog?.openForAccount(acct.id);
+        }}
       ></te-reconcile-setup-dialog>
+      <te-reconciliations-dialog
+        .ledgerState=${this.ledgerState}
+        .account=${acct}
+      ></te-reconciliations-dialog>
     `;
   }
 }

@@ -17,6 +17,7 @@ import {
   buildAccountHierarchyRows,
   buildTransactionFromDraft,
   decimalsForSmallestFraction,
+  detectReconciledSplitImpact,
   divRational,
   findExchangeRate,
   findPayeeAutofillTemplate,
@@ -30,8 +31,10 @@ import {
   parseAmountExpression,
   smallestFractionForCommodity,
   type Account,
+  type BuiltRegisterTransaction,
   type IsoDate,
   type LedgerState,
+  type Payee,
   type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui';
@@ -439,9 +442,12 @@ export class TeTransactionEntryForm extends LitElement {
   private handleDeleteEditing(): void {
     const txId = this.editingTransactionId;
     if (!txId) return;
+    const recWarning = detectReconciledSplitImpact(this.ledgerState, txId, null);
     requestActionConfirmation(this, {
-      title: 'Delete Transaction',
-      message: `Delete this transaction (${this.entryDate}${this.entryPayeeName ? ` · ${this.entryPayeeName}` : ''})? You can Undo immediately with Cmd/Ctrl+Z.`,
+      title: recWarning ? 'Delete Reconciled Transaction' : 'Delete Transaction',
+      message:
+        recWarning ??
+        `Delete this transaction (${this.entryDate}${this.entryPayeeName ? ` · ${this.entryPayeeName}` : ''})? You can Undo immediately with Cmd/Ctrl+Z.`,
       confirmLabel: 'Delete Transaction',
       onConfirm: () => {
         const res = emitLedgerCommand(this, {
@@ -455,6 +461,33 @@ export class TeTransactionEntryForm extends LitElement {
         }
       },
     });
+  }
+
+  private commitBuiltTransaction(
+    built: BuiltRegisterTransaction,
+    existingPayee: Payee | undefined,
+    trimmedPayee: string,
+    keepOpenForAnother: boolean
+  ): void {
+    const outcome = emitLedgerCommand(this, {
+      type: 'upsert-transaction',
+      transaction: built.transaction,
+      newPayeeName: !existingPayee && trimmedPayee ? trimmedPayee : undefined,
+      impliedPrices:
+        built.impliedPrices.length > 0 ? built.impliedPrices : undefined,
+    });
+
+    if (!outcome.ok) {
+      this.formError = outcome.error;
+      return;
+    }
+
+    if (keepOpenForAnother) {
+      this.resetFields(true);
+      this.focusPrimaryField();
+    } else {
+      this.closeModal();
+    }
   }
 
   private submitTransaction(keepOpenForAnother: boolean): void {
@@ -498,25 +531,36 @@ export class TeTransactionEntryForm extends LitElement {
         saveImpliedFxPrice: this.saveFxToPriceTable,
       });
 
-      const outcome = emitLedgerCommand(this, {
-        type: 'upsert-transaction',
-        transaction: built.transaction,
-        newPayeeName: !existingPayee && trimmedPayee ? trimmedPayee : undefined,
-        impliedPrices:
-          built.impliedPrices.length > 0 ? built.impliedPrices : undefined,
-      });
-
-      if (!outcome.ok) {
-        this.formError = outcome.error;
-        return;
+      if (this.editingTransactionId) {
+        const recWarning = detectReconciledSplitImpact(
+          this.ledgerState,
+          this.editingTransactionId,
+          built.transaction
+        );
+        if (recWarning) {
+          requestActionConfirmation(this, {
+            title: 'Modify Reconciled Transaction',
+            message: recWarning,
+            confirmLabel: 'Save Changes',
+            onConfirm: () => {
+              this.commitBuiltTransaction(
+                built,
+                existingPayee,
+                trimmedPayee,
+                keepOpenForAnother
+              );
+            },
+          });
+          return;
+        }
       }
 
-      if (keepOpenForAnother) {
-        this.resetFields(true);
-        this.focusPrimaryField();
-      } else {
-        this.closeModal();
-      }
+      this.commitBuiltTransaction(
+        built,
+        existingPayee,
+        trimmedPayee,
+        keepOpenForAnother
+      );
     } catch (err) {
       this.formError = err instanceof Error ? err.message : String(err);
     }

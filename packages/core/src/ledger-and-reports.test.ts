@@ -805,14 +805,19 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     const buyTx = state.transactions[buyTxId];
     expect(isInvestmentTransaction(state, buyTx)).toBe(true);
 
-    // Reconcile the brokerage split on A000010
+    // Reconcile the brokerage split on A000010 via statement reconciliation
     const brokSplit = buyTx.splits.find((s) => s.accountId === 'A000010')!;
     state = applyLedgerCommand(state, {
       type: 'set-split-reconcile-state',
       transactionId: buyTxId,
       splitId: brokSplit.id,
-      reconcileState: 'reconciled',
-      reconcileDate: '2026-02-28',
+      reconcileState: 'cleared',
+    });
+    state = applyLedgerCommand(state, {
+      type: 'finish-reconciliation',
+      accountId: 'A000010',
+      statementDate: '2026-02-28',
+      endingBalance: brokSplit.shares,
     });
 
     // Parse & edit in-place -> brokerage split keeps its split ID and 'reconciled' state

@@ -78,6 +78,14 @@ export class TeConfirmDialog extends LitElement {
   }
 
   protected render() {
+    if (!this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle=${this.modalTitle}
+        maxWidth="440px"
+        dialogTestId="confirm-modal"
+      ></te-modal>`;
+    }
     return html`
       <te-modal
         .open=${this.open}
@@ -91,6 +99,7 @@ export class TeConfirmDialog extends LitElement {
           <button
             type="button"
             class="te-btn"
+            data-testid="confirm-cancel-btn"
             @click=${() => this.emit('cancel-confirm')}
           >
             Cancel

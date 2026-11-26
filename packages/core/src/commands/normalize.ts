@@ -150,6 +150,7 @@ export function normalizeAndApplyLedgerCommand(
       case 'delete-transaction':
       case 'set-split-reconcile-state':
       case 'finish-reconciliation':
+      case 'delete-latest-reconciliation':
       case 'delete-schedule':
       case 'skip-schedule-occurrence':
       case 'delete-report': {

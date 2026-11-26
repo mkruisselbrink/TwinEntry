@@ -222,7 +222,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();
 
-    // Switch to High-Yield Savings (A000002) and mark its counter-split Reconciled ('R')
+    // Switch to High-Yield Savings (A000002), mark its counter-split Cleared ('C'), and reconcile statement
     await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000002');
     await driver.waitForUiSettled();
 
@@ -231,11 +231,26 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     const recBtn = savingsRow.locator('button.rec-pill');
     await recBtn.click(); // not-reconciled -> cleared ('C')
     await driver.waitForUiSettled();
-    await recBtn.click(); // cleared -> reconciled ('R')
+    await expect(recBtn).toHaveText('C');
+
+    // Clicking 'C' again toggles back to '·' (cannot promote to 'R' without reconciling!)
+    await recBtn.click();
+    await driver.waitForUiSettled();
+    await expect(recBtn).not.toHaveText('R');
+    await recBtn.click();
+    await driver.waitForUiSettled();
+    await expect(recBtn).toHaveText('C');
+
+    await page.getByTestId('start-reconcile-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('reconcile-setup-continue-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('finish-reconcile-btn').click();
     await driver.waitForUiSettled();
     await expect(recBtn).toHaveText('R');
+    await expect(recBtn).toBeDisabled();
 
-    // Switch back to Checking (A000001), verify Cancel discards unsaved edits, then edit & save
+    // Switch back to Checking (A000001), verify Cancel discards unsaved edits, then edit memo safely (no prompt)
     await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000001');
     await driver.waitForUiSettled();
 
@@ -253,13 +268,39 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();
 
-    // Verify High-Yield Savings counter-split kept its Reconciled ('R') status
+    // Editing the amount of a transaction with a Reconciled ('R') split warns for confirmation first
+    const updatedCheckingRow = page.locator('tr.data-row', {
+      hasText: 'Transfer Reconcile Guard Updated',
+    });
+    await updatedCheckingRow.dblclick();
+    await driver.waitForUiSettled();
+    await page.getByTestId('entry-amount-input').fill('130.00');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('confirm-modal')).toBeVisible();
+    await page.getByTestId('confirm-cancel-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('entry-cancel-btn').click();
+    await driver.waitForUiSettled();
+
+    // Verify High-Yield Savings counter-split kept its Reconciled ('R') status, and deleting the reconciliation reverts it to 'C'
     await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000002');
     await driver.waitForUiSettled();
     const updatedSavingsRow = page.locator('tr.data-row', {
       hasText: 'Transfer Reconcile Guard Updated',
     });
     await expect(updatedSavingsRow.locator('button.rec-pill')).toHaveText('R');
+
+    await page.getByTestId('open-reconciliations-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconciliations-modal')).toBeVisible();
+    await page.getByTestId('delete-latest-reconciliation-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('confirm-accept-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('reconciliations-close-btn').click();
+    await driver.waitForUiSettled();
+    await expect(updatedSavingsRow.locator('button.rec-pill')).toHaveText('C');
   });
 
   test('creates an amortized loan + schedule atomically and supports keyboard-only <dialog> Escape & Enter navigation', async ({

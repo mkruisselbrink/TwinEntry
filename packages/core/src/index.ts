@@ -154,6 +154,19 @@ export {
   type TransactionSplitLink,
 } from './register.js';
 
+export {
+  LEGACY_RECONCILED_FILTER_TOKEN,
+  computeAccountReconciliationEntries,
+  detectReconciledSplitImpact,
+  interleaveReconciliationDividers,
+  isRegisterReconciliationDivider,
+  type AccountReconciliationEntry,
+  type ProposedTransactionForReconcileCheck,
+  type RegisterDisplayItem,
+  type RegisterReconciliationDivider,
+  type ReconcileStatementFilterTarget,
+} from './reconciliation.js';
+
 export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
 
 export {

@@ -6,8 +6,13 @@ import {
   STANDARD_ACCOUNT_IDS,
   applyLedgerCommand,
   applyResolvedLedgerCommand,
+  computeAccountReconciliationEntries,
+  computeAccountRegisterRows,
   createEmptyLedgerState,
   deserializeWithRationals,
+  detectReconciledSplitImpact,
+  interleaveReconciliationDividers,
+  isRegisterReconciliationDivider,
   normalizeAndApplyLedgerCommand,
   normalizeLedgerCommand,
   normalizeSplits,
@@ -319,5 +324,178 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
       postDate: '2026-02-01',
     });
     expect(state.schedules[schId].nextDueDate).toBe('2026-04-01');
+  });
+
+  it('locks R against direct toggling, enforces chronological statementDate, pops reconciliations LIFO (including legacy undated R splits), and detects reconciled edit impacts', () => {
+    let state = createEmptyLedgerState('USD', '2026-01-01');
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000002',
+        name: 'Salary',
+        type: 'income',
+        parentId: STANDARD_ACCOUNT_IDS.income,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+
+    // Insert a legacy undated R split (from desktop KMyMoney) in Jan + a Cleared split in Feb
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000001',
+        postDate: '2026-01-15',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'reconciled',
+            value: rational(1000, 1),
+            shares: rational(1000, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-1000, 1),
+            shares: rational(-1000, 1),
+          },
+        ],
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000002',
+        postDate: '2026-02-10',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(500, 1),
+            shares: rational(500, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-500, 1),
+            shares: rational(-500, 1),
+          },
+        ],
+      },
+    });
+
+    // Direct transitions to or from 'reconciled' via set-split-reconcile-state are rejected
+    expect(() =>
+      applyLedgerCommand(state, {
+        type: 'set-split-reconcile-state',
+        transactionId: 'T000000000000000002',
+        splitId: 'S0001',
+        reconcileState: 'reconciled',
+      })
+    ).toThrow(/statement reconciliation/i);
+    expect(() =>
+      applyLedgerCommand(state, {
+        type: 'set-split-reconcile-state',
+        transactionId: 'T000000000000000001',
+        splitId: 'S0001',
+        reconcileState: 'cleared',
+      })
+    ).toThrow(/delete the reconciliation/i);
+
+    // Clear T2 and reconcile statement 2026-02-28 ($1,500)
+    state = applyLedgerCommand(state, {
+      type: 'set-split-reconcile-state',
+      transactionId: 'T000000000000000002',
+      splitId: 'S0001',
+      reconcileState: 'cleared',
+    });
+    state = applyLedgerCommand(state, {
+      type: 'finish-reconciliation',
+      accountId: 'A000001',
+      statementDate: '2026-02-28',
+      endingBalance: rational(1500, 1),
+    });
+    expect(state.accounts['A000001'].lastReconciledDate).toBe('2026-02-28');
+
+    // Out-of-order / duplicate statementDate <= lastReconciledDate is rejected
+    expect(() =>
+      applyLedgerCommand(state, {
+        type: 'finish-reconciliation',
+        accountId: 'A000001',
+        statementDate: '2026-02-28',
+        endingBalance: rational(1500, 1),
+      })
+    ).toThrow(/must be after the last reconciled date/i);
+
+    // Interleaved register contains the 2026-02-28 divider row
+    const rows = computeAccountRegisterRows(state, 'A000001');
+    const items = interleaveReconciliationDividers(
+      state,
+      state.accounts['A000001'],
+      rows
+    );
+    expect(items.some((i) => isRegisterReconciliationDivider(i))).toBe(true);
+
+    // Reconciled-split impact check allows memo edits (null) but warns on amount/date/delete
+    const t2 = state.transactions['T000000000000000002'];
+    expect(
+      detectReconciledSplitImpact(state, t2.id, {
+        postDate: t2.postDate,
+        splits: t2.splits,
+      })
+    ).toBeNull();
+    expect(
+      detectReconciledSplitImpact(state, t2.id, {
+        postDate: '2026-02-12',
+        splits: t2.splits,
+      })
+    ).toMatch(/Reconciled \(R\) split/);
+    expect(detectReconciledSplitImpact(state, t2.id, null)).toMatch(
+      /Deleting it will change/
+    );
+
+    // Both T2 (dated 2026-02-28) and T1 (undated <= 2026-02-28) are attributed to 2026-02-28
+    const entries = computeAccountReconciliationEntries(state, 'A000001');
+    expect(entries).toHaveLength(1);
+    expect(entries[0].reconciledSplitCount).toBe(2);
+
+    // Deleting latest reconciliation reverts both T1 and T2 back to 'cleared' and clears history
+    state = applyLedgerCommand(state, {
+      type: 'delete-latest-reconciliation',
+      accountId: 'A000001',
+    });
+    expect(state.accounts['A000001'].lastReconciledDate).toBeUndefined();
+    expect(state.accounts['A000001'].reconciliationHistory).toBeUndefined();
+    expect(state.transactions['T000000000000000001'].splits[0].reconcileState).toBe(
+      'cleared'
+    );
+    expect(state.transactions['T000000000000000002'].splits[0].reconcileState).toBe(
+      'cleared'
+    );
   });
 });

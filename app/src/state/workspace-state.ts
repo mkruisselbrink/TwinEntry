@@ -6,7 +6,12 @@
  * and `localStorage` UI layout persistence (`'twin-entry:workspace:v1'`).
  */
 
-import { isValidIsoDate, todayIsoDate, type IsoDate } from '@twinentry/core';
+import {
+  isValidIsoDate,
+  todayIsoDate,
+  type IsoDate,
+  type ReconcileStatementFilterTarget,
+} from '@twinentry/core';
 import { formatQueryString, parseSearchParams } from './url-search-sync.js';
 import {
   readStorageJson,
@@ -59,6 +64,7 @@ export interface LedgerFilterSpec {
   readonly globalAllAccounts?: boolean;
   readonly focusTransactionId?: string;
   readonly focusSplitId?: string;
+  readonly reconcileStatementFilter?: ReconcileStatementFilterTarget;
 }
 
 export interface WorkspaceLayoutPrefs {
@@ -67,6 +73,7 @@ export interface WorkspaceLayoutPrefs {
   readonly openAccountTabs: readonly string[];
   readonly activeAccountId: string;
   readonly splitAccountId: string | null;
+  readonly showReconciliationDividers: boolean;
 }
 
 export const DEFAULT_WORKSPACE_PREFS: WorkspaceLayoutPrefs = Object.freeze({
@@ -75,6 +82,7 @@ export const DEFAULT_WORKSPACE_PREFS: WorkspaceLayoutPrefs = Object.freeze({
   openAccountTabs: ['A000001', 'A000008', 'A000003'],
   activeAccountId: 'A000001',
   splitAccountId: null,
+  showReconciliationDividers: true,
 });
 
 export function parseUrlViewState(search: string): UrlViewState {
@@ -135,6 +143,10 @@ export function loadWorkspacePrefs(storage?: Partial<StorageLike> | null): Works
       typeof parsed.splitAccountId === 'string' && parsed.splitAccountId
         ? parsed.splitAccountId
         : null,
+    showReconciliationDividers:
+      parsed.showReconciliationDividers === undefined
+        ? true
+        : Boolean(parsed.showReconciliationDividers),
   };
 }
 

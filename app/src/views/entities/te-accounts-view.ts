@@ -13,6 +13,7 @@ import {
   computeAccountBalances,
   currencySpecForCommodity,
   formatMoney,
+  isCategoryAccountType,
   isNegativeRational,
   isStandardRootAccountId,
   smallestFractionForCommodity,
@@ -23,6 +24,8 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
+import '../ledger/te-reconciliations-dialog.js';
+import type { TeReconciliationsDialog } from '../ledger/te-reconciliations-dialog.js';
 import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-account-dialog.js';
 import type { TeAccountDialog } from './te-account-dialog.js';
@@ -45,6 +48,12 @@ export class TeAccountsView extends LitElement {
 
   private get accountDialog(): TeAccountDialog | null {
     return this.renderRoot.querySelector<TeAccountDialog>('te-account-dialog');
+  }
+
+  private get reconciliationsDialog(): TeReconciliationsDialog | null {
+    return this.renderRoot.querySelector<TeReconciliationsDialog>(
+      'te-reconciliations-dialog'
+    );
   }
 
   private toggleCollapsedAccount(id: string): void {
@@ -266,6 +275,21 @@ export class TeAccountsView extends LitElement {
                       >
                         Open Ledger
                       </button>
+                      ${!isCategoryAccountType(a.type) &&
+                      a.type !== 'investment' &&
+                      a.type !== 'stock'
+                        ? html`
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              data-testid="account-reconciliations-btn-${a.id}"
+                              @click=${() =>
+                                this.reconciliationsDialog?.openForAccount(a.id)}
+                            >
+                              Reconciliations
+                            </button>
+                          `
+                        : nothing}
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
@@ -287,6 +311,9 @@ export class TeAccountsView extends LitElement {
         .ledgerState=${this.ledgerState}
         .referenceDate=${this.referenceDate}
       ></te-account-dialog>
+      <te-reconciliations-dialog
+        .ledgerState=${this.ledgerState}
+      ></te-reconciliations-dialog>
     `;
   }
 }

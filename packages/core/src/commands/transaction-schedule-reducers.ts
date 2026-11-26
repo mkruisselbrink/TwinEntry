@@ -25,6 +25,7 @@ import {
   subRational,
   type Rational,
 } from '../rational.js';
+import { computeAccountReconciliationEntries } from '../reconciliation.js';
 import { computeNextScheduleDueDate } from '../schedules.js';
 import {
   advanceCounterIfInserted,
@@ -143,14 +144,17 @@ export function applyTransactionOrScheduleAtomicCommand(
       if (target.reconcileState === 'frozen') {
         throw new Error('Cannot alter reconcile state of a frozen split');
       }
-      const nextRecDate =
-        command.reconcileState === 'reconciled'
-          ? (command.reconcileDate ?? target.reconcileDate)
-          : undefined;
-      if (
-        target.reconcileState === command.reconcileState &&
-        target.reconcileDate === nextRecDate
-      ) {
+      if (target.reconcileState === 'reconciled') {
+        throw new Error(
+          'Cannot un-reconcile a split directly; delete the reconciliation instead'
+        );
+      }
+      if (command.reconcileState === 'reconciled') {
+        throw new Error(
+          'Cannot mark a split reconciled directly; use statement reconciliation instead'
+        );
+      }
+      if (target.reconcileState === command.reconcileState) {
         return state;
       }
       const nextSplits = tx.splits.map((s, i) =>
@@ -158,7 +162,7 @@ export function applyTransactionOrScheduleAtomicCommand(
           ? stripUndefinedProps({
               ...s,
               reconcileState: command.reconcileState,
-              reconcileDate: nextRecDate,
+              reconcileDate: undefined,
             })
           : s
       );
@@ -176,6 +180,11 @@ export function applyTransactionOrScheduleAtomicCommand(
       const account = state.accounts[accountId];
       if (!account) {
         throw new Error(`Cannot reconcile non-existent account ${accountId}`);
+      }
+      if (account.lastReconciledDate && statementDate <= account.lastReconciledDate) {
+        throw new Error(
+          `Statement date (${statementDate}) must be after the last reconciled date (${account.lastReconciledDate}). Delete the latest reconciliation first to redo an earlier statement.`
+        );
       }
 
       // Verify cleared + reconciled + frozen balance as of statementDate matches endingBalance
@@ -243,6 +252,71 @@ export function applyTransactionOrScheduleAtomicCommand(
             lastReconciledDate: statementDate,
             reconciliationHistory: nextHistory,
           },
+        },
+        transactions: nextTransactions,
+      };
+    }
+
+    case 'delete-latest-reconciliation': {
+      const { accountId } = command;
+      const account = state.accounts[accountId];
+      if (!account) {
+        throw new Error(`Cannot modify non-existent account ${accountId}`);
+      }
+
+      const entries = computeAccountReconciliationEntries(state, accountId);
+      if (entries.length === 0) {
+        return state;
+      }
+
+      const latest = entries[0];
+      const keysToRevert = new Set<string>(latest.splitKeys);
+
+      const nextTransactions: Record<string, Transaction> = {};
+      for (const [txId, tx] of Object.entries(state.transactions)) {
+        const hasTarget = tx.splits.some((sp) => keysToRevert.has(`${txId}:${sp.id}`));
+        nextTransactions[txId] = hasTarget
+          ? {
+              ...tx,
+              splits: tx.splits.map((sp) =>
+                keysToRevert.has(`${txId}:${sp.id}`)
+                  ? stripUndefinedProps({
+                      ...sp,
+                      reconcileState: 'cleared',
+                      reconcileDate: undefined,
+                    })
+                  : sp
+              ),
+            }
+          : tx;
+      }
+
+      const nextHistory: Record<IsoDate, Rational> = {
+        ...(account.reconciliationHistory ?? {}),
+      };
+      if (latest.statementDate) {
+        delete nextHistory[latest.statementDate];
+      }
+
+      // Remaining dated entries after popping latest (entries is newest-first)
+      const remainingDated = entries
+        .slice(1)
+        .map((e) => e.statementDate)
+        .filter((d): d is IsoDate => Boolean(d));
+      const nextLastReconciledDate = remainingDated[0];
+
+      const updatedAccount = stripUndefinedProps({
+        ...account,
+        lastReconciledDate: nextLastReconciledDate,
+        reconciliationHistory:
+          Object.keys(nextHistory).length > 0 ? nextHistory : undefined,
+      });
+
+      return {
+        ...state,
+        accounts: {
+          ...state.accounts,
+          [accountId]: updatedAccount,
         },
         transactions: nextTransactions,
       };

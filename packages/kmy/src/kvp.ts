@@ -99,7 +99,12 @@ export function formatReconciliationHistoryKvp(
   history: Readonly<Record<IsoDate, Rational>> | undefined,
   origRaw?: string
 ): string | undefined {
-  if (!history || Object.keys(history).length === 0) return origRaw;
+  if (!history || Object.keys(history).length === 0) {
+    if (origRaw && !parseReconciliationHistoryKvp(origRaw)) {
+      return origRaw;
+    }
+    return undefined;
+  }
   if (origRaw) {
     const parsedOrig = parseReconciliationHistoryKvp(origRaw);
     if (parsedOrig) {

@@ -550,7 +550,7 @@ export function createHouseholdDemoLedger(): LedgerState {
     },
   });
 
-  // Record lastReconciledDate on Pacific Checking
+  // Record lastReconciledDate & statement history on Pacific Checking and Summit Rewards Visa
   s = {
     ...s,
     accounts: {
@@ -558,7 +558,12 @@ export function createHouseholdDemoLedger(): LedgerState {
       A000001: {
         ...s.accounts['A000001'],
         lastReconciledDate: '2026-03-31',
-        reconciliationHistory: { '2026-03-31': parseRational('19941.40') },
+        reconciliationHistory: { '2026-03-31': parseRational('20931.40') },
+      },
+      A000008: {
+        ...s.accounts['A000008'],
+        lastReconciledDate: '2026-03-31',
+        reconciliationHistory: { '2026-03-31': parseRational('-2234.55') },
       },
     },
   };
