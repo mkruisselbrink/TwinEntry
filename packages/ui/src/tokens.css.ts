@@ -41,6 +41,12 @@ export const teTokensCss = css`
     box-sizing: border-box;
   }
 
+  @media print {
+    :host {
+      color-scheme: light !important;
+    }
+  }
+
   *,
   *::before,
   *::after {

@@ -5,9 +5,9 @@
  * Per-Account Statement Reconciliations History Modal (`<te-reconciliations-dialog>`).
  *
  * Displays all completed statement reconciliations newest-first (including fallback
- * entries for legacy `.kmy` reconciled splits), supports clicking any statement to
- * filter the account ledger to its reconciled splits, and allows deleting the most
- * recent reconciliation (reverting its `R` splits back to `C`).
+ * entries for legacy `.kmy` reconciled splits), links each statement to its printable
+ * Reconciliation Report and filtered Ledger view, and places `Delete Latest` in the
+ * modal footer so row action columns align cleanly without horizontal overflow.
  */
 
 import {
@@ -48,8 +48,9 @@ export class TeReconciliationsDialog extends LitElement {
       }
 
       .table-wrap {
-        max-block-size: min(380px, 60vh);
-        overflow: auto;
+        max-block-size: min(390px, 60vh);
+        overflow-y: auto;
+        overflow-x: auto;
         border: 1px solid var(--_te-border);
         border-radius: var(--_te-radius-sm);
       }
@@ -65,7 +66,7 @@ export class TeReconciliationsDialog extends LitElement {
         position: sticky;
         inset-block-start: 0;
         z-index: 1;
-        padding: 6px 10px;
+        padding: 7px 12px;
         background: var(--_te-bg-subtle);
         border-bottom: 1px solid var(--_te-border-strong);
         color: var(--_te-text-muted);
@@ -80,14 +81,24 @@ export class TeReconciliationsDialog extends LitElement {
       }
 
       tbody td {
-        padding: 7px 10px;
+        padding: 7px 12px;
         border-bottom: 1px solid var(--_te-border);
         vertical-align: middle;
         white-space: nowrap;
       }
 
+      tbody tr:hover td {
+        background: var(--_te-bg-hover);
+      }
+
       tbody tr:last-child td {
         border-bottom: none;
+      }
+
+      .date-cell {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
       }
 
       .stmt-link {
@@ -95,6 +106,7 @@ export class TeReconciliationsDialog extends LitElement {
         border: none;
         background: transparent;
         font: inherit;
+        font-variant-numeric: tabular-nums;
         font-weight: 600;
         color: var(--_te-accent);
         cursor: pointer;
@@ -108,6 +120,13 @@ export class TeReconciliationsDialog extends LitElement {
       .stmt-link:disabled {
         color: var(--_te-text);
         cursor: default;
+      }
+
+      .row-actions {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
       }
 
       .empty-state {
@@ -216,7 +235,7 @@ export class TeReconciliationsDialog extends LitElement {
       return html`<te-modal
         .open=${false}
         modalTitle="Reconciliations"
-        maxWidth="620px"
+        maxWidth="640px"
         dialogTestId="reconciliations-modal"
       ></te-modal>`;
     }
@@ -225,12 +244,13 @@ export class TeReconciliationsDialog extends LitElement {
     const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
     const entries = computeAccountReconciliationEntries(this.ledgerState, acct.id);
+    const latestEntry = entries[0];
 
     return html`
       <te-modal
         .open=${this.open}
         .modalTitle=${`Reconciliations — ${acct.name}`}
-        maxWidth="620px"
+        maxWidth="640px"
         dialogTestId="reconciliations-modal"
         @close-modal=${() => this.closeModal()}
       >
@@ -238,8 +258,8 @@ export class TeReconciliationsDialog extends LitElement {
           <div class="hint-box">
             Click a statement date (or <strong>Report</strong>) to open its full
             Reconciliation Statement Report, or <strong>View Splits</strong> to filter the
-            ledger. Deleting the latest reconciliation returns its <strong>R</strong>
-            splits to <strong>Cleared (C)</strong>.
+            ledger. Reconciliations can be reverted newest-first back to
+            <strong>Cleared (C)</strong>.
           </div>
 
           ${entries.length === 0
@@ -261,7 +281,7 @@ export class TeReconciliationsDialog extends LitElement {
                         <th scope="col">Statement Date</th>
                         <th scope="col" class="te-num">Ending Balance (${ccy})</th>
                         <th scope="col" class="te-num">Splits</th>
-                        <th scope="col" class="te-num">Actions</th>
+                        <th scope="col" class="te-num" style="width:168px">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -272,39 +292,37 @@ export class TeReconciliationsDialog extends LitElement {
                         return html`
                           <tr data-testid="reconciliation-row-${entry.filterToken}">
                             <td>
-                              <button
-                                type="button"
-                                class="stmt-link"
-                                data-testid="reconciliation-date-link-${entry.filterToken}"
-                                ?disabled=${!entry.statementDate &&
-                                entry.reconciledSplitCount === 0}
-                                @click=${() => {
-                                  if (entry.statementDate) {
-                                    this.handleOpenReport(acct, entry.statementDate);
-                                  } else {
-                                    this.handleViewSplits(acct, entry);
-                                  }
-                                }}
-                              >
-                                ${dateLabel}
-                              </button>
-                              ${isLatest
-                                ? html`<span
-                                    class="te-badge te-badge-ok"
-                                    style="margin-inline-start:6px"
-                                  >
-                                    Latest
-                                  </span>`
-                                : nothing}
-                              ${entry.source === 'inferred-date'
-                                ? html`<span
-                                    class="te-badge"
-                                    style="margin-inline-start:4px"
-                                    title="Derived from split reconcile dates"
-                                  >
-                                    Imported
-                                  </span>`
-                                : nothing}
+                              <span class="date-cell">
+                                <button
+                                  type="button"
+                                  class="stmt-link"
+                                  data-testid="reconciliation-date-link-${entry.filterToken}"
+                                  ?disabled=${!entry.statementDate &&
+                                  entry.reconciledSplitCount === 0}
+                                  @click=${() => {
+                                    if (entry.statementDate) {
+                                      this.handleOpenReport(acct, entry.statementDate);
+                                    } else {
+                                      this.handleViewSplits(acct, entry);
+                                    }
+                                  }}
+                                >
+                                  ${dateLabel}
+                                </button>
+                                ${isLatest
+                                  ? html`<span class="te-badge te-badge-ok">
+                                      Latest
+                                    </span>`
+                                  : nothing}
+                                ${entry.source === 'inferred-date'
+                                  ? html`<span
+                                      class="te-badge"
+                                      title="Derived from split reconcile dates"
+                                    >
+                                      Imported
+                                    </span>`
+                                  : nothing}
+                              </span>
                             </td>
                             <td class="te-num">
                               ${entry.endingBalance !== null
@@ -313,9 +331,7 @@ export class TeReconciliationsDialog extends LitElement {
                             </td>
                             <td class="te-num">${entry.reconciledSplitCount}</td>
                             <td class="te-num">
-                              <div
-                                style="display:inline-flex;align-items:center;gap:6px"
-                              >
+                              <div class="row-actions">
                                 ${entry.statementDate
                                   ? html`
                                       <button
@@ -341,19 +357,6 @@ export class TeReconciliationsDialog extends LitElement {
                                 >
                                   View Splits
                                 </button>
-                                ${isLatest
-                                  ? html`
-                                      <button
-                                        type="button"
-                                        class="te-btn te-btn-danger te-btn-sm"
-                                        data-testid="delete-latest-reconciliation-btn"
-                                        @click=${() =>
-                                          this.handleDeleteLatest(acct, entry)}
-                                      >
-                                        Delete Latest
-                                      </button>
-                                    `
-                                  : nothing}
                               </div>
                             </td>
                           </tr>
@@ -365,7 +368,22 @@ export class TeReconciliationsDialog extends LitElement {
               `}
 
           <div class="modal-footer">
-            <div></div>
+            <div class="footer-group">
+              ${latestEntry
+                ? html`
+                    <button
+                      type="button"
+                      class="te-btn te-btn-danger"
+                      data-testid="delete-latest-reconciliation-btn"
+                      @click=${() => this.handleDeleteLatest(acct, latestEntry)}
+                    >
+                      Delete Latest${latestEntry.statementDate
+                        ? ` (${latestEntry.statementDate})`
+                        : ''}
+                    </button>
+                  `
+                : nothing}
+            </div>
             <div class="footer-group">
               <button
                 type="button"

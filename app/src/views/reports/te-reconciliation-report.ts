@@ -273,9 +273,13 @@ export class TeReconciliationReport extends LitElement {
       }
 
       @media print {
-        :host {
+        :host,
+        .statement-sheet,
+        .section-block {
+          display: block !important;
           color-scheme: light;
           color: #0f172a;
+          background: #ffffff;
         }
         .rec-report-toolbar {
           display: none !important;
@@ -283,7 +287,28 @@ export class TeReconciliationReport extends LitElement {
         .statement-sheet {
           border: none;
           padding: 0;
-          background: #ffffff;
+        }
+        .sheet-header,
+        .summary-box,
+        .section-block,
+        .empty-sec {
+          margin-bottom: 14px;
+        }
+        .section-heading {
+          break-after: avoid;
+          margin-bottom: 6px;
+        }
+        .table-wrap {
+          overflow: visible !important;
+        }
+        thead {
+          display: table-header-group;
+        }
+        tfoot {
+          display: table-row-group;
+        }
+        tr {
+          break-inside: avoid;
         }
       }
     `,

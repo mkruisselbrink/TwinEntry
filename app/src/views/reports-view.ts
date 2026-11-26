@@ -226,10 +226,13 @@ export class TeReportsView extends LitElement {
       }
 
       @media print {
-        :host {
-          height: auto;
-          overflow: visible;
-          padding: 0;
+        :host,
+        .wrap {
+          display: block !important;
+          max-width: none !important;
+          height: auto !important;
+          overflow: visible !important;
+          padding: 0 !important;
         }
         .preset-bar,
         .period-panel {

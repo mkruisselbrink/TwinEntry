@@ -37,6 +37,21 @@
         height: 100%;
         overflow: hidden;
       }
+
+      @media print {
+        :root {
+          color-scheme: light !important;
+          background: #ffffff !important;
+          color: #0f172a !important;
+        }
+
+        html,
+        body {
+          height: auto !important;
+          overflow: visible !important;
+          background: #ffffff !important;
+        }
+      }
     </style>
   </head>
   <body>

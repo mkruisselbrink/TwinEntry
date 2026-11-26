@@ -553,6 +553,27 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await expect(page.getByTestId('acct-tree-row-A000002')).toContainText('Emergency Reserve Savings');
 
+    // Open Reconciliations modal from Accounts: verify zero horizontal clipping and jump to multi-page PDF report
+    await page.getByTestId('account-reconciliations-btn-A000001').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconciliations-modal')).toBeVisible();
+    const recTableScroll = page.locator('te-reconciliations-dialog .table-wrap');
+    const hasHorizOverflow = await recTableScroll.evaluate(
+      (el) => el.scrollWidth > el.clientWidth
+    );
+    expect(hasHorizOverflow).toBe(false);
+
+    await page.getByTestId('open-reconciliation-report-btn-2026-03-31').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('reconciliation-report-sheet')).toBeVisible();
+    await expect(page.getByText('Historical Row #090')).toBeVisible();
+
+    const pdfBuffer = await page.pdf({ format: 'Letter' });
+    const pdfPageCount = (
+      pdfBuffer.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []
+    ).length;
+    expect(pdfPageCount).toBeGreaterThanOrEqual(2);
+
     // Reports All Time Net Worth & Fiscal Year stepper
     await driver.navigate('reports');
     await page.getByTestId('report-tab-net-worth').click();

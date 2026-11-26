@@ -111,17 +111,22 @@ export class TeApp extends LitElement {
 
       @media print {
         :host {
-          height: auto;
-          overflow: visible;
-          background: #ffffff;
+          display: block !important;
+          width: auto !important;
+          height: auto !important;
+          overflow: visible !important;
+          background: #ffffff !important;
         }
         te-topbar,
         te-nav-rail,
         te-toast {
           display: none !important;
         }
+        .body-shell,
         main.workspace {
-          overflow: visible;
+          display: block !important;
+          height: auto !important;
+          overflow: visible !important;
         }
       }
     `,
