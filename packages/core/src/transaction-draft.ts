@@ -76,7 +76,7 @@ export function buildTransactionFromDraft(
     throw new Error('Enter a valid YYYY-MM-DD date.');
   }
   if (draft.primarySignedAmount.num === 0n) {
-    throw new Error('Enter a Decrease or Increase amount.');
+    throw new Error('Enter a non-zero transaction amount.');
   }
   if (draft.counterSplits.length === 0) {
     throw new Error('Select a Category or Transfer Account.');

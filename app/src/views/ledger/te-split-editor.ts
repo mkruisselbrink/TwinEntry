@@ -3,8 +3,9 @@
 
 /**
  * Multi-line Split Editor panel (`<te-split-editor>`) preserving existing `splitId`s
- * on edits and supporting cross-currency `fxTargetSharesInput` when a split targets
- * an account denominated in a foreign currency.
+ * on edits, inferring `Out` / `In` flow direction from selected Expense / Income categories,
+ * and supporting cross-currency `fxTargetSharesInput` when a split targets an account
+ * denominated in a foreign currency.
  */
 
 import {
@@ -19,14 +20,18 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { teModalFormCss } from '../../styles/modal-form.css.js';
+
+export type SplitFlowDirection = 'out' | 'in';
 
 export interface DraftSplitRow {
   readonly key: string;
   readonly splitId?: string;
   readonly accountId: string;
   readonly memo: string;
-  readonly decreaseInput: string;
-  readonly increaseInput: string;
+  readonly direction: SplitFlowDirection;
+  readonly directionTouched?: boolean;
+  readonly amountInput: string;
   readonly fxTargetSharesInput: string;
 }
 
@@ -34,6 +39,7 @@ export interface DraftSplitRow {
 export class TeSplitEditor extends LitElement {
   static styles = [
     teTokensCss,
+    teModalFormCss,
     css`
       :host {
         display: block;
@@ -57,7 +63,7 @@ export class TeSplitEditor extends LitElement {
 
       .split-col-labels {
         display: grid;
-        grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1.1fr) 105px 105px 108px;
+        grid-template-columns: minmax(185px, 1.6fr) minmax(125px, 1.1fr) 86px 114px 108px;
         gap: 6px;
         padding: 0 2px 4px;
         font-size: 11px;
@@ -72,10 +78,15 @@ export class TeSplitEditor extends LitElement {
 
       .split-row {
         display: grid;
-        grid-template-columns: minmax(180px, 1.6fr) minmax(120px, 1.1fr) 105px 105px 108px;
+        grid-template-columns: minmax(185px, 1.6fr) minmax(125px, 1.1fr) 86px 114px 108px;
         gap: 6px;
         align-items: center;
         margin-top: 6px;
+      }
+
+      .split-row .seg-opt {
+        padding: 2px 6px;
+        font-size: 11px;
       }
 
       .fx-inline {
@@ -98,6 +109,9 @@ export class TeSplitEditor extends LitElement {
 
   @property({ type: Number })
   public smallestFraction = 100;
+
+  @property({ type: String })
+  public defaultDirection: SplitFlowDirection = 'out';
 
   @property({ attribute: false })
   public selectableAccounts: readonly Account[] = [];
@@ -134,6 +148,23 @@ export class TeSplitEditor extends LitElement {
     this.emitRowsChange(next);
   }
 
+  private handleAccountChange(index: number, nextAccountId: string): void {
+    const current = this.rows[index];
+    const pickedAcct = nextAccountId ? this.ledgerState.accounts[nextAccountId] : undefined;
+    let nextDirection = current.direction;
+    if (!current.directionTouched && pickedAcct) {
+      if (pickedAcct.type === 'income') {
+        nextDirection = 'in';
+      } else if (pickedAcct.type === 'expense') {
+        nextDirection = 'out';
+      }
+    }
+    this.patchRow(index, {
+      accountId: nextAccountId,
+      direction: nextDirection,
+    });
+  }
+
   protected render() {
     if (!this.ledgerState) return nothing;
     const ccySpec = currencySpecForCommodity(this.ledgerState, this.primaryCurrencyId);
@@ -158,8 +189,8 @@ export class TeSplitEditor extends LitElement {
                     key: `sp-${this.rows.length + 1}-${Math.random().toString(36).slice(2, 6)}`,
                     accountId: '',
                     memo: '',
-                    decreaseInput: '',
-                    increaseInput: '',
+                    direction: this.defaultDirection,
+                    amountInput: '',
                     fxTargetSharesInput: '',
                   },
                 ])}
@@ -172,8 +203,8 @@ export class TeSplitEditor extends LitElement {
         <div class="split-col-labels" aria-hidden="true">
           <span>Category / Transfer Account</span>
           <span>Split Memo</span>
-          <span class="num-lbl">Expense / Out</span>
-          <span class="num-lbl">Income / In</span>
+          <span>Flow</span>
+          <span class="num-lbl">Amount (${this.primaryCurrencyId})</span>
           <span>Actions</span>
         </div>
 
@@ -193,9 +224,10 @@ export class TeSplitEditor extends LitElement {
                 data-testid="split-account-${idx}"
                 .value=${sp.accountId}
                 @change=${(e: Event) =>
-                  this.patchRow(idx, {
-                    accountId: (e.currentTarget as HTMLSelectElement).value,
-                  })}
+                  this.handleAccountChange(
+                    idx,
+                    (e.currentTarget as HTMLSelectElement).value
+                  )}
               >
                 <option value="" ?selected=${!sp.accountId}>
                   Select category / account…
@@ -223,35 +255,45 @@ export class TeSplitEditor extends LitElement {
                   })}
               />
 
-              <input
-                type="text"
-                class="te-input te-num"
-                aria-label="Split ${idx + 1} expense or outflow"
-                placeholder="Expense / Out"
-                data-testid="split-expense-${idx}"
-                .value=${sp.decreaseInput}
-                @input=${(e: Event) => {
-                  const v = (e.currentTarget as HTMLInputElement).value;
-                  this.patchRow(idx, {
-                    decreaseInput: v,
-                    increaseInput: v.trim() ? '' : sp.increaseInput,
-                  });
-                }}
-              />
+              <fieldset class="dir-fieldset">
+                <legend class="sr-only">Split ${idx + 1} flow direction</legend>
+                <div class="seg-group">
+                  <label class="seg-opt" data-testid="split-direction-out-${idx}">
+                    <input
+                      type="radio"
+                      name="split-dir-${sp.key}"
+                      value="out"
+                      .checked=${sp.direction === 'out'}
+                      @change=${() =>
+                        this.patchRow(idx, { direction: 'out', directionTouched: true })}
+                    />
+                    Out
+                  </label>
+                  <label class="seg-opt" data-testid="split-direction-in-${idx}">
+                    <input
+                      type="radio"
+                      name="split-dir-${sp.key}"
+                      value="in"
+                      .checked=${sp.direction === 'in'}
+                      @change=${() =>
+                        this.patchRow(idx, { direction: 'in', directionTouched: true })}
+                    />
+                    In
+                  </label>
+                </div>
+              </fieldset>
 
               <input
                 type="text"
                 class="te-input te-num"
-                aria-label="Split ${idx + 1} income or inflow"
-                placeholder="Income / In"
-                .value=${sp.increaseInput}
-                @input=${(e: Event) => {
-                  const v = (e.currentTarget as HTMLInputElement).value;
+                aria-label="Split ${idx + 1} amount"
+                placeholder="0.00"
+                data-testid="split-amount-${idx}"
+                .value=${sp.amountInput}
+                @input=${(e: Event) =>
                   this.patchRow(idx, {
-                    increaseInput: v,
-                    decreaseInput: v.trim() ? '' : sp.decreaseInput,
-                  });
-                }}
+                    amountInput: (e.currentTarget as HTMLInputElement).value,
+                  })}
               />
 
               <div style="display:flex;gap:4px">

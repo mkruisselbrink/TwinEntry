@@ -19,7 +19,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Reload Persistence Bistro');
     await page.getByTestId('entry-category-select').selectOption('A000025');
-    await page.getByTestId('entry-decrease-input').fill('18.50');
+    await page.getByTestId('entry-amount-input').fill('18.50');
     await page.getByTestId('entry-memo-input').fill('Saved in IndexedDB');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();
@@ -39,7 +39,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Demo Ephemeral Shop');
     await page.getByTestId('entry-category-select').selectOption('A000025');
-    await page.getByTestId('entry-decrease-input').fill('9.99');
+    await page.getByTestId('entry-amount-input').fill('9.99');
     await page.getByTestId('entry-memo-input').fill('Ephemeral Demo Only');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();
@@ -154,14 +154,14 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
-    await page.getByTestId('entry-decrease-input').fill('25.00');
+    await page.getByTestId('entry-amount-input').fill('25.00');
     await page.getByTestId('entry-memo-input').fill('Keep Local Entry');
     await page.getByTestId('entry-save-and-new-btn').click();
     await driver.waitForUiSettled();
 
     // Modal stayed open for rapid batch entry!
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
-    await page.getByTestId('entry-decrease-input').fill('99.00');
+    await page.getByTestId('entry-amount-input').fill('99.00');
     await page.getByTestId('entry-memo-input').fill('Undone Mistake Entry');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();
@@ -217,7 +217,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.keyboard.press('n');
     await driver.waitForUiSettled();
     await page.getByTestId('entry-category-select').selectOption('A000002');
-    await page.getByTestId('entry-decrease-input').fill('125.00');
+    await page.getByTestId('entry-amount-input').fill('125.00');
     await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();

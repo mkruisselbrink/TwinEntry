@@ -64,6 +64,86 @@ export const teModalFormCss = css`
     color: var(--_te-text-muted);
   }
 
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .dir-fieldset {
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .dir-fieldset > legend {
+    padding: 0;
+    margin: 0 0 4px;
+  }
+
+  .dir-fieldset > legend.sr-only {
+    margin: -1px;
+  }
+
+  .seg-group {
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: 28px;
+    padding: 2px;
+    gap: 2px;
+    border-radius: var(--_te-radius-sm);
+    border: 1px solid var(--_te-border-strong);
+    background: var(--_te-bg-subtle);
+  }
+
+  .seg-group:has(input:focus-visible) {
+    outline: 2px solid var(--_te-accent);
+    outline-offset: 1px;
+  }
+
+  .seg-opt {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2px 8px;
+    border-radius: calc(var(--_te-radius-sm) - 2px);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--_te-text-muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+
+  .seg-opt:hover {
+    color: var(--_te-text);
+  }
+
+  .seg-opt:has(> input:checked) {
+    background: var(--_te-accent-strong);
+    color: var(--_te-accent-fg);
+  }
+
+  .seg-opt > input[type='radio'] {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+
   .checks-row {
     display: flex;
     flex-wrap: wrap;

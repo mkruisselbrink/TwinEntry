@@ -41,9 +41,22 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
     await driver.waitForUiSettled();
     await expect(page.getByTestId('entry-category-select')).toHaveValue('A000025');
+    await expect(
+      page.getByTestId('entry-direction-decrease').locator('input[type="radio"]')
+    ).toBeChecked();
+
+    // Selecting an Income category auto-switches Direction to Deposit, and Expense switches back to Payment
+    await page.getByTestId('entry-category-select').selectOption('A000020');
+    await expect(
+      page.getByTestId('entry-direction-increase').locator('input[type="radio"]')
+    ).toBeChecked();
+    await page.getByTestId('entry-category-select').selectOption('A000025');
+    await expect(
+      page.getByTestId('entry-direction-decrease').locator('input[type="radio"]')
+    ).toBeChecked();
 
     // Override amount with inline calculator expression and submit
-    await page.getByTestId('entry-decrease-input').fill('40.25 + 9.75');
+    await page.getByTestId('entry-amount-input').fill('40.25 + 9.75');
     await page.getByTestId('entry-memo-input').fill('Midweek groceries');
     await page.getByTestId('entry-save-btn').click();
     await driver.waitForUiSettled();

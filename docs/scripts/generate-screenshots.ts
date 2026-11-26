@@ -104,10 +104,10 @@ async function main(): Promise<void> {
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Northwest Co-op Wholesale');
-    await page.getByTestId('entry-decrease-input').fill('248.60');
+    await page.getByTestId('entry-amount-input').fill('248.60');
     await page.getByTestId('toggle-splits-btn').click();
     await page.getByTestId('split-account-0').selectOption('A000025');
-    await page.getByTestId('split-expense-0').fill('184.20');
+    await page.getByTestId('split-amount-0').fill('184.20');
     await page.getByTestId('split-account-1').selectOption('A000028');
     await driver.captureScreenshot({
       path: path.join(tutImgDir, 't02-inline-split-editor.png'),
@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     await driver.waitForUiSettled();
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();
-    await page.getByTestId('entry-decrease-input').fill('550.00');
+    await page.getByTestId('entry-amount-input').fill('550.00');
     await page.getByTestId('entry-category-select').selectOption('A000003');
     await driver.captureScreenshot({
       path: path.join(tutImgDir, 't05-fx-converter.png'),

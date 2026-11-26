@@ -2,19 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Pure draft hydration, FX calculation, and split-sum helpers for
- * `<te-transaction-entry-form>`.
+ * Pure draft hydration, account-aware direction labels, category flow inference,
+ * FX calculation, and split-sum helpers for `<te-transaction-entry-form>`.
  */
 
 import {
   ZERO_RATIONAL,
   absRational,
+  accountGroupForType,
   addRational,
   decimalsForSmallestFraction,
   divRational,
   formatDecimal,
+  isCategoryAccountType,
   isNegativeRational,
-  isPositiveRational,
   negRational,
   parseAmountExpression,
   smallestFractionForCommodity,
@@ -25,7 +26,40 @@ import {
   type LedgerState,
   type Rational,
 } from '@twinentry/core';
-import type { DraftSplitRow } from './te-split-editor.js';
+import type { DraftSplitRow, SplitFlowDirection } from './te-split-editor.js';
+
+export type PrimaryFlowDirection = 'decrease' | 'increase';
+
+export interface AccountDirectionLabels {
+  readonly decrease: string;
+  readonly increase: string;
+}
+
+export function directionLabelsForAccount(account: Account): AccountDirectionLabels {
+  if (isCategoryAccountType(account.type)) {
+    return { decrease: 'Credit', increase: 'Debit' };
+  }
+  if (accountGroupForType(account.type) === 'liability') {
+    return { decrease: 'Charge', increase: 'Payment' };
+  }
+  return { decrease: 'Payment', increase: 'Deposit' };
+}
+
+export function inferredDirectionForCounterAccount(
+  primaryAccount: Account,
+  counterAccount: Account | undefined
+): PrimaryFlowDirection | null {
+  if (!counterAccount || isCategoryAccountType(primaryAccount.type)) {
+    return null;
+  }
+  if (counterAccount.type === 'income') {
+    return 'increase';
+  }
+  if (counterAccount.type === 'expense') {
+    return 'decrease';
+  }
+  return null;
+}
 
 export interface HydratedTransactionDraft {
   readonly editingTransactionId: string;
@@ -35,8 +69,8 @@ export interface HydratedTransactionDraft {
   readonly entryCounterAccountId: string;
   readonly entryTagId: string;
   readonly entryMemo: string;
-  readonly entryDecrease: string;
-  readonly entryIncrease: string;
+  readonly entryDirection: PrimaryFlowDirection;
+  readonly entryAmount: string;
   readonly fxTargetAmountInput: string;
   readonly fxRateInput: string;
   readonly splitMode: boolean;
@@ -62,16 +96,11 @@ export function hydrateTransactionDraft(
   const primarySf = smallestFractionForCommodity(ledgerState, account.currencyId);
   const primaryDec = decimalsForSmallestFraction(primarySf);
 
-  const entryDecrease = isNegativeRational(primarySplit.shares)
-    ? formatDecimal(absRational(primarySplit.shares), primaryDec, {
-        groupThousands: false,
-      })
-    : '';
-  const entryIncrease = !isNegativeRational(primarySplit.shares)
-    ? formatDecimal(primarySplit.shares, primaryDec, {
-        groupThousands: false,
-      })
-    : '';
+  const entryDirection: PrimaryFlowDirection =
+    primarySplit.shares.num > 0n ? 'increase' : 'decrease';
+  const entryAmount = formatDecimal(absRational(primarySplit.shares), primaryDec, {
+    groupThousands: false,
+  });
 
   if (others.length > 1) {
     const draftSplits: DraftSplitRow[] = others.map((o, i) => {
@@ -81,17 +110,18 @@ export function hydrateTransactionDraft(
             smallestFractionForCommodity(ledgerState, targetAcct.currencyId)
           )
         : primaryDec;
+      const splitDir: SplitFlowDirection = isNegativeRational(o.value) ? 'in' : 'out';
       return {
         key: `sp-${i}-${o.id}`,
         splitId: o.id,
         accountId: o.accountId,
         memo: o.memo ?? '',
-        decreaseInput: isPositiveRational(o.value)
-          ? formatDecimal(o.value, primaryDec, { groupThousands: false })
-          : '',
-        increaseInput: isNegativeRational(o.value)
-          ? formatDecimal(absRational(o.value), primaryDec, { groupThousands: false })
-          : '',
+        direction: splitDir,
+        directionTouched: true,
+        amountInput:
+          o.value.num !== 0n
+            ? formatDecimal(absRational(o.value), primaryDec, { groupThousands: false })
+            : '',
         fxTargetSharesInput:
           targetAcct && targetAcct.currencyId !== account.currencyId
             ? formatDecimal(absRational(o.shares), targetDecimals, {
@@ -109,8 +139,8 @@ export function hydrateTransactionDraft(
       entryCounterAccountId: '',
       entryTagId: primarySplit.tagIds[0] ?? '',
       entryMemo: primarySplit.memo || tx.memo || '',
-      entryDecrease,
-      entryIncrease,
+      entryDirection,
+      entryAmount,
       fxTargetAmountInput: '',
       fxRateInput: '',
       splitMode: true,
@@ -148,8 +178,8 @@ export function hydrateTransactionDraft(
     entryCounterAccountId: counter?.accountId ?? '',
     entryTagId: primarySplit.tagIds[0] ?? '',
     entryMemo: primarySplit.memo || tx.memo || '',
-    entryDecrease,
-    entryIncrease,
+    entryDirection,
+    entryAmount,
     fxTargetAmountInput,
     fxRateInput,
     splitMode: false,
@@ -158,15 +188,23 @@ export function hydrateTransactionDraft(
 }
 
 export function parseSignedPrimaryAmount(
-  decreaseInput: string,
-  increaseInput: string
+  direction: PrimaryFlowDirection,
+  amountInput: string
 ): Rational | null {
-  const dec = decreaseInput.trim() ? parseAmountExpression(decreaseInput) : null;
-  const inc = increaseInput.trim() ? parseAmountExpression(increaseInput) : null;
-  if (dec && inc) return subRational(inc, dec);
-  if (dec) return negRational(absRational(dec));
-  if (inc) return absRational(inc);
-  return null;
+  const parsed = amountInput.trim() ? parseAmountExpression(amountInput) : null;
+  if (!parsed) return null;
+  const mag = absRational(parsed);
+  return direction === 'decrease' ? negRational(mag) : mag;
+}
+
+export function parseSignedSplitCounterValue(
+  direction: SplitFlowDirection,
+  amountInput: string
+): Rational {
+  const parsed = amountInput.trim() ? parseAmountExpression(amountInput) : null;
+  if (!parsed) return ZERO_RATIONAL;
+  const mag = absRational(parsed);
+  return direction === 'in' ? negRational(mag) : mag;
 }
 
 export function computeDraftSplitUnassigned(
@@ -177,21 +215,10 @@ export function computeDraftSplitUnassigned(
   let currentCounterSum = ZERO_RATIONAL;
 
   for (const row of draftSplits) {
-    const expOut = row.decreaseInput.trim()
-      ? parseAmountExpression(row.decreaseInput)
-      : null;
-    const incIn = row.increaseInput.trim()
-      ? parseAmountExpression(row.increaseInput)
-      : null;
-    const rowValue =
-      expOut && incIn
-        ? subRational(expOut, incIn)
-        : expOut
-          ? absRational(expOut)
-          : incIn
-            ? negRational(absRational(incIn))
-            : ZERO_RATIONAL;
-    currentCounterSum = addRational(currentCounterSum, rowValue);
+    currentCounterSum = addRational(
+      currentCounterSum,
+      parseSignedSplitCounterValue(row.direction, row.amountInput)
+    );
   }
 
   return subRational(targetCounterSum, currentCounterSum);
@@ -209,7 +236,7 @@ export function buildCounterSplitsFromDraftForm(params: {
   | { readonly ok: false; readonly error: string } {
   if (params.splitMode) {
     const activeRows = params.draftSplits.filter(
-      (r) => r.accountId || r.decreaseInput.trim() || r.increaseInput.trim()
+      (r) => r.accountId || r.amountInput.trim()
     );
     if (activeRows.length === 0) {
       return {
@@ -225,20 +252,7 @@ export function buildCounterSplitsFromDraftForm(params: {
           error: 'Select a category or account for every non-empty split line.',
         };
       }
-      const expOut = r.decreaseInput.trim()
-        ? parseAmountExpression(r.decreaseInput)
-        : null;
-      const incIn = r.increaseInput.trim()
-        ? parseAmountExpression(r.increaseInput)
-        : null;
-      const rowVal =
-        expOut && incIn
-          ? subRational(expOut, incIn)
-          : expOut
-            ? absRational(expOut)
-            : incIn
-              ? negRational(absRational(incIn))
-              : ZERO_RATIONAL;
+      const rowVal = parseSignedSplitCounterValue(r.direction, r.amountInput);
       const fxTarget = r.fxTargetSharesInput.trim()
         ? (parseAmountExpression(r.fxTargetSharesInput) ?? undefined)
         : undefined;
