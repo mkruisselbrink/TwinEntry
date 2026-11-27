@@ -38,15 +38,18 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 
 ### Ledgers
 - **Virtualized Register:** Smoothly scrolls tens of thousands of rows (defaulting to your most recent transactions) while keeping sticky column headers visible, with clickable **Payee** and **Category / Transfer** links to jump across registers.
-- **Search & Status Filters:** Filter by payee, category, memo, check number, reconciliation state, or toggle **`All accounts`** for global search across every register.
+- **Search, Status, Statements & Upcoming Filters:** Filter by payee, category, memo, check number, reconciliation state, toggle **`All accounts`** for global search, toggle **`Statements`** to show inline reconciliation divider rows, or toggle **`Upcoming`** to preview upcoming scheduled occurrences touching the active account (with inline **`Enter`**, **`Edit…`**, and **`Skip`** actions). On `loan` / `asset-loan` registers, click **`Loan Details…`** to edit terms, record rate changes, or inspect the amortization schedule.
 - **Labeled Transaction Modal (`+ New Transaction` / `N` / Double-Click to Edit):** Click **`+ New Transaction`** (or press `N`) to open a labeled transaction dialog—or double-click / press `Enter` on any existing row to edit it with **`Save Changes`**, **`Cancel`** (`Esc`), and **`Delete Transaction`**. Use **`Save & New`** when entering multiple receipts in a row, `+`/`-`/`T` in **Date**, and arithmetic expressions such as `120.50 + 14.25` in amount fields.
 - **Splits & Multi-Currency FX:** Click **`Split Lines…`** inside the transaction dialog to expand multi-category rows with live unassigned remainder calculation, or select a foreign-currency account to open the two-way **`Converted Amount ↔ Exchange Rate`** panel.
 
 ### Accounts, Institutions, Categories, Payees & Tags
-- Star preferred accounts (`★`) for the Home Dashboard, organize hierarchical income/expense categories, set per-payee default autofill categories, and merge duplicate payees in one click.
+- Star preferred accounts (`★`) for the Home Dashboard, create or edit amortized loans (`+ New Loan` / `Loan Details`), organize hierarchical income/expense categories, set per-payee default autofill categories, and merge duplicate payees in one click.
 
 ### Scheduled Transactions & Loans
-- Manage recurring bills, deposits, transfers, and amortized loans. Use **`+ Amortized Loan Wizard`** to compute fixed periodic payments and automatic principal/interest splits.
+- **Full Schedule Editor & Entry Confirmation:** Click **`+ New Schedule`** or **`Edit`** on any recurring schedule to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed` vs. variable amounts, `autoEnter`, payee, memo, and multi-split templates. Fixed schedules post immediately on **`Enter`** (with an **`Edit…`** override); variable schedules open a confirmation dialog to adjust amounts (or add one-time **Extra Principal** on loan payments) before posting.
+- **Safe Overdue `autoEnter` Banner:** TwinEntry never silently mutates a book on open; instead, if overdue `autoEnter` schedules exist, a top banner offers one-click batch entry (with full Undo).
+- **List & Calendar Views:** Switch between **`List`** and **`Calendar`** views to inspect monthly bill/deposit/loan schedules and daily net cash impact.
+- **Unified Loan Dialog & Amortization Calculator:** Accessible from **Accounts**, **Loan Ledgers**, and **Scheduled** (`+ New Loan` / `Edit Loan` / `Amortization`). Supports both Borrowing (`loan`) and Lending (`asset-loan`), fixed & variable interest rate history (`ir-YYYY-MM-DD`) with automatic P&I recalculation + manual override, recurring **Escrow / Additional Fees** splits, balloon (`final-payment`) solving, and an exact-`Rational` **Amortization & Payoff** tab with what-if extra principal savings.
 
 ### Investments & Prices / FX
 - View portfolio market value, brokerage settlement cash, unrealized gain/loss, and dividends alongside a single-screen **`Buy` / `Sell` / `Cash Dividend` / `Reinvest` / `Add-Remove Shares` / `Stock Split`** form.

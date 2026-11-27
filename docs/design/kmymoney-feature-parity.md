@@ -11,8 +11,8 @@
 | :--- | :--- | :--- | :--- |
 | **Double-entry ledger, splits, tags, institutions, multi-currency** | Full `@twinentry/core` ledger, virtualized register, split editor, 60-step undo/redo, lossless `.kmy` 5.1/5.2 codec | Full double-entry register, multi-currency, tags, institutions | **At parity** |
 | **Bank reconciliation & historical statements** | Setup modal (+ bank interest/fees), locked `R` splits, LIFO reconciliation undo, inline ledger dividers, printable multi-page Reconciliation Statement Reports | Reconciliation wizard, locked `R` splits, reconciliation history KVPs | **At parity / Ahead** (built-in historical reconciliation reports) |
-| **Loans & mortgages** | `loan` & `asset-loan` KVP codec, exact `Rational` payment & amortization math (`loans.ts`), creation wizard in Scheduled (`te-loan-wizard.ts`), dynamic principal/interest split entry | Create & edit liability/asset loans, variable-rate history (`ir-YYYY-MM-DD`), escrow/fee splits, balloon solver, full amortization preview | **Partial** |
-| **Scheduled transactions** | Create, enter, skip, delete; overdue badges; dynamic loan-payment splits | In-place full schedule editor, `autoEnter` on startup, variable/estimated amount entry prompt, calendar view | **Partial** |
+| **Loans & mortgages** | Unified Loan Dialog (Accounts, Ledgers, Scheduled), `loan` & `asset-loan`, variable-rate `ir-YYYY-MM-DD` history + auto-recalc, escrow/fee splits, balloon `final-payment` solver, exact Amortization & Extra-Principal Payoff tab | Create & edit liability/asset loans, variable-rate history (`ir-YYYY-MM-DD`), escrow/fee splits, balloon solver, full amortization preview | **At parity** |
+| **Scheduled transactions** | Full in-place Schedule Editor (multi-split, frequency multiplier, end date, `lastDayInMonth`, `fixed`, `autoEnter`), variable-amount & loan extra-principal Enter dialog, safe overdue `autoEnter` banner, List & Calendar views, optional Ledger upcoming preview | In-place full schedule editor, `autoEnter` on startup, variable/estimated amount entry prompt, calendar view, inline ledger preview | **At parity** |
 | **Bank statement imports & online banking** | `.kmy`/`.xml` books + price CSV import; `<ONLINEJOBS>` preserved via passthrough | OFX / QFX / QIF / CSV transaction import with duplicate & transfer matching; AqBanking / KBanking online download | **Missing** |
 | **Forecast & custom saved reports** | Built-in Net Worth, Cash Flow, Income/Expense, Category, Payee, Tag, Investment, and Reconciliation reports; `<REPORTS>` preserved via passthrough | Cash Flow Forecast (scheduled + historical), user-defined saved `<REPORTS>`, Tax Report, `File → Check Consistency` | **Partial** |
 | **Payees, bulk ledger edits & templates** | Payee CRUD, default category, merge; `<MATCH>` & address preserved via passthrough | Regex/keyword payee matching, default split templates, address editor, multi-select bulk transaction edit, memorized templates | **Partial** |
@@ -181,9 +181,9 @@ Native `<BUDGETS>` XML codec, `Budget` state/commands, monthly/seasonal editor, 
 
 Prioritized for personal daily-driver KMyMoney replacement first (**Loans**, **Schedules**, and **Investments**):
 
-1. **Phase 1 — Loans & Schedules Completion (Highest Priority):**
-   - Loan Edit dialog + variable rate (`ir-YYYY-MM-DD`) history + **Escrow / Additional Fees** splits + `asset-loan` wizard support + full Amortization & Payoff Preview + Accounts-view entry point.
-   - In-place **Schedule Editor**, `autoEnter` startup runner, variable-amount entry prompt, and Scheduled Calendar view.
+1. **Phase 1 — Loans & Schedules Completion (Completed):**
+   - ✅ Unified Loan Dialog (Accounts, Loan Ledgers, Scheduled) with edit, variable rate (`ir-YYYY-MM-DD`) history + auto-recalculation, **Escrow / Additional Fees** splits, `asset-loan` lending, balloon `final-payment` solver, and full Amortization & Extra-Principal Payoff tab.
+   - ✅ Full in-place **Schedule Editor**, safe non-mutating overdue `autoEnter` banner, variable-amount / loan extra-principal Enter confirmation dialog, Scheduled **Calendar view**, and optional **Upcoming** scheduled preview in Ledgers.
 2. **Phase 2 — Investments & Securities Depth (Highest Priority):**
    - FIFO / Average Cost **Capital Gains & Lot Basis Report** (realized short/long-term + unrealized per-lot gains), dedicated **Return of Capital** & **Interest Income** flows, brokerage auto-creation, and pluggable client-side price quote adapters.
 3. **Phase 3 — Bank Imports, Payee Matching & Bulk Ledger Tools:**
