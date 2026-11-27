@@ -322,6 +322,13 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     );
     await expect(page.getByText('Solar Roof Loan Payment').first()).toBeVisible();
 
+    // Switch to Calendar view and verify monthly grid renders cleanly
+    await page.getByTestId('sched-view-calendar-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('schedule-calendar')).toBeVisible();
+    await page.getByTestId('sched-view-list-btn').click();
+    await driver.waitForUiSettled();
+
     // Keyboard-only Quick Switcher (<dialog>): Cmd/Ctrl+K -> Escape closes cleanly
     await page.keyboard.press('ControlOrMeta+k');
     await driver.waitForUiSettled();
@@ -344,6 +351,25 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
       'aria-selected',
       'true'
     );
+
+    // Toggle Upcoming scheduled preview on the Loan Ledger
+    await page.getByTestId('toggle-upcoming-schedules-checkbox').check();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('ledger-upcoming-strip')).toContainText(
+      'Solar Roof Loan Payment'
+    );
+
+    // Open Loan Details from the Loan Ledger header & inspect Amortization tab
+    await page.getByTestId('ledger-loan-details-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('loan-tab-amortization').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('loan-amort-principal-input').fill('250000');
+    await page.getByTestId('loan-whatif-extra-input').fill('250');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('loan-payoff-savings')).toContainText('Interest Saved:');
+    await page.keyboard.press('Escape');
+    await driver.waitForUiSettled();
   });
 
   test('scrolls large account ledgers to the most recent transactions by default and jumps to specific historical rows from Payees', async ({

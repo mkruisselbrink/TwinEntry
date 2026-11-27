@@ -720,7 +720,21 @@ export class TeLoanDialog extends LitElement {
 
     return html`
       <div class="dlg-form">
-        <div class="grid-2">
+        <div class="grid-3">
+          <div class="field">
+            <label class="field-label" for="loan-amort-principal">
+              Starting Principal
+            </label>
+            <input
+              id="loan-amort-principal"
+              class="te-input te-num"
+              data-testid="loan-amort-principal-input"
+              .value=${this.principalInput}
+              @input=${(e: Event) => {
+                this.principalInput = (e.currentTarget as HTMLInputElement).value;
+              }}
+            />
+          </div>
           <div class="field">
             <label class="field-label" for="loan-extra-principal">
               What-If Extra Principal / Payment
@@ -1447,7 +1461,7 @@ export class TeLoanDialog extends LitElement {
                   type="submit"
                   form="loan-dialog-form"
                   class="te-btn te-btn-primary"
-                  data-testid="loan-dialog-save-btn"
+                  data-testid="create-loan-submit-btn"
                 >
                   ${this.mode === 'create'
                     ? 'Create Loan & Schedule'
