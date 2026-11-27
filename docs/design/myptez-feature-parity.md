@@ -21,6 +21,7 @@
 | **myPTEZ Excel Export Import (Migration)** | Not implemented | Native Excel (`.xlsx`/`.xls`) & CSV report exports | **Missing (Required)** |
 | **Year-End Close / Fiscal Rollover** | Continuous multi-year ledger | Guided Year-End Close carrying balances & uncleared checks | **Partial** |
 | **Multi-User Roles & Board Handoff** | Single-user local file (`StorageBackend` ready for sync) | Hosted multi-user RBAC (Treasurer, Financial Secretary, President, Auditor) | **Missing** |
+| **Durability & Off-Device Backups** | Browser `IndexedDB` + manual local `.kmy` save/export | Vendor-hosted cloud database & backups | **Missing (Required for PTA)** |
 
 ---
 
@@ -184,13 +185,38 @@ flowchart LR
 
 ---
 
+### 3.9 Durability, Backup & Data-Loss Prevention
+
+For a PTA or nonprofit, losing a fiscal year's books—due to a failed volunteer laptop, cleared browser storage, Safari's 7-day `IndexedDB` eviction, or mid-year officer turnover—creates a serious audit and IRS 990-EZ compliance failure. A local-first architecture is only viable for an organization if **browser `IndexedDB` is treated strictly as an offline cache, never as the sole copy**.
+
+#### Failure Modes to Eliminate
+1. **Browser storage eviction:** Request `navigator.storage.persist()` on startup, and surface a persistent topbar status indicator (`Local only — not backed up` vs. `Synced to Shared Drive · 2m ago`) whenever edits exist only in browser storage.
+2. **Single-laptop bus factor & officer turnover:** Store the live `.kmy` book in an **organization-owned** durable location (not a volunteer's personal disk or personal account) so the President and Auditor always retain access.
+3. **Silent overwrites:** Rely on `StorageBackend` `etag` / revision checks + `LedgerSessionStore`'s `pendingCommands` conflict-merge replay so concurrent edits never silently clobber one another.
+4. **Accidental destructive edits:** Maintain immutable point-in-time snapshots so any bad edit or deleted reconciliation can be recovered even weeks later.
+
+#### Progressive Backup & Sync Options
+
+| Option | Durable Backing Store | Versioning & Audit Recovery | Operational Overhead |
+| :--- | :--- | :--- | :--- |
+| **A. Org Shared Cloud Drive (Recommended for most PTAs)** | `GoogleDriveStorageBackend` / `OneDriveStorageBackend` targeting a PTA-owned Shared Drive (e.g., free Google Workspace for Nonprofits) | Auto-save on idle; Drive keeps 30–100+ revisions and supports `keepForever` pins on every completed Bank Reconciliation | **Zero custom servers** |
+| **B. Private Git Repo (`GitHubStorageBackend`)** | Uncompressed deterministic `.xml` stored in a private PTA GitHub/GitLab repository | Every save creates an attributed commit with exact line-by-line XML diffs and infinite rollback | **Zero custom servers** (best for tech-savvy treasurers) |
+| **C. Command-Log Sync Server** | Append-only `ResolvedLedgerCommand` log (`seq`, `actorId`, `timestamp`) + periodic `.kmy` snapshots in versioned object storage (R2/S3 with Object Lock) | Immediate per-transaction replication, immutable per-user audit trail, and true RBAC | Low (Cloudflare Workers + D1/R2 or self-hosted SQLite) |
+
+#### Defense-in-Depth Safeguards (All Modes)
+- **Automatic Milestone Snapshots:** Whenever `finish-reconciliation` or `close-fiscal-year` completes, automatically write an immutable timestamped archive (e.g. `backups/2026-10-30-reconciled.kmy` in the connected Shared Drive folder or backup store) so audited checkpoints can never be overwritten.
+- **Rolling Local Backup Copies:** Maintain a ring buffer of recent valid `.kmy` snapshots in a separate backup folder/store before writing a new save so a mid-write crash cannot corrupt the last good book.
+- **Unbacked-Changes Guard:** Warn on tab close (`beforeunload`) and in the topbar whenever `hasUnsavedFileChanges` is true and no durable `StorageBackend` sync has succeeded.
+
+---
+
 ## 4. Recommended Phased Roadmap
 
 1. **Phase 1 — Budgets & Board Print Polish (High value for both personal & PTA users):**
-   - Native `<BUDGETS>` codec in `@twinentry/kmy`, `Budget` state & commands in `@twinentry/core`, Budget editor UI, **Budget vs. Actual** report, and optional Organization Name / Signature Lines print settings.
+   - Native `<BUDGETS>` codec in `@twinentry/kmy`, `Budget` state & commands in `@twinentry/core`, Budget editor UI, **Budget vs. Actual** report, optional Organization Name / Signature Lines print settings, and `navigator.storage.persist()` + durable-backup status indicator.
 2. **Phase 2 — Migration, Bookkeeping & Import Ergonomics:**
    - **myPTEZ Excel (`.xlsx` / HTML-`.xls` / `.csv`) Migration Importer** with dry-run balance verification, audit-safe `void-transaction` (in-place `$0.00` for uncleared, reversing entry for reconciled), **Batch Deposit Slip** builder, and client-side **CSV / OFX / QFX** bank importer with `bankId` deduplication.
 3. **Phase 3 — Nonprofit / PTA Reporting & Check Printing:**
    - **Treasurer's Report**, **Financial Secretary's Report**, **Fundraiser Net Profit** report, **Form 990-EZ / CA 199** category tax mapping + balance checks, and calibrated `@media print` **Check Stock Printing**.
-4. **Phase 4 — Fiscal Close & Multi-User Collaboration:**
-   - **Fiscal Year Soft Lock** (`frozen` splits + `lockDate`) and Hard Rollover wizard, **Google Drive / WebDAV `StorageBackend`**, and (if needed) an optional self-hosted **RBAC Sync Server**.
+4. **Phase 4 — Durability, Fiscal Close & Multi-User Collaboration:**
+   - **Org Shared Drive `StorageBackend`** (Google Drive / OneDrive / WebDAV) with auto-save and automatic milestone reconciliation snapshots, **Fiscal Year Soft Lock** (`frozen` splits + `lockDate`) and Hard Rollover wizard, and (if needed) an optional **Command-Log RBAC Sync Server** or `GitHubStorageBackend`.
