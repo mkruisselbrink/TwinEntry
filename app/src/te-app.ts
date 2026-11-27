@@ -58,6 +58,7 @@ import {
   type NavSection,
   type WorkspaceLayoutPrefs,
 } from './state/workspace-state.js';
+import './views/budgets-view.js';
 import './views/entities/te-accounts-view.js';
 import './views/entities/te-categories-view.js';
 import './views/entities/te-institutions-view.js';
@@ -69,7 +70,10 @@ import './views/ledger-pane.js';
 import type { TeLedgerPane } from './views/ledger-pane.js';
 import './views/prices-view.js';
 import './views/reports-view.js';
-import type { ReconciliationReportTarget } from './views/reports-view.js';
+import type {
+  BudgetReportTarget,
+  ReconciliationReportTarget,
+} from './views/reports-view.js';
 import './views/schedules-view.js';
 import './views/schedules/te-enter-schedule-dialog.js';
 import type { TeEnterScheduleDialog } from './views/schedules/te-enter-schedule-dialog.js';
@@ -227,6 +231,10 @@ export class TeApp extends LitElement {
 
   @state()
   private focusedPayeeId = '';
+
+  @state()
+  private budgetReportTarget?: BudgetReportTarget;
+  private budgetReportSeq = 0;
 
   @state()
   private reconciliationReportTarget?: ReconciliationReportTarget;
@@ -845,12 +853,28 @@ export class TeApp extends LitElement {
           ></te-prices-view>
         `;
 
+      case 'budgets':
+        return html`
+          <te-budgets-view
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            @open-budget-vs-actual=${(e: CustomEvent<{ budgetId: string }>) => {
+              this.budgetReportTarget = {
+                budgetId: e.detail.budgetId,
+                seq: ++this.budgetReportSeq,
+              };
+              this.navigateTo('reports');
+            }}
+          ></te-budgets-view>
+        `;
+
       case 'reports':
         return html`
           <te-reports-view
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
             .reconciliationTarget=${this.reconciliationReportTarget}
+            .budgetTarget=${this.budgetReportTarget}
             @report-drilldown=${(e: CustomEvent<LedgerFilterSpec>) => {
               this.drilldownFilter = e.detail;
               this.navigateTo('ledgers', this.prefs.activeAccountId, false);

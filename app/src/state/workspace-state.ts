@@ -30,6 +30,7 @@ export type NavSection =
   | 'tags'
   | 'investments'
   | 'prices'
+  | 'budgets'
   | 'reports';
 
 export const VALID_NAV_SECTIONS: ReadonlySet<NavSection> = new Set<NavSection>([
@@ -43,6 +44,7 @@ export const VALID_NAV_SECTIONS: ReadonlySet<NavSection> = new Set<NavSection>([
   'tags',
   'investments',
   'prices',
+  'budgets',
   'reports',
 ]);
 

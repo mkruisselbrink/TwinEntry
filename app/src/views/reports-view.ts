@@ -38,12 +38,18 @@ import {
   renderTagSummaryPanel,
   type ReportPanelContext,
 } from './reports/report-panels.js';
+import './reports/te-budget-vs-actual-report.js';
 import './reports/te-capital-gains-report.js';
 import './reports/te-reconciliation-report.js';
 
 export interface ReconciliationReportTarget {
   readonly accountId: string;
   readonly statementDate: IsoDate;
+  readonly seq: number;
+}
+
+export interface BudgetReportTarget {
+  readonly budgetId: string;
   readonly seq: number;
 }
 
@@ -250,6 +256,9 @@ export class TeReportsView extends LitElement {
   @property({ attribute: false })
   public reconciliationTarget?: ReconciliationReportTarget;
 
+  @property({ attribute: false })
+  public budgetTarget?: BudgetReportTarget;
+
   @state()
   private reportKind: ReportKind = 'income-expense';
 
@@ -277,6 +286,9 @@ export class TeReportsView extends LitElement {
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has('reconciliationTarget') && this.reconciliationTarget) {
       this.reportKind = 'reconciliation';
+    }
+    if (changed.has('budgetTarget') && this.budgetTarget) {
+      this.reportKind = 'budget-vs-actual';
     }
     if (!this.fiscalMonthInitialized && this.ledgerState) {
       this.fiscalStartMonth = readInitialFiscalMonth(this.ledgerState);
@@ -448,6 +460,7 @@ export class TeReportsView extends LitElement {
       { id: 'tag-summary', label: 'Transactions by Tag' },
       { id: 'investment-worth', label: 'Investment Performance' },
       { id: 'capital-gains', label: 'Capital Gains' },
+      { id: 'budget-vs-actual', label: 'Budget vs. Actual' },
       { id: 'reconciliation', label: 'Reconciliations' },
     ];
 
@@ -504,7 +517,7 @@ export class TeReportsView extends LitElement {
           </div>
         </div>
 
-        ${this.reportKind !== 'reconciliation'
+        ${this.reportKind !== 'reconciliation' && this.reportKind !== 'budget-vs-actual'
           ? html`
         <div class="period-panel">
           <div class="period-row">
@@ -696,7 +709,16 @@ export class TeReportsView extends LitElement {
                 .targetSeq=${this.reconciliationTarget?.seq ?? 0}
               ></te-reconciliation-report>
             `
-          : this.reportKind === 'capital-gains'
+          : this.reportKind === 'budget-vs-actual'
+            ? html`
+                <te-budget-vs-actual-report
+                  .ledgerState=${this.ledgerState}
+                  .referenceDate=${this.referenceDate}
+                  .initialBudgetId=${this.budgetTarget?.budgetId ?? ''}
+                  .targetSeq=${this.budgetTarget?.seq ?? 0}
+                ></te-budget-vs-actual-report>
+              `
+            : this.reportKind === 'capital-gains'
             ? html`
                 <te-capital-gains-report
                   .ledgerState=${this.ledgerState}

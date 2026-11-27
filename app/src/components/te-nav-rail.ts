@@ -27,6 +27,7 @@ const NAV_ITEMS: readonly NavItemSpec[] = [
   { id: 'tags', label: 'Tags', short: 'TG' },
   { id: 'investments', label: 'Investments', short: 'IV' },
   { id: 'prices', label: 'Prices / FX', short: 'FX' },
+  { id: 'budgets', label: 'Budgets', short: 'BG' },
   { id: 'reports', label: 'Reports', short: 'RP' },
 ];
 
