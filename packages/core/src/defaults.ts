@@ -65,7 +65,7 @@ export const COMMON_CURRENCIES: readonly CurrencyDef[] = Object.freeze([
   },
 ]);
 
-export type KmyEntityPrefix = 'I' | 'A' | 'T' | 'P' | 'G' | 'E' | 'SCH' | 'R' | 'S';
+export type KmyEntityPrefix = 'I' | 'A' | 'T' | 'P' | 'G' | 'E' | 'SCH' | 'R' | 'B' | 'S';
 
 export function formatKmyId(
   prefix: KmyEntityPrefix,
@@ -189,6 +189,7 @@ export function createEmptyLedgerState(
         security: 1,
         schedule: 1,
         report: 1,
+        budget: 1,
       },
       passthroughBlocks: [],
     },
@@ -202,5 +203,6 @@ export function createEmptyLedgerState(
     transactions: {},
     schedules: {},
     reports: {},
+    budgets: {},
   };
 }

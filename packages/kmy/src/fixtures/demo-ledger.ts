@@ -690,5 +690,79 @@ export function createHouseholdDemoLedger(): LedgerState {
     },
   });
 
+  // 2026 Household Budget
+  s = apply(s, {
+    type: 'upsert-budget',
+    budget: {
+      id: 'B000001',
+      name: '2026 Household Budget',
+      startDate: '2026-01-01',
+      version: 2,
+      allocations: {
+        A000020: {
+          accountId: 'A000020',
+          level: 'monthly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(6850, 1) },
+        },
+        A000021: {
+          accountId: 'A000021',
+          level: 'yearly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(1200, 1) },
+        },
+        A000022: {
+          accountId: 'A000022',
+          level: 'monthly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(140, 1) },
+        },
+        A000023: {
+          accountId: 'A000023',
+          level: 'monthly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(1360, 1) },
+        },
+        A000024: {
+          accountId: 'A000024',
+          level: 'monthly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(235, 1) },
+        },
+        A000025: {
+          accountId: 'A000025',
+          level: 'monthly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(650, 1) },
+        },
+        A000026: {
+          accountId: 'A000026',
+          level: 'monthly',
+          includeSubaccounts: false,
+          periods: { '2026-01-01': rational(220, 1) },
+        },
+        A000027: {
+          accountId: 'A000027',
+          level: 'month-by-month',
+          includeSubaccounts: false,
+          periods: {
+            '2026-01-01': rational(120, 1),
+            '2026-02-01': rational(120, 1),
+            '2026-03-01': rational(250, 1),
+            '2026-04-01': rational(150, 1),
+            '2026-05-01': rational(150, 1),
+            '2026-06-01': rational(450, 1),
+            '2026-07-01': rational(600, 1),
+            '2026-08-01': rational(450, 1),
+            '2026-09-01': rational(150, 1),
+            '2026-10-01': rational(150, 1),
+            '2026-11-01': rational(300, 1),
+            '2026-12-01': rational(400, 1),
+          },
+        },
+      },
+    },
+  });
+
   return s;
 }

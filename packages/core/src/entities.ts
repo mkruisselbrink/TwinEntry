@@ -336,6 +336,27 @@ export interface ScheduledTransaction {
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
+export type BudgetLevel = 'monthly' | 'yearly' | 'month-by-month';
+
+export interface BudgetAccountAllocation {
+  readonly accountId: string;
+  readonly level: BudgetLevel;
+  readonly includeSubaccounts: boolean;
+  /** Exact monthly or annual allocations keyed by `YYYY-MM-01` (matches KMyMoney `<PERIOD start="..." amount="..."/>`). */
+  readonly periods: Readonly<Record<IsoDate, Rational>>;
+  readonly kmyMeta?: KmyPassthroughMeta;
+}
+
+export interface Budget {
+  readonly id: string;
+  readonly uuid: string;
+  readonly name: string;
+  readonly startDate: IsoDate;
+  readonly version?: number;
+  readonly allocations: Readonly<Record<string, BudgetAccountAllocation>>;
+  readonly kmyMeta?: KmyPassthroughMeta;
+}
+
 export type ReportKind =
   | 'net-worth'
   | 'income-expense'
@@ -344,6 +365,7 @@ export type ReportKind =
   | 'tag-summary'
   | 'investment-worth'
   | 'capital-gains'
+  | 'budget-vs-actual'
   | 'reconciliation';
 
 export type ReportInterval = 'month' | 'quarter' | 'year';
@@ -373,6 +395,7 @@ export interface EntityIdCounters {
   readonly security: number;
   readonly schedule: number;
   readonly report: number;
+  readonly budget: number;
 }
 
 export interface FileMetadata {
@@ -403,4 +426,5 @@ export interface LedgerState {
   readonly transactions: Readonly<Record<string, Transaction>>;
   readonly schedules: Readonly<Record<string, ScheduledTransaction>>;
   readonly reports: Readonly<Record<string, SavedReportConfig>>;
+  readonly budgets: Readonly<Record<string, Budget>>;
 }

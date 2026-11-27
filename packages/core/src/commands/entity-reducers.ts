@@ -482,6 +482,28 @@ export function applyEntityAtomicCommand(
       return { ...state, reports: nextReports };
     }
 
+    case 'upsert-budget': {
+      const { entity: bud, nextCounter } = resolveReplaySafeEntityId(
+        state.budgets,
+        command.budget,
+        command.isInsert,
+        state.fileMeta.nextCounters.budget,
+        'B'
+      );
+      return {
+        ...state,
+        fileMeta: updateCounter(state, 'budget', nextCounter),
+        budgets: { ...state.budgets, [bud.id]: bud },
+      };
+    }
+
+    case 'delete-budget': {
+      if (!state.budgets[command.budgetId]) return state;
+      const nextBudgets = { ...state.budgets };
+      delete nextBudgets[command.budgetId];
+      return { ...state, budgets: nextBudgets };
+    }
+
     default:
       return null;
   }

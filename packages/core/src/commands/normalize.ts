@@ -9,6 +9,7 @@
 import { generateEntityUuid } from '../defaults.js';
 import {
   type Account,
+  type Budget,
   type Institution,
   type LedgerState,
   type Payee,
@@ -150,7 +151,8 @@ export function normalizeAndApplyLedgerCommand(
       case 'delete-latest-reconciliation':
       case 'delete-schedule':
       case 'skip-schedule-occurrence':
-      case 'delete-report': {
+      case 'delete-report':
+      case 'delete-budget': {
         pushAndApply(stripUndefinedProps(cmd) as ResolvedAtomicCommand);
         return;
       }
@@ -388,6 +390,25 @@ export function normalizeAndApplyLedgerCommand(
         return;
       }
 
+      case 'upsert-budget': {
+        const alloc = allocateEntityId(
+          workingState.budgets,
+          workingState.fileMeta.nextCounters.budget,
+          'B',
+          cmd.budget.id,
+          cmd.budget.uuid
+        );
+        const resolved = stripUndefinedProps<Budget>({
+          ...alloc.existing,
+          ...cmd.budget,
+          id: alloc.id,
+          uuid: cmd.budget.uuid ?? alloc.existing?.uuid ?? nextUuid(),
+        });
+        pushAndApply({ type: 'upsert-budget', budget: resolved, isInsert: alloc.isInsert });
+        createdIds = { ...createdIds, budgetId: resolved.id };
+        return;
+      }
+
       case 'record-investment-trade': {
         const built = buildInvestmentTrade(workingState, cmd.spec);
         let stockAccountId = built.existingStockAccountId;
@@ -482,6 +503,9 @@ function extractCreatedIdsFromActions(
         break;
       case 'upsert-report':
         ids = { ...ids, reportId: act.report.id };
+        break;
+      case 'upsert-budget':
+        ids = { ...ids, budgetId: act.budget.id };
         break;
     }
   }

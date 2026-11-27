@@ -45,6 +45,10 @@ import {
   serializeTransactionsSection,
 } from './sections/transactions-schedules.js';
 import {
+  parseBudgetsSection,
+  serializeBudgetsSection,
+} from './sections/budgets.js';
+import {
   childElements,
   firstChildElement,
   getAttr,
@@ -67,6 +71,7 @@ const STANDARD_SECTION_NAMES = new Set([
   'CURRENCIES',
   'PRICES',
   'REPORTS',
+  'BUDGETS',
 ]);
 
 const DEFAULT_SECTION_ORDER = [
@@ -83,6 +88,7 @@ const DEFAULT_SECTION_ORDER = [
   'CURRENCIES',
   'PRICES',
   'REPORTS',
+  'BUDGETS',
 ] as const;
 
 export function parseKmyXmlString(xmlSource: string): LedgerState {
@@ -164,6 +170,10 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
     baseCurrencyId
   );
   const { reports, maxReport } = parseReportsSection(standardEls.get('REPORTS'));
+  const { budgets, maxBudget } = parseBudgetsSection(
+    standardEls.get('BUDGETS'),
+    createdDate
+  );
 
   const nextCounters: EntityIdCounters = {
     institution: maxInstitution + 1,
@@ -174,6 +184,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
     security: maxSecurity + 1,
     schedule: maxSchedule + 1,
     report: maxReport + 1,
+    budget: maxBudget + 1,
   };
 
   const fileExtraNodes: RawXmlElement[] = [];
@@ -219,6 +230,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
     transactions,
     schedules,
     reports,
+    budgets,
   };
 }
 
@@ -428,6 +440,7 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
     ['CURRENCIES', serializeCurrenciesSection(state.currencies, dialect)],
     ['PRICES', serializePricesSection(state.prices, dialect)],
     ['REPORTS', serializeReportsSection(state.reports, dialect)],
+    ['BUDGETS', serializeBudgetsSection(state.budgets, dialect)],
   ]);
 
   const presentSet = hints?.presentStandardSections
@@ -450,6 +463,8 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
         return state.prices.length > 0;
       case 'REPORTS':
         return Object.keys(state.reports).length > 0;
+      case 'BUDGETS':
+        return Object.keys(state.budgets).length > 0;
       default:
         return true;
     }

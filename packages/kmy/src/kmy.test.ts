@@ -113,7 +113,9 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(state.payees['P000001'].name).toBe('Corner & Bakery');
     expect(state.accounts['A000001'].favorite).toBe(true);
     expect(state.accounts['A000001'].kmyMeta?.kvp?.['iban']).toBe('US00TEST1234');
-    expect(state.fileMeta.passthroughBlocks).toHaveLength(2); // COSTCENTERS + BUDGETS
+    expect(state.fileMeta.passthroughBlocks).toHaveLength(1); // COSTCENTERS only (BUDGETS is now first-class)
+    expect(state.budgets['B000001']?.name).toBe('2026 Household');
+    expect(state.budgets['B000001']?.startDate).toBe('2026-01-01');
 
     const reserialized = serializeLedgerToKmyXml(state);
     const origAst = parseXmlDocument(xmlFixed);
@@ -257,5 +259,37 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     ]);
     expect(reparsed.accounts['A000099']?.loan?.finalPayment?.num).toBe(50000n);
     expect(reparsed.accounts['A000099']?.loan?.interestCalculation).toBe('payment-due');
+  });
+
+  it('round-trips <BUDGETS> with monthly, yearly, monthbymonth, and budgetsubaccounts allocations', () => {
+    const withFullBudget = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">'
+    ).replace(
+      '<BUDGET id="B000001" name="2026 Household" start="2026-01-01" version="2"/>',
+      `<BUDGET id="B000001" name="FY 2026-27 PTA" start="2026-07-01" version="2">
+   <ACCOUNT id="A000002" budgetlevel="monthbymonth" budgetsubaccounts="1">
+    <PERIOD amount="250/1" start="2026-07-01"/>
+    <PERIOD amount="400/1" start="2026-08-01"/>
+   </ACCOUNT>
+  </BUDGET>`
+    );
+
+    const parsed = parseKmyXmlString(withFullBudget);
+    const budget = parsed.budgets['B000001'];
+    expect(budget).toBeDefined();
+    expect(budget.name).toBe('FY 2026-27 PTA');
+    expect(budget.startDate).toBe('2026-07-01');
+    expect(budget.allocations['A000002']?.level).toBe('month-by-month');
+    expect(budget.allocations['A000002']?.includeSubaccounts).toBe(true);
+    expect(budget.allocations['A000002']?.periods['2026-08-01']?.num).toBe(400n);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(
+        parseXmlDocument(withFullBudget).root,
+        parseXmlDocument(reserialized).root
+      )
+    ).toEqual([]);
   });
 });

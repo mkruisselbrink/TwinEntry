@@ -66,6 +66,9 @@ export {
   type Account,
   type AccountGroup,
   type AccountType,
+  type Budget,
+  type BudgetAccountAllocation,
+  type BudgetLevel,
   type CurrencyDef,
   type EntityCodecHints,
   type EntityIdCounters,
@@ -256,6 +259,21 @@ export {
   type NetWorthPoint,
   type PeriodBucket,
 } from './reports.js';
+
+export {
+  annualBudgetAmountForAllocation,
+  budgetEndDate,
+  budgetMonthStarts,
+  buildSeededBudgetFromActuals,
+  cloneBudgetForNewPeriod,
+  computeBudgetVsActual,
+  monthlyBudgetAmountForAllocation,
+  type BudgetPeriodSelection,
+  type BudgetVsActualReport,
+  type BudgetVsActualRow,
+  type BudgetVsActualTotals,
+  type ComputeBudgetVsActualOptions,
+} from './budgets.js';
 
 export { deserializeWithRationals, serializeWithRationals } from './serialization.js';
 

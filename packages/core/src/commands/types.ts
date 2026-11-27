@@ -9,6 +9,7 @@
 import type { IsoDate } from '../calendar.js';
 import type {
   Account,
+  Budget,
   CurrencyDef,
   Institution,
   Payee,
@@ -193,6 +194,14 @@ export type LedgerCommandInput =
       };
     }
   | { readonly type: 'delete-report'; readonly reportId: string }
+  | {
+      readonly type: 'upsert-budget';
+      readonly budget: Omit<Budget, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-budget'; readonly budgetId: string }
   | { readonly type: 'record-investment-trade'; readonly spec: InvestmentTradeSpec }
   | { readonly type: 'create-amortized-loan'; readonly spec: CreateAmortizedLoanSpec }
   | { readonly type: 'update-amortized-loan'; readonly spec: UpdateAmortizedLoanSpec }
@@ -293,7 +302,13 @@ export type ResolvedAtomicCommand =
       readonly report: SavedReportConfig;
       readonly isInsert: boolean;
     }
-  | { readonly type: 'delete-report'; readonly reportId: string };
+  | { readonly type: 'delete-report'; readonly reportId: string }
+  | {
+      readonly type: 'upsert-budget';
+      readonly budget: Budget;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-budget'; readonly budgetId: string };
 
 export interface ResolvedLedgerCommand {
   readonly __resolved: true;
@@ -313,6 +328,7 @@ export interface CommandCreatedIds {
   readonly transactionId?: string;
   readonly scheduleId?: string;
   readonly reportId?: string;
+  readonly budgetId?: string;
 }
 
 export interface NormalizeCommandOptions {
