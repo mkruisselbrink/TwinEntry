@@ -18,6 +18,7 @@
 | **Check Voiding (audit trail)** | Delete transaction (with 60-step Undo & `R` warning) | Void / Unvoid checks & receipts with audit-trail reversing entries | **Missing** |
 | **Check Printing** | Check number field only | Print checks onto check stock via PDF + print confirmation & requeue | **Missing** |
 | **Batch Deposit Slips & Bank CSV/OFX Import** | `.kmy`/`.xml` import, price CSV import | Receipts-to-Deposit matching, Quick Deposits, CSV bank import | **Partial** |
+| **myPTEZ Excel Export Import (Migration)** | Not implemented | Native Excel (`.xlsx`/`.xls`) & CSV report exports | **Missing (Required)** |
 | **Year-End Close / Fiscal Rollover** | Continuous multi-year ledger | Guided Year-End Close carrying balances & uncleared checks | **Partial** |
 | **Multi-User Roles & Board Handoff** | Single-user local file (`StorageBackend` ready for sync) | Hosted multi-user RBAC (Treasurer, Financial Secretary, President, Auditor) | **Missing** |
 
@@ -129,7 +130,25 @@ All of these reuse `@twinentry/core`'s existing transaction, balance, and reconc
 
 ---
 
-### 3.6 Year-End Close & Fiscal Rollover
+### 3.6 myPTEZ Excel Export Importer (Required Migration Path)
+
+Just as lossless `.kmy` round-tripping is vital for KMyMoney users, **importing directly from myPTEZ's Excel exports** is a required feature so a PTA or booster club can migrate historical books (or run TwinEntry in parallel for a fiscal year) without manual re-entry.
+
+- **Supported Container Formats (Zero New Browser Dependencies):**
+  1. **OOXML `.xlsx` (ZIP + XML):** Parse client-side using a lightweight zero-dependency ZIP central-directory reader backed by the browser's built-in `DecompressionStream('deflate-raw')` (mirroring `@twinentry/kmy`'s gzip approach) plus XML parsing of `xl/workbook.xml`, `xl/sharedStrings.xml`, and `xl/worksheets/sheet*.xml`.
+  2. **HTML-Table `.xls` & `.csv`:** Many web-based accounting exporters emit HTML `<table>` markup saved with a `.xls` extension or plain `.csv`; detect by magic bytes (`PK\x03\x04` vs. `<html`/`<table` vs. plain text) and parse cleanly in the same pipeline.
+  3. **Legacy Binary BIFF8 `.xls` (OLE2 `D0 CF 11 E0`):** If a user uploads a binary `.xls`, display a clear prompt to re-save as `.xlsx` or `.csv` in Excel/Numbers/LibreOffice (or convert via an optional Node CLI script under `tools/`), keeping the browser bundle strictly `lit`-only.
+- **Semantic Mapping into `@twinentry/core` (`LedgerCommandInput`):**
+  - **Sheet & Report Auto-Detection:** Identify sheet schemas (Transaction Detail / Register, Budget-to-Actual, Category List, Bank Reconciliation) from normalized column headers, with manual column-override dropdowns if myPTEZ changes a column title.
+  - **Exact Accounting Parsing:** Convert `MM/DD/YYYY` dates to civil `IsoDate`, convert currency strings including accounting parentheses `(7,374.23)` directly to exact `BigInt` `Rational` (zero floating-point parsing), and map `CHECK`, `DEPOSIT`, `NSF CHECK`, `ADJUSTMENT`, and `VOID` rows cleanly.
+  - **Multi-Split Reconstruction:** Reassemble split checks and batch deposits (rows sharing check number + date + payee, or continuation rows with blank leading date/number cells) into single balanced multi-split `Transaction` records.
+  - **Entity & Budget Creation:** Auto-create or match Bank Accounts, hierarchical Income/Expense Categories, Payees, Tags, Cleared/Reconciled flags, and (once Section 3.1 ships) Budget allocations.
+- **Dry-Run Preview & Penny-Exact Verification:**
+  - Before writing to the ledger, show a **Migration Preview** dialog summarizing counts (`Accounts`, `Categories`, `Payees`, `Transactions`, `Skipped/Duplicates`, `Warnings`) and computed **Ending Balance per Bank Account** so the treasurer can confirm it matches myPTEZ to the cent before committing as a single undoable `batch` command.
+
+---
+
+### 3.7 Year-End Close & Fiscal Rollover
 
 TwinEntry's continuous multi-year ledger is already superior for multi-year trend reporting, so year-end close should offer two non-destructive options:
 
@@ -144,7 +163,7 @@ TwinEntry's continuous multi-year ledger is already superior for multi-year tren
 
 ---
 
-### 3.7 Multi-User Governance & Board Handoff
+### 3.8 Multi-User Governance & Board Handoff
 
 TwinEntry's `@twinentry/state` layer (`StorageBackend` + `ResolvedLedgerCommand`) already separates domain mutations from storage transport. Multi-user support can scale in three progressive tiers:
 
@@ -169,8 +188,8 @@ flowchart LR
 
 1. **Phase 1 — Budgets & Board Print Polish (High value for both personal & PTA users):**
    - Native `<BUDGETS>` codec in `@twinentry/kmy`, `Budget` state & commands in `@twinentry/core`, Budget editor UI, **Budget vs. Actual** report, and optional Organization Name / Signature Lines print settings.
-2. **Phase 2 — Bookkeeping & Import Ergonomics:**
-   - Audit-safe `void-transaction` (in-place `$0.00` for uncleared, reversing entry for reconciled), **Batch Deposit Slip** builder, and client-side **CSV / OFX / QFX** bank importer with `bankId` deduplication.
+2. **Phase 2 — Migration, Bookkeeping & Import Ergonomics:**
+   - **myPTEZ Excel (`.xlsx` / HTML-`.xls` / `.csv`) Migration Importer** with dry-run balance verification, audit-safe `void-transaction` (in-place `$0.00` for uncleared, reversing entry for reconciled), **Batch Deposit Slip** builder, and client-side **CSV / OFX / QFX** bank importer with `bankId` deduplication.
 3. **Phase 3 — Nonprofit / PTA Reporting & Check Printing:**
    - **Treasurer's Report**, **Financial Secretary's Report**, **Fundraiser Net Profit** report, **Form 990-EZ / CA 199** category tax mapping + balance checks, and calibrated `@media print` **Check Stock Printing**.
 4. **Phase 4 — Fiscal Close & Multi-User Collaboration:**
