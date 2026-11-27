@@ -165,6 +165,22 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.waitForUiSettled();
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
+
+  'budgets-workspace': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'budgets', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('budget-cat-A000027').click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
+  't06-budget-vs-actual': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('report-tab-budget-vs-actual').click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
 };
 
 export const ALL_REGISTERED_SCENE_IDS: ReadonlySet<string> = new Set(

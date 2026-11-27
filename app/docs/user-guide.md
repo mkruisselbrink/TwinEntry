@@ -80,5 +80,15 @@ theme: light
 -->
 ![Historical Prices & Foreign Exchange Rate Manager](./images/05-prices-fx.png)
 
+### Budgets
+- Create 12-month personal calendar-year or PTA/nonprofit fiscal-year budgets (starting on any month, e.g., January or July) from scratch, by cloning an existing budget, or by seeding monthly averages or seasonal month-by-month figures from prior-year actuals.
+- Assign **Monthly Fixed**, **Yearly Total**, or **Month-by-Month** allocations per Income/Expense category with optional **Include Subaccounts** rollup (preventing double-counting when child categories carry their own allocations). All budgets round-trip losslessly with KMyMoney `<BUDGETS>` XML.
+
+<!-- screenshot
+scene: budgets-workspace
+theme: light
+-->
+![Budgets Workspace with Category Tree and Allocation Editor](./images/06-budgets-workspace.png)
+
 ### Reports & Charts
-- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term realized gains, CSV export, and print/PDF), and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.
+- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term realized gains, CSV export, and print/PDF), **Budget vs. Actual** (Period/YTD/Full-Year variance, over-budget & unbudgeted category highlights, CSV export, and print/PDF), and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.

@@ -211,6 +211,27 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('investment-lots-panel')).toBeVisible();
 
+    // Budgets view: inspect 2026 Household Budget, edit an allocation, and jump to Budget vs. Actual report
+    await driver.navigate('budgets');
+    await expect(page.getByTestId('budgets-workspace')).toBeVisible();
+    await page.getByTestId('budget-cat-A000025').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('budget-monthly-input').fill('700.00');
+    await page.getByTestId('budget-save-allocation').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('budget-cat-A000025')).toContainText('$8,400.00');
+
+    await page.getByTestId('open-budget-report-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('bva-controls')).toBeVisible();
+    await expect(page.getByTestId('bva-row-A000025')).toBeVisible();
+    await page.getByTestId('bva-period-select').selectOption('full-year');
+    await driver.waitForUiSettled();
+    await page.getByTestId('bva-show-unbudgeted').uncheck();
+    await driver.waitForUiSettled();
+    await page.getByTestId('bva-show-unbudgeted').check();
+    await driver.waitForUiSettled();
+
     await driver.navigate('reports');
     await page.getByTestId('report-tab-category-breakdown').click();
     await driver.waitForUiSettled();
