@@ -38,6 +38,7 @@ import {
   renderTagSummaryPanel,
   type ReportPanelContext,
 } from './reports/report-panels.js';
+import './reports/te-capital-gains-report.js';
 import './reports/te-reconciliation-report.js';
 
 export interface ReconciliationReportTarget {
@@ -446,6 +447,7 @@ export class TeReportsView extends LitElement {
       { id: 'payee-summary', label: 'Transactions by Payee' },
       { id: 'tag-summary', label: 'Transactions by Tag' },
       { id: 'investment-worth', label: 'Investment Performance' },
+      { id: 'capital-gains', label: 'Capital Gains' },
       { id: 'reconciliation', label: 'Reconciliations' },
     ];
 
@@ -694,7 +696,15 @@ export class TeReportsView extends LitElement {
                 .targetSeq=${this.reconciliationTarget?.seq ?? 0}
               ></te-reconciliation-report>
             `
-          : (() => {
+          : this.reportKind === 'capital-gains'
+            ? html`
+                <te-capital-gains-report
+                  .ledgerState=${this.ledgerState}
+                  startDate=${this.startDate}
+                  endDate=${this.endDate}
+                ></te-capital-gains-report>
+              `
+            : (() => {
               const ctx = this.buildPanelContext(baseCcy);
               switch (this.reportKind) {
                 case 'income-expense':

@@ -38,6 +38,7 @@ import {
   fetchFinnhubSecurityQuotes,
   loadFinnhubApiKey,
 } from '../state/quote-provider.js';
+import './investments/te-investment-lots-panel.js';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
@@ -177,6 +178,9 @@ export class TeInvestmentsView extends LitElement {
 
   @state()
   private showNewSecurity = false;
+
+  @state()
+  private activeTab: 'holdings' | 'lots' = 'holdings';
 
   @state()
   private fetchingQuotes = false;
@@ -336,6 +340,26 @@ export class TeInvestmentsView extends LitElement {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <button
               type="button"
+              class="te-btn te-btn-sm ${this.activeTab === 'holdings' ? 'te-btn-primary' : ''}"
+              data-testid="inv-tab-holdings"
+              @click=${() => {
+                this.activeTab = 'holdings';
+              }}
+            >
+              Holdings
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-sm ${this.activeTab === 'lots' ? 'te-btn-primary' : ''}"
+              data-testid="inv-tab-lots"
+              @click=${() => {
+                this.activeTab = 'lots';
+              }}
+            >
+              Open Tax Lots
+            </button>
+            <button
+              type="button"
               class="te-btn te-btn-sm"
               data-testid="inv-fetch-quotes-btn"
               ?disabled=${this.fetchingQuotes}
@@ -423,7 +447,17 @@ export class TeInvestmentsView extends LitElement {
           </div>
         </div>
 
-        <section class="card" data-doc-region="investments-holdings">
+        ${this.activeTab === 'lots'
+          ? html`
+              <te-investment-lots-panel
+                .ledgerState=${this.ledgerState}
+                investmentAccountId=${this.selectedInvestmentAccountId}
+                referenceDate=${this.referenceDate}
+              ></te-investment-lots-panel>
+            `
+          : nothing}
+
+        <section class="card" data-doc-region="investments-holdings" ?hidden=${this.activeTab === 'lots'}>
           <div class="card-head">
             <h2 class="card-title">Portfolio Holdings</h2>
           </div>
