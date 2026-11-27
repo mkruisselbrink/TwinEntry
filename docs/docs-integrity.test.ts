@@ -14,6 +14,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ALL_REGISTERED_SCENE_IDS } from './scripts/scene-handlers.ts';
+import { parseAllMarkdownScreenshotSpecs } from './scripts/screenshot-spec.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -305,5 +307,14 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     }
 
     expect(syntaxIssues).toEqual([]);
+  });
+
+  it('validates 1-to-1 bijection between Markdown <!-- screenshot --> specs and registered scenes', () => {
+    const specs = parseAllMarkdownScreenshotSpecs(REPO_ROOT);
+    expect(specs.length).toBeGreaterThanOrEqual(10);
+    const specScenes = new Set(specs.map((s) => s.scene));
+    expect(Array.from(specScenes).sort()).toEqual(
+      Array.from(ALL_REGISTERED_SCENE_IDS).sort()
+    );
   });
 });

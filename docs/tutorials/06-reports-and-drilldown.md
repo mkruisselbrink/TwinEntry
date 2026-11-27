@@ -2,6 +2,11 @@
 
 Every chart and summary table in **Reports** connects directly back to the underlying double-entry transactions.
 
+<!-- screenshot
+scene: t06-reports-drilldown
+theme: dark
+pwaCopy: 02-investments-and-reports.png
+-->
 ![Interactive Income vs. Expenses Report](./images/t06-reports-drilldown.png)
 
 ---

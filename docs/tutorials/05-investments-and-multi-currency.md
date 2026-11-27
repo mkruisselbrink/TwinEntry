@@ -2,6 +2,10 @@
 
 TwinEntry eliminates KMyMoney's multi-dialog friction when recording stock/ETF trades and cross-currency transfers while preserving 100% compatible `<SPLIT>` structures in `.kmy` files.
 
+<!-- screenshot
+scene: t05-investments-portfolio
+theme: light
+-->
 ![Investments Portfolio & Single-Screen Activity Form](./images/t05-investments-portfolio.png)
 
 ---
@@ -17,6 +21,12 @@ TwinEntry eliminates KMyMoney's multi-dialog friction when recording stock/ETF t
 
 ## 2. Multi-Currency Transfers & Foreign Spending
 
+<!-- screenshot
+scene: t05-fx-converter
+theme: light
+region: ledger-entry-bar
+padding: 10
+-->
 ![Two-Way Multi-Currency Conversion Bar](./images/t05-fx-converter.png)
 
 Whenever you select a category or transfer account denominated in another currency (such as transferring `USD` into a `EUR` travel account):

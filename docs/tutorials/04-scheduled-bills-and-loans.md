@@ -2,6 +2,10 @@
 
 If you manage your finances primarily through recurring bills, paychecks, and loan payments rather than bank file downloads, TwinEntry's scheduler keeps upcoming cash flow front-and-center.
 
+<!-- screenshot
+scene: t04-schedules-and-loans
+theme: light
+-->
 ![Scheduled Transactions & Amortized Loans](./images/t04-schedules-and-loans.png)
 
 ---
@@ -16,6 +20,12 @@ If you manage your finances primarily through recurring bills, paychecks, and lo
 - **Full In-Place Schedule Editor:** Click **`+ New Schedule`** or **`Edit`** on any row in **Scheduled** to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed`, `autoEnter`, payee, memo, and multi-split templates.
 - **Calendar View & Ledger Preview:** Toggle **`List | Calendar`** in **Scheduled** for a monthly grid with daily net cash impact and click-to-enter/skip actions, or check **`Upcoming`** in any account's **Ledger** toolbar to preview upcoming scheduled occurrences touching that account for the next 30 days.
 
+<!-- screenshot
+scene: t04-schedule-calendar
+theme: light
+-->
+![Monthly Scheduled Transactions Calendar View](./images/t04-schedule-calendar.png)
+
 ---
 
 ## 2. Creating, Editing, and Analyzing Amortized Loans
@@ -25,3 +35,9 @@ If you manage your finances primarily through recurring bills, paychecks, and lo
 3. Optionally add recurring **Escrow & Additional Fees** splits (such as property tax, homeowner's insurance, or PMI)—TwinEntry preserves these splits on every scheduled payment and balances the payment-account split automatically.
 4. **Recording Variable Rate Changes (`ir-YYYY-MM-DD`):** In Edit mode, use **+ Record Rate Change** to add a new effective date and interest rate. TwinEntry automatically recalculates the new periodic P&I payment from your current unpaid balance and remaining term (with a manual override field) without ever altering already-posted transactions.
 5. **Amortization & Extra-Principal Payoff Calculator:** Switch to the **Amortization & Payoff** tab to inspect the full exact-`Rational` payment schedule and simulate adding extra monthly principal to see total interest and payments saved.
+
+<!-- screenshot
+scene: t04-loan-amortization
+theme: light
+-->
+![Unified Loan Dialog — Amortization & Extra-Principal Payoff Tab](./images/t04-loan-amortization.png)

@@ -2,6 +2,12 @@
 
 TwinEntry's register gives your transaction history 100% of the screen while providing a labeled, keyboard-driven transaction modal on demand.
 
+<!-- screenshot
+scene: t02-inline-split-editor
+theme: light
+region: ledger-entry-bar
+padding: 10
+-->
 ![Transaction Modal with Multi-Category Split Editor](./images/t02-inline-split-editor.png)
 
 ---

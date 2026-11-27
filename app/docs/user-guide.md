@@ -4,8 +4,17 @@
 
 > **Looking for hands-on workflows?** See the **[Step-by-Step Tutorial Series](../../docs/tutorials/README.md)** for KMyMoney coexistence, daily split entry, statement reconciliation, recurring bills & loans, investments, and drilldown reporting.
 
+<!-- screenshot
+scene: home-dashboard-light
+theme: light
+pwaCopy: 01-home-dashboard.png
+-->
 ![TwinEntry Home Dashboard (Light Theme)](./images/01-home-dashboard-light.png)
 
+<!-- screenshot
+scene: home-dashboard-dark
+theme: dark
+-->
 ![TwinEntry Home Dashboard (Dark Theme)](./images/02-home-dashboard-dark.png)
 
 ---
@@ -24,6 +33,10 @@
 | **`Undo` / `Redo`** | `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z` | Steps backward or forward through up to 60 editing operations across accounts, transactions, schedules, and prices. |
 | **`Theme`** | — | Cycles between **`system`** (follows OS preference), **`light`**, and **`dark`**. |
 
+<!-- screenshot
+scene: ledger-split-pane
+theme: dark
+-->
 ![Side-by-Side 2-Pane Split Ledger](./images/03-ledger-split-pane.png)
 
 ---
@@ -45,6 +58,12 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 ### Accounts, Institutions, Categories, Payees & Tags
 - Star preferred accounts (`★`) for the Home Dashboard, create or edit amortized loans (`+ New Loan` / `Loan Details`), organize hierarchical income/expense categories, set per-payee default autofill categories, and merge duplicate payees in one click.
 
+<!-- screenshot
+scene: accounts-hierarchy
+theme: light
+-->
+![Accounts Hierarchy with Rollup Balances and Loan Details](./images/04-accounts-hierarchy.png)
+
 ### Scheduled Transactions & Loans
 - **Full Schedule Editor & Entry Confirmation:** Click **`+ New Schedule`** or **`Edit`** on any recurring schedule to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed` vs. variable amounts, `autoEnter`, payee, memo, and multi-split templates. Fixed schedules post immediately on **`Enter`** (with an **`Edit…`** override); variable schedules open a confirmation dialog to adjust amounts (or add one-time **Extra Principal** on loan payments) before posting.
 - **Safe Overdue `autoEnter` Banner:** TwinEntry never silently mutates a book on open; instead, if overdue `autoEnter` schedules exist, a top banner offers one-click batch entry (with full Undo).
@@ -54,6 +73,12 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 ### Investments & Prices / FX
 - View portfolio market value, brokerage settlement cash, unrealized gain/loss, and dividends alongside a single-screen **`Buy` / `Sell` / `Cash Dividend` / `Reinvest` / `Add-Remove Shares` / `Stock Split`** form.
 - Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, or opt-in public ECB FX rate lookup.
+
+<!-- screenshot
+scene: prices-fx
+theme: light
+-->
+![Historical Prices & Foreign Exchange Rate Manager](./images/05-prices-fx.png)
 
 ### Reports & Charts
 - Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.

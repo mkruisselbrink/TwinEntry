@@ -2,6 +2,18 @@
 
 Monthly statement reconciliation verifies that your cleared ledger entries match your institution's official statement ending balance to the cent.
 
+<!-- screenshot
+scene: t03-reconcile-setup
+theme: light
+-->
+![Statement Reconciliation Setup Modal](./images/t03-reconcile-setup.png)
+
+<!-- screenshot
+scene: t03-reconcile-banner
+theme: light
+region: reconcile-banner
+padding: 10
+-->
 ![Statement Reconciliation Banner](./images/t03-reconcile-banner.png)
 
 ---
@@ -25,3 +37,9 @@ Monthly statement reconciliation verifies that your cleared ledger entries match
 - **Inline Statement Dividers:** Unfiltered account registers display a **`✓ Reconciled YYYY-MM-DD · Statement Balance`** divider bar after each completed statement (toggleable via the **`Statements`** checkbox in the ledger toolbar), with a 1-click **`Report →`** link to that statement's reconciliation report.
 - **Inspecting Past Statements & Reconciliation Reports:** Click **`History`** in the ledger toolbar (or **`Reconciliations`** on any account in **Accounts**) to view every past statement date, ending balance, and reconciled split count. Click any statement date (or **`Report`**) to open its full **Account Reconciliation Report** in **Reports → Reconciliations** (showing Statement Beginning/Ending Balances, itemized Cleared vs. Uncleared Payments and Deposits as of the statement date, and **`Print / Save PDF`**), or click **`View Splits`** to filter the register.
 - **Reverting `R` → `C`:** If you need to redo a reconciliation, open **`History`** and click **`Delete Latest`** on the most recent statement — its **`R`** splits revert cleanly back to **Cleared (`C`)** so you can adjust and re-reconcile. Editing the date, account, or amount of an already-reconciled split (or deleting it) prompts for confirmation first so you never alter a past statement balance by accident.
+
+<!-- screenshot
+scene: t03-reconciliation-report
+theme: light
+-->
+![Printable Account Reconciliation Statement Report](./images/t03-reconciliation-report.png)

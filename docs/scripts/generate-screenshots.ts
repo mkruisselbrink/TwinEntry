@@ -5,8 +5,9 @@
  * Deterministic Retina (`2x DPR`, `1440×900` + semantic `[data-doc-region]` bounding-box crops)
  * documentation and PWA manifest screenshot generator (`npm run docs:screenshots`).
  *
- * Uses `?demoDate=2026-04-15` and `TwinEntryPageDriver` Lit/font readiness gates — zero
- * hardcoded pixel clips and zero `sleep()` timers.
+ * Driven directly by `<!-- screenshot ... -->` YAML metadata blocks embedded in Markdown
+ * files across `app/docs/` and `docs/tutorials/`, enforcing a strict 1-to-1 bijection
+ * between Markdown specs and registered Playwright scene handlers.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -14,6 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium, type Browser } from '@playwright/test';
 import { TwinEntryPageDriver } from '../../app/tests/e2e/te-page-driver.ts';
+import { ALL_REGISTERED_SCENE_IDS, SCENE_HANDLERS } from './scene-handlers.ts';
+import { parseAllMarkdownScreenshotSpecs } from './screenshot-spec.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../..');
 const PREVIEW_PORT = Number(process.env.TE_SCREENSHOT_PORT || 5375);
@@ -33,7 +36,9 @@ function startPreviewServer(port: number): Promise<ChildProcess> {
     let stderrBuf = '';
     const timer = setTimeout(() => {
       proc.kill('SIGTERM');
-      reject(new Error(`Timed out starting TwinEntry preview on port ${port}: ${stderrBuf}`));
+      reject(
+        new Error(`Timed out starting TwinEntry preview on port ${port}: ${stderrBuf}`)
+      );
     }, 15000);
 
     proc.stdout?.on('data', (chunk: Buffer) => {
@@ -62,6 +67,22 @@ function resetDirPngs(dir: string): void {
 }
 
 async function main(): Promise<void> {
+  const specs = parseAllMarkdownScreenshotSpecs(REPO_ROOT);
+  const specScenes = new Set(specs.map((s) => s.scene));
+
+  for (const s of specScenes) {
+    if (!ALL_REGISTERED_SCENE_IDS.has(s)) {
+      throw new Error(`Unknown scene "${s}" in Markdown <!-- screenshot --> spec`);
+    }
+  }
+  for (const reg of ALL_REGISTERED_SCENE_IDS) {
+    if (!specScenes.has(reg)) {
+      throw new Error(
+        `Registered scene "${reg}" has no Markdown <!-- screenshot --> spec`
+      );
+    }
+  }
+
   const guideImgDir = path.join(REPO_ROOT, 'app/docs/images');
   const tutImgDir = path.join(REPO_ROOT, 'docs/tutorials/images');
   const pwaShotDir = path.join(REPO_ROOT, 'app/public/screenshots');
@@ -70,111 +91,34 @@ async function main(): Promise<void> {
   resetDirPngs(tutImgDir);
   resetDirPngs(pwaShotDir);
 
-  console.log(`Starting Vite preview server on port ${PREVIEW_PORT}...`);
+  console.log(
+    `Starting Vite preview server on port ${PREVIEW_PORT} (${specs.length} scenes)...`
+  );
   const server = await startPreviewServer(PREVIEW_PORT);
   const baseUrl = `http://localhost:${PREVIEW_PORT}`;
 
   let browser: Browser | undefined;
   try {
     browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      deviceScaleFactor: 2,
-    });
-    const page = await context.newPage();
-    const driver = new TwinEntryPageDriver(page);
+    for (const spec of specs) {
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        deviceScaleFactor: 2,
+      });
+      const page = await context.newPage();
+      const driver = new TwinEntryPageDriver(page);
+      fs.mkdirSync(path.dirname(spec.outputAbsPath), { recursive: true });
 
-    // 1. Light & Dark Home Dashboard + PWA screenshot 01
-    await driver.gotoDemo(baseUrl, 'home', '2026-04-15');
-    await driver.setColorScheme('light');
-    const homeLightPath = path.join(guideImgDir, '01-home-dashboard-light.png');
-    await driver.captureScreenshot({ path: homeLightPath });
-    fs.copyFileSync(homeLightPath, path.join(pwaShotDir, '01-home-dashboard.png'));
+      const handler = SCENE_HANDLERS[spec.scene];
+      console.log(`  Capturing ${spec.scene} -> ${path.relative(REPO_ROOT, spec.outputAbsPath)}`);
+      await handler(page, driver, baseUrl, spec);
 
-    await driver.setColorScheme('dark');
-    await driver.captureScreenshot({
-      path: path.join(guideImgDir, '02-home-dashboard-dark.png'),
-    });
-
-    // 2. Ledgers: 2-Pane Split View, Inline Split Editor, FX Converter & Reconcile Banner
-    await driver.setColorScheme('light');
-    await driver.navigate('ledgers');
-
-    // t02: Transaction Modal with Multi-Split Editor crop
-    await page.getByTestId('new-transaction-btn').click();
-    await driver.waitForUiSettled();
-    await page.getByTestId('entry-payee-input').fill('Northwest Co-op Wholesale');
-    await page.getByTestId('entry-amount-input').fill('248.60');
-    await page.getByTestId('toggle-splits-btn').click();
-    await page.getByTestId('split-account-0').selectOption('A000025');
-    await page.getByTestId('split-amount-0').fill('184.20');
-    await page.getByTestId('split-account-1').selectOption('A000028');
-    await driver.captureScreenshot({
-      path: path.join(tutImgDir, 't02-inline-split-editor.png'),
-      region: 'ledger-entry-bar',
-      padding: 10,
-    });
-
-    // Reset modal and show Multi-Currency FX bar (USD -> EUR)
-    await page.getByTestId('entry-cancel-btn').click();
-    await driver.waitForUiSettled();
-    await page.getByTestId('new-transaction-btn').click();
-    await driver.waitForUiSettled();
-    await page.getByTestId('entry-amount-input').fill('550.00');
-    await page.getByTestId('entry-category-select').selectOption('A000003');
-    await driver.captureScreenshot({
-      path: path.join(tutImgDir, 't05-fx-converter.png'),
-      region: 'ledger-entry-bar',
-      padding: 10,
-    });
-
-    // Close modal, complete Reconciliation Setup modal, and capture t03: Statement Reconciliation Banner
-    await page.getByTestId('entry-cancel-btn').click();
-    await driver.waitForUiSettled();
-    await page.getByTestId('start-reconcile-btn').click();
-    await driver.waitForUiSettled();
-    await page.getByTestId('reconcile-setup-continue-btn').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({
-      path: path.join(tutImgDir, 't03-reconcile-banner.png'),
-      region: 'reconcile-banner',
-      padding: 10,
-    });
-    await page.getByTestId('cancel-reconcile-btn').click();
-
-    // 03: 2-Pane Side-by-Side Split Ledger (Dark Theme)
-    await driver.setColorScheme('dark');
-    await page.getByTestId('split-pane-btn').click();
-    await driver.captureScreenshot({
-      path: path.join(guideImgDir, '03-ledger-split-pane.png'),
-    });
-    await page.getByTestId('split-pane-btn').click();
-
-    // 3. Scheduled Transactions & Amortized Loans
-    await driver.setColorScheme('light');
-    await driver.navigate('scheduled');
-    await driver.captureScreenshot({
-      path: path.join(tutImgDir, 't04-schedules-and-loans.png'),
-    });
-
-    // 4. Investments Portfolio
-    await driver.navigate('investments');
-    await driver.captureScreenshot({
-      path: path.join(tutImgDir, 't05-investments-portfolio.png'),
-    });
-
-    // 5. Reports & Charts + PWA screenshot 02
-    await driver.setColorScheme('dark');
-    await driver.navigate('reports');
-    const reportsShotPath = path.join(tutImgDir, 't06-reports-drilldown.png');
-    await driver.captureScreenshot({ path: reportsShotPath });
-    fs.copyFileSync(
-      reportsShotPath,
-      path.join(pwaShotDir, '02-investments-and-reports.png')
-    );
-
-    await context.close();
-    console.log('Generated all Retina documentation and PWA manifest screenshots.');
+      if (spec.pwaCopy) {
+        fs.copyFileSync(spec.outputAbsPath, path.join(pwaShotDir, spec.pwaCopy));
+      }
+      await context.close();
+    }
+    console.log(`Generated ${specs.length} Retina documentation and PWA screenshots.`);
   } finally {
     if (browser) {
       await browser.close();
