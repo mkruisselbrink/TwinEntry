@@ -29,6 +29,7 @@ export interface AccountDialogDraft {
   readonly currencyId: string;
   readonly institutionId: string;
   readonly brokerageAccountId: string;
+  readonly createMatchingBrokerage?: boolean;
   readonly openingDate: IsoDate;
   readonly openingBalanceInput: string;
   readonly accountNumber: string;
@@ -98,8 +99,15 @@ export function submitAccountDialogDraft(
     return 'Enter a valid numeric Opening Balance (or leave blank).';
   }
 
+  const shouldAutoCreateBrokerage =
+    !existing &&
+    !draft.categoryMode &&
+    draft.accountType === 'investment' &&
+    Boolean(draft.createMatchingBrokerage) &&
+    !draft.brokerageAccountId;
+
   const txKey =
-    parsedOpeningBal && parsedOpeningBal.num !== 0n
+    (parsedOpeningBal && parsedOpeningBal.num !== 0n) || shouldAutoCreateBrokerage
       ? `create-acct-${Date.now()}`
       : undefined;
 
@@ -108,6 +116,31 @@ export function submitAccountDialogDraft(
     !draft.categoryMode && draft.openingDate && isValidIsoDate(draft.openingDate)
       ? draft.openingDate
       : existing?.openingDate;
+
+  let resolvedBrokerageId = draft.brokerageAccountId || undefined;
+  if (shouldAutoCreateBrokerage) {
+    const brokOut = emitLedgerCommand(
+      host,
+      {
+        type: 'upsert-account',
+        account: {
+          name: `${trimmedName} (Brokerage)`,
+          type: 'checking',
+          parentId: STANDARD_ACCOUNT_IDS.asset,
+          institutionId: draft.institutionId || null,
+          currencyId: ccy,
+          openingDate: effectiveOpeningDate ?? referenceDate,
+          closed: false,
+          favorite: false,
+        },
+      },
+      txKey
+    );
+    if (!brokOut.ok) {
+      return brokOut.error;
+    }
+    resolvedBrokerageId = brokOut.result.createdIds.accountId;
+  }
 
   const sharedPatch = {
     name: trimmedName,
@@ -119,9 +152,7 @@ export function submitAccountDialogDraft(
     number: draft.categoryMode ? undefined : draft.accountNumber.trim() || undefined,
     description: draft.description.trim() || undefined,
     brokerageAccountId:
-      draft.accountType === 'investment'
-        ? draft.brokerageAccountId || undefined
-        : undefined,
+      draft.accountType === 'investment' ? resolvedBrokerageId : undefined,
     favorite: draft.categoryMode ? false : draft.favorite,
     closed: draft.closed,
   };

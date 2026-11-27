@@ -400,7 +400,11 @@ export class TeInvestmentTransactionDialog extends LitElement {
     });
 
     const isBuySell = this.tradeAction === 'buy' || this.tradeAction === 'sell';
-    const isCashDiv = this.tradeAction === 'dividend' || this.tradeAction === 'yield';
+    const isCashDiv =
+      this.tradeAction === 'dividend' ||
+      this.tradeAction === 'yield' ||
+      this.tradeAction === 'interest-income' ||
+      this.tradeAction === 'return-of-capital';
     const needsPrice = isBuySell || this.tradeAction === 'reinvest';
     const needsBrokerage = isBuySell || isCashDiv;
     const needsIncomeCat = isCashDiv || this.tradeAction === 'reinvest';
@@ -598,8 +602,12 @@ export class TeInvestmentTransactionDialog extends LitElement {
                   <label class="field">
                     <span class="field-label">
                       ${this.tradeAction === 'yield'
-                        ? 'Yield / Interest Category'
-                        : 'Dividend Category'}
+                        ? 'Yield Category'
+                        : this.tradeAction === 'interest-income'
+                          ? 'Interest Income Category'
+                          : this.tradeAction === 'return-of-capital'
+                            ? 'Return of Capital Category'
+                            : 'Dividend Category'}
                     </span>
                     <select
                       class="te-select"
@@ -620,8 +628,14 @@ export class TeInvestmentTransactionDialog extends LitElement {
 
                   <label class="field">
                     <span class="field-label">
-                      ${this.tradeAction === 'yield' ? 'Yield' : 'Dividend'} Amount
-                      (${tradingCurrency})
+                      ${this.tradeAction === 'yield'
+                        ? 'Yield'
+                        : this.tradeAction === 'interest-income'
+                          ? 'Interest Income'
+                          : this.tradeAction === 'return-of-capital'
+                            ? 'Return of Capital'
+                            : 'Dividend'}
+                      Amount (${tradingCurrency})
                     </span>
                     <input
                       type="text"

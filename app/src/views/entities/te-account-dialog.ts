@@ -100,6 +100,9 @@ export class TeAccountDialog extends LitElement {
   private closed = false;
 
   @state()
+  private createMatchingBrokerage = true;
+
+  @state()
   private formError = '';
 
   protected willUpdate(changed: PropertyValues): void {
@@ -128,6 +131,7 @@ export class TeAccountDialog extends LitElement {
       parentAcct?.currencyId ?? this.ledgerState?.fileMeta.baseCurrencyId ?? 'USD';
     this.institutionId = parentAcct?.institutionId ?? '';
     this.brokerageAccountId = '';
+    this.createMatchingBrokerage = true;
     this.openingDate = this.referenceDate;
     this.openingBalanceInput = '';
     this.accountNumber = '';
@@ -191,6 +195,7 @@ export class TeAccountDialog extends LitElement {
       currencyId: this.currencyId,
       institutionId: this.institutionId,
       brokerageAccountId: this.brokerageAccountId,
+      createMatchingBrokerage: this.createMatchingBrokerage,
       openingDate: this.openingDate,
       openingBalanceInput: this.openingBalanceInput,
       accountNumber: this.accountNumber,
@@ -441,6 +446,7 @@ export class TeAccountDialog extends LitElement {
                   </span>
                   <select
                     class="te-select"
+                    ?disabled=${!existing && this.createMatchingBrokerage}
                     .value=${this.brokerageAccountId}
                     @change=${(e: Event) => {
                       this.brokerageAccountId = (
@@ -460,6 +466,31 @@ export class TeAccountDialog extends LitElement {
                     )}
                   </select>
                 </label>
+                ${!existing
+                  ? html`
+                      <label
+                        style="display:inline-flex;align-items:center;gap:6px;font-size:12px"
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid="account-auto-brokerage-checkbox"
+                          .checked=${this.createMatchingBrokerage}
+                          @change=${(e: Event) => {
+                            this.createMatchingBrokerage = (
+                              e.currentTarget as HTMLInputElement
+                            ).checked;
+                            if (this.createMatchingBrokerage) {
+                              this.brokerageAccountId = '';
+                            }
+                          }}
+                        />
+                        Create matching Brokerage account
+                        (${this.name.trim()
+                          ? `${this.name.trim()} (Brokerage)`
+                          : '<Name> (Brokerage)'})
+                      </label>
+                    `
+                  : nothing}
               `
             : !existing
               ? html`

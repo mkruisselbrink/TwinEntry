@@ -29,7 +29,9 @@ export const INVESTMENT_ACTIVITY_OPTIONS: ReadonlyArray<
   ['sell', 'Sell Shares'],
   ['dividend', 'Cash Dividend'],
   ['reinvest', 'Reinvest Dividend'],
-  ['yield', 'Yield / Interest'],
+  ['interest-income', 'Interest Income'],
+  ['return-of-capital', 'Return of Capital'],
+  ['yield', 'Yield'],
   ['add-shares', 'Add Shares'],
   ['remove-shares', 'Remove Shares'],
   ['stock-split', 'Stock Split (Ratio)'],
@@ -113,7 +115,11 @@ export function computeInvestmentTradePreview(params: {
   const shareSf = activeSec?.smallestAccountFraction || 10000;
 
   const isBuySell = params.action === 'buy' || params.action === 'sell';
-  const isCashDiv = params.action === 'dividend' || params.action === 'yield';
+  const isCashDiv =
+    params.action === 'dividend' ||
+    params.action === 'yield' ||
+    params.action === 'interest-income' ||
+    params.action === 'return-of-capital';
   const needsPrice = isBuySell || params.action === 'reinvest';
 
   const parsedSh = params.sharesInput.trim()
