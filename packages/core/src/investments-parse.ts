@@ -26,6 +26,8 @@ const INVESTMENT_SPLIT_ACTIONS = new Set<string>([
   'dividend',
   'reinvest-dividend',
   'yield',
+  'interest-income',
+  'return-of-capital',
   'add-shares',
   'split-shares',
 ]);
@@ -59,6 +61,10 @@ export function formatInvestmentActionLabel(
       return 'Dividend';
     case 'yield':
       return 'Yield';
+    case 'interest-income':
+      return 'Interest Income';
+    case 'return-of-capital':
+      return 'Return of Capital';
     case 'reinvest-dividend':
       return 'Reinvest';
     case 'add-shares':
@@ -111,6 +117,8 @@ export function classifyExistingInvestmentSplits(
   const isDivLike =
     stockSplit?.action === 'dividend' ||
     stockSplit?.action === 'yield' ||
+    stockSplit?.action === 'interest-income' ||
+    stockSplit?.action === 'return-of-capital' ||
     stockSplit?.action === 'reinvest-dividend';
 
   const incomeSplit =
@@ -168,6 +176,12 @@ export function parseInvestmentTransaction(
     case 'yield':
       action = 'yield';
       break;
+    case 'interest-income':
+      action = 'interest-income';
+      break;
+    case 'return-of-capital':
+      action = 'return-of-capital';
+      break;
     case 'reinvest-dividend':
       action = 'reinvest';
       break;
@@ -179,7 +193,11 @@ export function parseInvestmentTransaction(
       break;
   }
 
-  const isCashDistribution = action === 'dividend' || action === 'yield';
+  const isCashDistribution =
+    action === 'dividend' ||
+    action === 'yield' ||
+    action === 'interest-income' ||
+    action === 'return-of-capital';
   const shares = isCashDistribution ? undefined : absRational(stockSplit.shares);
 
   let pricePerShare: Rational | undefined;

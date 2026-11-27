@@ -101,5 +101,40 @@ describe('investment trade building and parsing', () => {
       dividendCashAmount: rational(42, 1),
     });
     expect(divBuilt.existingStockAccountId).toBeDefined();
+
+    // Return of Capital & Interest Income round-trip through build + parse
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000003',
+        securityId: 'E000001',
+        brokerageAccountId: 'A000001',
+        incomeCategoryId: 'A000006',
+        action: 'return-of-capital',
+        postDate: '2026-04-01',
+        dividendCashAmount: rational(100, 1),
+        memo: 'Q1 ROC',
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000003',
+        securityId: 'E000001',
+        brokerageAccountId: 'A000001',
+        incomeCategoryId: 'A000006',
+        action: 'interest-income',
+        postDate: '2026-04-02',
+        dividendCashAmount: rational(15, 1),
+        memo: 'Bond coupon',
+      },
+    });
+    const txs = Object.values(state.transactions);
+    const rocTx = txs.find((t) => t.memo === 'Q1 ROC')!;
+    const intTx = txs.find((t) => t.memo === 'Bond coupon')!;
+    expect(parseInvestmentTransaction(state, rocTx)?.action).toBe('return-of-capital');
+    expect(parseInvestmentTransaction(state, intTx)?.action).toBe('interest-income');
+    expect(formatInvestmentActionLabel('return-of-capital')).toBe('Return of Capital');
+    expect(formatInvestmentActionLabel('interest-income')).toBe('Interest Income');
   });
 });

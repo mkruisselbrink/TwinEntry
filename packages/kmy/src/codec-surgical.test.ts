@@ -106,7 +106,9 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     expect(state.transactions['T000000000000000001'].splits[0].reconcileState).toBe(
       'frozen'
     );
-    expect(state.transactions['T000000000000000001'].splits[0].action).toBe('IntIncome');
+    expect(state.transactions['T000000000000000001'].splits[0].action).toBe(
+      'interest-income'
+    );
     expect(state.fileMeta.passthroughBlocks).toHaveLength(2);
 
     // Unmodified round-trip: 0 AST diffs, no synthesized <!DOCTYPE>, no synthesized <TAGS count="0"/>, both <ONLINEJOBS> blocks preserved!

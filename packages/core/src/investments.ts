@@ -35,6 +35,8 @@ export type InvestmentTradeAction =
   | 'sell'
   | 'dividend'
   | 'yield'
+  | 'interest-income'
+  | 'return-of-capital'
   | 'reinvest'
   | 'add-shares'
   | 'remove-shares'
@@ -215,18 +217,32 @@ export function buildInvestmentTrade(
     };
   }
 
-  if (spec.action === 'dividend' || spec.action === 'yield') {
+  if (
+    spec.action === 'dividend' ||
+    spec.action === 'yield' ||
+    spec.action === 'interest-income' ||
+    spec.action === 'return-of-capital'
+  ) {
     if (
       !spec.dividendCashAmount ||
       spec.dividendCashAmount.num <= 0n ||
       !spec.brokerageAccountId
     ) {
-      throw new Error('Enter a positive dividend/yield amount and brokerage cash account.');
+      throw new Error(
+        'Enter a positive distribution amount and brokerage cash account.'
+      );
     }
     const qCash = quantizeRational(absRational(spec.dividendCashAmount), cashSf);
     const brokerageId = spec.brokerageAccountId;
     const incomeId = spec.incomeCategoryId || STANDARD_ACCOUNT_IDS.income;
-    const splitAction = spec.action === 'yield' ? 'yield' : 'dividend';
+    const splitAction =
+      spec.action === 'yield'
+        ? 'yield'
+        : spec.action === 'interest-income'
+          ? 'interest-income'
+          : spec.action === 'return-of-capital'
+            ? 'return-of-capital'
+            : 'dividend';
 
     return {
       existingStockAccountId: existingStock?.id,

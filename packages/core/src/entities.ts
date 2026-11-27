@@ -258,6 +258,8 @@ export type SplitAction =
   | 'dividend'
   | 'reinvest-dividend'
   | 'yield'
+  | 'interest-income'
+  | 'return-of-capital'
   | 'add-shares'
   | 'split-shares'
   | (string & {});
@@ -341,6 +343,7 @@ export type ReportKind =
   | 'payee-summary'
   | 'tag-summary'
   | 'investment-worth'
+  | 'capital-gains'
   | 'reconciliation';
 
 export type ReportInterval = 'month' | 'quarter' | 'year';
