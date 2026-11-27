@@ -10,27 +10,16 @@
  */
 
 import '@twinentry/charts';
-import type { ChartDatum } from '@twinentry/charts';
 import {
   addMonthsIso,
   compareIsoDates,
-  computeCategoryBreakdown,
-  computeIncomeExpenseByPeriod,
-  computeInvestmentHoldings,
-  computeNetWorthTimeline,
-  computePayeeSummary,
-  computeTagSummary,
   currencySpecForCommodity,
   endOfMonthIso,
   fiscalYearStartForDate,
-  formatMoney,
   getLedgerDateBounds,
-  isNegativeRational,
   parseIsoDateParts,
-  rationalToApproxNumber,
   resolveAutoReportInterval,
   startOfMonthIso,
-  type CurrencyFormatSpec,
   type IsoDate,
   type LedgerState,
   type ReportInterval,
@@ -40,6 +29,15 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
+import {
+  renderCategoriesPanel,
+  renderIncomeExpensePanel,
+  renderInvestmentReportPanel,
+  renderNetWorthPanel,
+  renderPayeeSummaryPanel,
+  renderTagSummaryPanel,
+  type ReportPanelContext,
+} from './reports/report-panels.js';
 import './reports/te-reconciliation-report.js';
 
 export interface ReconciliationReportTarget {
@@ -423,365 +421,17 @@ export class TeReportsView extends LitElement {
     );
   }
 
-  private handleDrillKey(ev: KeyboardEvent, filter: LedgerFilterSpec): void {
-    if (ev.key === 'Enter' || ev.key === ' ') {
-      ev.preventDefault();
-      this.emitDrilldown(filter);
-    }
-  }
-
-  private renderIncomeExpense(baseCcy: string, baseSpec: CurrencyFormatSpec) {
-    const interval = this.effectiveInterval();
-    const rows = computeIncomeExpenseByPeriod(
-      this.ledgerState,
-      this.startDate,
-      this.endDate,
-      interval,
-      this.fiscalStartMonth
-    );
-
-    const chartData: ChartDatum[] = rows.map((r) => ({
-      key: `${r.startDate}..${r.endDate}`,
-      label: r.label,
-      primary: rationalToApproxNumber(r.income),
-      secondary: rationalToApproxNumber(r.expense),
-      net: rationalToApproxNumber(r.netSavings),
-      formattedPrimary: `In ${formatMoney(r.income, baseSpec)}`,
-      formattedSecondary: `Out ${formatMoney(r.expense, baseSpec)}`,
-      formattedNet: formatMoney(r.netSavings, baseSpec),
-    }));
-
-    return html`
-      <te-financial-chart
-        chartTitle="Income vs. Expenses (${baseCcy})"
-        mode="income-expense"
-        .data=${chartData}
-        @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-          const [s, end] = e.detail.key.split('..');
-          this.emitDrilldown({ startDate: s, endDate: end });
-        }}
-      ></te-financial-chart>
-
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Period</th>
-              <th scope="col" class="te-num">Income</th>
-              <th scope="col" class="te-num">Expenses</th>
-              <th scope="col" class="te-num">Net Savings</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((r) => {
-              const spec: LedgerFilterSpec = {
-                startDate: r.startDate,
-                endDate: r.endDate,
-              };
-              return html`
-                <tr
-                  tabindex="0"
-                  class="drill-row"
-                  @click=${() => this.emitDrilldown(spec)}
-                  @keydown=${(e: KeyboardEvent) => this.handleDrillKey(e, spec)}
-                >
-                  <td>
-                    <strong>${r.label}</strong>
-                    <span style="color:var(--_te-text-muted);font-size:11px">
-                      (${r.startDate} → ${r.endDate})
-                    </span>
-                  </td>
-                  <td class="te-num te-pos">${formatMoney(r.income, baseSpec)}</td>
-                  <td class="te-num te-neg">${formatMoney(r.expense, baseSpec)}</td>
-                  <td
-                    class="te-num ${isNegativeRational(r.netSavings)
-                      ? 'te-neg'
-                      : 'te-pos'}"
-                    style="font-weight:600"
-                  >
-                    ${formatMoney(r.netSavings, baseSpec)}
-                  </td>
-                </tr>
-              `;
-            })}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  private renderNetWorth(baseCcy: string, baseSpec: CurrencyFormatSpec) {
-    const interval = this.effectiveInterval();
-    const points = computeNetWorthTimeline(
-      this.ledgerState,
-      this.startDate,
-      this.endDate,
-      interval,
-      this.fiscalStartMonth
-    );
-
-    const chartData: ChartDatum[] = points.map((p) => ({
-      key: p.asOfDate,
-      label: p.label,
-      primary: rationalToApproxNumber(p.assets),
-      secondary: rationalToApproxNumber(p.liabilities),
-      net: rationalToApproxNumber(p.netWorth),
-      formattedPrimary: `Assets ${formatMoney(p.assets, baseSpec)}`,
-      formattedSecondary: `Liab ${formatMoney(p.liabilities, baseSpec)}`,
-      formattedNet: formatMoney(p.netWorth, baseSpec),
-    }));
-
-    return html`
-      <te-financial-chart
-        chartTitle="Net Worth Over Time (${baseCcy})"
-        mode="net-worth"
-        .data=${chartData}
-        @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-          this.emitDrilldown({ endDate: e.detail.key });
-        }}
-      ></te-financial-chart>
-
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">As Of</th>
-              <th scope="col" class="te-num">Total Assets</th>
-              <th scope="col" class="te-num">Total Liabilities</th>
-              <th scope="col" class="te-num">Net Worth</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${[...points].reverse().map(
-              (p) => html`
-                <tr
-                  tabindex="0"
-                  class="drill-row"
-                  @click=${() => this.emitDrilldown({ endDate: p.asOfDate })}
-                  @keydown=${(e: KeyboardEvent) =>
-                    this.handleDrillKey(e, { endDate: p.asOfDate })}
-                >
-                  <td><strong>${p.label}</strong> (${p.asOfDate})</td>
-                  <td class="te-num te-pos">${formatMoney(p.assets, baseSpec)}</td>
-                  <td class="te-num te-neg">${formatMoney(p.liabilities, baseSpec)}</td>
-                  <td class="te-num" style="font-weight:700">
-                    ${formatMoney(p.netWorth, baseSpec)}
-                  </td>
-                </tr>
-              `
-            )}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  private renderCategories(baseCcy: string, baseSpec: CurrencyFormatSpec) {
-    const breakdown = computeCategoryBreakdown(
-      this.ledgerState,
-      this.startDate,
-      this.endDate
-    );
-    const expenseRows = breakdown.rows.filter((r) => r.group === 'expense');
-
-    const chartData: ChartDatum[] = expenseRows.map((r) => ({
-      key: r.categoryId,
-      label: r.categoryPath,
-      primary: rationalToApproxNumber(r.total),
-      formattedPrimary: formatMoney(r.total, baseSpec),
-    }));
-
-    return html`
-      <te-financial-chart
-        chartTitle="Expense Breakdown by Category (${baseCcy})"
-        mode="category-bars"
-        .data=${chartData}
-        @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-          this.emitDrilldown({
-            categoryId: e.detail.key,
-            startDate: this.startDate,
-            endDate: this.endDate,
-          });
-        }}
-      ></te-financial-chart>
-
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Category</th>
-              <th scope="col">Type</th>
-              <th scope="col" class="te-num">Transactions</th>
-              <th scope="col" class="te-num">Total (${baseCcy})</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${breakdown.rows.map((r) => {
-              const spec: LedgerFilterSpec = {
-                categoryId: r.categoryId,
-                startDate: this.startDate,
-                endDate: this.endDate,
-              };
-              return html`
-                <tr
-                  tabindex="0"
-                  class="drill-row"
-                  data-testid="report-cat-row-${r.categoryId}"
-                  @click=${() => this.emitDrilldown(spec)}
-                  @keydown=${(e: KeyboardEvent) => this.handleDrillKey(e, spec)}
-                >
-                  <td><strong>${r.categoryPath}</strong></td>
-                  <td><span class="te-badge">${r.group}</span></td>
-                  <td class="te-num">${r.transactionCount}</td>
-                  <td class="te-num ${r.group === 'income' ? 'te-pos' : 'te-neg'}">
-                    ${formatMoney(r.total, baseSpec)}
-                  </td>
-                </tr>
-              `;
-            })}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  private renderPayeeSummary(baseSpec: CurrencyFormatSpec) {
-    const rows = computePayeeSummary(this.ledgerState, this.startDate, this.endDate);
-    return html`
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Payee</th>
-              <th scope="col" class="te-num">Transactions</th>
-              <th scope="col" class="te-num">Net Expense / (Income)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((r) => {
-              const spec: LedgerFilterSpec = {
-                payeeId: r.entityId,
-                startDate: this.startDate,
-                endDate: this.endDate,
-              };
-              return html`
-                <tr
-                  tabindex="0"
-                  class="drill-row"
-                  @click=${() => this.emitDrilldown(spec)}
-                  @keydown=${(e: KeyboardEvent) => this.handleDrillKey(e, spec)}
-                >
-                  <td><strong>${r.name}</strong></td>
-                  <td class="te-num">${r.transactionCount}</td>
-                  <td class="te-num">${formatMoney(r.netOutflow, baseSpec)}</td>
-                </tr>
-              `;
-            })}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  private renderTagSummary(baseSpec: CurrencyFormatSpec) {
-    const rows = computeTagSummary(this.ledgerState, this.startDate, this.endDate);
-    return html`
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Tag</th>
-              <th scope="col" class="te-num">Transactions</th>
-              <th scope="col" class="te-num">Net Expense / (Income)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rows.map((r) => {
-              const spec: LedgerFilterSpec = {
-                tagId: r.entityId,
-                startDate: this.startDate,
-                endDate: this.endDate,
-              };
-              return html`
-                <tr
-                  tabindex="0"
-                  class="drill-row"
-                  @click=${() => this.emitDrilldown(spec)}
-                  @keydown=${(e: KeyboardEvent) => this.handleDrillKey(e, spec)}
-                >
-                  <td><strong>${r.name}</strong></td>
-                  <td class="te-num">${r.transactionCount}</td>
-                  <td class="te-num">${formatMoney(r.netOutflow, baseSpec)}</td>
-                </tr>
-              `;
-            })}
-          </tbody>
-        </table>
-      </div>
-    `;
-  }
-
-  private renderInvestmentReport(baseCcy: string, baseSpec: CurrencyFormatSpec) {
-    const holdings = computeInvestmentHoldings(
-      this.ledgerState,
-      undefined,
-      this.endDate
-    );
-    const chartData: ChartDatum[] = holdings.map((h) => ({
-      key: h.symbol,
-      label: `${h.symbol} — ${h.name}`,
-      primary: rationalToApproxNumber(h.marketValueBase),
-      formattedPrimary: formatMoney(h.marketValueBase, baseSpec),
-    }));
-
-    return html`
-      <te-financial-chart
-        chartTitle="Holdings Allocation (${baseCcy})"
-        mode="category-bars"
-        .data=${chartData}
-      ></te-financial-chart>
-      <div class="card">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Symbol</th>
-              <th scope="col">Name</th>
-              <th scope="col" class="te-num">Net Invested</th>
-              <th scope="col" class="te-num">Market Value</th>
-              <th scope="col" class="te-num">Dividends</th>
-              <th scope="col" class="te-num">Total Return</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${holdings.map((h) => {
-              const trSpec = currencySpecForCommodity(
-                this.ledgerState,
-                h.tradingCurrency
-              );
-              return html`
-                <tr>
-                  <td><strong>${h.symbol}</strong></td>
-                  <td>${h.name}</td>
-                  <td class="te-num">${formatMoney(h.netInvestedTrading, trSpec)}</td>
-                  <td class="te-num">${formatMoney(h.marketValueTrading, trSpec)}</td>
-                  <td class="te-num te-pos">
-                    ${formatMoney(h.dividendsTrading, trSpec)}
-                  </td>
-                  <td
-                    class="te-num ${isNegativeRational(h.totalReturnTrading)
-                      ? 'te-neg'
-                      : 'te-pos'}"
-                    style="font-weight:700"
-                  >
-                    ${formatMoney(h.totalReturnTrading, trSpec)}
-                  </td>
-                </tr>
-              `;
-            })}
-          </tbody>
-        </table>
-      </div>
-    `;
+  private buildPanelContext(baseCcy: string): ReportPanelContext {
+    return {
+      ledgerState: this.ledgerState,
+      startDate: this.startDate,
+      endDate: this.endDate,
+      interval: this.effectiveInterval(),
+      fiscalStartMonth: this.fiscalStartMonth,
+      baseCcy,
+      baseSpec: currencySpecForCommodity(this.ledgerState, baseCcy),
+      onDrilldown: (filter) => this.emitDrilldown(filter),
+    };
   }
 
   protected render() {
@@ -1044,17 +694,23 @@ export class TeReportsView extends LitElement {
                 .targetSeq=${this.reconciliationTarget?.seq ?? 0}
               ></te-reconciliation-report>
             `
-          : this.reportKind === 'income-expense'
-            ? this.renderIncomeExpense(baseCcy, baseSpec)
-            : this.reportKind === 'net-worth'
-              ? this.renderNetWorth(baseCcy, baseSpec)
-              : this.reportKind === 'category-breakdown'
-                ? this.renderCategories(baseCcy, baseSpec)
-                : this.reportKind === 'payee-summary'
-                  ? this.renderPayeeSummary(baseSpec)
-                  : this.reportKind === 'tag-summary'
-                    ? this.renderTagSummary(baseSpec)
-                    : this.renderInvestmentReport(baseCcy, baseSpec)}
+          : (() => {
+              const ctx = this.buildPanelContext(baseCcy);
+              switch (this.reportKind) {
+                case 'income-expense':
+                  return renderIncomeExpensePanel(ctx);
+                case 'net-worth':
+                  return renderNetWorthPanel(ctx);
+                case 'category-breakdown':
+                  return renderCategoriesPanel(ctx);
+                case 'payee-summary':
+                  return renderPayeeSummaryPanel(ctx);
+                case 'tag-summary':
+                  return renderTagSummaryPanel(ctx);
+                default:
+                  return renderInvestmentReportPanel(ctx);
+              }
+            })()}
       </div>
     `;
   }

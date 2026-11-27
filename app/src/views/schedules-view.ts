@@ -7,31 +7,21 @@
 
 import {
   ZERO_RATIONAL,
-  absRational,
   computeAccountBalances,
   computeLoanAmortizationBreakdown,
   currencySpecForCommodity,
   extractSchedulePrimaryDisplay,
-  formatAccountPath,
   formatDecimal,
   formatMoney,
   getUpcomingScheduleOccurrences,
-  isCategoryAccountType,
   isNegativeRational,
   isScheduleFinished,
-  isStandardRootAccountId,
-  isValidIsoDate,
-  negRational,
-  parseAmountExpression,
-  quantizeRational,
   resolveLoanInterestRate,
   smallestFractionForCommodity,
   type IsoDate,
   type LedgerState,
-  type ScheduleFrequency,
   type ScheduleType,
   type UpcomingScheduleOccurrence,
-  type WeekendOption,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
@@ -173,104 +163,6 @@ export class TeSchedulesView extends LitElement {
   @state()
   private showFinishedSchedules = false;
 
-  @state()
-  private schName = '';
-
-  @state()
-  private schType: ScheduleType = 'bill';
-
-  @state()
-  private schFrequency: ScheduleFrequency = 'monthly';
-
-  @state()
-  private schNextDate: IsoDate = '';
-
-  @state()
-  private schWeekend: WeekendOption = 'move-after';
-
-  @state()
-  private schPrimaryAccountId = '';
-
-  @state()
-  private schCounterAccountId = '';
-
-  @state()
-  private schAmount = '';
-
-  protected willUpdate(): void {
-    if (!this.schNextDate && this.referenceDate) {
-      this.schNextDate = this.referenceDate;
-    }
-    if (!this.schPrimaryAccountId && this.ledgerState) {
-      const firstPay = Object.values(this.ledgerState.accounts).find(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
-      );
-      if (firstPay) this.schPrimaryAccountId = firstPay.id;
-    }
-  }
-
-  private handleCreateSchedule(ev: Event): void {
-    ev.preventDefault();
-    if (!this.schName.trim() || !this.schPrimaryAccountId || !this.schCounterAccountId) {
-      return;
-    }
-    const parsedAmt = parseAmountExpression(this.schAmount);
-    if (!parsedAmt || parsedAmt.num === 0n || !isValidIsoDate(this.schNextDate)) return;
-
-    const primaryAcct = this.ledgerState.accounts[this.schPrimaryAccountId];
-    const ccy = primaryAcct?.currencyId ?? this.ledgerState.fileMeta.baseCurrencyId;
-    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-    const absAmt = quantizeRational(absRational(parsedAmt), sf);
-    const signedPrimary = this.schType === 'deposit' ? absAmt : negRational(absAmt);
-
-    const outcome = emitLedgerCommand(this, {
-      type: 'upsert-schedule',
-      schedule: {
-        name: this.schName.trim(),
-        type: this.schType,
-        occurrence: this.schFrequency,
-        occurrenceMultiplier: 1,
-        startDate: this.schNextDate,
-        nextDueDate: this.schNextDate,
-        weekendOption: this.schWeekend,
-        fixed: true,
-        autoEnter: false,
-        finished: false,
-        recordedDates: [],
-        templateTransaction: {
-          id: '',
-          uuid: '',
-          postDate: this.schNextDate,
-          commodity: ccy,
-          memo: this.schName.trim(),
-          splits: [
-            {
-              id: 'S0001',
-              accountId: this.schPrimaryAccountId,
-              tagIds: [],
-              reconcileState: 'not-reconciled',
-              value: signedPrimary,
-              shares: signedPrimary,
-            },
-            {
-              id: 'S0002',
-              accountId: this.schCounterAccountId,
-              tagIds: [],
-              reconcileState: 'not-reconciled',
-              value: negRational(signedPrimary),
-              shares: negRational(signedPrimary),
-            },
-          ],
-        },
-      },
-    });
-
-    if (outcome.ok) {
-      this.schName = '';
-      this.schAmount = '';
-    }
-  }
-
   protected render() {
     if (!this.ledgerState) return nothing;
 
@@ -289,20 +181,6 @@ export class TeSchedulesView extends LitElement {
     const allSchedules = matchingTypeSchedules
       .filter((s) => this.showFinishedSchedules || !isScheduleFinished(s))
       .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
-
-    const paymentAccounts = Object.values(this.ledgerState.accounts)
-      .filter(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    const allCounterAccounts = Object.values(this.ledgerState.accounts)
-      .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
-      .sort((a, b) =>
-        formatAccountPath(this.ledgerState.accounts, a.id).localeCompare(
-          formatAccountPath(this.ledgerState.accounts, b.id)
-        )
-      );
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
     const loanAccounts = Object.values(this.ledgerState.accounts).filter(
@@ -521,192 +399,6 @@ export class TeSchedulesView extends LitElement {
                 </label>`
               : nothing}
           </div>
-
-          <form class="form-grid" @submit=${(e: Event) => this.handleCreateSchedule(e)}>
-            <label class="field-label">
-              Schedule Name
-              <input
-                type="text"
-                class="te-input"
-                placeholder="Water Bill / Rent…"
-                data-testid="new-schedule-name"
-                .value=${this.schName}
-                @input=${(e: Event) => {
-                  this.schName = (e.currentTarget as HTMLInputElement).value;
-                }}
-              />
-            </label>
-            <label class="field-label">
-              Type
-              <select
-                class="te-select"
-                .value=${this.schType}
-                @change=${(e: Event) => {
-                  this.schType = (e.currentTarget as HTMLSelectElement)
-                    .value as ScheduleType;
-                }}
-              >
-                <option value="bill" ?selected=${this.schType === 'bill'}>Bill</option>
-                <option value="deposit" ?selected=${this.schType === 'deposit'}>
-                  Deposit
-                </option>
-                <option value="transfer" ?selected=${this.schType === 'transfer'}>
-                  Transfer
-                </option>
-              </select>
-            </label>
-            <label class="field-label">
-              Frequency
-              <select
-                class="te-select"
-                .value=${this.schFrequency}
-                @change=${(e: Event) => {
-                  this.schFrequency = (e.currentTarget as HTMLSelectElement)
-                    .value as ScheduleFrequency;
-                }}
-              >
-                <option value="weekly" ?selected=${this.schFrequency === 'weekly'}>
-                  Weekly
-                </option>
-                <option
-                  value="every-other-week"
-                  ?selected=${this.schFrequency === 'every-other-week'}
-                >
-                  Every 2 Weeks
-                </option>
-                <option
-                  value="every-half-month"
-                  ?selected=${this.schFrequency === 'every-half-month'}
-                >
-                  Semi-Monthly
-                </option>
-                <option value="monthly" ?selected=${this.schFrequency === 'monthly'}>
-                  Monthly
-                </option>
-                <option
-                  value="every-three-months"
-                  ?selected=${this.schFrequency === 'every-three-months'}
-                >
-                  Quarterly
-                </option>
-                <option value="yearly" ?selected=${this.schFrequency === 'yearly'}>
-                  Yearly
-                </option>
-                <option value="once" ?selected=${this.schFrequency === 'once'}>
-                  Once
-                </option>
-              </select>
-            </label>
-            <label class="field-label">
-              Weekend Rule
-              <select
-                class="te-select"
-                .value=${this.schWeekend}
-                @change=${(e: Event) => {
-                  this.schWeekend = (e.currentTarget as HTMLSelectElement)
-                    .value as WeekendOption;
-                }}
-              >
-                <option
-                  value="move-after"
-                  ?selected=${this.schWeekend === 'move-after'}
-                >
-                  Move After
-                </option>
-                <option
-                  value="move-before"
-                  ?selected=${this.schWeekend === 'move-before'}
-                >
-                  Move Before
-                </option>
-                <option
-                  value="move-nothing"
-                  ?selected=${this.schWeekend === 'move-nothing'}
-                >
-                  Keep Date
-                </option>
-              </select>
-            </label>
-            <label class="field-label">
-              Next Due Date
-              <input
-                type="date"
-                class="te-input"
-                .value=${this.schNextDate}
-                @input=${(e: Event) => {
-                  this.schNextDate = (e.currentTarget as HTMLInputElement).value;
-                }}
-              />
-            </label>
-            <label class="field-label">
-              Account
-              <select
-                class="te-select"
-                .value=${this.schPrimaryAccountId}
-                @change=${(e: Event) => {
-                  this.schPrimaryAccountId = (
-                    e.currentTarget as HTMLSelectElement
-                  ).value;
-                }}
-              >
-                ${paymentAccounts.map(
-                  (a) =>
-                    html`<option
-                      value=${a.id}
-                      ?selected=${a.id === this.schPrimaryAccountId}
-                    >
-                      ${a.name}
-                    </option>`
-                )}
-              </select>
-            </label>
-            <label class="field-label">
-              Category / Transfer
-              <select
-                class="te-select"
-                data-testid="new-schedule-category"
-                .value=${this.schCounterAccountId}
-                @change=${(e: Event) => {
-                  this.schCounterAccountId = (
-                    e.currentTarget as HTMLSelectElement
-                  ).value;
-                }}
-              >
-                <option value="" ?selected=${!this.schCounterAccountId}>
-                  Select category…
-                </option>
-                ${allCounterAccounts.map(
-                  (c) =>
-                    html`<option
-                      value=${c.id}
-                      ?selected=${c.id === this.schCounterAccountId}
-                    >
-                      ${formatAccountPath(this.ledgerState.accounts, c.id)}
-                    </option>`
-                )}
-              </select>
-            </label>
-            <label class="field-label">
-              Amount
-              <input
-                type="text"
-                class="te-input te-num"
-                placeholder="0.00"
-                data-testid="new-schedule-amount"
-                .value=${this.schAmount}
-                @input=${(e: Event) => {
-                  this.schAmount = (e.currentTarget as HTMLInputElement).value;
-                }}
-              />
-            </label>
-            <button
-              type="submit"
-              class="te-btn te-btn-primary"
-              data-testid="add-schedule-btn"
-            >
-              + Add Schedule
-            </button>
-          </form>
 
           <table>
             <thead>

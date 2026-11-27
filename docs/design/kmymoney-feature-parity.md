@@ -40,7 +40,7 @@ Every feature below must adhere to [`AGENTS.md`](../../AGENTS.md):
 
 ### 3.1 Complete Loan & Mortgage Support
 
-TwinEntry already has exact `Rational` amortization math in [`packages/core/src/loans.ts`](../../packages/core/src/loans.ts), loan KVP round-tripping in [`packages/kmy/src/kvp.ts`](../../packages/kmy/src/kvp.ts), and a creation wizard in [`app/src/views/schedules/te-loan-wizard.ts`](../../app/src/views/schedules/te-loan-wizard.ts). Closing the KMyMoney gap requires six targeted additions:
+TwinEntry has exact `Rational` amortization math in [`packages/core/src/loans.ts`](../../packages/core/src/loans.ts), loan KVP round-tripping in [`packages/kmy/src/kvp.ts`](../../packages/kmy/src/kvp.ts), and a unified Loan Dialog in [`app/src/views/schedules/te-loan-dialog.ts`](../../app/src/views/schedules/te-loan-dialog.ts). Phase 1 implemented all six KMyMoney parity additions:
 
 1. **Edit Existing Loan & Variable Interest Rate History:**
    - Add an `update-loan` command (or compose `upsert-account` + `upsert-schedule` inside an atomic `batch`) that lets users modify `termMonths`, `periodicPayment`, `compoundingFrequency`, `interestAccountId`, `fixedInterest`, and `interestRateHistory` (`Record<IsoDate, Rational>`, serialized as KMyMoney `ir-YYYY-MM-DD` KVPs).

@@ -5,7 +5,7 @@ App-specific storage contracts, URL routing rules, component architecture, and E
 ## Architecture & Decomposition
 
 - **`src/te-app.ts`:** Top-level application shell delegating file/IDB persistence to `src/controllers/file-persistence-controller.ts` (`FilePersistenceController`) and UI chrome to `src/components/` (`<te-topbar>`, `<te-nav-rail>`, `<te-quick-switcher>`, `<te-conflict-dialog>`, `<te-confirm-dialog>`, `<te-upcoming-occurrences>`).
-- **Views (`src/views/`):** Focused view components (`home-view.ts`, `ledger-pane.ts` + `ledger/`, `schedules-view.ts` + `schedules/te-loan-wizard.ts`, `investments-view.ts` + `investments/`, `prices-view.ts`, `entities/` (`te-accounts-view.ts`, `te-categories-view.ts`, `te-institutions-view.ts`, `te-payees-view.ts`, `te-tags-view.ts`, `te-account-dialog.ts`, `te-category-dialog.ts`, `te-institution-dialog.ts`, `te-entity-transactions-table.ts`), `reports-view.ts`) emitting synchronous `ledger-command` events via `src/state/command-event.ts` (`emitLedgerCommand`).
+- **Views (`src/views/`):** Focused view components (`home-view.ts`, `ledger-pane.ts` + `ledger/`, `schedules-view.ts` + `schedules/`, `investments-view.ts` + `investments/`, `prices-view.ts`, `entities/` (`te-accounts-view.ts`, `te-categories-view.ts`, `te-institutions-view.ts`, `te-payees-view.ts`, `te-tags-view.ts`, `te-account-dialog.ts`, `te-category-dialog.ts`, `te-institution-dialog.ts`, `te-entity-transactions-table.ts`), `reports-view.ts` + `reports/`) emitting synchronous `ledger-command` events via `src/state/command-event.ts` (`emitLedgerCommand`).
 
 ## Storage & Privacy Contracts
 
