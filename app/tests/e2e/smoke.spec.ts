@@ -1,7 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test-fixture.ts';
 import { TwinEntryPageDriver } from './te-page-driver.ts';
 
 test.describe('TwinEntry End-to-End Financial Workflows', () => {

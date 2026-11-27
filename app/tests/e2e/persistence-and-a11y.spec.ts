@@ -1,7 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { expect, test } from '@playwright/test';
+import { expect, test } from './test-fixture.ts';
 import { applyLedgerCommand, parseAmountExpression } from '@twinentry/core';
 import { encodeKmyBytes } from '@twinentry/kmy';
 import { createHouseholdDemoLedger } from '@twinentry/kmy/fixtures';

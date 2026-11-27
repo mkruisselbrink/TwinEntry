@@ -3,6 +3,7 @@ dist/
 test-results/
 playwright-report/
 blob-report/
+coverage/
 playwright/.cache/
 *.tsbuildinfo
 .DS_Store
