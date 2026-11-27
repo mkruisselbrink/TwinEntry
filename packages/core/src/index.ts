@@ -228,6 +228,16 @@ export {
 } from './investments-parse.js';
 
 export {
+  computeInvestmentLots,
+  type CapitalGainTerm,
+  type ComputeInvestmentLotsOptions,
+  type CostBasisMethod,
+  type InvestmentLotsReport,
+  type OpenInvestmentLot,
+  type RealizedCapitalGainRow,
+} from './investment-lots.js';
+
+export {
   buildPeriodBuckets,
   computeCategoryBreakdown,
   computeIncomeExpenseByPeriod,
