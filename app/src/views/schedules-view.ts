@@ -43,6 +43,7 @@ import {
 } from '../state/command-event.js';
 import './schedules/te-loan-dialog.js';
 import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
+import './schedules/te-schedule-calendar.js';
 import './schedules/te-schedule-editor-dialog.js';
 import type { TeScheduleEditorDialog } from './schedules/te-schedule-editor-dialog.js';
 
@@ -165,6 +166,9 @@ export class TeSchedulesView extends LitElement {
 
   @state()
   private typeFilter: 'all' | ScheduleType = 'all';
+
+  @state()
+  private viewMode: 'list' | 'calendar' = 'list';
 
   @state()
   private showFinishedSchedules = false;
@@ -310,6 +314,26 @@ export class TeSchedulesView extends LitElement {
         <div class="head-row">
           <h1 class="head-title">Scheduled Transactions & Amortized Loans</h1>
           <div class="filter-pills">
+            <button
+              type="button"
+              class="te-btn te-btn-sm ${this.viewMode === 'list' ? 'te-btn-primary' : ''}"
+              data-testid="sched-view-list-btn"
+              @click=${() => {
+                this.viewMode = 'list';
+              }}
+            >
+              List
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-sm ${this.viewMode === 'calendar' ? 'te-btn-primary' : ''}"
+              data-testid="sched-view-calendar-btn"
+              @click=${() => {
+                this.viewMode = 'calendar';
+              }}
+            >
+              Calendar
+            </button>
             ${(['all', 'bill', 'deposit', 'transfer', 'loan-payment'] as const).map(
               (f) => html`
                 <button
@@ -352,26 +376,36 @@ export class TeSchedulesView extends LitElement {
           </div>
         </div>
 
-        <section class="card" data-doc-region="schedules-upcoming">
-          <div class="card-head">
-            <h2 class="card-title">Due & Upcoming Occurrences (Next 60 Days)</h2>
-          </div>
-          <te-upcoming-occurrences
-            .ledgerState=${this.ledgerState}
-            .occurrences=${upcoming}
-            .showCounterAccount=${true}
-            enterButtonLabel="Enter Now"
-            enterTestIdPrefix="sched-enter-"
-            emptyMessage="No scheduled occurrences due in the next 60 days."
-            @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {
-              emitLedgerCommand(this, {
-                type: 'skip-schedule-occurrence',
-                scheduleId: e.detail.scheduleId,
-                rawDueDate: e.detail.rawDueDate,
-              });
-            }}
-          ></te-upcoming-occurrences>
-        </section>
+        ${this.viewMode === 'calendar'
+          ? html`
+              <te-schedule-calendar
+                .ledgerState=${this.ledgerState}
+                .referenceDate=${this.referenceDate}
+                .typeFilter=${this.typeFilter}
+              ></te-schedule-calendar>
+            `
+          : html`
+              <section class="card" data-doc-region="schedules-upcoming">
+                <div class="card-head">
+                  <h2 class="card-title">Due & Upcoming Occurrences (Next 60 Days)</h2>
+                </div>
+                <te-upcoming-occurrences
+                  .ledgerState=${this.ledgerState}
+                  .occurrences=${upcoming}
+                  .showCounterAccount=${true}
+                  enterButtonLabel="Enter Now"
+                  enterTestIdPrefix="sched-enter-"
+                  emptyMessage="No scheduled occurrences due in the next 60 days."
+                  @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {
+                    emitLedgerCommand(this, {
+                      type: 'skip-schedule-occurrence',
+                      scheduleId: e.detail.scheduleId,
+                      rawDueDate: e.detail.rawDueDate,
+                    });
+                  }}
+                ></te-upcoming-occurrences>
+              </section>
+            `}
 
         ${loanAccounts.length > 0
           ? html`
