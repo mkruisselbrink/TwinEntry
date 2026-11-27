@@ -25,7 +25,12 @@
 
 ---
 
-## 2. Architectural Guardrails
+## 2. Architectural Guardrails & `.kmy` Format Transition
+
+> [!IMPORTANT]
+> **Two-Stage Format Strategy (Coordinated with [`kmymoney-feature-parity.md`](./kmymoney-feature-parity.md)):**
+> - **Stage 1 (Until Personal KMyMoney Replacement Is Complete):** Keep strict lossless `.kmy` round-tripping as the primary format. Core PTA features (Budgets, Board Reports, Form 990-EZ mapping, Audit-Safe Voiding, Check Printing, and myPTEZ Excel Import) all fit cleanly into native `.kmy` elements and `<KEYVALUEPAIRS>` with minimal friction.
+> - **Stage 2 (Post-Cutover Dual-Purpose Format):** Once TwinEntry replaces personal desktop KMyMoney usage, demote `.kmy` from primary storage to **Import / Export** and adopt a native TwinEntry storage format (snapshot + append-only `ResolvedLedgerCommand` log). This removes XML round-trip constraints for PTA-heavy collaboration features—specifically **multi-user RBAC**, **per-user immutable audit trails**, **receipt/invoice attachments**, **reimbursement approval workflows**, and **restricted fund accounting**.
 
 Any parity features added to TwinEntry should follow four invariants from [`AGENTS.md`](../../AGENTS.md):
 

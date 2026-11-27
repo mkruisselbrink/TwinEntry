@@ -22,7 +22,10 @@
 
 ---
 
-## 2. Architectural Guardrails
+## 2. Architectural Guardrails & Format Transition Strategy
+
+> [!IMPORTANT]
+> **Two-Stage Format Strategy:** TwinEntry will preserve **strict lossless `.kmy` round-tripping** as its primary file format until personal desktop KMyMoney workflows (especially Loans, Schedules, and Investments) are fully replaced and battle-tested on real books. Once personal KMyMoney parity is reached, TwinEntry can transition to a **native dual-purpose storage format** (for personal + PTA/nonprofit use, unlocking receipt attachments, per-user audit logs, and multi-user sync) while retaining `@twinentry/kmy` as an **Import / Export interchange format**.
 
 Every feature below must adhere to [`AGENTS.md`](../../AGENTS.md):
 
@@ -176,14 +179,16 @@ Native `<BUDGETS>` XML codec, `Budget` state/commands, monthly/seasonal editor, 
 
 ## 4. Recommended Phased Roadmap
 
-1. **Phase 1 — Loans & Schedules Completion (Highest immediate KMyMoney parity gain):**
-   - Loan Edit dialog + variable rate (`ir-YYYY-MM-DD`) history + **Escrow / Additional Fees** splits + `asset-loan` wizard support + full Amortization & Payoff Preview.
+Prioritized for personal daily-driver KMyMoney replacement first (**Loans**, **Schedules**, and **Investments**):
+
+1. **Phase 1 — Loans & Schedules Completion (Highest Priority):**
+   - Loan Edit dialog + variable rate (`ir-YYYY-MM-DD`) history + **Escrow / Additional Fees** splits + `asset-loan` wizard support + full Amortization & Payoff Preview + Accounts-view entry point.
    - In-place **Schedule Editor**, `autoEnter` startup runner, variable-amount entry prompt, and Scheduled Calendar view.
-2. **Phase 2 — Bank Imports, Payee Matching & Bulk Ledger Tools:**
+2. **Phase 2 — Investments & Securities Depth (Highest Priority):**
+   - FIFO / Average Cost **Capital Gains & Lot Basis Report** (realized short/long-term + unrealized per-lot gains), dedicated **Return of Capital** & **Interest Income** flows, brokerage auto-creation, and pluggable client-side price quote adapters.
+3. **Phase 3 — Bank Imports, Payee Matching & Bulk Ledger Tools:**
    - Client-side **OFX / QFX / QIF / CSV** importer with `bankId` deduplication, uncleared-check matching, and transfer detection.
    - Native `<MATCH>` payee regex/keyword rules + **Multi-select Bulk Ledger Edit** + payee autofill from previous transaction.
-3. **Phase 3 — Budgets, Cash Flow Forecast & Custom Reports:**
+4. **Phase 4 — Budgets, Cash Flow Forecast & Custom Reports (Bridge to Dual-Purpose Format):**
    - Native `<BUDGETS>` codec, editor, and Budget-vs-Actual report (shared with myPTEZ Phase 1).
-   - **Cash Flow Forecast** (scheduled + historical average), editable/saved `<REPORTS>`, **Tax Report**, and **Check Consistency** audit tool.
-4. **Phase 4 — Investments Tax Depth & Power-User Polish:**
-   - FIFO / Average Cost **Capital Gains & Lot Basis Report**, Return of Capital / Interest Income flows, brokerage auto-creation, and optional encrypted-file tooling.
+   - **Cash Flow Forecast** (scheduled + historical average), editable/saved `<REPORTS>`, **Tax Report**, **Check Consistency** audit tool, and readiness to demote `.kmy` to Import/Export once personal cutover is complete.
