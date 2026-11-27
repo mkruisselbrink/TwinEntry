@@ -93,6 +93,16 @@ export class TeUpcomingOccurrences extends LitElement {
     );
   }
 
+  private emitEnterEdit(occ: UpcomingScheduleOccurrence): void {
+    this.dispatchEvent(
+      new CustomEvent('enter-schedule-edit', {
+        detail: occ,
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
   private emitSkip(occ: UpcomingScheduleOccurrence): void {
     this.dispatchEvent(
       new CustomEvent('skip-schedule', { detail: occ, bubbles: true, composed: true })
@@ -165,8 +175,21 @@ export class TeUpcomingOccurrences extends LitElement {
                       data-testid="${this.enterTestIdPrefix}${occ.scheduleId}"
                       @click=${() => this.emitEnter(occ)}
                     >
-                      ${this.enterButtonLabel}
+                      ${occ.fixed ? this.enterButtonLabel : `${this.enterButtonLabel}…`}
                     </button>
+                    ${occ.fixed
+                      ? html`
+                          <button
+                            type="button"
+                            class="te-btn te-btn-sm"
+                            title="Review or edit date and amounts before entering"
+                            data-testid="${this.enterTestIdPrefix}edit-${occ.scheduleId}"
+                            @click=${() => this.emitEnterEdit(occ)}
+                          >
+                            Edit…
+                          </button>
+                        `
+                      : nothing}
                     <button
                       type="button"
                       class="te-btn te-btn-sm"

@@ -43,6 +43,8 @@ import {
 } from '../state/command-event.js';
 import './schedules/te-loan-dialog.js';
 import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
+import './schedules/te-schedule-editor-dialog.js';
+import type { TeScheduleEditorDialog } from './schedules/te-schedule-editor-dialog.js';
 
 @customElement('te-schedules-view')
 export class TeSchedulesView extends LitElement {
@@ -325,6 +327,18 @@ export class TeSchedulesView extends LitElement {
                 </button>
               `
             )}
+            <button
+              type="button"
+              class="te-btn te-btn-primary te-btn-sm"
+              data-testid="open-schedule-editor-btn"
+              @click=${() => {
+                this.renderRoot
+                  .querySelector<TeScheduleEditorDialog>('te-schedule-editor-dialog')
+                  ?.openCreate();
+              }}
+            >
+              + New Schedule
+            </button>
             <button
               type="button"
               class="te-btn te-btn-sm"
@@ -685,9 +699,23 @@ export class TeSchedulesView extends LitElement {
                 );
                 return html`
                   <tr>
-                    <td><strong>${sch.name}</strong></td>
+                    <td>
+                      <strong>${sch.name}</strong>
+                      ${!sch.fixed
+                        ? html`<span class="te-badge" style="margin-left:6px">Variable</span>`
+                        : nothing}
+                      ${sch.autoEnter
+                        ? html`<span class="te-badge te-badge-ok" style="margin-left:4px">
+                            Auto
+                          </span>`
+                        : nothing}
+                    </td>
                     <td><span class="te-badge">${sch.type}</span></td>
-                    <td>${sch.occurrence}</td>
+                    <td>
+                      ${sch.occurrenceMultiplier > 1
+                        ? `${sch.occurrenceMultiplier}× ${sch.occurrence}`
+                        : sch.occurrence}
+                    </td>
                     <td>${sch.weekendOption}</td>
                     <td>
                       ${isScheduleFinished(sch)
@@ -697,7 +725,21 @@ export class TeSchedulesView extends LitElement {
                     <td class="te-num ${isNegativeRational(disp.amount) ? 'te-neg' : 'te-pos'}">
                       ${formatMoney(disp.amount, ccySpec, sf)}
                     </td>
-                    <td class="te-num">
+                    <td class="te-num" style="white-space:nowrap">
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        data-testid="edit-schedule-btn-${sch.id}"
+                        @click=${() => {
+                          this.renderRoot
+                            .querySelector<TeScheduleEditorDialog>(
+                              'te-schedule-editor-dialog'
+                            )
+                            ?.openEdit(sch.id);
+                        }}
+                      >
+                        Edit
+                      </button>
                       <button
                         type="button"
                         class="te-btn te-btn-danger te-btn-sm"
@@ -729,6 +771,10 @@ export class TeSchedulesView extends LitElement {
         .ledgerState=${this.ledgerState}
         .referenceDate=${this.referenceDate}
       ></te-loan-dialog>
+      <te-schedule-editor-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+      ></te-schedule-editor-dialog>
     `;
   }
 }

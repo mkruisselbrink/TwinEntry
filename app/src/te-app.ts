@@ -11,12 +11,14 @@
  */
 
 import {
+  getOverdueAutoEnterOccurrences,
   isCategoryAccountType,
   isStandardRootAccountId,
   type Account,
   type IsoDate,
   type LedgerCommand,
   type LedgerState,
+  type ScheduledCalendarOccurrence,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
@@ -32,7 +34,7 @@ import {
   teTokensCss,
   type ThemePreference,
 } from '@twinentry/ui';
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import './components/te-conflict-dialog.js';
 import './components/te-nav-rail.js';
@@ -69,6 +71,8 @@ import './views/prices-view.js';
 import './views/reports-view.js';
 import type { ReconciliationReportTarget } from './views/reports-view.js';
 import './views/schedules-view.js';
+import './views/schedules/te-enter-schedule-dialog.js';
+import type { TeEnterScheduleDialog } from './views/schedules/te-enter-schedule-dialog.js';
 
 @customElement('te-app')
 export class TeApp extends LitElement {
@@ -92,10 +96,38 @@ export class TeApp extends LitElement {
       }
 
       main.workspace {
+        display: flex;
+        flex-direction: column;
         flex: 1;
         min-width: 0;
         min-height: 0;
         overflow: hidden;
+      }
+
+      .workspace-content {
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+      }
+
+      .auto-enter-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 14px;
+        background: color-mix(in srgb, var(--_te-accent) 12%, var(--_te-bg-surface));
+        border-bottom: 1px solid color-mix(in srgb, var(--_te-accent) 35%, var(--_te-border));
+        font-size: 12px;
+        flex-shrink: 0;
+      }
+
+      .auto-enter-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
       }
 
       .split-ledgers {
@@ -119,11 +151,13 @@ export class TeApp extends LitElement {
         }
         te-topbar,
         te-nav-rail,
-        te-toast {
+        te-toast,
+        .auto-enter-banner {
           display: none !important;
         }
         .body-shell,
-        main.workspace {
+        main.workspace,
+        .workspace-content {
           display: block !important;
           height: auto !important;
           overflow: visible !important;
@@ -207,6 +241,9 @@ export class TeApp extends LitElement {
 
   @state()
   private toastTone: 'info' | 'error' = 'info';
+
+  @state()
+  private autoEnterBannerDismissedForBook = '';
 
   constructor() {
     super();
@@ -494,7 +531,25 @@ export class TeApp extends LitElement {
     saveWorkspacePrefs(this.prefs);
   }
 
-  private handleEnterScheduleOccurrence(occ: UpcomingScheduleOccurrence): void {
+  private handleEnterScheduleOccurrence(
+    occ: Pick<
+      UpcomingScheduleOccurrence | ScheduledCalendarOccurrence,
+      'scheduleId' | 'name' | 'rawDueDate' | 'adjustedDueDate'
+    >,
+    forceEditDialog: boolean = false
+  ): void {
+    const sch = this.ledgerState.schedules[occ.scheduleId];
+    if (forceEditDialog || (sch && !sch.fixed)) {
+      this.renderRoot
+        .querySelector<TeEnterScheduleDialog>('te-enter-schedule-dialog')
+        ?.openForOccurrence({
+          scheduleId: occ.scheduleId,
+          rawDueDate: occ.rawDueDate,
+          adjustedDueDate: occ.adjustedDueDate,
+        });
+      return;
+    }
+
     if (
       this.executeCommand({
         type: 'enter-schedule-occurrence',
@@ -504,6 +559,26 @@ export class TeApp extends LitElement {
       })
     ) {
       this.showToast(`Entered scheduled transaction "${occ.name}"`);
+    }
+  }
+
+  private handleBatchEnterOverdueAutoSchedules(
+    overdue: readonly ScheduledCalendarOccurrence[]
+  ): void {
+    if (overdue.length === 0) return;
+    const ok = this.executeCommand({
+      type: 'batch',
+      label: `Auto-enter ${overdue.length} overdue scheduled transactions`,
+      commands: overdue.map((occ) => ({
+        type: 'enter-schedule-occurrence' as const,
+        scheduleId: occ.scheduleId,
+        rawDueDate: occ.rawDueDate,
+        postDate: occ.adjustedDueDate,
+      })),
+    });
+    if (ok) {
+      const noun = overdue.length === 1 ? 'scheduled transaction' : 'scheduled transactions';
+      this.showToast(`Entered ${overdue.length} overdue ${noun} (Undo available)`);
     }
   }
 
@@ -562,14 +637,6 @@ export class TeApp extends LitElement {
             ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
             @navigate-view=${(e: CustomEvent<{ view: NavSection }>) =>
               this.navigateTo(e.detail.view)}
-            @enter-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) =>
-              this.handleEnterScheduleOccurrence(e.detail)}
-            @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) =>
-              this.executeCommand({
-                type: 'skip-schedule-occurrence',
-                scheduleId: e.detail.scheduleId,
-                rawDueDate: e.detail.rawDueDate,
-              })}
           ></te-home-view>
         `;
 
@@ -759,8 +826,6 @@ export class TeApp extends LitElement {
           <te-schedules-view
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
-            @enter-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) =>
-              this.handleEnterScheduleOccurrence(e.detail)}
           ></te-schedules-view>
         `;
 
@@ -810,6 +875,13 @@ export class TeApp extends LitElement {
   }
 
   protected render() {
+    const overdueAuto = getOverdueAutoEnterOccurrences(
+      this.ledgerState,
+      this.referenceDate
+    );
+    const showAutoBanner =
+      overdueAuto.length > 0 && this.autoEnterBannerDismissedForBook !== this.bookName;
+
     return html`
       <te-topbar
         .wcoInsetLeft=${this.wcoInsetLeft}
@@ -861,7 +933,71 @@ export class TeApp extends LitElement {
             this.navigateTo(e.detail.view)}
         ></te-nav-rail>
 
-        <main class="workspace">${this.renderMainView()}</main>
+        <main
+          class="workspace"
+          @enter-schedule=${(
+            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
+          ) => {
+            e.stopPropagation();
+            this.handleEnterScheduleOccurrence(e.detail, false);
+          }}
+          @enter-schedule-edit=${(
+            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
+          ) => {
+            e.stopPropagation();
+            this.handleEnterScheduleOccurrence(e.detail, true);
+          }}
+          @skip-schedule=${(
+            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
+          ) => {
+            e.stopPropagation();
+            this.executeCommand({
+              type: 'skip-schedule-occurrence',
+              scheduleId: e.detail.scheduleId,
+              rawDueDate: e.detail.rawDueDate,
+            });
+          }}
+        >
+          ${showAutoBanner
+            ? html`
+                <div class="auto-enter-banner" data-testid="overdue-autoenter-banner">
+                  <span>
+                    <strong>${overdueAuto.length}</strong>
+                    overdue auto-enter
+                    ${overdueAuto.length === 1 ? 'schedule is' : 'schedules are'}
+                    ready to post as of ${this.referenceDate}.
+                  </span>
+                  <div class="auto-enter-actions">
+                    <button
+                      type="button"
+                      class="te-btn te-btn-primary te-btn-sm"
+                      data-testid="enter-overdue-autoenter-btn"
+                      @click=${() => this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
+                    >
+                      Enter ${overdueAuto.length} Overdue
+                    </button>
+                    <button
+                      type="button"
+                      class="te-btn te-btn-sm"
+                      @click=${() => this.navigateTo('scheduled')}
+                    >
+                      Review in Scheduled
+                    </button>
+                    <button
+                      type="button"
+                      class="te-btn te-btn-sm"
+                      @click=${() => {
+                        this.autoEnterBannerDismissedForBook = this.bookName;
+                      }}
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                </div>
+              `
+            : nothing}
+          <div class="workspace-content">${this.renderMainView()}</div>
+        </main>
       </div>
 
       <te-quick-switcher
@@ -908,6 +1044,10 @@ export class TeApp extends LitElement {
           fn?.();
         }}
       ></te-confirm-dialog>
+
+      <te-enter-schedule-dialog
+        .ledgerState=${this.ledgerState}
+      ></te-enter-schedule-dialog>
 
       <te-toast .message=${this.toastMessage} .tone=${this.toastTone}></te-toast>
     `;
