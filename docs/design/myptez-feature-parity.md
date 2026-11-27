@@ -1,0 +1,177 @@
+# Design Doc: myPTEZ Feature Parity for TwinEntry
+
+> [!NOTE]
+> This design document explores how **TwinEntry** could achieve practical feature parity with **myPTEZ** (formerly PTAEZ)—a cloud accounting platform tailored to PTA, PTO, and school booster-club volunteer treasurers—while preserving TwinEntry's core guarantees: **100% client-side privacy by default**, **exact `BigInt` `Rational` math**, **lossless KMyMoney (`.kmy`) compatibility**, and **`lit` as the sole runtime dependency**.
+
+---
+
+## 1. Current Parity Snapshot
+
+| Capability | TwinEntry Today | myPTEZ | Parity Status |
+| :--- | :--- | :--- | :--- |
+| **Double-entry ledger & multi-split transactions** | Full double-entry (`@twinentry/core`), exact `Rational` math, split editor | Single-currency cash-basis ledger with split checks/deposits | **Ahead** |
+| **Bank reconciliation & historical reports** | Two-step setup modal (+ bank interest/fees), locked `R` status, LIFO history, inline statement dividers, multi-page printable **Account Reconciliation Report** (including historical uncleared checks) | `Tools > Bank Reconciliation` + printable Bank Reconciliation PDF with signature lines | **At parity** (minus optional signature block) |
+| **Fiscal year reporting** | Configurable Fiscal Year start month + Calendar/FY stepper in Reports | Fiscal-year-scoped books and reports | **At parity** |
+| **Budgets & Budget-vs-Actual** | `<BUDGETS>` XML preserved as passthrough only | Annual & monthly budgets (even or seasonal), copy from prior year, Budget-vs-Actual | **Missing** |
+| **Nonprofit / PTA Board Reports** | Income/Expense, Net Worth, Category, Payee, Tag, Investment, Reconciliation | Treasurer's Report, Financial Secretary's Report, Fundraiser Net Profit | **Partial** (data exists; report layouts missing) |
+| **Tax Worksheets (Form 990 / 990-EZ / CA 199)** | Not implemented | IRS 990 / 990-EZ & state tax category mapping + out-of-balance audit checks (paid add-on) | **Missing** |
+| **Check Voiding (audit trail)** | Delete transaction (with 60-step Undo & `R` warning) | Void / Unvoid checks & receipts with audit-trail reversing entries | **Missing** |
+| **Check Printing** | Check number field only | Print checks onto check stock via PDF + print confirmation & requeue | **Missing** |
+| **Batch Deposit Slips & Bank CSV/OFX Import** | `.kmy`/`.xml` import, price CSV import | Receipts-to-Deposit matching, Quick Deposits, CSV bank import | **Partial** |
+| **Year-End Close / Fiscal Rollover** | Continuous multi-year ledger | Guided Year-End Close carrying balances & uncleared checks | **Partial** |
+| **Multi-User Roles & Board Handoff** | Single-user local file (`StorageBackend` ready for sync) | Hosted multi-user RBAC (Treasurer, Financial Secretary, President, Auditor) | **Missing** |
+
+---
+
+## 2. Architectural Guardrails
+
+Any parity features added to TwinEntry should follow four invariants from [`AGENTS.md`](../../AGENTS.md):
+
+1. **First-Class Domain Models, Zero Mode-Flag Hacks:** Model budgets, voided checks, deposit slips, and tax line mappings as clean sibling domain concepts in `@twinentry/core` rather than overloading unrelated fields.
+2. **Lossless `.kmy` Compatibility:** Reuse native KMyMoney XML elements (`<BUDGETS>`, `reconcileflag="3"` frozen splits, `Split.bankId`, `<ACCOUNT><KEYVALUEPAIRS>`) so books remain openable in desktop KMyMoney without data loss.
+3. **Zero New Runtime Dependencies:** Keep `lit` as the sole third-party runtime dependency; use browser-native `@media print` / `@page` CSS for PDFs and check printing instead of heavy PDF libraries.
+4. **Opt-In Cloud / Multi-User Only:** Keep local-first, offline operation as the default. Any multi-user or cloud collaboration must plug cleanly into `@twinentry/state`'s existing `StorageBackend` and `ResolvedLedgerCommand` log.
+
+---
+
+## 3. Feature Designs
+
+### 3.1 Budgets & Budget-vs-Actual Reporting
+
+**Why build this first:** Budgeting is the single highest-value feature for **both** personal finance users and PTA boards, and KMyMoney already defines a standard `<BUDGETS>` XML format.
+
+- **Data Model (`@twinentry/core` + `@twinentry/kmy`):**
+  - Promote KMyMoney's `<BUDGETS>` section from `fileMeta.passthroughBlocks` into `LedgerState.budgets: Readonly<Record<string, Budget>>`:
+    ```ts
+    export type BudgetPeriodMode = 'yearly' | 'monthly-even' | 'monthly-custom';
+
+    export interface BudgetAccountAllocation {
+      readonly accountId: string;
+      readonly mode: BudgetPeriodMode;
+      readonly includeSubaccounts: boolean;
+      /** 12 exact monthly allocations keyed by YYYY-MM-01 (matches KMyMoney <PERIOD start="..." amount="num/denom"/>). */
+      readonly periods: Readonly<Record<IsoDate, Rational>>;
+    }
+
+    export interface Budget {
+      readonly id: string;           // B000001
+      readonly uuid: string;
+      readonly name: string;         // e.g. "FY 2026-27 Approved Budget"
+      readonly startDate: IsoDate;   // Fiscal year start (e.g. 2026-07-01)
+      readonly allocations: Readonly<Record<string, BudgetAccountAllocation>>;
+      readonly kmyMeta?: KmyPassthroughMeta;
+    }
+    ```
+  - Add pure commands: `upsert-budget`, `delete-budget`, and `copy-budget` (cloning a prior year's budget into the next fiscal year, optionally scaling or seeding from prior-year actuals).
+- **UI (`Budgets` nav section or tab + `Budget vs. Actual` report):**
+  - Hierarchical income/expense tree editor supporting three entry modes per category: **Annual Total** (auto-divided into 12 months), **Monthly Fixed**, or **Month-by-Month** (essential for seasonal PTA fundraisers like Fall Book Fair or Spring Jogathon).
+  - **Budget vs. Actual Report** in **Reports**: shows `Category`, `Period Actual`, `YTD Actual`, `Annual Budget`, `Remaining`, and `% Used` (with visual over-budget warning badges, click-to-drilldown into Ledgers, and `@media print` board-packet formatting).
+
+---
+
+### 3.2 Audit-Safe Check Voiding & Check Stock Printing
+
+#### Audit-Safe Voiding
+PTAs and nonprofits cannot simply delete a spoiled or stopped check—auditors verify sequential check numbers (`#101`, `#102`, `#103`, ...).
+
+- **Two complementary paths via a `void-transaction` command:**
+  1. **Uncleared / Current-Period Void (zero-value audit record):** Zeroes all split `value`/`shares` to `0/1`, prepends `VOID — ` to memo, preserves check `number`, `postDate`, and `payeeId`, and stores `{ 'te-voided': 'yes', 'te-void-date': YYYY-MM-DD }` in `transaction.kmyMeta.kvp`. Desktop KMyMoney displays a `$0.00` voided check row cleanly in sequence.
+  2. **Reconciled / Prior-Period Void (reversing entry — myPTEZ style):** If any split is already `R` (`reconciled`), leave the original transaction untouched (preserving prior reconciled statements) and create a linked reversing transaction on the void date (`Void of Check #118`) referencing the original transaction UUID in KVP.
+- **Unvoid:** Reverses an uncleared void (via 60-step Undo or explicit `unvoid-transaction` restoring stashed original split amounts from KVP).
+
+#### Check Stock Printing
+- **Queueing:** Add an optional **`Print check`** checkbox in `<te-transaction-entry-form>` (setting `kmyMeta.kvp['te-check-print-status'] = 'queued'`).
+- **Print Check Dialog (`Checks → Print Queue`):**
+  - Lists queued checks with editable starting check number (auto-incremented from the account's highest numeric `Split.number`).
+  - Renders a dedicated `@media print` `@page { size: letter; margin: 0; }` sheet supporting standard **Voucher (1 check + 2 stubs)** and **3-per-page** check stock layouts, with per-printer X/Y millimeter calibration offsets saved in `localStorage`.
+  - After `window.print()`, prompts **"Did the checks print cleanly?"** — **Yes** assigns the check numbers and marks `'printed'`; **No** keeps them `'queued'` for alignment retry (mirroring myPTEZ's exact workflow with zero external PDF dependencies).
+
+---
+
+### 3.3 Nonprofit / PTA Board Reports & Print Polish
+
+All of these reuse `@twinentry/core`'s existing transaction, balance, and reconciliation engines with zero schema breaking changes:
+
+1. **Optional Organization Header & Signature Block (Print Settings):**
+   - Store optional `organizationName` (e.g., `Maya Lin Elementary PTA`) and `showSignatureLines` toggle (`Prepared By / Date`, `Reviewed By / Date`) in book KVP (`te-org-name`) so printed Reconciliation Reports and Treasurer's Reports match formal board/audit expectations without cluttering personal-finance users.
+2. **Treasurer's Report (`Reports → Treasurer's Report`):**
+   - Single print-ready board summary for any date window (e.g., last month + Fiscal YTD):
+     - **Cash Summary Box:** Beginning Balance, Total Receipts, Total Disbursements, Ending Register Balance, and Cleared/Uncleared summary for each active bank account.
+     - **Budget-vs-Actual Summary Table:** Income and Expense categories grouped with Period Actual, YTD Actual, Annual Budget, and Variance.
+3. **Financial Secretary's Report:**
+   - Chronological itemized register of all **Receipts / Deposits**, **Payment Authorizations / Checks**, and **Transfers** for a selected meeting-to-meeting date range, with category subtotals.
+4. **Fundraiser / Program Net Profit Report:**
+   - Leverages TwinEntry's existing **Tags** (`Tag` = Event/Fundraiser, e.g., `Jogathon`, `Science Camp`) or category subtrees to report **Gross Revenue**, **Direct Expenses**, **Net Profit**, and **Budgeted Net** side-by-side per event.
+5. **Pass-Through Funds (e.g., State/National PTA Dues):**
+   - Modeled cleanly using TwinEntry's existing **Liability** accounts (`Liability:PTA Membership Dues Payable`). Collected dues credit the liability (never inflating gross unit income); checks remitting dues to council/state debit the liability. The Treasurer's Report and Tax Worksheet automatically surface any non-zero pass-through balance.
+
+---
+
+### 3.4 Tax Worksheets (IRS Form 990 / 990-EZ & State Forms)
+
+- **Category-to-Tax-Line Mapping:**
+  - Add an optional `taxLineCode?: string` field on `Account` (serialized into `<ACCOUNT><KEYVALUEPAIRS>` as `te-tax-line`, preserving lossless `.kmy` round-tripping).
+  - Provide a **Tax Mapping** panel listing built-in presets for **IRS Form 990-EZ** (Part I Revenue lines 1–9, Expense lines 10–17, Part II Balance Sheet lines 22–27), **IRS Form 990**, and optional state schedules (e.g., **CA Form 199**).
+- **Audit Integrity Checks (myPTEZ parity):**
+  - Automatically warn if any Income/Expense category with non-zero fiscal-year activity is **unmapped** (`Uncategorized Totals`), or if a pass-through Liability account has a non-zero year-end balance.
+  - Export worksheet totals as printable PDF or CSV for filing software.
+
+---
+
+### 3.5 Batch Deposit Slips & Bank CSV / OFX Import
+
+- **Batch Deposit Builder ("Deposit Slip"):**
+  - In a PTA, a treasurer often receives 15 individual checks/cash envelopes for a fundraiser and deposits them in one lump sum at the bank.
+  - A dedicated **Deposit Slip** entry mode builds a single balanced multi-split transaction: one positive split on Checking (`+$4,685.00`, matching the single line on the bank statement) offset by itemized counter-splits (each with its own donor/payee memo, category, and optional check/receipt number).
+- **Bank Statement Import (CSV / OFX / QFX):**
+  - Zero-dependency client-side parsers in a new `@twinentry/import` workspace package (or `@twinentry/core/import`).
+  - Deduplicates imported transactions using `Split.bankId` (OFX `FITID` or deterministic CSV hash)—which TwinEntry's `.kmy` codec already preserves—and matches existing uncleared checks/deposits by check number/amount/date to auto-mark them **Cleared (`C`)** during reconciliation.
+
+---
+
+### 3.6 Year-End Close & Fiscal Rollover
+
+TwinEntry's continuous multi-year ledger is already superior for multi-year trend reporting, so year-end close should offer two non-destructive options:
+
+1. **Soft Close / Audit Lock (Recommended Default):**
+   - A `close-fiscal-year` command promotes all `reconciled` (`R`) splits on or before `closeDate` to KMyMoney's native **`frozen` (`F`, `reconcileflag="3"`)** state and records `te-lock-date` in `fileMeta.kmyMeta.kvp`.
+   - Frozen splits are already strictly immutable in TwinEntry's reducer (`Cannot alter reconcile state of a frozen split`), preventing accidental edits to audited prior years while keeping full multi-year history searchable.
+2. **Hard Rollover (New Fiscal-Year Book):**
+   - Generates a fresh `.kmy` file for the new fiscal year containing:
+     - Chart of accounts, payees, tags, institutions, and cloned budget structure,
+     - Opening Balance transactions equal to each account's prior-year reconciled ending balance, and
+     - Carried-forward **uncleared** checks and deposits from the closing year so the first month's bank reconciliation ties out seamlessly.
+
+---
+
+### 3.7 Multi-User Governance & Board Handoff
+
+TwinEntry's `@twinentry/state` layer (`StorageBackend` + `ResolvedLedgerCommand`) already separates domain mutations from storage transport. Multi-user support can scale in three progressive tiers:
+
+```mermaid
+flowchart LR
+  T1["Tier 1: Shared Cloud File (Drive / WebDAV)"]
+  T2["Tier 2: Read-Only Audit Bundle"]
+  T3["Tier 3: Optional Self-Hosted Sync Server (RBAC)"]
+
+  T1 --> T2 --> T3
+```
+
+| Tier | How It Works | Governance & Roles | Server Required? |
+| :--- | :--- | :--- | :--- |
+| **Tier 1: Cloud File Sync** | Implement `GoogleDriveStorageBackend` / `WebDavStorageBackend` using `etag` optimistic locking + `pendingCommands` conflict merge | File-level sharing (Treasurer = write, President/Auditor = read-only viewer via Drive/Nextcloud permissions) | No custom server |
+| **Tier 2: Signed Read-Only Snapshot** | Export a read-only `.kmy` snapshot or printable monthly Board Packet (Treasurer's Report + Reconciliation Report + Register PDF) | Zero write risk; easy annual archive for auditors | None |
+| **Tier 3: Self-Hosted Sync Server (Optional)** | Small server persisting `ResolvedLedgerCommand` append-only log per book with authenticated user identity (`actorId`, `timestamp`) | Full RBAC (`treasurer`, `financial-secretary`, `auditor-readonly`, `president-readonly`), immutable audit log, and clean annual board handoff without passing files | Optional self-hosted |
+
+---
+
+## 4. Recommended Phased Roadmap
+
+1. **Phase 1 — Budgets & Board Print Polish (High value for both personal & PTA users):**
+   - Native `<BUDGETS>` codec in `@twinentry/kmy`, `Budget` state & commands in `@twinentry/core`, Budget editor UI, **Budget vs. Actual** report, and optional Organization Name / Signature Lines print settings.
+2. **Phase 2 — Bookkeeping & Import Ergonomics:**
+   - Audit-safe `void-transaction` (in-place `$0.00` for uncleared, reversing entry for reconciled), **Batch Deposit Slip** builder, and client-side **CSV / OFX / QFX** bank importer with `bankId` deduplication.
+3. **Phase 3 — Nonprofit / PTA Reporting & Check Printing:**
+   - **Treasurer's Report**, **Financial Secretary's Report**, **Fundraiser Net Profit** report, **Form 990-EZ / CA 199** category tax mapping + balance checks, and calibrated `@media print` **Check Stock Printing**.
+4. **Phase 4 — Fiscal Close & Multi-User Collaboration:**
+   - **Fiscal Year Soft Lock** (`frozen` splits + `lockDate`) and Hard Rollover wizard, **Google Drive / WebDAV `StorageBackend`**, and (if needed) an optional self-hosted **RBAC Sync Server**.
