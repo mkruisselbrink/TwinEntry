@@ -16,7 +16,7 @@
 | **Bank statement imports & online banking** | `.kmy`/`.xml` books + price CSV import; `<ONLINEJOBS>` preserved via passthrough | OFX / QFX / QIF / CSV transaction import with duplicate & transfer matching; AqBanking / KBanking online download | **Missing** |
 | **Forecast & custom saved reports** | Built-in Net Worth, Cash Flow, Income/Expense, Category, Payee, Tag, Investment, and Reconciliation reports; `<REPORTS>` preserved via passthrough | Cash Flow Forecast (scheduled + historical), user-defined saved `<REPORTS>`, Tax Report, `File → Check Consistency` | **Partial** |
 | **Payees, bulk ledger edits & templates** | Payee CRUD, default category, merge; `<MATCH>` & address preserved via passthrough | Regex/keyword payee matching, default split templates, address editor, multi-select bulk transaction edit, memorized templates | **Partial** |
-| **Investments & securities** | Buy/sell/dividend/reinvest/split/add/remove shares, multi-currency price history, Finnhub quote fetcher | Lot-level cost basis / capital gains reports, Return of Capital & Interest Income flows, multi-provider price scrapers, brokerage auto-creation | **Partial** |
+| **Investments & securities** | Buy/sell/dividend/reinvest/interest-income/return-of-capital/yield/split/add/remove shares, FIFO & Average Cost lot basis & Capital Gains report (ST/LT, CSV export), Open Tax Lots view, Brokerage auto-creation, Finnhub + CSV quotes | Lot-level cost basis / capital gains reports, Return of Capital & Interest Income flows, multi-provider price scrapers, brokerage auto-creation | **At parity** (Finnhub + CSV quotes) |
 | **Budgets** | `<BUDGETS>` preserved via passthrough only | Native `<BUDGETS>` editor & Budget-vs-Actual reports | **Missing** (see [myPTEZ parity doc](./myptez-feature-parity.md#31-budgets--budget-vs-actual-reporting)) |
 | **Encryption, SQL backends & niche entities** | Plain `.xml` and gzip `.kmy` via `StorageBackend`; `<COSTCENTERS>` preserved via passthrough | GPG-encrypted `.kmy`, SQLite/MySQL backends, `<COSTCENTERS>` UI, Check Printing | **Missing / Out of scope** |
 
@@ -184,8 +184,9 @@ Prioritized for personal daily-driver KMyMoney replacement first (**Loans**, **S
 1. **Phase 1 — Loans & Schedules Completion (Completed):**
    - ✅ Unified Loan Dialog (Accounts, Loan Ledgers, Scheduled) with edit, variable rate (`ir-YYYY-MM-DD`) history + auto-recalculation, **Escrow / Additional Fees** splits, `asset-loan` lending, balloon `final-payment` solver, and full Amortization & Extra-Principal Payoff tab.
    - ✅ Full in-place **Schedule Editor**, safe non-mutating overdue `autoEnter` banner, variable-amount / loan extra-principal Enter confirmation dialog, Scheduled **Calendar view**, and optional **Upcoming** scheduled preview in Ledgers.
-2. **Phase 2 — Investments & Securities Depth (Highest Priority):**
-   - FIFO / Average Cost **Capital Gains & Lot Basis Report** (realized short/long-term + unrealized per-lot gains), dedicated **Return of Capital** & **Interest Income** flows, brokerage auto-creation, and pluggable client-side price quote adapters.
+2. **Phase 2 — Investments & Securities Depth (Completed):**
+   - ✅ Exact `Rational` FIFO & Average Cost **Capital Gains & Lot Basis Report** (Short-Term vs. Long-Term realized gains, CSV export, print/PDF) + **Open Tax Lots** panel in Investments.
+   - ✅ Dedicated **Return of Capital** (`ReturnOfCapital`) & **Interest Income** (`IntIncome`) flows and **Brokerage auto-creation** (`<Name> (Brokerage)`).
 3. **Phase 3 — Bank Imports, Payee Matching & Bulk Ledger Tools:**
    - Client-side **OFX / QFX / QIF / CSV** importer with `bankId` deduplication, uncleared-check matching, and transfer detection.
    - Native `<MATCH>` payee regex/keyword rules + **Multi-select Bulk Ledger Edit** + payee autofill from previous transaction.

@@ -144,9 +144,25 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
 
+  't05-open-tax-lots': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'investments', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('inv-tab-lots').click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
   't06-reports-drilldown': async (_page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
+  't06-capital-gains-report': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('report-tab-capital-gains').click();
+    await driver.waitForUiSettled();
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
 };

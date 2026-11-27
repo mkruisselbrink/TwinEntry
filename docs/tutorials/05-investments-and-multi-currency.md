@@ -14,8 +14,16 @@ theme: light
 
 1. Open **Investments** and select your portfolio container (for example, `Vanguard Taxable Portfolio`).
 2. Need a new ticker? Click **`+ New Security / ETF`** to register its symbol and name — TwinEntry automatically creates the underlying security sub-account when you record your first trade.
-3. In **Record Investment Activity**, choose **`Buy Shares`**, **`Sell Shares`**, **`Cash Dividend`**, **`Reinvest Dividend`**, **`Add/Remove Shares`**, or **`Stock Split`**, enter the share count and price, and click **`Record Activity`**.
+3. In **Record Investment Activity**, choose **`Buy Shares`**, **`Sell Shares`**, **`Cash Dividend`**, **`Reinvest Dividend`**, **`Interest Income`**, **`Return of Capital`**, **`Yield`**, **`Add/Remove Shares`**, or **`Stock Split`**, enter the share count and price (or cash amount), and click **`Record Activity`**.
    - Paired settlement cash transfers to/from your linked Brokerage Cash account and historical share prices in **Prices / FX** are updated automatically.
+   - When creating a new **Investment** account in **Accounts**, keep **Create matching Brokerage account** checked to create and link `<Name> (Brokerage)` automatically.
+4. Click **`Open Tax Lots`** at the top of **Investments** to inspect per-lot acquired date, shares, unit/total cost basis (`FIFO` or `Average Cost`, factoring in commissions, stock splits, and Return of Capital basis reductions), unrealized gain/loss, and Short-Term (`ST`) vs. Long-Term (`LT`) holding periods.
+
+<!-- screenshot
+scene: t05-open-tax-lots
+theme: light
+-->
+![Open Tax Lots & Cost Basis Breakdown](./images/t05-open-tax-lots.png)
 
 ---
 

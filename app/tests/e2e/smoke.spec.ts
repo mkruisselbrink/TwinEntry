@@ -195,7 +195,22 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByText('1.1200')).toBeVisible();
 
-    // Reports view & category drilldown into Ledger
+    // Reports view: verify Capital Gains tab (FIFO & Average Cost) + category drilldown into Ledger
+    await driver.navigate('reports');
+    await page.getByTestId('report-tab-capital-gains').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('capital-gains-controls')).toBeVisible();
+    await page.getByTestId('cg-method-avg').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('cg-method-fifo').click();
+    await driver.waitForUiSettled();
+
+    // Investments view: verify Open Tax Lots panel renders open lots
+    await driver.navigate('investments');
+    await page.getByTestId('inv-tab-lots').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('investment-lots-panel')).toBeVisible();
+
     await driver.navigate('reports');
     await page.getByTestId('report-tab-category-breakdown').click();
     await driver.waitForUiSettled();

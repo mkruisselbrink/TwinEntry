@@ -71,7 +71,7 @@ theme: light
 - **Unified Loan Dialog & Amortization Calculator:** Accessible from **Accounts**, **Loan Ledgers**, and **Scheduled** (`+ New Loan` / `Edit Loan` / `Amortization`). Supports both Borrowing (`loan`) and Lending (`asset-loan`), fixed & variable interest rate history (`ir-YYYY-MM-DD`) with automatic P&I recalculation + manual override, recurring **Escrow / Additional Fees** splits, balloon (`final-payment`) solving, and an exact-`Rational` **Amortization & Payoff** tab with what-if extra principal savings.
 
 ### Investments & Prices / FX
-- View portfolio market value, brokerage settlement cash, unrealized gain/loss, and dividends alongside a single-screen **`Buy` / `Sell` / `Cash Dividend` / `Reinvest` / `Add-Remove Shares` / `Stock Split`** form.
+- View portfolio market value, brokerage settlement cash, unrealized gain/loss, dividends, and per-lot **Open Tax Lots** (`FIFO` or `Average Cost` with `ST`/`LT` holding period and `Zero Basis` badges) alongside a single-screen **`Buy` / `Sell` / `Cash Dividend` / `Reinvest` / `Interest Income` / `Return of Capital` / `Yield` / `Add-Remove Shares` / `Stock Split`** form. When creating a new investment account, TwinEntry can automatically create and link a matching `<Name> (Brokerage)` settlement account.
 - Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, or opt-in public ECB FX rate lookup.
 
 <!-- screenshot
@@ -81,4 +81,4 @@ theme: light
 ![Historical Prices & Foreign Exchange Rate Manager](./images/05-prices-fx.png)
 
 ### Reports & Charts
-- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.
+- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term realized gains, CSV export, and print/PDF), and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.
