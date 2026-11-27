@@ -147,19 +147,38 @@ export function parseLoanFromKvp(
   kvp: Readonly<Record<string, string>>
 ): LoanMetadata | undefined {
   const periodicStr = kvp['periodic-payment'];
-  const irEntry = Object.entries(kvp)
-    .filter(([k]) => k.startsWith('ir-'))
-    .sort(([a], [b]) => b.localeCompare(a))[0];
+  const irEntries = Object.entries(kvp)
+    .filter(([k]) => k.startsWith('ir-') && k.length > 3)
+    .sort(([a], [b]) => a.localeCompare(b));
 
-  if (!periodicStr && !irEntry && !kvp['interest-account']) {
+  if (!periodicStr && irEntries.length === 0 && !kvp['interest-account']) {
     return undefined;
   }
 
+  const interestRateHistory: Record<IsoDate, Rational> = {};
+  for (const [k, v] of irEntries) {
+    const dateKey = k.slice(3);
+    const parsed = tryParseRational(v);
+    if (dateKey && parsed) {
+      interestRateHistory[dateKey] = parsed;
+    }
+  }
+  const latestIrEntry = irEntries[irEntries.length - 1];
+  const calcRaw = kvp['interest-calculation'];
+  const interestCalculation =
+    calcRaw === '0'
+      ? 'payment-received'
+      : calcRaw === '1'
+        ? 'payment-due'
+        : undefined;
+
   return {
-    interestRatePercent: irEntry
-      ? (tryParseRational(irEntry[1]) ?? ZERO_RATIONAL)
+    interestRatePercent: latestIrEntry
+      ? (tryParseRational(latestIrEntry[1]) ?? ZERO_RATIONAL)
       : ZERO_RATIONAL,
     interestRateType: kvp['fixed-interest'] === 'no' ? 'variable' : 'fixed',
+    interestRateHistory:
+      Object.keys(interestRateHistory).length > 0 ? interestRateHistory : undefined,
     termMonths: kvp['term'] ? parseInt(kvp['term'], 10) : undefined,
     periodicPayment: periodicStr
       ? (tryParseRational(periodicStr) ?? ZERO_RATIONAL)
@@ -170,6 +189,7 @@ export function parseLoanFromKvp(
     compoundingFrequency: kvp['compounding']
       ? parseInt(kvp['compounding'], 10)
       : undefined,
+    interestCalculation,
     interestCategoryId: kvp['interest-account'] || undefined,
     scheduleId: kvp['schedule'] || undefined,
     borrower: kvp['payee'] || undefined,
@@ -193,6 +213,18 @@ export function syncLoanIntoKvp(
   if (loan.compoundingFrequency !== undefined) {
     kvp['compounding'] = String(loan.compoundingFrequency);
   }
+  if (loan.finalPayment && loan.finalPayment.num > 0n) {
+    kvp['final-payment'] = formatPreservingRational(
+      loan.finalPayment,
+      [['final-payment', kvp['final-payment'] ?? '']],
+      'final-payment'
+    );
+  } else {
+    delete kvp['final-payment'];
+  }
+  if (loan.interestCalculation) {
+    kvp['interest-calculation'] = loan.interestCalculation === 'payment-due' ? '1' : '0';
+  }
   if (loan.interestCategoryId) {
     kvp['interest-account'] = loan.interestCategoryId;
   }
@@ -202,13 +234,32 @@ export function syncLoanIntoKvp(
   if (loan.borrower) {
     kvp['payee'] = loan.borrower;
   }
-  const existingIrKeys = Object.keys(kvp)
-    .filter((k) => k.startsWith('ir-'))
-    .sort();
-  const irKey = existingIrKeys[existingIrKeys.length - 1] ?? `ir-${fallbackIrDate}`;
-  kvp[irKey] = formatPreservingRational(
-    loan.interestRatePercent,
-    [[irKey, kvp[irKey] ?? '']],
-    irKey
-  );
+
+  const history = loan.interestRateHistory;
+  if (history && Object.keys(history).length > 0) {
+    const desiredKeys = new Set(Object.keys(history).map((d) => `ir-${d}`));
+    for (const existingKey of Object.keys(kvp)) {
+      if (existingKey.startsWith('ir-') && !desiredKeys.has(existingKey)) {
+        delete kvp[existingKey];
+      }
+    }
+    for (const date of Object.keys(history).sort()) {
+      const irKey = `ir-${date}`;
+      kvp[irKey] = formatPreservingRational(
+        history[date],
+        [[irKey, kvp[irKey] ?? '']],
+        irKey
+      );
+    }
+  } else {
+    const existingIrKeys = Object.keys(kvp)
+      .filter((k) => k.startsWith('ir-'))
+      .sort();
+    const irKey = existingIrKeys[existingIrKeys.length - 1] ?? `ir-${fallbackIrDate}`;
+    kvp[irKey] = formatPreservingRational(
+      loan.interestRatePercent,
+      [[irKey, kvp[irKey] ?? '']],
+      irKey
+    );
+  }
 }

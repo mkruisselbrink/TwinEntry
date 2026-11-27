@@ -33,6 +33,12 @@ export type TransactionInput = Omit<Transaction, 'id' | 'uuid' | 'splits'> & {
   readonly splits: readonly SplitInput[];
 };
 
+export interface LoanAdditionalSplitInput {
+  readonly accountId: string;
+  readonly amount: Rational;
+  readonly memo?: string;
+}
+
 export interface CreateAmortizedLoanSpec {
   readonly name: string;
   readonly accountType?: 'loan' | 'asset-loan';
@@ -41,13 +47,38 @@ export interface CreateAmortizedLoanSpec {
   readonly openingDate: IsoDate;
   readonly principalAmount: Rational;
   readonly annualRatePercent: Rational;
+  readonly interestRateType?: 'fixed' | 'variable';
   readonly termMonths: number;
+  readonly finalPayment?: Rational;
+  readonly periodicPaymentOverride?: Rational;
+  readonly interestCalculation?: 'payment-received' | 'payment-due';
   readonly paymentFrequency?: ScheduleFrequency;
   readonly paymentsPerYear?: number;
   readonly firstDueDate: IsoDate;
   readonly paymentAccountId: string;
   readonly interestCategoryId: string;
   readonly disbursementAccountId?: string;
+  readonly additionalSplits?: readonly LoanAdditionalSplitInput[];
+  readonly borrower?: string;
+}
+
+export interface UpdateAmortizedLoanSpec {
+  readonly accountId: string;
+  readonly name: string;
+  readonly institutionId?: string | null;
+  readonly annualRatePercent: Rational;
+  readonly interestRateType: 'fixed' | 'variable';
+  readonly interestRateHistory?: Readonly<Record<IsoDate, Rational>>;
+  readonly termMonths?: number;
+  readonly periodicPayment: Rational;
+  readonly finalPayment?: Rational;
+  readonly compoundingFrequency?: number;
+  readonly interestCalculation?: 'payment-received' | 'payment-due';
+  readonly interestCategoryId: string;
+  readonly paymentAccountId?: string;
+  readonly paymentFrequency?: ScheduleFrequency;
+  readonly nextDueDate?: IsoDate;
+  readonly additionalSplits?: readonly LoanAdditionalSplitInput[];
   readonly borrower?: string;
 }
 
@@ -146,6 +177,8 @@ export type LedgerCommandInput =
       readonly postDate: IsoDate;
       readonly overrideSplits?: readonly SplitInput[];
       readonly overrideMemo?: string;
+      /** Optional single-occurrence extra principal for `loan-payment` schedules. */
+      readonly extraPrincipal?: Rational;
     }
   | {
       readonly type: 'skip-schedule-occurrence';
@@ -162,6 +195,7 @@ export type LedgerCommandInput =
   | { readonly type: 'delete-report'; readonly reportId: string }
   | { readonly type: 'record-investment-trade'; readonly spec: InvestmentTradeSpec }
   | { readonly type: 'create-amortized-loan'; readonly spec: CreateAmortizedLoanSpec }
+  | { readonly type: 'update-amortized-loan'; readonly spec: UpdateAmortizedLoanSpec }
   | {
       readonly type: 'batch';
       readonly commands: readonly LedgerCommandInput[];

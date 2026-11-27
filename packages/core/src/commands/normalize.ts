@@ -6,6 +6,7 @@
  * `ResolvedLedgerCommand` envelope, and applies resolved commands with zero side effects.
  */
 
+import { computeAccountBalances } from '../balances.js';
 import { generateEntityUuid } from '../defaults.js';
 import {
   STANDARD_ACCOUNT_IDS,
@@ -23,11 +24,13 @@ import {
 import { buildInvestmentTrade } from '../investments.js';
 import {
   buildLoanPaymentSplits,
+  classifyLoanTemplateSplits,
   computeLoanAmortizationBreakdown,
   computeLoanPeriodicPayment,
+  paymentsPerYearForFrequency,
 } from '../loans.js';
 import { findPayeeByName, smallestFractionForCommodity } from '../lookup.js';
-import { absRational, negRational } from '../rational.js';
+import { absRational, negRational, sumRationals } from '../rational.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
 import {
   allocateEntityId,
@@ -332,7 +335,7 @@ export function normalizeAndApplyLedgerCommand(
 
         const dynamicLoanSplits =
           !cmd.overrideSplits && sch.type === 'loan-payment'
-            ? buildLoanPaymentSplits(workingState, sch, cmd.postDate)
+            ? buildLoanPaymentSplits(workingState, sch, cmd.postDate, cmd.extraPrincipal)
             : null;
         const rawSplits =
           cmd.overrideSplits ?? dynamicLoanSplits ?? sch.templateTransaction.splits;
@@ -418,18 +421,24 @@ export function normalizeAndApplyLedgerCommand(
           throw new Error('Loan account name is required.');
         }
         const acctType = spec.accountType ?? 'loan';
+        const isAssetLoan = acctType === 'asset-loan';
         const ccy = spec.currencyId ?? workingState.fileMeta.baseCurrencyId;
         const sf = smallestFractionForCommodity(workingState, ccy);
-        const py = spec.paymentsPerYear ?? 12;
         const freq = spec.paymentFrequency ?? 'monthly';
+        const py = spec.paymentsPerYear ?? paymentsPerYearForFrequency(freq);
 
-        const periodicPayment = computeLoanPeriodicPayment(
+        const computedPeriodic = computeLoanPeriodicPayment(
           spec.principalAmount,
           spec.annualRatePercent,
           spec.termMonths,
           py,
-          sf
+          sf,
+          spec.finalPayment
         );
+        const periodicPayment =
+          spec.periodicPaymentOverride && spec.periodicPaymentOverride.num > 0n
+            ? absRational(spec.periodicPaymentOverride)
+            : computedPeriodic;
         const firstBreakdown = computeLoanAmortizationBreakdown(
           spec.principalAmount,
           spec.annualRatePercent,
@@ -460,10 +469,9 @@ export function normalizeAndApplyLedgerCommand(
             id: loanAlloc.id,
             name,
             type: acctType,
-            parentId:
-              acctType === 'asset-loan'
-                ? STANDARD_ACCOUNT_IDS.asset
-                : STANDARD_ACCOUNT_IDS.liability,
+            parentId: isAssetLoan
+              ? STANDARD_ACCOUNT_IDS.asset
+              : STANDARD_ACCOUNT_IDS.liability,
             institutionId: spec.institutionId ?? null,
             currencyId: ccy,
             openingDate: spec.openingDate,
@@ -471,10 +479,16 @@ export function normalizeAndApplyLedgerCommand(
             favorite: false,
             loan: stripUndefinedProps<LoanMetadata>({
               interestRatePercent: spec.annualRatePercent,
-              interestRateType: 'fixed',
+              interestRateType: spec.interestRateType ?? 'fixed',
+              interestRateHistory: { [spec.openingDate]: spec.annualRatePercent },
               termMonths: spec.termMonths,
               periodicPayment,
+              finalPayment:
+                spec.finalPayment && spec.finalPayment.num > 0n
+                  ? absRational(spec.finalPayment)
+                  : undefined,
               compoundingFrequency: py,
+              interestCalculation: spec.interestCalculation,
               interestCategoryId: spec.interestCategoryId,
               scheduleId: schAlloc.id,
               borrower: spec.borrower?.trim() || undefined,
@@ -484,7 +498,7 @@ export function normalizeAndApplyLedgerCommand(
 
         if (spec.disbursementAccountId && spec.principalAmount.num !== 0n) {
           const absP = absRational(spec.principalAmount);
-          const loanInitVal = acctType === 'loan' ? negRational(absP) : absP;
+          const loanInitVal = isAssetLoan ? absP : negRational(absP);
           normalizeOne({
             type: 'upsert-transaction',
             transaction: {
@@ -511,6 +525,36 @@ export function normalizeAndApplyLedgerCommand(
             },
           });
         }
+
+        const principalVal = isAssetLoan
+          ? negRational(firstBreakdown.principalPortion)
+          : firstBreakdown.principalPortion;
+        const interestVal = isAssetLoan
+          ? negRational(firstBreakdown.interestPortion)
+          : firstBreakdown.interestPortion;
+        const additionalTemplateSplits = (spec.additionalSplits ?? [])
+          .filter((a) => a.accountId && a.amount.num !== 0n)
+          .map((a, idx) => {
+            const signedVal = isAssetLoan
+              ? negRational(absRational(a.amount))
+              : absRational(a.amount);
+            return stripUndefinedProps({
+              id: `S${String(idx + 4).padStart(4, '0')}`,
+              accountId: a.accountId,
+              tagIds: [] as string[],
+              reconcileState: 'not-reconciled' as const,
+              value: signedVal,
+              shares: signedVal,
+              memo: a.memo?.trim() || undefined,
+            });
+          });
+        const payVal = negRational(
+          sumRationals([
+            principalVal,
+            interestVal,
+            ...additionalTemplateSplits.map((sp) => sp.value),
+          ])
+        );
 
         normalizeOne({
           type: 'upsert-schedule',
@@ -539,8 +583,8 @@ export function normalizeAndApplyLedgerCommand(
                   accountId: spec.paymentAccountId,
                   tagIds: [],
                   reconcileState: 'not-reconciled',
-                  value: negRational(firstBreakdown.totalPayment),
-                  shares: negRational(firstBreakdown.totalPayment),
+                  value: payVal,
+                  shares: payVal,
                 },
                 {
                   id: 'S0002',
@@ -548,8 +592,8 @@ export function normalizeAndApplyLedgerCommand(
                   action: 'amortization',
                   tagIds: [],
                   reconcileState: 'not-reconciled',
-                  value: firstBreakdown.principalPortion,
-                  shares: firstBreakdown.principalPortion,
+                  value: principalVal,
+                  shares: principalVal,
                 },
                 {
                   id: 'S0003',
@@ -557,14 +601,195 @@ export function normalizeAndApplyLedgerCommand(
                   action: 'interest',
                   tagIds: [],
                   reconcileState: 'not-reconciled',
-                  value: firstBreakdown.interestPortion,
-                  shares: firstBreakdown.interestPortion,
+                  value: interestVal,
+                  shares: interestVal,
                 },
+                ...additionalTemplateSplits,
               ],
             },
           },
         });
         createdIds = { ...createdIds, accountId: loanAlloc.id, scheduleId: schAlloc.id };
+        return;
+      }
+
+      case 'update-amortized-loan': {
+        const { spec } = cmd;
+        const existingAcct = workingState.accounts[spec.accountId];
+        if (!existingAcct) {
+          throw new Error(`Loan account "${spec.accountId}" not found.`);
+        }
+        const name = spec.name.trim();
+        if (!name) {
+          throw new Error('Loan account name is required.');
+        }
+
+        const isAssetLoan = existingAcct.type === 'asset-loan';
+        const sf = smallestFractionForCommodity(workingState, existingAcct.currencyId);
+        const existingSchedule = existingAcct.loan?.scheduleId
+          ? workingState.schedules[existingAcct.loan.scheduleId]
+          : Object.values(workingState.schedules).find(
+              (sch) =>
+                sch.type === 'loan-payment' &&
+                sch.templateTransaction.splits.some((sp) => sp.accountId === existingAcct.id)
+            );
+
+        const freq =
+          spec.paymentFrequency ?? existingSchedule?.occurrence ?? 'monthly';
+        const py =
+          spec.compoundingFrequency ??
+          existingAcct.loan?.compoundingFrequency ??
+          paymentsPerYearForFrequency(freq);
+
+        const updatedHistory =
+          spec.interestRateHistory && Object.keys(spec.interestRateHistory).length > 0
+            ? spec.interestRateHistory
+            : existingAcct.loan?.interestRateHistory;
+        const latestRate = updatedHistory
+          ? updatedHistory[Object.keys(updatedHistory).sort().at(-1)!]
+          : spec.annualRatePercent;
+
+        normalizeOne({
+          type: 'upsert-account',
+          account: {
+            ...existingAcct,
+            name,
+            institutionId:
+              spec.institutionId !== undefined
+                ? spec.institutionId
+                : existingAcct.institutionId,
+            loan: stripUndefinedProps<LoanMetadata>({
+              ...existingAcct.loan,
+              interestRatePercent: latestRate,
+              interestRateType: spec.interestRateType,
+              interestRateHistory: updatedHistory,
+              termMonths: spec.termMonths ?? existingAcct.loan?.termMonths,
+              periodicPayment: absRational(spec.periodicPayment),
+              finalPayment:
+                spec.finalPayment && spec.finalPayment.num > 0n
+                  ? absRational(spec.finalPayment)
+                  : undefined,
+              compoundingFrequency: py,
+              interestCalculation:
+                spec.interestCalculation ?? existingAcct.loan?.interestCalculation,
+              interestCategoryId: spec.interestCategoryId,
+              scheduleId: existingSchedule?.id ?? existingAcct.loan?.scheduleId,
+              borrower: spec.borrower !== undefined ? spec.borrower.trim() || undefined : existingAcct.loan?.borrower,
+            }),
+          },
+        });
+
+        if (existingSchedule) {
+          const classified = classifyLoanTemplateSplits(
+            workingState,
+            existingSchedule,
+            existingAcct.id,
+            existingAcct.loan?.interestCategoryId
+          );
+          const paymentAccountId =
+            spec.paymentAccountId ?? classified.paySplit?.accountId;
+          if (paymentAccountId) {
+            const summary = computeAccountBalances(workingState);
+            const currentPrincipal =
+              summary.byAccount[existingAcct.id]?.nativeTotal ??
+              absRational(spec.periodicPayment);
+            const breakdown = computeLoanAmortizationBreakdown(
+              currentPrincipal,
+              latestRate,
+              absRational(spec.periodicPayment),
+              py,
+              sf
+            );
+            const principalVal = isAssetLoan
+              ? negRational(breakdown.principalPortion)
+              : breakdown.principalPortion;
+            const interestVal = isAssetLoan
+              ? negRational(breakdown.interestPortion)
+              : breakdown.interestPortion;
+
+            const additionalSplits =
+              spec.additionalSplits !== undefined
+                ? spec.additionalSplits
+                    .filter((a) => a.accountId && a.amount.num !== 0n)
+                    .map((a, idx) => {
+                      const signedVal = isAssetLoan
+                        ? negRational(absRational(a.amount))
+                        : absRational(a.amount);
+                      return stripUndefinedProps({
+                        id: `S${String(idx + 4).padStart(4, '0')}`,
+                        accountId: a.accountId,
+                        tagIds: [] as string[],
+                        reconcileState: 'not-reconciled' as const,
+                        value: signedVal,
+                        shares: signedVal,
+                        memo: a.memo?.trim() || undefined,
+                      });
+                    })
+                : classified.additionalSplits.map((sp) => ({
+                    ...sp,
+                    reconcileState: 'not-reconciled' as const,
+                    reconcileDate: undefined,
+                  }));
+
+            const payVal = negRational(
+              sumRationals([
+                principalVal,
+                interestVal,
+                ...additionalSplits.map((sp) => sp.value),
+              ])
+            );
+
+            normalizeOne({
+              type: 'upsert-schedule',
+              schedule: {
+                ...existingSchedule,
+                occurrence: freq,
+                nextDueDate: spec.nextDueDate ?? existingSchedule.nextDueDate,
+                templateTransaction: {
+                  ...existingSchedule.templateTransaction,
+                  splits: [
+                    {
+                      id: classified.paySplit?.id ?? 'S0001',
+                      accountId: paymentAccountId,
+                      payeeId: classified.paySplit?.payeeId,
+                      tagIds: classified.paySplit?.tagIds ?? [],
+                      reconcileState: 'not-reconciled',
+                      value: payVal,
+                      shares: payVal,
+                      memo: classified.paySplit?.memo,
+                      kmyMeta: classified.paySplit?.kmyMeta,
+                    },
+                    {
+                      id: classified.loanSplit?.id ?? 'S0002',
+                      accountId: existingAcct.id,
+                      payeeId: classified.loanSplit?.payeeId,
+                      action: 'amortization',
+                      tagIds: classified.loanSplit?.tagIds ?? [],
+                      reconcileState: 'not-reconciled',
+                      value: principalVal,
+                      shares: principalVal,
+                      memo: classified.loanSplit?.memo,
+                      kmyMeta: classified.loanSplit?.kmyMeta,
+                    },
+                    {
+                      id: classified.interestSplit?.id ?? 'S0003',
+                      accountId: spec.interestCategoryId,
+                      payeeId: classified.interestSplit?.payeeId ?? classified.paySplit?.payeeId,
+                      action: 'interest',
+                      tagIds: classified.interestSplit?.tagIds ?? [],
+                      reconcileState: 'not-reconciled',
+                      value: interestVal,
+                      shares: interestVal,
+                      memo: classified.interestSplit?.memo,
+                      kmyMeta: classified.interestSplit?.kmyMeta,
+                    },
+                    ...additionalSplits,
+                  ],
+                },
+              },
+            });
+          }
+        }
         return;
       }
     }

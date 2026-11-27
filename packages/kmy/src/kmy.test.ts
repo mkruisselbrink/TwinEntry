@@ -218,4 +218,44 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       )
     ).toEqual([]);
   });
+
+  it('round-trips variable-rate ir-YYYY-MM-DD history, final-payment balloon, and interest-calculation KVPs', () => {
+    const withLoan = SAMPLE_KMY_51_XML.replace(
+      '</ACCOUNTS>',
+      `  <ACCOUNT currency="USD" description="" id="A000099" institution="" name="ARM Mortgage" number="" opened="2024-01-01" parentaccount="AStd::Liability" type="5">
+   <KEYVALUEPAIRS>
+    <PAIR key="compounding" value="12"/>
+    <PAIR key="final-payment" value="50000/1"/>
+    <PAIR key="fixed-interest" value="no"/>
+    <PAIR key="interest-account" value="A000002"/>
+    <PAIR key="interest-calculation" value="1"/>
+    <PAIR key="ir-2024-01-01" value="5/1"/>
+    <PAIR key="ir-2026-01-01" value="11/2"/>
+    <PAIR key="periodic-payment" value="121664/100"/>
+    <PAIR key="term" value="60"/>
+   </KEYVALUEPAIRS>
+  </ACCOUNT>
+ </ACCOUNTS>`
+    );
+
+    const parsed = parseKmyXmlString(withLoan);
+    const loan = parsed.accounts['A000099']?.loan;
+    expect(loan).toBeDefined();
+    expect(loan!.interestRateType).toBe('variable');
+    expect(loan!.interestCalculation).toBe('payment-due');
+    expect(loan!.finalPayment?.num).toBe(50000n);
+    expect(Object.keys(loan!.interestRateHistory ?? {})).toEqual([
+      '2024-01-01',
+      '2026-01-01',
+    ]);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    const reparsed = parseKmyXmlString(reserialized);
+    expect(Object.keys(reparsed.accounts['A000099']?.loan?.interestRateHistory ?? {})).toEqual([
+      '2024-01-01',
+      '2026-01-01',
+    ]);
+    expect(reparsed.accounts['A000099']?.loan?.finalPayment?.num).toBe(50000n);
+    expect(reparsed.accounts['A000099']?.loan?.interestCalculation).toBe('payment-due');
+  });
 });

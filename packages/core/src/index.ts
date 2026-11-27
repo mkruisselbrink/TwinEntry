@@ -75,6 +75,7 @@ export {
   type KmyPassthroughMeta,
   type KmyXmlDialect,
   type LedgerState,
+  type LoanInterestCalculation,
   type LoanMetadata,
   type Payee,
   type PriceEntry,
@@ -180,15 +181,25 @@ export {
   advanceScheduleDate,
   computeNextScheduleDueDate,
   extractSchedulePrimaryDisplay,
+  getOverdueAutoEnterOccurrences,
+  getScheduleOccurrencesInRange,
   getUpcomingScheduleOccurrences,
   isScheduleFinished,
+  type ScheduledCalendarOccurrence,
   type UpcomingScheduleOccurrence,
 } from './schedules.js';
 
 export {
   buildLoanPaymentSplits,
+  classifyLoanTemplateSplits,
   computeLoanAmortizationBreakdown,
   computeLoanPeriodicPayment,
+  generateAmortizationSchedule,
+  paymentsPerYearForFrequency,
+  resolveLoanInterestRate,
+  type AmortizationScheduleRow,
+  type AmortizationScheduleSummary,
+  type GenerateAmortizationScheduleOptions,
   type LoanAmortizationBreakdown,
 } from './loans.js';
 
@@ -260,9 +271,11 @@ export {
   type CreateAmortizedLoanSpec,
   type LedgerCommand,
   type LedgerCommandInput,
+  type LoanAdditionalSplitInput,
   type NormalizeCommandOptions,
   type ResolvedAtomicCommand,
   type ResolvedLedgerCommand,
   type SplitInput,
   type TransactionInput,
+  type UpdateAmortizedLoanSpec,
 } from './commands/types.js';

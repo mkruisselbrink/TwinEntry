@@ -183,13 +183,18 @@ export function isPaymentAccountType(type: AccountType): boolean {
   );
 }
 
+export type LoanInterestCalculation = 'payment-received' | 'payment-due';
+
 export interface LoanMetadata {
   readonly interestRatePercent: Rational;
   readonly interestRateType: 'fixed' | 'variable';
+  /** Historical & scheduled interest rate changes keyed by effective `IsoDate` (KMyMoney `ir-YYYY-MM-DD`). */
+  readonly interestRateHistory?: Readonly<Record<IsoDate, Rational>>;
   readonly termMonths?: number;
   readonly periodicPayment: Rational;
   readonly finalPayment?: Rational;
   readonly compoundingFrequency?: number;
+  readonly interestCalculation?: LoanInterestCalculation;
   readonly interestCategoryId?: string;
   readonly scheduleId?: string;
   readonly borrower?: string;

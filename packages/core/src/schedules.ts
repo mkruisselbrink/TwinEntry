@@ -317,3 +317,154 @@ export function getUpcomingScheduleOccurrences(
     return a.name.localeCompare(b.name);
   });
 }
+
+export interface ScheduledCalendarOccurrence {
+  readonly scheduleId: string;
+  readonly name: string;
+  readonly type: ScheduleType;
+  readonly rawDueDate: IsoDate;
+  readonly adjustedDueDate: IsoDate;
+  readonly isOverdue: boolean;
+  readonly fixed: boolean;
+  readonly autoEnter: boolean;
+  readonly primaryAccountId: string;
+  readonly counterAccountLabel: string;
+  readonly payeeId: string;
+  readonly payeeName: string;
+  readonly amount: Rational;
+  readonly currencyId: string;
+  /** Account IDs touched by any split in this schedule's template transaction. */
+  readonly touchedAccountIds: readonly string[];
+}
+
+/**
+ * Returns every unrecorded occurrence across all active schedules whose adjusted due date
+ * falls within `[startDate, endDate]` (inclusive), sorted chronologically.
+ */
+export function getScheduleOccurrencesInRange(
+  state: LedgerState,
+  startDate: IsoDate,
+  endDate: IsoDate,
+  referenceDate?: IsoDate
+): ScheduledCalendarOccurrence[] {
+  const ref = referenceDate ?? startDate;
+  const rawScanLimit = addDaysIso(endDate, 3);
+  const out: ScheduledCalendarOccurrence[] = [];
+
+  for (const sch of Object.values(state.schedules)) {
+    if (isScheduleFinished(sch)) continue;
+
+    const display = extractSchedulePrimaryDisplay(state, sch);
+    const touchedAccountIds = Array.from(
+      new Set(sch.templateTransaction.splits.map((sp) => sp.accountId))
+    );
+    let cursor: IsoDate | null = sch.nextDueDate;
+    let safety = 0;
+
+    while (cursor && compareIsoDates(cursor, rawScanLimit) <= 0 && safety++ < 2000) {
+      if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) break;
+
+      if (!sch.recordedDates.includes(cursor)) {
+        const adjusted = adjustForWeekend(cursor, sch.weekendOption);
+        if (
+          compareIsoDates(adjusted, startDate) >= 0 &&
+          compareIsoDates(adjusted, endDate) <= 0
+        ) {
+          out.push({
+            scheduleId: sch.id,
+            name: sch.name,
+            type: sch.type,
+            rawDueDate: cursor,
+            adjustedDueDate: adjusted,
+            isOverdue: compareIsoDates(adjusted, ref) < 0,
+            fixed: sch.fixed,
+            autoEnter: sch.autoEnter,
+            ...display,
+            touchedAccountIds,
+          });
+        }
+      }
+
+      cursor = advanceScheduleDate(
+        cursor,
+        sch.occurrence,
+        sch.occurrenceMultiplier,
+        sch.startDate,
+        Boolean(sch.lastDayInMonth)
+      );
+    }
+  }
+
+  return out.sort((a, b) => {
+    const cmp = compareIsoDates(a.adjustedDueDate, b.adjustedDueDate);
+    if (cmp !== 0) return cmp;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+/**
+ * Returns every overdue (adjustedDueDate <= referenceDate) unrecorded occurrence for schedules
+ * flagged `autoEnter === true`, ordered chronologically so they can be batch-entered on user action.
+ */
+export function getOverdueAutoEnterOccurrences(
+  state: LedgerState,
+  referenceDate: IsoDate,
+  maxPerSchedule: number = 120
+): ScheduledCalendarOccurrence[] {
+  const rawScanLimit = addDaysIso(referenceDate, 3);
+  const out: ScheduledCalendarOccurrence[] = [];
+
+  for (const sch of Object.values(state.schedules)) {
+    if (!sch.autoEnter || isScheduleFinished(sch)) continue;
+
+    const display = extractSchedulePrimaryDisplay(state, sch);
+    const touchedAccountIds = Array.from(
+      new Set(sch.templateTransaction.splits.map((sp) => sp.accountId))
+    );
+    let cursor: IsoDate | null = sch.nextDueDate;
+    let count = 0;
+    let safety = 0;
+
+    while (
+      cursor &&
+      compareIsoDates(cursor, rawScanLimit) <= 0 &&
+      count < maxPerSchedule &&
+      safety++ < 2000
+    ) {
+      if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) break;
+
+      if (!sch.recordedDates.includes(cursor)) {
+        const adjusted = adjustForWeekend(cursor, sch.weekendOption);
+        if (compareIsoDates(adjusted, referenceDate) <= 0) {
+          out.push({
+            scheduleId: sch.id,
+            name: sch.name,
+            type: sch.type,
+            rawDueDate: cursor,
+            adjustedDueDate: adjusted,
+            isOverdue: compareIsoDates(adjusted, referenceDate) < 0,
+            fixed: sch.fixed,
+            autoEnter: true,
+            ...display,
+            touchedAccountIds,
+          });
+          count++;
+        }
+      }
+
+      cursor = advanceScheduleDate(
+        cursor,
+        sch.occurrence,
+        sch.occurrenceMultiplier,
+        sch.startDate,
+        Boolean(sch.lastDayInMonth)
+      );
+    }
+  }
+
+  return out.sort((a, b) => {
+    const cmp = compareIsoDates(a.adjustedDueDate, b.adjustedDueDate);
+    if (cmp !== 0) return cmp;
+    return a.name.localeCompare(b.name);
+  });
+}
