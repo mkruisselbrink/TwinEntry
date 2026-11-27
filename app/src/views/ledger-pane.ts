@@ -49,6 +49,8 @@ import './ledger/te-reconciliations-dialog.js';
 import type { TeReconciliationsDialog } from './ledger/te-reconciliations-dialog.js';
 import './ledger/te-transaction-entry-form.js';
 import type { TeTransactionEntryForm } from './ledger/te-transaction-entry-form.js';
+import './schedules/te-loan-dialog.js';
+import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
 
 @customElement('te-ledger-pane')
 export class TeLedgerPane extends LitElement {
@@ -545,6 +547,25 @@ export class TeLedgerPane extends LitElement {
               `}
         </span>
 
+        ${acct.type === 'loan' || acct.type === 'asset-loan'
+          ? html`
+              <button
+                type="button"
+                class="te-btn"
+                style="flex-shrink:0"
+                data-testid="ledger-loan-details-btn"
+                title="Edit loan terms, record rate changes, or inspect amortization schedule"
+                @click=${() => {
+                  this.renderRoot
+                    .querySelector<TeLoanDialog>('te-loan-dialog')
+                    ?.openEdit(acct.id);
+                }}
+              >
+                Loan Details…
+              </button>
+            `
+          : nothing}
+
         ${!isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
           ? html`
               <button
@@ -714,6 +735,10 @@ export class TeLedgerPane extends LitElement {
         .ledgerState=${this.ledgerState}
         .account=${acct}
       ></te-reconciliations-dialog>
+      <te-loan-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+      ></te-loan-dialog>
     `;
   }
 }

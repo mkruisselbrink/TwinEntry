@@ -26,6 +26,8 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import '../ledger/te-reconciliations-dialog.js';
 import type { TeReconciliationsDialog } from '../ledger/te-reconciliations-dialog.js';
+import '../schedules/te-loan-dialog.js';
+import type { TeLoanDialog } from '../schedules/te-loan-dialog.js';
 import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-account-dialog.js';
 import type { TeAccountDialog } from './te-account-dialog.js';
@@ -54,6 +56,10 @@ export class TeAccountsView extends LitElement {
     return this.renderRoot.querySelector<TeReconciliationsDialog>(
       'te-reconciliations-dialog'
     );
+  }
+
+  private get loanDialog(): TeLoanDialog | null {
+    return this.renderRoot.querySelector<TeLoanDialog>('te-loan-dialog');
   }
 
   private toggleCollapsedAccount(id: string): void {
@@ -125,6 +131,14 @@ export class TeAccountsView extends LitElement {
               }}
             >
               Collapse Subtrees
+            </button>
+            <button
+              type="button"
+              class="te-btn te-btn-sm"
+              data-testid="new-loan-btn"
+              @click=${() => this.loanDialog?.openCreate()}
+            >
+              + New Loan
             </button>
             <button
               type="button"
@@ -290,6 +304,18 @@ export class TeAccountsView extends LitElement {
                             </button>
                           `
                         : nothing}
+                      ${a.type === 'loan' || a.type === 'asset-loan'
+                        ? html`
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              data-testid="account-loan-details-btn-${a.id}"
+                              @click=${() => this.loanDialog?.openEdit(a.id)}
+                            >
+                              Loan Details
+                            </button>
+                          `
+                        : nothing}
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
@@ -314,6 +340,10 @@ export class TeAccountsView extends LitElement {
       <te-reconciliations-dialog
         .ledgerState=${this.ledgerState}
       ></te-reconciliations-dialog>
+      <te-loan-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+      ></te-loan-dialog>
     `;
   }
 }

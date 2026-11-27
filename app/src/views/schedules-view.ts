@@ -24,6 +24,7 @@ import {
   negRational,
   parseAmountExpression,
   quantizeRational,
+  resolveLoanInterestRate,
   smallestFractionForCommodity,
   type IsoDate,
   type LedgerState,
@@ -40,7 +41,8 @@ import {
   emitLedgerCommand,
   requestActionConfirmation,
 } from '../state/command-event.js';
-import './schedules/te-loan-wizard.js';
+import './schedules/te-loan-dialog.js';
+import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
 
 @customElement('te-schedules-view')
 export class TeSchedulesView extends LitElement {
@@ -164,9 +166,6 @@ export class TeSchedulesView extends LitElement {
 
   @state()
   private showFinishedSchedules = false;
-
-  @state()
-  private loanOpen = false;
 
   @state()
   private schName = '';
@@ -331,25 +330,13 @@ export class TeSchedulesView extends LitElement {
               class="te-btn te-btn-sm"
               data-testid="open-loan-wizard-btn"
               @click=${() => {
-                this.loanOpen = !this.loanOpen;
+                this.renderRoot.querySelector<TeLoanDialog>('te-loan-dialog')?.openCreate();
               }}
             >
-              + Amortized Loan Wizard
+              + New Loan
             </button>
           </div>
         </div>
-
-        ${this.loanOpen
-          ? html`
-              <te-loan-wizard
-                .ledgerState=${this.ledgerState}
-                .referenceDate=${this.referenceDate}
-                @loan-created=${() => {
-                  this.loanOpen = false;
-                }}
-              ></te-loan-wizard>
-            `
-          : nothing}
 
         <section class="card" data-doc-region="schedules-upcoming">
           <div class="card-head">
@@ -387,6 +374,7 @@ export class TeSchedulesView extends LitElement {
                       <th scope="col" class="te-num">Periodic Payment</th>
                       <th scope="col" class="te-num">Next Principal</th>
                       <th scope="col" class="te-num">Next Interest</th>
+                      <th scope="col" class="te-num">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -400,7 +388,9 @@ export class TeSchedulesView extends LitElement {
                         la.currencyId
                       );
                       const bal = summary.byAccount[la.id]?.nativeTotal ?? ZERO_RATIONAL;
-                      const rate = la.loan?.interestRatePercent ?? ZERO_RATIONAL;
+                      const rate = la.loan
+                        ? resolveLoanInterestRate(la.loan, this.referenceDate)
+                        : ZERO_RATIONAL;
                       const pmt = la.loan?.periodicPayment ?? ZERO_RATIONAL;
                       const split = computeLoanAmortizationBreakdown(
                         bal,
@@ -411,8 +401,13 @@ export class TeSchedulesView extends LitElement {
                       );
                       return html`
                         <tr>
-                          <td><strong>${la.name}</strong></td>
-                          <td class="te-num te-neg">
+                          <td>
+                            <strong>${la.name}</strong>
+                            ${la.type === 'asset-loan'
+                              ? html`<span class="te-badge" style="margin-left:6px">Lending</span>`
+                              : nothing}
+                          </td>
+                          <td class="te-num ${isNegativeRational(bal) ? 'te-neg' : 'te-pos'}">
                             ${formatMoney(bal, ccySpec, sf)}
                           </td>
                           <td class="te-num">${formatDecimal(rate, 2)}%</td>
@@ -422,6 +417,30 @@ export class TeSchedulesView extends LitElement {
                           </td>
                           <td class="te-num te-neg">
                             ${formatMoney(split.interestPortion, ccySpec, sf)}
+                          </td>
+                          <td class="te-num" style="white-space:nowrap">
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              data-testid="edit-loan-btn-${la.id}"
+                              @click=${() =>
+                                this.renderRoot
+                                  .querySelector<TeLoanDialog>('te-loan-dialog')
+                                  ?.openEdit(la.id, 'details')}
+                            >
+                              Edit Loan
+                            </button>
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              data-testid="amortization-loan-btn-${la.id}"
+                              @click=${() =>
+                                this.renderRoot
+                                  .querySelector<TeLoanDialog>('te-loan-dialog')
+                                  ?.openEdit(la.id, 'amortization')}
+                            >
+                              Amortization
+                            </button>
                           </td>
                         </tr>
                       `;
@@ -705,6 +724,11 @@ export class TeSchedulesView extends LitElement {
           </table>
         </section>
       </div>
+
+      <te-loan-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+      ></te-loan-dialog>
     `;
   }
 }
