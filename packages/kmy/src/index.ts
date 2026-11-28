@@ -34,7 +34,7 @@ export {
 
 export { parseKmyXmlString, serializeLedgerToKmyXml } from './document.js';
 
-export { hydrateSavedReportConfig, parseReportElement } from './sections/accounts-entities.js';
+export { hydrateSavedReportConfig, parseReportElement } from './sections/reports.js';
 
 export { decodeKmyBytes, encodeKmyBytes } from './bytes.js';
 

@@ -1,0 +1,234 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * KMyMoney `<REPORT>` XML lookup tables and pure enum/attribute mappers aligned
+ * with `KDE/kmymoney/kmymoney/mymoney/xmlhelper/xmlstoragehelper.cpp`.
+ */
+
+import type {
+  AccountType,
+  ReconcileState,
+  ReportChartType,
+  ReportDetailLevel,
+  ReportInterval,
+  ReportKind,
+  TransactionReportGroupBy,
+  TransactionTypeFilter,
+} from '@twinentry/core';
+
+export const REPORT_FILTER_CHILD_TAGS = new Set([
+  'DATES',
+  'ACCOUNT',
+  'ACCOUNTGROUP',
+  'CATEGORY',
+  'PAYEE',
+  'TAG',
+  'TEXT',
+  'AMOUNT',
+  'STATE',
+  'TYPE',
+  'VALIDITY',
+]);
+
+export const KMY_ACCOUNT_GROUP_TO_TYPE: Readonly<Record<string, AccountType>> = {
+  checkings: 'checking',
+  savings: 'savings',
+  cash: 'cash',
+  creditcard: 'credit-card',
+  loan: 'loan',
+  certificatedep: 'certificate-dep',
+  investment: 'investment',
+  moneymarket: 'money-market',
+  asset: 'asset',
+  liability: 'liability',
+  currency: 'currency',
+  income: 'income',
+  expense: 'expense',
+  assetloan: 'asset-loan',
+  stock: 'stock',
+  equity: 'equity',
+};
+
+export const TYPE_TO_KMY_ACCOUNT_GROUP: Readonly<Record<AccountType, string>> = {
+  checking: 'checkings',
+  savings: 'savings',
+  cash: 'cash',
+  'credit-card': 'creditcard',
+  loan: 'loan',
+  'certificate-dep': 'certificatedep',
+  investment: 'investment',
+  'money-market': 'moneymarket',
+  asset: 'asset',
+  liability: 'liability',
+  currency: 'currency',
+  income: 'income',
+  expense: 'expense',
+  'asset-loan': 'assetloan',
+  stock: 'stock',
+  equity: 'equity',
+};
+
+export const KMY_STATE_TO_FLAG: Readonly<Record<string, ReconcileState>> = {
+  notreconciled: 'not-reconciled',
+  cleared: 'cleared',
+  reconciled: 'reconciled',
+  frozen: 'frozen',
+};
+
+export const FLAG_TO_KMY_STATE: Readonly<Record<ReconcileState, string>> = {
+  'not-reconciled': 'notreconciled',
+  cleared: 'cleared',
+  reconciled: 'reconciled',
+  frozen: 'frozen',
+};
+
+export const KMY_TYPE_TO_FILTER: Readonly<Record<string, TransactionTypeFilter>> = {
+  payments: 'payment',
+  payment: 'payment',
+  deposits: 'deposit',
+  deposit: 'deposit',
+  transfers: 'transfer',
+  transfer: 'transfer',
+};
+
+export const FILTER_TO_KMY_TYPE: Readonly<Record<TransactionTypeFilter, string>> = {
+  payment: 'payments',
+  deposit: 'deposits',
+  transfer: 'transfers',
+};
+
+export function parseReportKind(
+  groupAttr: string,
+  typeAttr: string,
+  rowTypeAttr: string,
+  chartTypeAttr: string,
+  columnTypeAttr: string,
+  investmentsOnly: boolean
+): ReportKind {
+  const g = groupAttr.toLowerCase();
+  const t = typeAttr.toLowerCase();
+  const r = rowTypeAttr.toLowerCase();
+  const ch = chartTypeAttr.toLowerCase();
+  const col = columnTypeAttr.toLowerCase();
+
+  if (t.startsWith('querytable')) {
+    if (r === 'performancetopaccount' || r === 'performancetype') return 'investment-worth';
+    if (r === 'capitaltopaccount' || r === 'capitaltype') return 'capital-gains';
+    if (r === 'accountreconcile') return 'reconciliation';
+    return 'transactions';
+  }
+  if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
+  if (investmentsOnly || g.includes('investment')) return 'investment-worth';
+  if (r === 'assetliability' || g.includes('net worth')) return 'net-worth';
+  if (ch === 'pie' || ch === 'ring' || (r === 'expenseincome' && col === 'none')) {
+    return 'category-breakdown';
+  }
+  if (g.includes('transaction') || g.includes('tax')) return 'transactions';
+  if (g.includes('category')) return 'category-breakdown';
+  if (g.includes('payee')) return 'payee-summary';
+  if (g.includes('tag')) return 'tag-summary';
+  return 'income-expense';
+}
+
+export function defaultGroupForReportKind(kind: ReportKind): string {
+  switch (kind) {
+    case 'net-worth':
+      return 'Net Worth';
+    case 'income-expense':
+    case 'category-breakdown':
+      return 'Income and Expenses';
+    case 'payee-summary':
+    case 'tag-summary':
+    case 'transactions':
+    case 'reconciliation':
+      return 'Transactions';
+    case 'budget-vs-actual':
+      return 'Budgeting';
+    case 'investment-worth':
+    case 'capital-gains':
+      return 'Investments';
+  }
+}
+
+export function parseReportGroupBy(
+  rowType: string | undefined
+): TransactionReportGroupBy | undefined {
+  switch ((rowType ?? '').toLowerCase()) {
+    case 'account':
+    case 'topaccount':
+      return 'account';
+    case 'category':
+    case 'topcategory':
+      return 'category';
+    case 'payee':
+      return 'payee';
+    case 'tag':
+      return 'tag';
+    case 'month':
+      return 'month';
+    case 'reconcile-state':
+    case 'state':
+      return 'reconcile-state';
+    case 'none':
+      return 'none';
+    default:
+      return undefined;
+  }
+}
+
+export function parseReportChartType(val: string | undefined): ReportChartType | undefined {
+  switch ((val ?? '').toLowerCase()) {
+    case 'none':
+    case 'line':
+    case 'bar':
+    case 'pie':
+    case 'ring':
+      return val!.toLowerCase() as ReportChartType;
+    case 'stackedbar':
+    case 'stacked-bar':
+      return 'stacked-bar';
+    default:
+      return undefined;
+  }
+}
+
+export function formatReportChartType(val: ReportChartType): string {
+  return val === 'stacked-bar' ? 'stackedbar' : val;
+}
+
+export function parseReportDetailLevel(val: string | undefined): ReportDetailLevel | undefined {
+  switch ((val ?? '').toLowerCase()) {
+    case 'all':
+      return 'all';
+    case 'top':
+    case 'top-level':
+      return 'top-level';
+    case 'group':
+    case 'groups':
+      return 'groups';
+    case 'total':
+      return 'total';
+    default:
+      return undefined;
+  }
+}
+
+export function formatReportDetailLevel(val: ReportDetailLevel): string {
+  if (val === 'top-level') return 'top';
+  if (val === 'groups') return 'group';
+  return val;
+}
+
+export function parseReportInterval(columns: string | undefined): ReportInterval {
+  switch ((columns ?? '').toLowerCase()) {
+    case 'quarters':
+    case 'quarter':
+      return 'quarter';
+    case 'years':
+    case 'year':
+      return 'year';
+    default:
+      return 'month';
+  }
+}
