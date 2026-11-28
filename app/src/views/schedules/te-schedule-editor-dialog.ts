@@ -43,6 +43,8 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
+import './te-schedule-splits-editor.js';
+import type { ScheduleSplitRow } from './te-schedule-splits-editor.js';
 
 interface DraftCounterSplit {
   id?: string;
@@ -684,101 +686,27 @@ export class TeScheduleEditorDialog extends LitElement {
             </label>
           </div>
 
-          <div class="section-box">
-            <div class="section-head">
-              <span>
-                Template Splits · Net on Primary Account:
-                <strong class="te-num">${formatMoney(netPrimary, ccySpec, sf)}</strong>
-              </span>
-              <button
-                type="button"
-                class="te-btn te-btn-sm"
-                data-testid="se-add-split-btn"
-                @click=${this.handleAddCounterSplit}
-              >
-                + Add Split
-              </button>
-            </div>
-
-            ${this.counterSplits.map(
-              (row, idx) => html`
-                <div class="split-row">
-                  <te-account-picker
-                    .options=${counterOptions}
-                    .value=${row.accountId}
-                    placeholder="Search category or account…"
-                    ariaLabel="Split category or account"
-                    @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                      const next = [...this.counterSplits];
-                      next[idx] = {
-                        ...next[idx],
-                        accountId: e.detail.value,
-                      };
-                      this.counterSplits = next;
-                    }}
-                  ></te-account-picker>
-                  <select
-                    class="te-select"
-                    aria-label="Split direction"
-                    .value=${row.direction}
-                    @change=${(e: Event) => {
-                      const next = [...this.counterSplits];
-                      next[idx] = {
-                        ...next[idx],
-                        direction: (e.currentTarget as HTMLSelectElement).value as
-                          | 'out'
-                          | 'in',
-                      };
-                      this.counterSplits = next;
-                    }}
-                  >
-                    <option value="out" ?selected=${row.direction === 'out'}>Out</option>
-                    <option value="in" ?selected=${row.direction === 'in'}>In</option>
-                  </select>
-                  <input
-                    class="te-input te-num"
-                    placeholder="Amount"
-                    aria-label="Split amount"
-                    .value=${row.amountInput}
-                    @input=${(e: Event) => {
-                      const next = [...this.counterSplits];
-                      next[idx] = {
-                        ...next[idx],
-                        amountInput: (e.currentTarget as HTMLInputElement).value,
-                      };
-                      this.counterSplits = next;
-                    }}
-                  />
-                  <input
-                    class="te-input"
-                    placeholder="Split memo"
-                    aria-label="Split memo"
-                    .value=${row.memo}
-                    @input=${(e: Event) => {
-                      const next = [...this.counterSplits];
-                      next[idx] = {
-                        ...next[idx],
-                        memo: (e.currentTarget as HTMLInputElement).value,
-                      };
-                      this.counterSplits = next;
-                    }}
-                  />
-                  <button
-                    type="button"
-                    class="te-btn te-btn-sm"
-                    aria-label="Remove split"
-                    ?disabled=${this.counterSplits.length <= 1}
-                    @click=${() => {
-                      if (this.counterSplits.length <= 1) return;
-                      this.counterSplits = this.counterSplits.filter((_, i) => i !== idx);
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              `
-            )}
-          </div>
+          <te-schedule-splits-editor
+            .rows=${this.counterSplits}
+            .options=${counterOptions}
+            addButtonTestId="se-add-split-btn"
+            .defaultDirection=${this.schType === 'deposit' ? 'in' : 'out'}
+            .defaultAccountId=${this.firstCategoryAccountId()}
+            @rows-change=${(e: CustomEvent<{ rows: readonly ScheduleSplitRow[] }>) => {
+              this.counterSplits = e.detail.rows.map((r) => ({
+                id: r.id,
+                accountId: r.accountId,
+                amountInput: r.amountInput,
+                direction: r.direction,
+                memo: r.memo,
+              }));
+            }}
+          >
+            <span slot="header">
+              Template Splits · Net on Primary Account:
+              <strong class="te-num">${formatMoney(netPrimary, ccySpec, sf)}</strong>
+            </span>
+          </te-schedule-splits-editor>
 
           ${this.formError
             ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
