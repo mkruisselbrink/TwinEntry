@@ -14,6 +14,7 @@
 | **Fiscal year reporting** | Configurable Fiscal Year start month + Calendar/FY stepper in Reports | Fiscal-year-scoped books and reports | **At parity** |
 | **Budgets & Budget-vs-Actual** | First-class `<BUDGETS>` codec, top-level **Budgets** workspace (Monthly / Yearly / Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals, any fiscal start month), and **Reports → Budget vs. Actual** with CSV & print/PDF | Annual & monthly budgets (even or seasonal), copy from prior year, Budget-vs-Actual | **At parity** |
 | **Nonprofit / PTA Board Reports** | Income/Expense, Net Worth, Category, Payee, Tag, Investment, Reconciliation | Treasurer's Report, Financial Secretary's Report, Fundraiser Net Profit | **Partial** (data exists; report layouts missing) |
+| **Paired Fundraiser & Program/Event Groups (+ Pass-Through)** | Separate `Income:` and `Expense:` category trees + Tags | Paired Income + Expense under one **Fundraiser** (Net Profit) or **Program / Event** (Net Cost) group, plus **Pass-Through / Non-Budget** | **Missing** |
 | **Tax Worksheets (Form 990 / 990-EZ / CA 199)** | Not implemented | IRS 990 / 990-EZ & state tax category mapping + out-of-balance audit checks (paid add-on) | **Missing** |
 | **Check Voiding (audit trail)** | Delete transaction (with 60-step Undo & `R` warning) | Void / Unvoid checks & receipts with audit-trail reversing entries | **Missing** |
 | **Check Printing** | Check number field only | Print checks onto check stock via PDF + print confirmation & requeue | **Missing** |
@@ -107,20 +108,39 @@ All of these reuse `@twinentry/core`'s existing transaction, balance, and reconc
      - **Budget-vs-Actual Summary Table:** Income and Expense categories grouped with Period Actual, YTD Actual, Annual Budget, and Variance.
 3. **Financial Secretary's Report:**
    - Chronological itemized register of all **Receipts / Deposits**, **Payment Authorizations / Checks**, and **Transfers** for a selected meeting-to-meeting date range, with category subtotals.
-4. **Fundraiser / Program Net Profit Report:**
-   - Leverages TwinEntry's existing **Tags** (`Tag` = Event/Fundraiser, e.g., `Jogathon`, `Science Camp`) or category subtrees to report **Gross Revenue**, **Direct Expenses**, **Net Profit**, and **Budgeted Net** side-by-side per event.
-5. **Pass-Through Funds (e.g., State/National PTA Dues):**
-   - Modeled cleanly using TwinEntry's existing **Liability** accounts (`Liability:PTA Membership Dues Payable`). Collected dues credit the liability (never inflating gross unit income); checks remitting dues to council/state debit the liability. The Treasurer's Report and Tax Worksheet automatically surface any non-zero pass-through balance.
+4. **Paired Fundraiser & Program / Event Groups (`ProgramGroup`) + Pass-Through Funds:**
+   - **Why a first-class grouping model is needed:** Standard double-entry splits Income and Expense into two separate trees (`Income:Jogathon` and `Expense:Jogathon`), whereas PTA boards and myPTEZ budget and report **events/programs as a single paired unit** showing Gross Income, Direct Expense, and Net together—while still distinguishing **Fundraisers** from **Programs/Events** for board reporting and IRS Form 990-EZ:
+     - **`fundraiser`** (e.g., *Fall Jogathon*, *Book Fair*, *Auction*): Primary goal is raising net revenue. Grouped under **Fundraising** showing *Gross Receipts − Direct Costs = Net Profit* (maps to **IRS Form 990-EZ Part I Lines 6a/6b/6c**, triggering **Schedule G** if gross receipts exceed \$15,000).
+     - **`program`** (e.g., *Science Camp*, *Yearbook*, *Family Movie Night*, *Field Trips*): Primary goal is delivering the PTA's mission even when ticket/registration fees offset part of the cost. Grouped under **Programs & Services** showing *Program Fees − Program Costs = Net Cost / Subsidy* (maps to **990-EZ Part I Line 2** for revenue and **Lines 10–17 / Part III** for program expenses).
+   - **Data Model & Lossless `.kmy` Persistence:**
+     ```ts
+     export type ProgramGroupKind = 'fundraiser' | 'program';
+
+     export interface ProgramGroup {
+       readonly id: string;
+       readonly name: string;
+       readonly kind: ProgramGroupKind;
+       readonly incomeCategoryIds: readonly string[];
+       readonly expenseCategoryIds: readonly string[];
+       readonly tagId?: string; // Optional link to an existing Tag for ad-hoc cross-category tagging
+     }
+     ```
+     - Stored in book/account `<KEYVALUEPAIRS>` (e.g., `te-program-group=<id>` + `te-program-kind=fundraiser|program` on linked categories, or a compact JSON KVP on `<FILEINFO>`) so desktop KMyMoney continues to see valid standard `Income:` and `Expense:` categories with zero data loss on round-trip.
+     - Surfaces paired rows in **Budgets**, **Reports → Budget vs. Actual**, **Treasurer's Report**, and **Fundraiser / Program Net Profit Report** (Gross Actual/Budget, Expense Actual/Budget, Net Actual/Budget, and Variance).
+5. **Pass-Through / Non-Budget Funds (e.g., State/National PTA Dues):**
+   - Modeled cleanly using TwinEntry's existing **Liability** accounts (`Liability:PTA Membership Dues Payable`, optionally flagged with `te-pass-through=1` in KVP). Collected dues credit the liability (never inflating gross unit income or pushing small PTAs over the \$50,000 Form 990-N threshold); checks remitting dues to council/state debit the liability.
+   - Displayed in a dedicated **Non-Budget / Pass-Through** section at the bottom of the Treasurer's Report (Receipts In, Remittances Out, Ending Balance Owed) and checked by the Tax Worksheet audit panel (warning if non-zero at fiscal year-end).
 
 ---
 
 ### 3.4 Tax Worksheets (IRS Form 990 / 990-EZ & State Forms)
 
-- **Category-to-Tax-Line Mapping:**
-  - Add an optional `taxLineCode?: string` field on `Account` (serialized into `<ACCOUNT><KEYVALUEPAIRS>` as `te-tax-line`, preserving lossless `.kmy` round-tripping).
+- **Category & Account Tax Categorization:**
+  - Add an optional `taxLineCode?: string` field on `Account` (covering both **Income/Expense categories** for Part I and **Asset/Liability accounts** for Part II Balance Sheet, serialized into `<ACCOUNT><KEYVALUEPAIRS>` as `te-tax-line`, preserving lossless `.kmy` round-tripping).
+  - Categories belonging to a `ProgramGroup` can inherit sensible defaults based on `ProgramGroup.kind` (`fundraiser` → 990-EZ Lines `6a`/`6b`; `program` → Line `2` / Lines `10–17`), with per-category override support.
   - Provide a **Tax Mapping** panel listing built-in presets for **IRS Form 990-EZ** (Part I Revenue lines 1–9, Expense lines 10–17, Part II Balance Sheet lines 22–27), **IRS Form 990**, and optional state schedules (e.g., **CA Form 199**).
 - **Audit Integrity Checks (myPTEZ parity):**
-  - Automatically warn if any Income/Expense category with non-zero fiscal-year activity is **unmapped** (`Uncategorized Totals`), or if a pass-through Liability account has a non-zero year-end balance.
+  - Automatically warn if any Income/Expense category with non-zero fiscal-year activity is **unmapped** (`Uncategorized Totals`), if gross fundraising receipts exceed \$15,000 (Schedule G reminder), or if a pass-through Liability account has a non-zero year-end balance.
   - Export worksheet totals as printable PDF or CSV for filing software.
 
 ---
