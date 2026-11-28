@@ -112,6 +112,22 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
 
+  't04-schedule-editor': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('edit-schedule-btn-SCH000001').click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
+  't04-enter-schedule': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('sched-enter-SCH000002').first().click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
   't04-loan-amortization': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
     await driver.setColorScheme(spec.theme);
@@ -148,6 +164,14 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.gotoDemo(baseUrl, 'investments', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('inv-tab-lots').click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
+  't05-investment-trade': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'investments', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByRole('button', { name: 'Trade…' }).first().click();
     await driver.waitForUiSettled();
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },

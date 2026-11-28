@@ -21,6 +21,18 @@ theme: light
 - **Calendar View & Ledger Preview:** Toggle **`List | Calendar`** in **Scheduled** for a monthly grid with daily net cash impact and click-to-enter/skip actions, or check **`Upcoming`** in any account's **Ledger** toolbar to preview upcoming scheduled occurrences touching that account for the next 30 days.
 
 <!-- screenshot
+scene: t04-schedule-editor
+theme: light
+-->
+![Full In-Place Schedule Editor Modal](./images/t04-schedule-editor.png)
+
+<!-- screenshot
+scene: t04-enter-schedule
+theme: light
+-->
+![Enter Variable Schedule Confirmation Dialog](./images/t04-enter-schedule.png)
+
+<!-- screenshot
 scene: t04-schedule-calendar
 theme: light
 -->

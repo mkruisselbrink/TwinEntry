@@ -20,6 +20,12 @@ theme: light
 4. Click **`Open Tax Lots`** at the top of **Investments** to inspect per-lot acquired date, shares, unit/total cost basis (`FIFO` or `Average Cost`, factoring in commissions, stock splits, and Return of Capital basis reductions), unrealized gain/loss, and Short-Term (`ST`) vs. Long-Term (`LT`) holding periods.
 
 <!-- screenshot
+scene: t05-investment-trade
+theme: light
+-->
+![Investment Transaction Modal with Linked Brokerage Settlement Account](./images/t05-investment-trade.png)
+
+<!-- screenshot
 scene: t05-open-tax-lots
 theme: light
 -->
