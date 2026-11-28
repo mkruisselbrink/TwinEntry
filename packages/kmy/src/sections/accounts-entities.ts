@@ -801,7 +801,7 @@ function parseReportKind(
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
   const r = rowTypeAttr.toLowerCase();
-  if (t === 'querytable' || g.includes('transaction') || g.includes('tax')) {
+  if (t.startsWith('querytable') || g.includes('transaction') || g.includes('tax')) {
     return 'transactions';
   }
   if (g.includes('net worth') || r === 'assetliability') return 'net-worth';
@@ -840,8 +840,10 @@ function defaultGroupForReportKind(kind: ReportKind): string {
 function parseReportGroupBy(rowType: string | undefined): TransactionReportGroupBy | undefined {
   switch ((rowType ?? '').toLowerCase()) {
     case 'account':
+    case 'topaccount':
       return 'account';
     case 'category':
+    case 'topcategory':
       return 'category';
     case 'payee':
       return 'payee';
@@ -1105,6 +1107,79 @@ function serializeReportFilterChildren(
   return children;
 }
 
+export function parseReportElement(
+  rEl: RawXmlElement,
+  fallbackId?: string
+): SavedReportConfig {
+  const id = getAttr(rEl, 'id') ?? fallbackId ?? 'R000001';
+  const groupAttr = getAttr(rEl, 'group') ?? '';
+  const typeAttr = getAttr(rEl, 'type') ?? '';
+  const rowTypeAttr = getAttr(rEl, 'rowtype') ?? '';
+  const kind = parseReportKind(groupAttr, typeAttr, rowTypeAttr);
+  const filter = parseReportFilter(rEl);
+  const favAttr = getAttr(rEl, 'favorite');
+  const dateLockAttr = getAttr(rEl, 'datelock');
+  const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
+  const convertCurrencyAttr = getAttr(rEl, 'convertcurrency');
+  const extraChildren = rEl.children.filter(
+    (c): c is RawXmlElement =>
+      c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase())
+  );
+
+  return {
+    id,
+    uuid: `kmy:${id}`,
+    name: getAttr(rEl, 'name') ?? id,
+    kind,
+    group: groupAttr || undefined,
+    interval: parseReportInterval(getAttr(rEl, 'columns')),
+    ...(dateLockAttr ? { dateLock: dateLockAttr } : {}),
+    startDate: filter?.dateFrom,
+    endDate: filter?.dateTo,
+    comment: getAttr(rEl, 'comment'),
+    ...(favAttr !== undefined ? { favorite: favAttr === '1' || favAttr === 'true' } : {}),
+    ...(kind === 'transactions' && parseReportGroupBy(rowTypeAttr)
+      ? { groupBy: parseReportGroupBy(rowTypeAttr) }
+      : {}),
+    ...(parseReportChartType(getAttr(rEl, 'charttype'))
+      ? { chartType: parseReportChartType(getAttr(rEl, 'charttype')) }
+      : {}),
+    ...(chartByDefaultAttr !== undefined
+      ? { showChart: chartByDefaultAttr === '1' || chartByDefaultAttr === 'true' }
+      : {}),
+    ...(parseReportDetailLevel(getAttr(rEl, 'detail'))
+      ? { detailLevel: parseReportDetailLevel(getAttr(rEl, 'detail')) }
+      : {}),
+    ...(convertCurrencyAttr !== undefined
+      ? { convertCurrency: convertCurrencyAttr === '1' || convertCurrencyAttr === 'true' }
+      : {}),
+    ...(filter ? { filter } : {}),
+    kmyMeta: {
+      rawAttrs: rEl.attrs,
+      ...(extraChildren.length > 0 ? { extraChildren } : {}),
+    },
+  };
+}
+
+/**
+ * Re-parses a legacy cached `SavedReportConfig` whose raw `<REPORT>` element was stored
+ * verbatim in `kmyMeta.extraChildren[0]` before filter/datelock parsing was added.
+ */
+export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportConfig {
+  const legacyRaw = rep.kmyMeta?.extraChildren?.find(
+    (c) => c.tag.toUpperCase() === 'REPORT'
+  );
+  if (!legacyRaw) return rep;
+  const parsed = parseReportElement(legacyRaw, rep.id);
+  return {
+    ...parsed,
+    uuid: rep.uuid || parsed.uuid,
+    name: rep.name || parsed.name,
+    comment: rep.comment ?? parsed.comment,
+    favorite: rep.favorite ?? parsed.favorite,
+  };
+}
+
 export function parseReportsSection(
   reportsEl: RawXmlElement | undefined
 ): { readonly reports: Record<string, SavedReportConfig>; readonly maxReport: number } {
@@ -1113,53 +1188,10 @@ export function parseReportsSection(
   if (!reportsEl) return { reports, maxReport };
 
   for (const rEl of childElements(reportsEl, 'REPORT')) {
-    const id = getAttr(rEl, 'id') ?? `R${String(++maxReport).padStart(6, '0')}`;
-    maxReport = Math.max(maxReport, parseNumericIdSuffix(id));
-    const groupAttr = getAttr(rEl, 'group') ?? '';
-    const typeAttr = getAttr(rEl, 'type') ?? '';
-    const rowTypeAttr = getAttr(rEl, 'rowtype') ?? '';
-    const kind = parseReportKind(groupAttr, typeAttr, rowTypeAttr);
-    const filter = parseReportFilter(rEl);
-    const favAttr = getAttr(rEl, 'favorite');
-    const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
-    const convertCurrencyAttr = getAttr(rEl, 'convertcurrency');
-    const extraChildren = rEl.children.filter(
-      (c): c is RawXmlElement =>
-        c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase())
-    );
-
-    reports[id] = {
-      id,
-      uuid: `kmy:${id}`,
-      name: getAttr(rEl, 'name') ?? id,
-      kind,
-      group: groupAttr || undefined,
-      interval: parseReportInterval(getAttr(rEl, 'columns')),
-      startDate: filter?.dateFrom,
-      endDate: filter?.dateTo,
-      comment: getAttr(rEl, 'comment'),
-      ...(favAttr !== undefined ? { favorite: favAttr === '1' || favAttr === 'true' } : {}),
-      ...(kind === 'transactions' && parseReportGroupBy(rowTypeAttr)
-        ? { groupBy: parseReportGroupBy(rowTypeAttr) }
-        : {}),
-      ...(parseReportChartType(getAttr(rEl, 'charttype'))
-        ? { chartType: parseReportChartType(getAttr(rEl, 'charttype')) }
-        : {}),
-      ...(chartByDefaultAttr !== undefined
-        ? { showChart: chartByDefaultAttr === '1' || chartByDefaultAttr === 'true' }
-        : {}),
-      ...(parseReportDetailLevel(getAttr(rEl, 'detail'))
-        ? { detailLevel: parseReportDetailLevel(getAttr(rEl, 'detail')) }
-        : {}),
-      ...(convertCurrencyAttr !== undefined
-        ? { convertCurrency: convertCurrencyAttr === '1' || convertCurrencyAttr === 'true' }
-        : {}),
-      ...(filter ? { filter } : {}),
-      kmyMeta: {
-        rawAttrs: rEl.attrs,
-        ...(extraChildren.length > 0 ? { extraChildren } : {}),
-      },
-    };
+    const fallbackId = `R${String(++maxReport).padStart(6, '0')}`;
+    const parsed = parseReportElement(rEl, fallbackId);
+    maxReport = Math.max(maxReport, parseNumericIdSuffix(parsed.id));
+    reports[parsed.id] = parsed;
   }
   return { reports, maxReport };
 }
@@ -1189,7 +1221,13 @@ export function serializeReportsSection(
         if (rep.group !== undefined) updates.push(['group', rep.group]);
         if (rep.comment !== undefined) updates.push(['comment', rep.comment]);
         if (rep.favorite !== undefined) updates.push(['favorite', rep.favorite ? '1' : '0']);
-        if (rep.kind === 'transactions' && rep.groupBy) updates.push(['rowtype', rep.groupBy]);
+        if (rep.dateLock) updates.push(['datelock', rep.dateLock]);
+        if (rep.kind === 'transactions' && rep.groupBy) {
+          const origRowType = findRawAttrValue(rep.kmyMeta.rawAttrs, 'rowtype');
+          if (!origRowType || parseReportGroupBy(origRowType) !== rep.groupBy) {
+            updates.push(['rowtype', rep.groupBy]);
+          }
+        }
         if (rep.detailLevel) updates.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
         if (rep.chartType) updates.push(['charttype', formatReportChartType(rep.chartType)]);
         if (rep.showChart !== undefined) {
@@ -1215,6 +1253,7 @@ export function serializeReportsSection(
         ['comment', rep.comment ?? ''],
       ];
       if (rep.favorite !== undefined) attrs.push(['favorite', rep.favorite ? '1' : '0']);
+      if (rep.dateLock) attrs.push(['datelock', rep.dateLock]);
       if (rep.kind === 'transactions' && rep.groupBy) attrs.push(['rowtype', rep.groupBy]);
       if (rep.detailLevel) attrs.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
       if (rep.chartType) attrs.push(['charttype', formatReportChartType(rep.chartType)]);

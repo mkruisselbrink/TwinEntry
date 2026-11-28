@@ -343,4 +343,32 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       )
     ).toEqual([]);
   });
+
+  it('parses versioned KMyMoney type="querytable 1.15" and datelock attributes', () => {
+    const withVersionedReport = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">'
+    ).replace(
+      '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
+      `<REPORT id="R000001" name="Last Year Dining" group="Transactions" type="querytable 1.15" datelock="lastyear" rowtype="topcategory" favorite="0">
+   <CATEGORY id="A000002"/>
+  </REPORT>`
+    );
+
+    const parsed = parseKmyXmlString(withVersionedReport);
+    const rep = parsed.reports['R000001'];
+    expect(rep.kind).toBe('transactions');
+    expect(rep.dateLock).toBe('lastyear');
+    expect(rep.groupBy).toBe('category');
+    expect(rep.favorite).toBe(false);
+    expect(rep.filter?.categoryIds).toEqual(['A000002']);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(
+        parseXmlDocument(withVersionedReport).root,
+        parseXmlDocument(reserialized).root
+      )
+    ).toEqual([]);
+  });
 });

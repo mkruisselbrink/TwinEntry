@@ -425,7 +425,7 @@ export class TeReportConfigDialog extends LitElement {
                           favorite: (e.currentTarget as HTMLInputElement).checked,
                         })}
                     />
-                    ★ Pin to Favorites & Saved
+                    ★ Pin to Favorites
                   </label>
                   <label class="check-item">
                     <input

@@ -32,21 +32,43 @@ test.describe('Reports Hub, Itemized Transactions & Global Find Transactions', (
     await driver.waitForUiSettled();
     await expect(page.getByTestId('tx-report-running-bal-badge')).toBeVisible();
 
-    // Configure & Save custom report -> appears in Favorites & Saved
+    // Configure & Save custom report (unfavorited first -> appears in Transactions & Audits, NOT Favorites)
     await page.getByTestId('report-configure-btn').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('report-config-modal')).toBeVisible();
     await page.getByTestId('filter-text-input').fill('Ballard');
+    await page.getByTestId('filter-date-from').fill('2026-02-01');
+    await page.getByTestId('filter-date-to').fill('2026-03-31');
     await page.getByTestId('report-cfg-tab-layout').click();
     await page.getByTestId('report-cfg-name').fill('Grocery Audit');
-    await page.getByTestId('report-cfg-favorite').check();
     await page.getByTestId('report-cfg-save-btn').click();
     await driver.waitForUiSettled();
 
     await expect(page.getByTestId('report-config-modal')).not.toBeVisible();
     await expect(page.getByTestId('report-active-title')).toHaveText('Grocery Audit');
     await expect(page.getByTestId('report-active-filter-pill')).toBeVisible();
-    await expect(page.getByTestId('reports-catalog')).toContainText('★ Grocery Audit');
+    await expect(page.getByTestId('catalog-group-transactions')).toContainText('Grocery Audit');
+    await expect(page.getByTestId('catalog-group-favorites')).not.toContainText('Grocery Audit');
+
+    // Switch away to a built-in report (clears filter), then click saved report -> restores filter & dates!
+    await page.getByTestId('report-tab-income-expense').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-active-filter-pill')).not.toBeVisible();
+
+    await page
+      .getByTestId('catalog-group-transactions')
+      .getByTestId('saved-report-R000001')
+      .click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-active-title')).toHaveText('Grocery Audit');
+    await expect(page.getByTestId('report-active-filter-pill')).toBeVisible();
+    // Filtered to Ballard + Feb–Mar 2026 -> exactly 2 transactions
+    await expect(page.getByTestId('tx-report-row')).toHaveCount(2);
+
+    // Pinning favorite adds it to ★ Favorites as well
+    await page.getByTestId('report-favorite-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('catalog-group-favorites')).toContainText('★ Grocery Audit');
 
     // Click a matching transaction row -> 1-click jump to its account ledger
     await page.getByTestId('tx-report-row').first().click();

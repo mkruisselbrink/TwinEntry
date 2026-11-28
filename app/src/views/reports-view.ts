@@ -12,6 +12,7 @@
 
 import '@twinentry/charts';
 import {
+  addDaysIso,
   addMonthsIso,
   compareIsoDates,
   computeCategoryBreakdown,
@@ -24,6 +25,7 @@ import {
   fiscalYearStartForDate,
   formatDecimal,
   getLedgerDateBounds,
+  isCategoryAccountType,
   isEmptyTransactionFilter,
   parseIsoDateParts,
   resolveAutoReportInterval,
@@ -38,6 +40,7 @@ import {
   type TransactionFilterSpec,
   type TransactionReportGroupBy,
 } from '@twinentry/core';
+import { hydrateSavedReportConfig } from '@twinentry/kmy';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -94,11 +97,20 @@ interface BuiltinReportItem {
   readonly group: string;
 }
 
+type CatalogGroupId =
+  | 'income-expense'
+  | 'net-worth'
+  | 'transactions'
+  | 'budgets'
+  | 'investments';
+
 const CATALOG_GROUPS: ReadonlyArray<{
+  readonly id: CatalogGroupId;
   readonly title: string;
   readonly items: ReadonlyArray<BuiltinReportItem>;
 }> = [
   {
+    id: 'income-expense',
     title: 'Income & Expenses',
     items: [
       { id: 'income-expense', label: 'Income & Expenses', group: 'Income and Expenses' },
@@ -106,10 +118,12 @@ const CATALOG_GROUPS: ReadonlyArray<{
     ],
   },
   {
+    id: 'net-worth',
     title: 'Net Worth & Balances',
     items: [{ id: 'net-worth', label: 'Net Worth Over Time', group: 'Net Worth' }],
   },
   {
+    id: 'transactions',
     title: 'Transactions & Audits',
     items: [
       { id: 'transactions', label: 'Itemized Transactions', group: 'Transactions' },
@@ -119,10 +133,12 @@ const CATALOG_GROUPS: ReadonlyArray<{
     ],
   },
   {
+    id: 'budgets',
     title: 'Budgets',
     items: [{ id: 'budget-vs-actual', label: 'Budget vs. Actual', group: 'Budgeting' }],
   },
   {
+    id: 'investments',
     title: 'Investments',
     items: [
       { id: 'investment-worth', label: 'Investment Performance', group: 'Investments' },
@@ -130,6 +146,46 @@ const CATALOG_GROUPS: ReadonlyArray<{
     ],
   },
 ];
+
+function catalogGroupForSavedReport(rep: SavedReportConfig): CatalogGroupId {
+  const g = (rep.group ?? '').toLowerCase();
+  if (g) {
+    if (g.includes('budget')) return 'budgets';
+    if (g.includes('investment') || g.includes('capital')) return 'investments';
+    if (g.includes('net worth') || g.includes('balance') || g.includes('account')) {
+      return 'net-worth';
+    }
+    if (
+      g.includes('transaction') ||
+      g.includes('tax') ||
+      g.includes('audit') ||
+      g.includes('payee') ||
+      g.includes('tag') ||
+      g.includes('reconcil')
+    ) {
+      return 'transactions';
+    }
+    if (g.includes('income') || g.includes('expense') || g.includes('cash flow')) {
+      return 'income-expense';
+    }
+  }
+  switch (rep.kind) {
+    case 'net-worth':
+      return 'net-worth';
+    case 'budget-vs-actual':
+      return 'budgets';
+    case 'investment-worth':
+    case 'capital-gains':
+      return 'investments';
+    case 'transactions':
+    case 'payee-summary':
+    case 'tag-summary':
+    case 'reconciliation':
+      return 'transactions';
+    default:
+      return 'income-expense';
+  }
+}
 
 const BUILTIN_LABELS: Readonly<Record<ReportKind, string>> = {
   'income-expense': 'Income & Expenses',
@@ -320,9 +376,16 @@ export class TeReportsView extends LitElement {
     }
   }
 
+  private getHydratedSavedReports(): SavedReportConfig[] {
+    return Object.values(this.ledgerState?.reports ?? {}).map((r) =>
+      hydrateSavedReportConfig(r)
+    );
+  }
+
   private get activeSavedReport(): SavedReportConfig | undefined {
     if (!this.activeSavedReportId) return undefined;
-    return this.ledgerState?.reports?.[this.activeSavedReportId];
+    const raw = this.ledgerState?.reports?.[this.activeSavedReportId];
+    return raw ? hydrateSavedReportConfig(raw) : undefined;
   }
 
   private effectiveInterval(): ReportInterval {
@@ -352,25 +415,163 @@ export class TeReportsView extends LitElement {
   private selectBuiltinReport(kind: ReportKind): void {
     this.activeSavedReportId = null;
     this.reportKind = kind;
+    this.activeFilter = {};
+  }
+
+  private normalizeSavedFilter(rep: SavedReportConfig): TransactionFilterSpec {
+    const base: TransactionFilterSpec = { ...(rep.filter ?? {}) };
+    const rawIds = [
+      ...(base.accountIds ?? []),
+      ...(rep.accountIds ?? []),
+      ...(base.categoryIds ?? []),
+      ...(rep.categoryIds ?? []),
+    ];
+    if (rawIds.length === 0) return base;
+
+    const accounts = this.ledgerState?.accounts ?? {};
+    const acctIds = new Set<string>();
+    const catIds = new Set<string>();
+    for (const id of rawIds) {
+      const acct = accounts[id];
+      if (!acct) continue;
+      if (isCategoryAccountType(acct.type)) catIds.add(id);
+      else acctIds.add(id);
+    }
+    return {
+      ...base,
+      accountIds: acctIds.size > 0 ? Array.from(acctIds) : undefined,
+      categoryIds: catIds.size > 0 ? Array.from(catIds) : undefined,
+    };
+  }
+
+  private applyDateLock(dateLock: string): boolean {
+    const lock = dateLock.trim().toLowerCase();
+    const ref = this.referenceDate;
+    if (!ref || !lock || lock === 'userdefined') return false;
+
+    switch (lock) {
+      case 'alldates':
+        this.applyRangePreset('all-time');
+        return true;
+      case 'yeartodate':
+        this.applyRangePreset('ytd');
+        return true;
+      case 'currentmonth':
+        this.applyRangePreset('this-month');
+        return true;
+      case 'currentquarter':
+        this.applyRangePreset('this-quarter');
+        return true;
+      case 'last12months':
+        this.applyRangePreset('last-12m');
+        return true;
+      case 'currentyear': {
+        const y = parseIsoDateParts(ref)?.year;
+        if (y) {
+          this.activePreset = 'custom';
+          this.selectedYearStart = null;
+          this.startDate = `${String(y).padStart(4, '0')}-01-01`;
+          this.endDate = `${String(y).padStart(4, '0')}-12-31`;
+          return true;
+        }
+        return false;
+      }
+      case 'lastyear': {
+        const y = parseIsoDateParts(ref)?.year;
+        if (y) {
+          this.activePreset = 'custom';
+          this.selectedYearStart = null;
+          this.startDate = `${String(y - 1).padStart(4, '0')}-01-01`;
+          this.endDate = `${String(y - 1).padStart(4, '0')}-12-31`;
+          return true;
+        }
+        return false;
+      }
+      case 'currentfiscalyear': {
+        const fyStart = parseIsoDateParts(
+          fiscalYearStartForDate(ref, this.fiscalStartMonth)
+        )?.year;
+        if (fyStart) {
+          this.applyFiscalOrCalendarYear(fyStart);
+          return true;
+        }
+        return false;
+      }
+      case 'lastfiscalyear': {
+        const fyStart = parseIsoDateParts(
+          fiscalYearStartForDate(ref, this.fiscalStartMonth)
+        )?.year;
+        if (fyStart) {
+          this.applyFiscalOrCalendarYear(fyStart - 1);
+          return true;
+        }
+        return false;
+      }
+      case 'lastmonth': {
+        const prevStart = addMonthsIso(startOfMonthIso(ref), -1, 1);
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = prevStart;
+        this.endDate = endOfMonthIso(prevStart);
+        return true;
+      }
+      case 'last3months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = addMonthsIso(ref, -3);
+        this.endDate = ref;
+        return true;
+      }
+      case 'last6months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = addMonthsIso(ref, -6);
+        this.endDate = ref;
+        return true;
+      }
+      case 'last30days': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = addDaysIso(ref, -30);
+        this.endDate = ref;
+        return true;
+      }
+      case 'today': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = ref;
+        return true;
+      }
+      default:
+        return false;
+    }
   }
 
   private selectSavedReport(rep: SavedReportConfig): void {
-    this.activeSavedReportId = rep.id;
-    this.reportKind = rep.kind;
-    this.intervalChoice = rep.interval ?? 'auto';
-    this.groupBy = rep.groupBy ?? 'account';
-    this.detailLevel = rep.detailLevel ?? 'all';
-    this.chartType = rep.chartType ?? (rep.kind === 'transactions' ? 'none' : 'bar');
-    this.showChart = rep.showChart ?? rep.kind !== 'transactions';
-    this.convertCurrency = rep.convertCurrency ?? true;
-    this.activeFilter = { ...(rep.filter ?? {}) };
-    const from = rep.filter?.dateFrom ?? rep.startDate;
-    const to = rep.filter?.dateTo ?? rep.endDate;
+    const hydrated = hydrateSavedReportConfig(rep);
+    this.activeSavedReportId = hydrated.id;
+    this.reportKind = hydrated.kind;
+    this.intervalChoice = hydrated.interval ?? 'auto';
+    this.groupBy = hydrated.groupBy ?? 'account';
+    this.detailLevel = hydrated.detailLevel ?? 'all';
+    this.chartType = hydrated.chartType ?? (hydrated.kind === 'transactions' ? 'none' : 'bar');
+    this.showChart = hydrated.showChart ?? hydrated.kind !== 'transactions';
+    this.convertCurrency = hydrated.convertCurrency ?? true;
+    this.activeFilter = this.normalizeSavedFilter(hydrated);
+
+    const from = hydrated.filter?.dateFrom ?? hydrated.startDate;
+    const to = hydrated.filter?.dateTo ?? hydrated.endDate;
     if (from || to) {
       this.activePreset = 'custom';
       this.selectedYearStart = null;
-      if (from) this.startDate = from;
-      if (to) this.endDate = to;
+      const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
+      this.startDate = from ?? bounds.earliestDate;
+      this.endDate = to ?? bounds.latestDate;
+    } else if (hydrated.dateLock && this.applyDateLock(hydrated.dateLock)) {
+      // Resolved via KMyMoney datelock preset
+    } else {
+      this.applyRangePreset('ytd');
     }
   }
 
@@ -424,6 +625,7 @@ export class TeReportsView extends LitElement {
   private handleSaveConfig(draft: ReportConfigDraft, saveAsNew: boolean): void {
     this.handleApplyConfig(draft);
     const id = saveAsNew ? undefined : draft.id;
+    const hasExplicitDates = Boolean(draft.filter.dateFrom || draft.filter.dateTo);
     const outcome = emitLedgerCommand(this, {
       type: 'upsert-report',
       report: {
@@ -432,6 +634,7 @@ export class TeReportsView extends LitElement {
         kind: draft.kind,
         group: draft.group,
         favorite: draft.favorite,
+        dateLock: hasExplicitDates ? 'userdefined' : undefined,
         interval: draft.interval,
         startDate: draft.filter.dateFrom,
         endDate: draft.filter.dateTo,
@@ -712,14 +915,54 @@ export class TeReportsView extends LitElement {
     };
   }
 
+  private renderSavedReportItem(rep: SavedReportConfig, testIdPrefix: string) {
+    return html`
+      <div class="cat-item-row">
+        <button
+          type="button"
+          class="cat-item ${this.activeSavedReportId === rep.id ? 'active' : ''}"
+          data-testid="${testIdPrefix}-${rep.id}"
+          title=${rep.comment || rep.name}
+          @click=${() => this.selectSavedReport(rep)}
+        >
+          <span class="cat-item-label">
+            ${rep.favorite ? '★ ' : ''}${rep.name}
+          </span>
+          <span class="cat-saved-pill">Saved</span>
+        </button>
+        <button
+          type="button"
+          class="cat-del-btn"
+          title="Delete saved report"
+          aria-label="Delete ${rep.name}"
+          @click=${() => this.deleteSavedReport(rep)}
+        >
+          ×
+        </button>
+      </div>
+    `;
+  }
+
   private renderCatalogSidebar() {
     const q = this.catalogQuery.trim().toLowerCase();
-    const savedReports = Object.values(this.ledgerState.reports ?? {})
-      .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.comment ?? '').toLowerCase().includes(q))
-      .sort((a, b) => {
-        if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
+    const allSaved = this.getHydratedSavedReports()
+      .filter(
+        (r) =>
+          !q ||
+          r.name.toLowerCase().includes(q) ||
+          (r.comment ?? '').toLowerCase().includes(q) ||
+          (r.group ?? '').toLowerCase().includes(q)
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const favoriteReports = allSaved.filter((r) => Boolean(r.favorite));
+    const savedByGroup = new Map<CatalogGroupId, SavedReportConfig[]>();
+    for (const rep of allSaved) {
+      const grpId = catalogGroupForSavedReport(rep);
+      const list = savedByGroup.get(grpId) ?? [];
+      list.push(rep);
+      savedByGroup.set(grpId, list);
+    }
 
     return html`
       <aside
@@ -741,56 +984,31 @@ export class TeReportsView extends LitElement {
           />
         </div>
         <div class="catalog-scroll">
-          <div>
-            <div class="cat-group-title">★ Favorites &amp; Saved</div>
+          <div data-testid="catalog-group-favorites">
+            <div class="cat-group-title">★ Favorites</div>
             <div class="cat-list">
-              ${savedReports.length === 0
+              ${favoriteReports.length === 0
                 ? html`<div class="cat-empty">
-                    No saved reports yet. Click <strong>Save As…</strong> on any report to pin it
-                    here.
+                    Star a report to pin it here.
                   </div>`
-                : savedReports.map(
-                    (rep) => html`
-                      <div class="cat-item-row">
-                        <button
-                          type="button"
-                          class="cat-item ${this.activeSavedReportId === rep.id ? 'active' : ''}"
-                          data-testid="saved-report-${rep.id}"
-                          title=${rep.comment || rep.name}
-                          @click=${() => this.selectSavedReport(rep)}
-                        >
-                          <span class="cat-item-label">
-                            ${rep.favorite ? '★ ' : ''}${rep.name}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          class="cat-del-btn"
-                          title="Delete saved report"
-                          aria-label="Delete ${rep.name}"
-                          @click=${() => this.deleteSavedReport(rep)}
-                        >
-                          ×
-                        </button>
-                      </div>
-                    `
-                  )}
+                : favoriteReports.map((rep) => this.renderSavedReportItem(rep, 'fav-report'))}
             </div>
           </div>
 
           ${CATALOG_GROUPS.map((grp) => {
-            const visibleItems = grp.items.filter(
+            const visibleBuiltins = grp.items.filter(
               (item) =>
                 !q ||
                 item.label.toLowerCase().includes(q) ||
                 grp.title.toLowerCase().includes(q)
             );
-            if (visibleItems.length === 0) return nothing;
+            const groupSaved = savedByGroup.get(grp.id) ?? [];
+            if (visibleBuiltins.length === 0 && groupSaved.length === 0) return nothing;
             return html`
-              <div>
+              <div data-testid="catalog-group-${grp.id}">
                 <div class="cat-group-title">${grp.title}</div>
                 <div class="cat-list">
-                  ${visibleItems.map(
+                  ${visibleBuiltins.map(
                     (item) => html`
                       <button
                         type="button"
@@ -804,6 +1022,7 @@ export class TeReportsView extends LitElement {
                       </button>
                     `
                   )}
+                  ${groupSaved.map((rep) => this.renderSavedReportItem(rep, 'saved-report'))}
                 </div>
               </div>
             `;

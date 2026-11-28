@@ -108,6 +108,16 @@ export const teReportsViewCss = css`
     white-space: nowrap;
   }
 
+  .cat-saved-pill {
+    flex-shrink: 0;
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 999px;
+    background: var(--_te-bg-surface);
+    border: 1px solid var(--_te-border);
+    color: var(--_te-text-muted);
+  }
+
   .cat-del-btn {
     padding: 2px 6px;
     border: none;

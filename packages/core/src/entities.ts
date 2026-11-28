@@ -418,6 +418,7 @@ export interface SavedReportConfig {
   readonly kind: ReportKind;
   readonly group?: string;
   readonly favorite?: boolean;
+  readonly dateLock?: string;
   readonly startDate?: IsoDate;
   readonly endDate?: IsoDate;
   readonly interval: ReportInterval;

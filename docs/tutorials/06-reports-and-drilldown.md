@@ -15,7 +15,7 @@ pwaCopy: 02-investments-and-reports.png
 
 1. Open **Reports** from the left navigation rail.
 2. Use the collapsible **Reports Catalog** sidebar (or its instant **Search reports…** input) to switch between groups:
-   - **★ Favorites & Saved** — Your custom saved and pinned reports (persisted in `<REPORTS>` XML).
+   - **★ Favorites** — Reports you have explicitly starred (`★`). Saved custom reports also appear automatically inside their matching category below (persisted in `<REPORTS>` XML).
    - **Income & Expenses** — **Income & Expenses** period bars + Net Savings trend and **Category Breakdown**.
    - **Net Worth & Balances** — **Net Worth Over Time** converted to base currency using historical FX/security prices.
    - **Transactions & Audits** — **Itemized Transactions**, **Transactions by Payee**, **Transactions by Tag**, and printable **Reconciliations** proofs.
