@@ -214,6 +214,36 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.waitForUiSettled();
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
+
+  't06-itemized-transactions': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('report-tab-transactions').click();
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
+  't06-report-configure': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('report-tab-transactions').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('report-configure-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('filter-text-input').fill('Ballard');
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
+  't06-find-transactions': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'home', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('find-transactions-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('filter-text-input').fill('Ballard');
+    await driver.waitForUiSettled();
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
 };
 
 export const ALL_REGISTERED_SCENE_IDS: ReadonlySet<string> = new Set(

@@ -1,29 +1,76 @@
-# 06. Interactive Reports & Ledger Drilldown
+# 06. Interactive Reports, Custom Filters & Global Find
 
-Every chart and summary table in **Reports** connects directly back to the underlying double-entry transactions.
+Every chart and table in the **Reports Hub** connects directly back to your underlying double-entry transactions, and every custom report you save persists losslessly inside your `.kmy` file's `<REPORTS>` section.
 
 <!-- screenshot
 scene: t06-reports-drilldown
 theme: dark
 pwaCopy: 02-investments-and-reports.png
 -->
-![Interactive Income vs. Expenses Report](./images/t06-reports-drilldown.png)
+![Categorized Reports Hub — Income vs. Expenses](./images/t06-reports-drilldown.png)
 
 ---
 
-## Available Report Presets & Drilldown
+## 1. Navigating the Categorized Reports Hub
 
-1. Open **Reports** and select a preset tab:
-   - **Income & Expenses** — Monthly, quarterly, or annual grouped bars with a Net Savings trend line.
-   - **Net Worth Over Time** — Assets, Liabilities, and Net Worth trajectory converted to your base currency using historical exchange and security prices.
-   - **Category Breakdown** — Ranked horizontal expense bars and complete income/expense category totals.
-   - **Transactions by Payee** — Total net outflow/inflow and transaction count per payee.
-   - **Investment Performance** — Portfolio allocation, invested cost, dividends, and total return.
-   - **Capital Gains** — Realized Short-Term (`<= 1yr`) vs. Long-Term (`> 1yr`) capital gains and losses under **FIFO** or **Average Cost**, with Form 8949-style **Export CSV** and print/PDF output.
-   - **Budget vs. Actual** — Compare Period Actual, YTD Actual, Period/Annual Budget, Remaining/Variance, and `% Used` across any 12-month calendar or fiscal budget, with over-budget & unbudgeted highlights, CSV export, print/PDF output, and click-to-drilldown.
-   - **Reconciliations** — Printable per-statement Bank / Account Reconciliation proof (Statement Beginning & Ending Balances, itemized Cleared vs. Uncleared disbursements and deposits as of the statement date, and 1-click ledger drilldown).
-2. Adjust **From**, **To**, and **Interval** (or click **`YTD`** / **`Last 6 Months`**).
-3. **Click-to-Drilldown:** Click any bar, line point, or table row (for example, `Utilities & Fiber` in **Category Breakdown**) to jump straight into **Ledgers** pre-filtered to that exact category and date window.
+1. Open **Reports** from the left navigation rail.
+2. Use the collapsible **Reports Catalog** sidebar (or its instant **Search reports…** input) to switch between groups:
+   - **★ Favorites & Saved** — Your custom saved and pinned reports (persisted in `<REPORTS>` XML).
+   - **Income & Expenses** — **Income & Expenses** period bars + Net Savings trend and **Category Breakdown**.
+   - **Net Worth & Balances** — **Net Worth Over Time** converted to base currency using historical FX/security prices.
+   - **Transactions & Audits** — **Itemized Transactions**, **Transactions by Payee**, **Transactions by Tag**, and printable **Reconciliations** proofs.
+   - **Budgets** — **Budget vs. Actual** with Period/YTD/Full-Year variance and over-budget highlights.
+   - **Investments** — **Investment Performance** and **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term).
+3. Use the top report header chrome on any report to toggle **★ Favorite**, open **Configure…**, **Save As…**, export **CSV**, or **Print / PDF** (which automatically hides the catalog sidebar and controls).
+4. **Click-to-Drilldown:** Click any chart bar, line point, or table row to jump straight into **Ledgers** focused on those exact transactions.
+
+---
+
+## 2. Itemized Transactions & Automatic Running Balance
+
+1. Under **Transactions & Audits**, select **Itemized Transactions**.
+2. Choose a **Group by** dimension (`Account`, `Category`, `Payee`, `Tag`, `Month`, `Reconcile State`, or `None (Flat)`).
+3. Whenever rows are grouped by **Account** (or filtered to a single account), TwinEntry automatically displays a **Running Balance** column computed from your opening balance prior to the report's start date, alongside exact `Rational` per-group subtotals and the grand total.
+4. Click any row to jump directly to that transaction in its account ledger, or click **CSV** to export the grouped report.
+
+<!-- screenshot
+scene: t06-itemized-transactions
+theme: light
+-->
+![Itemized Transactions Report Grouped by Account with Running Balance](./images/t06-itemized-transactions.png)
+
+---
+
+## 3. Configuring & Saving Custom Reports
+
+1. Click **`Configure…`** (or **`Save As…`**) in the report header to open the **Configure Report** modal.
+2. On the **Filters (8 Dimensions)** tab, combine criteria across **Text, Date & Amount** (supports case-sensitive, regex, and *Does not contain*), **Accounts**, **Categories**, **Payees & Tags** (including *No payee*), and **State & Type** (`Not reconciled` / `Cleared` / `Reconciled` / `Frozen`; `Payments` / `Deposits` / `Transfers`; balanced vs. unbalanced).
+3. Switch to **Report Layout & Chart** to give the report a name, optional comment, grouping, detail level, chart preference, and **★ Pin to Favorites & Saved**.
+4. Click **Apply (Preview)** to test without saving, or **Save Report** / **Save As Copy…** to store it in `<REPORTS>`.
+
+<!-- screenshot
+scene: t06-report-configure
+theme: light
+-->
+![Configure Report Modal with 8-Dimension Filter Panel](./images/t06-report-configure.png)
+
+---
+
+## 4. Global Find Transactions (`Cmd/Ctrl + Shift + F`)
+
+1. Press **`Cmd/Ctrl + Shift + F`** from anywhere in TwinEntry (or click **`Find`** in the topbar, or choose **Find Transactions…** in `Cmd/Ctrl + K`).
+2. Use the same 8-dimension filter tabs to search across all accounts with live matching counts and net totals.
+3. Click any matching row to jump straight to that transaction in its account register, or click **`Save as Report…`** to turn your ad-hoc search into a saved Itemized Transaction Report.
+
+<!-- screenshot
+scene: t06-find-transactions
+theme: light
+-->
+![Global Find Transactions Modal with Live Results](./images/t06-find-transactions.png)
+
+---
+
+## 5. Specialized Reports: Capital Gains & Budget vs. Actual
 
 <!-- screenshot
 scene: t06-capital-gains-report

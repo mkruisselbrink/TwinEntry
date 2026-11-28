@@ -29,7 +29,8 @@ theme: dark
 | **`Save` / `Export .kmy`** | `Cmd/Ctrl + S` | Writes directly back to the open `.kmy` file on disk (checking first whether desktop KMyMoney modified it) or downloads an updated `.kmy` archive. |
 | **Account Tab Strip** | — | Keeps frequently used account registers one click away at the top of the window. |
 | **`2-Pane` / `1-Pane`** | — | Splits the Ledgers workspace into two side-by-side registers so you can inspect both sides of transfers or brokerage settlements simultaneously. |
-| **`Jump ⌘K`** | `Cmd/Ctrl + K` | Opens the Quick Switcher modal to jump to any account or category by name. |
+| **`Find`** | `Cmd/Ctrl + Shift + F` | Opens **Global Find Transactions** to search across the entire book by text/regex, date, amount, accounts, categories, payees, tags, reconcile state, or transaction type, with 1-click ledger jump and **Save as Report…**. |
+| **`Jump ⌘K`** | `Cmd/Ctrl + K` | Opens the Quick Switcher modal to jump to any account or category by name (or launch Find Transactions). |
 | **`Undo` / `Redo`** | `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z` | Steps backward or forward through up to 60 editing operations across accounts, transactions, schedules, and prices. |
 | **`Theme`** | — | Cycles between **`system`** (follows OS preference), **`light`**, and **`dark`**. |
 
@@ -91,4 +92,6 @@ theme: light
 ![Budgets Workspace with Category Tree and Allocation Editor](./images/06-budgets-workspace.png)
 
 ### Reports & Charts
-- Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term realized gains, CSV export, and print/PDF), **Budget vs. Actual** (Period/YTD/Full-Year variance, over-budget & unbudgeted category highlights, CSV export, and print/PDF), and print-ready **Reconciliations** statement proofs. Click any chart bar, point, or summary row to drill straight into the underlying transactions in a filtered Ledger view.
+- **Categorized Reports Hub:** Browse reports from the collapsible left catalog sidebar with instant search, grouped into **★ Favorites & Saved**, **Income & Expenses**, **Net Worth & Balances**, **Transactions & Audits**, **Budgets**, and **Investments**.
+- **Built-in & Custom Saved Reports:** Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Itemized Transactions** (grouped by Account, Category, Payee, Tag, Month, Reconcile State, or flat, with exact `Rational` subtotals and an automatic **Running Balance** column when grouped by Account or filtered to a single account), **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, **Capital Gains** (`FIFO` / `Average Cost`), **Budget vs. Actual**, and print-ready **Reconciliations** statement proofs.
+- **8-Dimension Filtering & KMyMoney `<REPORTS>` Persistence:** Click **`Configure…`** or **`Save As…`** on any report to filter by text/regex, date range, amount range, accounts, categories, payees, tags, reconcile state, and transaction type—and pin custom reports to **★ Favorites & Saved** (round-tripped losslessly in KMyMoney `<REPORTS>` XML). Export any table to **CSV**, print clean **PDF** reports, or click any chart bar or table row to jump straight to the underlying transactions in **Ledgers**.

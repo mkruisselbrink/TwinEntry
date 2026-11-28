@@ -117,8 +117,14 @@ export class TeTransactionReport extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
+      td.counter-col {
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
       td.memo-col {
-        max-width: 240px;
+        max-width: 200px;
         overflow: hidden;
         text-overflow: ellipsis;
       }
@@ -342,8 +348,8 @@ export class TeTransactionReport extends LitElement {
                                     ? html`<td>${row.primaryAccountPath}</td>`
                                     : nothing}
                                   <td>${row.payeeName || '—'}</td>
-                                  <td>${row.counterLabel}</td>
-                                  <td class="memo-col">${row.memo}</td>
+                                  <td class="counter-col" title=${row.counterLabel}>${row.counterLabel}</td>
+                                  <td class="memo-col" title=${row.memo}>${row.memo}</td>
                                   <td>${stateBadge}</td>
                                   <td class="num ${amtClass}">
                                     ${formatMoney(row.baseAmount, baseSpec)}
