@@ -44,13 +44,14 @@ import {
   teTokensCss,
   type TePayeePicker,
 } from '@twinentry/ui';
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
   emitLedgerCommand,
   requestActionConfirmation,
 } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
+import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
 import './te-split-editor.js';
 import type { DraftSplitRow, SplitFlowDirection } from './te-split-editor.js';
 import {
@@ -65,58 +66,7 @@ import {
 
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {
-  static styles = [
-    teTokensCss,
-    teModalFormCss,
-    css`
-      .row-grid-top {
-        display: grid;
-        grid-template-columns: 145px 110px minmax(200px, 1fr);
-        gap: 10px;
-        align-items: end;
-      }
-
-      .row-grid-mid {
-        display: grid;
-        grid-template-columns: minmax(220px, 1.5fr) 156px 156px;
-        gap: 10px;
-        align-items: end;
-      }
-
-      .row-grid-bot {
-        display: grid;
-        grid-template-columns: 180px minmax(220px, 1fr);
-        gap: 10px;
-        align-items: end;
-      }
-
-      @media (max-width: 660px) {
-        .row-grid-top,
-        .row-grid-mid,
-        .row-grid-bot {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      .fx-bar {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-        gap: 10px;
-        align-items: end;
-        padding: 10px 12px;
-        border-radius: var(--_te-radius-sm);
-        background: var(--_te-bg-subtle);
-        border: 1px solid var(--_te-border);
-        font-size: 12px;
-      }
-
-      .fx-title {
-        grid-column: 1 / -1;
-        font-weight: 700;
-        font-size: 12px;
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teModalFormCss, teTransactionEntryFormCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
