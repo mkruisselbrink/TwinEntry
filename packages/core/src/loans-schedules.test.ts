@@ -297,4 +297,90 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
     expect(marchRange[0].adjustedDueDate).toBe('2026-03-01');
     expect(marchRange[0].touchedAccountIds).toEqual(['A000001', 'A000002']);
   });
+
+  it('replaces KMyMoney INT64_MIN/100 autoCalc sentinel splits when entering a loan schedule', () => {
+    const autoCalc = rational(-9223372036854775808n, 100n);
+    let state = makeBaseState();
+
+    // Loan account without interestCategoryId in KVP (real-world KMyMoney file)
+    const loanRes = normalizeAndApplyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        name: 'KMyMoney Mortgage',
+        type: 'loan',
+        parentId: STANDARD_ACCOUNT_IDS.liability,
+        institutionId: null,
+        currencyId: 'USD',
+        openingDate: '2026-01-01',
+        closed: false,
+        favorite: false,
+        loan: {
+          interestRatePercent: rational(6, 1),
+          interestRateType: 'fixed',
+          termMonths: 360,
+          periodicPayment: rational(1500, 1),
+          compoundingFrequency: 12,
+        },
+      },
+    });
+    state = loanRes.state;
+    const loanId = loanRes.createdIds.accountId!;
+
+    // Initial principal balance -$200,000
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-01-01',
+        commodity: 'USD',
+        splits: [
+          { accountId: loanId, tagIds: [], reconcileState: 'not-reconciled', value: rational(-200000, 1), shares: rational(-200000, 1) },
+          { accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(200000, 1), shares: rational(200000, 1) },
+        ],
+      },
+    });
+
+    // KMyMoney schedule template with INT64_MIN/100 autoCalc on loan + interest splits
+    const schRes = normalizeAndApplyLedgerCommand(state, {
+      type: 'upsert-schedule',
+      schedule: {
+        name: 'Mortgage Payment',
+        type: 'loan-payment',
+        occurrence: 'monthly',
+        occurrenceMultiplier: 1,
+        startDate: '2026-02-01',
+        nextDueDate: '2026-02-01',
+        weekendOption: 'move-nothing',
+        fixed: true,
+        autoEnter: false,
+        finished: false,
+        recordedDates: [],
+        templateTransaction: {
+          id: '',
+          uuid: '',
+          postDate: '2026-02-01',
+          commodity: 'USD',
+          splits: [
+            { id: 'S0001', accountId: loanId, action: 'amortization', tagIds: [], reconcileState: 'not-reconciled', value: autoCalc, shares: autoCalc },
+            { id: 'S0002', accountId: 'A000002', action: 'interest', tagIds: [], reconcileState: 'not-reconciled', value: autoCalc, shares: autoCalc },
+            { id: 'S0003', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-1500, 1), shares: rational(-1500, 1) },
+          ],
+        },
+      },
+    });
+    state = schRes.state;
+    const schId = schRes.createdIds.scheduleId!;
+
+    // Entering the schedule must compute balanced P&I splits ($1,000 interest + $500 principal = $1,500)
+    const entered = normalizeAndApplyLedgerCommand(state, {
+      type: 'enter-schedule-occurrence',
+      scheduleId: schId,
+      rawDueDate: '2026-02-01',
+      postDate: '2026-02-01',
+    });
+    const tx = entered.state.transactions[entered.createdIds.transactionId!]!;
+    expect(eqRational(sumRationals(tx.splits.map((s) => s.value)), rational(0, 1))).toBe(true);
+    expect(eqRational(tx.splits.find((s) => s.accountId === 'A000002')!.value, rational(1000, 1))).toBe(true);
+    expect(eqRational(tx.splits.find((s) => s.accountId === loanId)!.value, rational(500, 1))).toBe(true);
+    expect(eqRational(tx.splits.find((s) => s.accountId === 'A000001')!.value, rational(-1500, 1))).toBe(true);
+  });
 });

@@ -20,13 +20,15 @@ import {
 } from './calendar.js';
 import {
   isCategoryAccountType,
+  isPaymentAccountType,
   type LedgerState,
   type ScheduleFrequency,
   type ScheduleType,
   type ScheduledTransaction,
   type WeekendOption,
 } from './entities.js';
-import { ZERO_RATIONAL, type Rational } from './rational.js';
+import { isKmyAutoCalcSentinel } from './loans.js';
+import { ZERO_RATIONAL, absRational, negRational, type Rational } from './rational.js';
 
 export function adjustForWeekend(iso: IsoDate, weekendOption: WeekendOption): IsoDate {
   if (weekendOption === 'move-nothing') return iso;
@@ -162,8 +164,13 @@ export function extractSchedulePrimaryDisplay(
   const nonCategorySplit =
     splits.find((sp) => {
       const acct = state.accounts[sp.accountId];
+      return acct ? isPaymentAccountType(acct.type) : false;
+    }) ??
+    splits.find((sp) => {
+      const acct = state.accounts[sp.accountId];
       return acct ? !isCategoryAccountType(acct.type) : true;
-    }) ?? splits[0];
+    }) ??
+    splits[0];
 
   const primaryAccountId = nonCategorySplit?.accountId ?? '';
   const primaryAccount = state.accounts[primaryAccountId];
@@ -186,12 +193,30 @@ export function extractSchedulePrimaryDisplay(
     '';
   const payeeName = payeeId ? (state.payees[payeeId]?.name ?? payeeId) : '';
 
+  let amount = nonCategorySplit?.shares ?? ZERO_RATIONAL;
+  if (isKmyAutoCalcSentinel(amount)) {
+    const loanSp = splits.find((sp) => {
+      const acct = state.accounts[sp.accountId];
+      return acct?.type === 'loan' || acct?.type === 'asset-loan';
+    });
+    const loanAcct = loanSp ? state.accounts[loanSp.accountId] : undefined;
+    const kvpPmt = loanAcct?.loan?.periodicPayment;
+    if (kvpPmt && !isKmyAutoCalcSentinel(kvpPmt)) {
+      amount =
+        loanAcct?.type === 'asset-loan'
+          ? absRational(kvpPmt)
+          : negRational(absRational(kvpPmt));
+    } else {
+      amount = ZERO_RATIONAL;
+    }
+  }
+
   return {
     primaryAccountId,
     counterAccountLabel,
     payeeId,
     payeeName,
-    amount: nonCategorySplit?.shares ?? ZERO_RATIONAL,
+    amount,
     currencyId,
   };
 }

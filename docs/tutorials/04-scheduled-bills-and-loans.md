@@ -14,8 +14,8 @@ theme: light
 
 - **Home** (next 30 days) and **Scheduled** (next 60 days) highlight overdue items in red (`Overdue Nd`) and weekend-adjusted due dates (`Move Before` / `Move After`).
 - **Fixed vs. Variable Schedules:**
-  - For **fixed** schedules, clicking **`Enter`** posts the occurrence immediately into the ledger and advances `nextDueDate` (click **`Edit…`** if you want to tweak a single occurrence's date or splits before posting).
-  - For **variable** (`fixed = false`) schedules—or any **`loan-payment`** schedule—clicking **`Enter…`** opens the confirmation dialog so you can adjust exact bill amounts or add a one-time **Extra Principal** payment with a live principal/interest split preview.
+  - For **fixed** schedules, clicking **`Post Now`** (or **`Post`**) posts the occurrence immediately into the ledger and advances `nextDueDate` (click **`Adjust & Post…`** if you want to tweak a single occurrence's date or splits before posting without changing the recurring schedule).
+  - For **variable** (`fixed = false`) schedules, clicking **`Review & Post…`** opens the confirmation dialog so you can adjust exact bill amounts (or add a one-time **Extra Principal** payment with a live principal/interest split preview on loan schedules).
 - **Safe Overdue `autoEnter` Banner:** TwinEntry never silently modifies your `.kmy` file on open. Instead, if overdue `autoEnter` schedules exist as of today, a top banner offers one-click **`Enter N Overdue`** batch entry (fully undoable with `Cmd/Ctrl + Z`).
 - **Full In-Place Schedule Editor:** Click **`+ New Schedule`** or **`Edit`** on any row in **Scheduled** to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed`, `autoEnter`, payee, memo, and multi-split templates.
 - **Calendar View & Ledger Preview:** Toggle **`List | Calendar`** in **Scheduled** for a monthly grid with daily net cash impact and click-to-enter/skip actions, or check **`Upcoming`** in any account's **Ledger** toolbar to preview upcoming scheduled occurrences touching that account for the next 30 days.

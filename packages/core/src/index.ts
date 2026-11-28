@@ -198,6 +198,7 @@ export {
   computeLoanAmortizationBreakdown,
   computeLoanPeriodicPayment,
   generateAmortizationSchedule,
+  isKmyAutoCalcSentinel,
   paymentsPerYearForFrequency,
   resolveLoanInterestRate,
   type AmortizationScheduleRow,

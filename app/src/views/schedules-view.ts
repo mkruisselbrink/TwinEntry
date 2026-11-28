@@ -271,7 +271,7 @@ export class TeSchedulesView extends LitElement {
                   .ledgerState=${this.ledgerState}
                   .occurrences=${upcoming}
                   .showCounterAccount=${true}
-                  enterButtonLabel="Enter Now"
+                  enterButtonLabel="Post Now"
                   enterTestIdPrefix="sched-enter-"
                   emptyMessage="No scheduled occurrences due in the next 60 days."
                   @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {

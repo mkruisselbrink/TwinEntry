@@ -19,6 +19,7 @@ import {
   formatDecimal,
   formatMoney,
   isCategoryAccountType,
+  isKmyAutoCalcSentinel,
   isValidIsoDate,
   negRational,
   parseAmountExpression,
@@ -148,7 +149,9 @@ export class TeEnterScheduleDialog extends LitElement {
         accountId: sp.accountId,
         payeeId: sp.payeeId,
         tagIds: sp.tagIds,
-        amountInput: formatDecimal(absRational(sp.value), 2),
+        amountInput: isKmyAutoCalcSentinel(sp.value)
+          ? ''
+          : formatDecimal(absRational(sp.value), 2),
         direction: sp.value.num >= 0n ? 'out' : 'in',
         memo: sp.memo ?? '',
       }));

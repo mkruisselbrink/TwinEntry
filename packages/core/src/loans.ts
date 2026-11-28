@@ -38,6 +38,19 @@ import {
 } from './rational.js';
 import { advanceScheduleDate } from './schedules.js';
 
+/**
+ * KMyMoney's `MyMoneyMoney::autoCalc` sentinel is `INT64_MIN / 100`
+ * (`-9223372036854775808/100`), written into loan schedule template splits to
+ * signal "auto-calculate principal and interest at payment time".
+ * Any split with magnitude `>= 10^15` is treated as an `autoCalc` sentinel.
+ */
+const KMY_AUTOCALC_THRESHOLD = 1_000_000_000_000_000n;
+
+export function isKmyAutoCalcSentinel(r: Rational): boolean {
+  const absNum = r.num < 0n ? -r.num : r.num;
+  return absNum >= KMY_AUTOCALC_THRESHOLD * r.denom;
+}
+
 export interface LoanAmortizationBreakdown {
   readonly totalPayment: Rational;
   readonly interestPortion: Rational;
@@ -398,9 +411,21 @@ export function classifyLoanTemplateSplits(
 } {
   const splits = schedule.templateTransaction.splits;
   const loanSplit = splits.find((s) => s.accountId === loanAccountId);
+  const loanAcct = state.accounts[loanAccountId];
+  const expectedInterestType = loanAcct?.type === 'asset-loan' ? 'income' : 'expense';
   const interestSplit =
     splits.find((s) => interestCategoryId && s.accountId === interestCategoryId) ??
-    splits.find((s) => s.action === 'interest' && s.id !== loanSplit?.id);
+    splits.find((s) => s.action === 'interest' && s.id !== loanSplit?.id) ??
+    splits.find((s) => {
+      if (s.id === loanSplit?.id) return false;
+      const acct = state.accounts[s.accountId];
+      return acct?.type === expectedInterestType && isKmyAutoCalcSentinel(s.value);
+    }) ??
+    splits.find((s) => {
+      if (s.id === loanSplit?.id) return false;
+      const acct = state.accounts[s.accountId];
+      return acct?.type === expectedInterestType;
+    });
 
   const remaining = splits.filter(
     (s) => s.id !== loanSplit?.id && s.id !== interestSplit?.id
@@ -435,41 +460,76 @@ export function buildLoanPaymentSplits(
   postDate: IsoDate,
   extraPrincipal?: Rational
 ): ReadonlyArray<Omit<Split, 'id'> & { readonly id?: string }> | null {
-  if (schedule.type !== 'loan-payment') return null;
+  const hasAutoCalc = schedule.templateTransaction.splits.some(
+    (s) => isKmyAutoCalcSentinel(s.value) || isKmyAutoCalcSentinel(s.shares)
+  );
+  if (schedule.type !== 'loan-payment' && !hasAutoCalc) return null;
 
   const loanSplitMatch = schedule.templateTransaction.splits.find((s) => {
     const acct = state.accounts[s.accountId];
     return acct?.type === 'loan' || acct?.type === 'asset-loan';
   });
   const loanAcct = loanSplitMatch ? state.accounts[loanSplitMatch.accountId] : undefined;
-  if (!loanSplitMatch || !loanAcct?.loan || !loanAcct.loan.interestCategoryId) {
+  if (!loanSplitMatch || !loanAcct) {
     return null;
   }
-
-  const summary = computeAccountBalances(state, postDate);
-  const currentPrincipal = summary.byAccount[loanAcct.id]?.nativeTotal;
-  if (!currentPrincipal) return null;
-
-  const sf = smallestFractionForCommodity(state, loanAcct.currencyId);
-  const activeRate = resolveLoanInterestRate(loanAcct.loan, postDate);
-  const py =
-    loanAcct.loan.compoundingFrequency ?? paymentsPerYearForFrequency(schedule.occurrence);
-  const breakdown = computeLoanAmortizationBreakdown(
-    currentPrincipal,
-    activeRate,
-    loanAcct.loan.periodicPayment,
-    py,
-    sf,
-    extraPrincipal
-  );
 
   const { paySplit, loanSplit, interestSplit, additionalSplits } = classifyLoanTemplateSplits(
     state,
     schedule,
     loanAcct.id,
-    loanAcct.loan.interestCategoryId
+    loanAcct.loan?.interestCategoryId
   );
-  if (!paySplit || !loanSplit) return null;
+  const resolvedInterestCategoryId =
+    loanAcct.loan?.interestCategoryId ?? interestSplit?.accountId;
+  if (!paySplit || !loanSplit || !resolvedInterestCategoryId) {
+    return null;
+  }
+
+  const summary = computeAccountBalances(state, postDate);
+  const currentPrincipal = summary.byAccount[loanAcct.id]?.nativeTotal ?? ZERO_RATIONAL;
+
+  const sf = smallestFractionForCommodity(state, loanAcct.currencyId);
+  const activeRate = loanAcct.loan
+    ? resolveLoanInterestRate(loanAcct.loan, postDate)
+    : ZERO_RATIONAL;
+  const py =
+    loanAcct.loan?.compoundingFrequency ?? paymentsPerYearForFrequency(schedule.occurrence);
+
+  // Filter out any stray KMyMoney `autoCalc` sentinels from additional splits so they
+  // can never corrupt the double-entry sum.
+  const preservedAdditional = additionalSplits
+    .filter((sp) => !isKmyAutoCalcSentinel(sp.value))
+    .map((sp) => ({
+      ...sp,
+      reconcileState: 'not-reconciled' as const,
+      reconcileDate: undefined,
+    }));
+
+  const additionalSum = sumRationals(preservedAdditional.map((sp) => sp.value));
+
+  // Resolve periodic P&I payment: prefer loan KVP `periodicPayment`, falling back to
+  // the funding split's magnitude minus any additional/escrow splits.
+  const kvpPmt = loanAcct.loan?.periodicPayment;
+  let periodicPayment =
+    kvpPmt && !isKmyAutoCalcSentinel(kvpPmt) && absRational(kvpPmt).num > 0n
+      ? absRational(kvpPmt)
+      : ZERO_RATIONAL;
+  if (periodicPayment.num === 0n && !isKmyAutoCalcSentinel(paySplit.value)) {
+    const candidate = subRational(absRational(paySplit.value), absRational(additionalSum));
+    if (candidate.num > 0n) {
+      periodicPayment = candidate;
+    }
+  }
+
+  const breakdown = computeLoanAmortizationBreakdown(
+    currentPrincipal,
+    activeRate,
+    periodicPayment,
+    py,
+    sf,
+    extraPrincipal
+  );
 
   const isAssetLoan = loanAcct.type === 'asset-loan';
   const principalVal = isAssetLoan
@@ -478,12 +538,6 @@ export function buildLoanPaymentSplits(
   const interestVal = isAssetLoan
     ? negRational(breakdown.interestPortion)
     : breakdown.interestPortion;
-
-  const preservedAdditional = additionalSplits.map((sp) => ({
-    ...sp,
-    reconcileState: 'not-reconciled' as const,
-    reconcileDate: undefined,
-  }));
 
   const otherTotal = sumRationals([
     principalVal,
@@ -510,7 +564,7 @@ export function buildLoanPaymentSplits(
     },
     {
       id: interestSplit?.id,
-      accountId: loanAcct.loan.interestCategoryId,
+      accountId: resolvedInterestCategoryId,
       payeeId: interestSplit?.payeeId ?? paySplit.payeeId,
       action: 'interest',
       tagIds: interestSplit?.tagIds ?? paySplit.tagIds,

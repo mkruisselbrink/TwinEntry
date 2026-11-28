@@ -20,7 +20,7 @@ import {
   type Transaction,
 } from '../entities.js';
 import { buildInvestmentTrade } from '../investments.js';
-import { buildLoanPaymentSplits } from '../loans.js';
+import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
 import {
@@ -329,8 +329,11 @@ export function normalizeAndApplyLedgerCommand(
         const sch = workingState.schedules[cmd.scheduleId];
         if (!sch) return;
 
+        const hasAutoCalc = sch.templateTransaction.splits.some(
+          (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares)
+        );
         const dynamicLoanSplits =
-          !cmd.overrideSplits && sch.type === 'loan-payment'
+          !cmd.overrideSplits && (sch.type === 'loan-payment' || hasAutoCalc)
             ? buildLoanPaymentSplits(workingState, sch, cmd.postDate, cmd.extraPrincipal)
             : null;
         const rawSplits =

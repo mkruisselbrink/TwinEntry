@@ -139,6 +139,9 @@ export class TeLedgerUpcomingStrip extends LitElement {
                     <button
                       type="button"
                       class="te-btn te-btn-primary te-btn-sm"
+                      title=${occ.fixed
+                        ? 'Post this occurrence immediately with the scheduled date and amounts'
+                        : 'Review and enter the exact amount for this variable occurrence'}
                       data-testid="ledger-enter-sched-${occ.scheduleId}"
                       @click=${() =>
                         this.dispatchEvent(
@@ -149,13 +152,14 @@ export class TeLedgerUpcomingStrip extends LitElement {
                           })
                         )}
                     >
-                      ${occ.fixed ? 'Enter' : 'Enter…'}
+                      ${occ.fixed ? 'Post' : 'Review & Post…'}
                     </button>
                     ${occ.fixed
                       ? html`
                           <button
                             type="button"
                             class="te-btn te-btn-sm"
+                            title="Adjust date, memo, or amounts before posting this occurrence"
                             @click=${() =>
                               this.dispatchEvent(
                                 new CustomEvent('enter-schedule-edit', {
@@ -165,7 +169,7 @@ export class TeLedgerUpcomingStrip extends LitElement {
                                 })
                               )}
                           >
-                            Edit…
+                            Adjust…
                           </button>
                         `
                       : nothing}

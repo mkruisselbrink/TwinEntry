@@ -79,7 +79,7 @@ export class TeUpcomingOccurrences extends LitElement {
   public showCounterAccount = false;
 
   @property({ type: String })
-  public enterButtonLabel = 'Enter';
+  public enterButtonLabel = 'Post';
 
   @property({ type: String })
   public enterTestIdPrefix = 'enter-schedule-';
@@ -172,27 +172,31 @@ export class TeUpcomingOccurrences extends LitElement {
                     <button
                       type="button"
                       class="te-btn te-btn-primary te-btn-sm"
+                      title=${occ.fixed
+                        ? 'Post this occurrence immediately with the scheduled date and amounts'
+                        : 'Review and enter the exact amount for this variable occurrence'}
                       data-testid="${this.enterTestIdPrefix}${occ.scheduleId}"
                       @click=${() => this.emitEnter(occ)}
                     >
-                      ${occ.fixed ? this.enterButtonLabel : `${this.enterButtonLabel}…`}
+                      ${occ.fixed ? this.enterButtonLabel : 'Review & Post…'}
                     </button>
                     ${occ.fixed
                       ? html`
                           <button
                             type="button"
                             class="te-btn te-btn-sm"
-                            title="Review or edit date and amounts before entering"
+                            title="Adjust date, memo, or amounts before posting this occurrence (does not edit the recurring schedule)"
                             data-testid="${this.enterTestIdPrefix}edit-${occ.scheduleId}"
                             @click=${() => this.emitEnterEdit(occ)}
                           >
-                            Edit…
+                            Adjust & Post…
                           </button>
                         `
                       : nothing}
                     <button
                       type="button"
                       class="te-btn te-btn-sm"
+                      title="Skip this occurrence and advance to the next due date"
                       @click=${() => this.emitSkip(occ)}
                     >
                       Skip

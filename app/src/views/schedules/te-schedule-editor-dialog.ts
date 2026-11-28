@@ -18,6 +18,7 @@ import {
   formatDecimal,
   formatMoney,
   isCategoryAccountType,
+  isKmyAutoCalcSentinel,
   isStandardRootAccountId,
   isValidIsoDate,
   negRational,
@@ -265,7 +266,9 @@ export class TeScheduleEditorDialog extends LitElement {
         ? others.map((sp) => ({
             id: sp.id,
             accountId: sp.accountId,
-            amountInput: formatDecimal(absRational(sp.value), 2),
+            amountInput: isKmyAutoCalcSentinel(sp.value)
+              ? ''
+              : formatDecimal(absRational(sp.value), 2),
             // Positive counter-split means primary account paid money out
             direction: sp.value.num >= 0n ? 'out' : 'in',
             memo: sp.memo ?? '',
