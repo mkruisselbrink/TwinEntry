@@ -87,6 +87,8 @@ export {
   type RawXmlElement,
   type RawXmlText,
   type ReconcileState,
+  type ReportChartType,
+  type ReportDetailLevel,
   type ReportInterval,
   type ReportKind,
   type SavedReportConfig,
@@ -99,6 +101,10 @@ export {
   type SplitAction,
   type Tag,
   type Transaction,
+  type TransactionFilterSpec,
+  type TransactionReportGroupBy,
+  type TransactionTypeFilter,
+  type TransactionValidityFilter,
   type WeekendOption,
 } from './entities.js';
 
@@ -110,6 +116,17 @@ export {
   parseNumericIdSuffix,
   type KmyEntityPrefix,
 } from './defaults.js';
+
+export {
+  computeItemizedTransactionReport,
+  exportItemizedTransactionReportCsv,
+  isEmptyTransactionFilter,
+  matchesTransactionFilter,
+  queryFilteredTransactions,
+  type FilteredTransactionHit,
+  type ItemizedTransactionGroup,
+  type ItemizedTransactionReport,
+} from './transaction-filter.js';
 
 export {
   buildAccountHierarchyRows,

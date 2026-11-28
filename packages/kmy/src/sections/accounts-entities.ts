@@ -20,9 +20,17 @@ import {
   type PriceEntry,
   type RawXmlChild,
   type RawXmlElement,
+  type ReconcileState,
+  type ReportChartType,
+  type ReportDetailLevel,
+  type ReportInterval,
+  type ReportKind,
   type SavedReportConfig,
   type SecurityDef,
   type Tag,
+  type TransactionFilterSpec,
+  type TransactionReportGroupBy,
+  type TransactionTypeFilter,
 } from '@twinentry/core';
 import {
   extractIsoDatePrefix,
@@ -744,6 +752,359 @@ export function serializeAccountsSection(
   };
 }
 
+const REPORT_FILTER_CHILD_TAGS = new Set([
+  'DATES',
+  'ACCOUNT',
+  'CATEGORY',
+  'PAYEE',
+  'TAG',
+  'TEXT',
+  'AMOUNT',
+  'STATE',
+  'TYPE',
+]);
+
+const KMY_STATE_TO_FLAG: Readonly<Record<string, ReconcileState>> = {
+  notreconciled: 'not-reconciled',
+  cleared: 'cleared',
+  reconciled: 'reconciled',
+  frozen: 'frozen',
+};
+
+const FLAG_TO_KMY_STATE: Readonly<Record<ReconcileState, string>> = {
+  'not-reconciled': 'notreconciled',
+  cleared: 'cleared',
+  reconciled: 'reconciled',
+  frozen: 'frozen',
+};
+
+const KMY_TYPE_TO_FILTER: Readonly<Record<string, TransactionTypeFilter>> = {
+  payments: 'payment',
+  payment: 'payment',
+  deposits: 'deposit',
+  deposit: 'deposit',
+  transfers: 'transfer',
+  transfer: 'transfer',
+};
+
+const FILTER_TO_KMY_TYPE: Readonly<Record<TransactionTypeFilter, string>> = {
+  payment: 'payments',
+  deposit: 'deposits',
+  transfer: 'transfers',
+};
+
+function parseReportKind(
+  groupAttr: string,
+  typeAttr: string,
+  rowTypeAttr: string
+): ReportKind {
+  const g = groupAttr.toLowerCase();
+  const t = typeAttr.toLowerCase();
+  const r = rowTypeAttr.toLowerCase();
+  if (t === 'querytable' || g.includes('transaction') || g.includes('tax')) {
+    return 'transactions';
+  }
+  if (g.includes('net worth') || r === 'assetliability') return 'net-worth';
+  if (g.includes('investment')) return 'investment-worth';
+  if (g.includes('budget')) return 'budget-vs-actual';
+  if (g.includes('category')) return 'category-breakdown';
+  if (g.includes('payee')) return 'payee-summary';
+  if (g.includes('tag')) return 'tag-summary';
+  return 'income-expense';
+}
+
+function defaultGroupForReportKind(kind: ReportKind): string {
+  switch (kind) {
+    case 'net-worth':
+      return 'Net Worth';
+    case 'income-expense':
+      return 'Income and Expenses';
+    case 'category-breakdown':
+      return 'Income and Expenses';
+    case 'payee-summary':
+      return 'Transactions';
+    case 'tag-summary':
+      return 'Transactions';
+    case 'transactions':
+      return 'Transactions';
+    case 'budget-vs-actual':
+      return 'Budgeting';
+    case 'investment-worth':
+    case 'capital-gains':
+      return 'Investments';
+    case 'reconciliation':
+      return 'Transactions';
+  }
+}
+
+function parseReportGroupBy(rowType: string | undefined): TransactionReportGroupBy | undefined {
+  switch ((rowType ?? '').toLowerCase()) {
+    case 'account':
+      return 'account';
+    case 'category':
+      return 'category';
+    case 'payee':
+      return 'payee';
+    case 'tag':
+      return 'tag';
+    case 'month':
+      return 'month';
+    case 'reconcile-state':
+    case 'state':
+      return 'reconcile-state';
+    case 'none':
+      return 'none';
+    default:
+      return undefined;
+  }
+}
+
+function parseReportChartType(val: string | undefined): ReportChartType | undefined {
+  switch ((val ?? '').toLowerCase()) {
+    case 'none':
+    case 'line':
+    case 'bar':
+    case 'pie':
+    case 'ring':
+      return val!.toLowerCase() as ReportChartType;
+    case 'stackedbar':
+    case 'stacked-bar':
+      return 'stacked-bar';
+    default:
+      return undefined;
+  }
+}
+
+function formatReportChartType(val: ReportChartType): string {
+  return val === 'stacked-bar' ? 'stackedbar' : val;
+}
+
+function parseReportDetailLevel(val: string | undefined): ReportDetailLevel | undefined {
+  switch ((val ?? '').toLowerCase()) {
+    case 'all':
+      return 'all';
+    case 'top':
+    case 'top-level':
+      return 'top-level';
+    case 'group':
+    case 'groups':
+      return 'groups';
+    case 'total':
+      return 'total';
+    default:
+      return undefined;
+  }
+}
+
+function formatReportDetailLevel(val: ReportDetailLevel): string {
+  if (val === 'top-level') return 'top';
+  if (val === 'groups') return 'group';
+  return val;
+}
+
+function parseReportInterval(columns: string | undefined): ReportInterval {
+  switch ((columns ?? '').toLowerCase()) {
+    case 'quarters':
+    case 'quarter':
+      return 'quarter';
+    case 'years':
+    case 'year':
+      return 'year';
+    default:
+      return 'month';
+  }
+}
+
+function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefined {
+  let dateFrom: IsoDate | undefined;
+  let dateTo: IsoDate | undefined;
+  const accountIds: string[] = [];
+  const categoryIds: string[] = [];
+  const payeeIds: string[] = [];
+  let includeNoPayee = false;
+  const tagIds: string[] = [];
+  let text: string | undefined;
+  let textInvert: boolean | undefined;
+  let textCaseSensitive: boolean | undefined;
+  let textRegex: boolean | undefined;
+  let minAmount: TransactionFilterSpec['minAmount'];
+  let maxAmount: TransactionFilterSpec['maxAmount'];
+  const reconcileStates: ReconcileState[] = [];
+  const transactionTypes: TransactionTypeFilter[] = [];
+
+  for (const child of rEl.children) {
+    if (child.kind !== 'element') continue;
+    const tag = child.tag.toUpperCase();
+    if (tag === 'DATES') {
+      const f = getAttr(child, 'from');
+      const t = getAttr(child, 'to');
+      if (f) dateFrom = normalizeIsoPrefix(f);
+      if (t) dateTo = normalizeIsoPrefix(t);
+    } else if (tag === 'ACCOUNT') {
+      const id = getAttr(child, 'id');
+      if (id) accountIds.push(id);
+    } else if (tag === 'CATEGORY') {
+      const id = getAttr(child, 'id');
+      if (id) categoryIds.push(id);
+    } else if (tag === 'PAYEE') {
+      const id = getAttr(child, 'id');
+      if (id) payeeIds.push(id);
+      else if (getAttr(child, 'notassigned') === '1' || id === '') includeNoPayee = true;
+    } else if (tag === 'TAG') {
+      const id = getAttr(child, 'id');
+      if (id) tagIds.push(id);
+    } else if (tag === 'TEXT') {
+      const p = getAttr(child, 'pattern');
+      if (p) text = p;
+      if (getAttr(child, 'inverttext') === '1') textInvert = true;
+      if (getAttr(child, 'casesens') === '1') textCaseSensitive = true;
+      if (getAttr(child, 'treatasregexp') === '1') textRegex = true;
+    } else if (tag === 'AMOUNT') {
+      const f = getAttr(child, 'from');
+      const t = getAttr(child, 'to');
+      if (f) minAmount = parseStrictRationalAttr(f, 'REPORT/AMOUNT/@from');
+      if (t) maxAmount = parseStrictRationalAttr(t, 'REPORT/AMOUNT/@to');
+    } else if (tag === 'STATE') {
+      const st = (getAttr(child, 'state') ?? '').toLowerCase();
+      if (st in KMY_STATE_TO_FLAG) reconcileStates.push(KMY_STATE_TO_FLAG[st]);
+    } else if (tag === 'TYPE') {
+      const tp = (getAttr(child, 'type') ?? '').toLowerCase();
+      if (tp in KMY_TYPE_TO_FILTER) {
+        transactionTypes.push(KMY_TYPE_TO_FILTER[tp]);
+      }
+    }
+  }
+
+  const filter: TransactionFilterSpec = {
+    ...(dateFrom ? { dateFrom } : {}),
+    ...(dateTo ? { dateTo } : {}),
+    ...(accountIds.length > 0 ? { accountIds } : {}),
+    ...(categoryIds.length > 0 ? { categoryIds } : {}),
+    ...(payeeIds.length > 0 ? { payeeIds } : {}),
+    ...(includeNoPayee ? { includeNoPayee: true } : {}),
+    ...(tagIds.length > 0 ? { tagIds } : {}),
+    ...(text ? { text } : {}),
+    ...(textInvert ? { textInvert } : {}),
+    ...(textCaseSensitive ? { textCaseSensitive } : {}),
+    ...(textRegex ? { textRegex } : {}),
+    ...(minAmount ? { minAmount } : {}),
+    ...(maxAmount ? { maxAmount } : {}),
+    ...(reconcileStates.length > 0 ? { reconcileStates } : {}),
+    ...(transactionTypes.length > 0 ? { transactionTypes } : {}),
+  };
+  return Object.keys(filter).length > 0 ? filter : undefined;
+}
+
+function serializeReportFilterChildren(
+  filter: TransactionFilterSpec | undefined,
+  dialect: KmyXmlDialect
+): RawXmlElement[] {
+  if (!filter) return [];
+  const children: RawXmlElement[] = [];
+
+  if (filter.dateFrom || filter.dateTo) {
+    const attrs: [string, string][] = [];
+    if (filter.dateFrom) attrs.push(['from', filter.dateFrom]);
+    if (filter.dateTo) attrs.push(['to', filter.dateTo]);
+    children.push({
+      kind: 'element',
+      tag: tTag('DATES', dialect),
+      attrs,
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const id of filter.accountIds ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('ACCOUNT', dialect),
+      attrs: [['id', id]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const id of filter.categoryIds ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('CATEGORY', dialect),
+      attrs: [['id', id]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const id of filter.payeeIds ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('PAYEE', dialect),
+      attrs: [['id', id]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  if (filter.includeNoPayee) {
+    children.push({
+      kind: 'element',
+      tag: tTag('PAYEE', dialect),
+      attrs: [['notassigned', '1']],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const id of filter.tagIds ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('TAG', dialect),
+      attrs: [['id', id]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  if (filter.text) {
+    const attrs: [string, string][] = [['pattern', filter.text]];
+    if (filter.textInvert) attrs.push(['inverttext', '1']);
+    if (filter.textCaseSensitive) attrs.push(['casesens', '1']);
+    if (filter.textRegex) attrs.push(['treatasregexp', '1']);
+    children.push({
+      kind: 'element',
+      tag: tTag('TEXT', dialect),
+      attrs,
+      children: [],
+      selfClosing: true,
+    });
+  }
+  if (filter.minAmount || filter.maxAmount) {
+    const attrs: [string, string][] = [];
+    if (filter.minAmount) attrs.push(['from', formatRational(filter.minAmount)]);
+    if (filter.maxAmount) attrs.push(['to', formatRational(filter.maxAmount)]);
+    children.push({
+      kind: 'element',
+      tag: tTag('AMOUNT', dialect),
+      attrs,
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const st of filter.reconcileStates ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('STATE', dialect),
+      attrs: [['state', FLAG_TO_KMY_STATE[st]]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const tp of filter.transactionTypes ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('TYPE', dialect),
+      attrs: [['type', FILTER_TO_KMY_TYPE[tp]]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  return children;
+}
+
 export function parseReportsSection(
   reportsEl: RawXmlElement | undefined
 ): { readonly reports: Record<string, SavedReportConfig>; readonly maxReport: number } {
@@ -754,22 +1115,49 @@ export function parseReportsSection(
   for (const rEl of childElements(reportsEl, 'REPORT')) {
     const id = getAttr(rEl, 'id') ?? `R${String(++maxReport).padStart(6, '0')}`;
     maxReport = Math.max(maxReport, parseNumericIdSuffix(id));
-    const groupAttr = (getAttr(rEl, 'group') ?? '').toLowerCase();
-    const kind = groupAttr.includes('net worth')
-      ? 'net-worth'
-      : groupAttr.includes('investment')
-        ? 'investment-worth'
-        : 'income-expense';
+    const groupAttr = getAttr(rEl, 'group') ?? '';
+    const typeAttr = getAttr(rEl, 'type') ?? '';
+    const rowTypeAttr = getAttr(rEl, 'rowtype') ?? '';
+    const kind = parseReportKind(groupAttr, typeAttr, rowTypeAttr);
+    const filter = parseReportFilter(rEl);
+    const favAttr = getAttr(rEl, 'favorite');
+    const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
+    const convertCurrencyAttr = getAttr(rEl, 'convertcurrency');
+    const extraChildren = rEl.children.filter(
+      (c): c is RawXmlElement =>
+        c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase())
+    );
+
     reports[id] = {
       id,
       uuid: `kmy:${id}`,
       name: getAttr(rEl, 'name') ?? id,
       kind,
-      interval: 'month',
+      group: groupAttr || undefined,
+      interval: parseReportInterval(getAttr(rEl, 'columns')),
+      startDate: filter?.dateFrom,
+      endDate: filter?.dateTo,
       comment: getAttr(rEl, 'comment'),
+      ...(favAttr !== undefined ? { favorite: favAttr === '1' || favAttr === 'true' } : {}),
+      ...(kind === 'transactions' && parseReportGroupBy(rowTypeAttr)
+        ? { groupBy: parseReportGroupBy(rowTypeAttr) }
+        : {}),
+      ...(parseReportChartType(getAttr(rEl, 'charttype'))
+        ? { chartType: parseReportChartType(getAttr(rEl, 'charttype')) }
+        : {}),
+      ...(chartByDefaultAttr !== undefined
+        ? { showChart: chartByDefaultAttr === '1' || chartByDefaultAttr === 'true' }
+        : {}),
+      ...(parseReportDetailLevel(getAttr(rEl, 'detail'))
+        ? { detailLevel: parseReportDetailLevel(getAttr(rEl, 'detail')) }
+        : {}),
+      ...(convertCurrencyAttr !== undefined
+        ? { convertCurrency: convertCurrencyAttr === '1' || convertCurrencyAttr === 'true' }
+        : {}),
+      ...(filter ? { filter } : {}),
       kmyMeta: {
         rawAttrs: rEl.attrs,
-        extraChildren: [rEl],
+        ...(extraChildren.length > 0 ? { extraChildren } : {}),
       },
     };
   }
@@ -787,28 +1175,62 @@ export function serializeReportsSection(
     attrs: [['count', String(repIds.length)]],
     children: repIds.map((id) => {
       const rep = reports[id];
-      const preserved = rep.kmyMeta?.extraChildren?.[0];
-      if (preserved && preserved.tag.toUpperCase() === 'REPORT') {
+      const filterChildren = serializeReportFilterChildren(rep.filter, dialect);
+      const extraChildren = (rep.kmyMeta?.extraChildren ?? []).filter(
+        (c) => c.tag.toUpperCase() !== 'REPORT'
+      );
+      const children: RawXmlChild[] = [...filterChildren, ...extraChildren];
+
+      if (rep.kmyMeta?.rawAttrs && rep.kmyMeta.rawAttrs.length > 0) {
+        const updates: [string, string][] = [
+          ['id', rep.id],
+          ['name', rep.name],
+        ];
+        if (rep.group !== undefined) updates.push(['group', rep.group]);
+        if (rep.comment !== undefined) updates.push(['comment', rep.comment]);
+        if (rep.favorite !== undefined) updates.push(['favorite', rep.favorite ? '1' : '0']);
+        if (rep.kind === 'transactions' && rep.groupBy) updates.push(['rowtype', rep.groupBy]);
+        if (rep.detailLevel) updates.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
+        if (rep.chartType) updates.push(['charttype', formatReportChartType(rep.chartType)]);
+        if (rep.showChart !== undefined) {
+          updates.push(['chartbydefault', rep.showChart ? '1' : '0']);
+        }
+        if (rep.convertCurrency !== undefined) {
+          updates.push(['convertcurrency', rep.convertCurrency ? '1' : '0']);
+        }
         return {
-          ...preserved,
-          attrs: mergeRawAttrs(preserved.attrs, [
-            ['id', rep.id],
-            ['name', rep.name],
-            ['comment', rep.comment ?? ''],
-          ]),
+          kind: 'element',
+          tag: tTag('REPORT', dialect),
+          attrs: mergeRawAttrs(rep.kmyMeta.rawAttrs, updates),
+          children,
+          selfClosing: children.length === 0,
         };
       }
+
+      const attrs: [string, string][] = [
+        ['id', rep.id],
+        ['name', rep.name],
+        ['group', rep.group ?? defaultGroupForReportKind(rep.kind)],
+        ['type', rep.kind === 'transactions' ? 'querytable' : 'pivottable'],
+        ['comment', rep.comment ?? ''],
+      ];
+      if (rep.favorite !== undefined) attrs.push(['favorite', rep.favorite ? '1' : '0']);
+      if (rep.kind === 'transactions' && rep.groupBy) attrs.push(['rowtype', rep.groupBy]);
+      if (rep.detailLevel) attrs.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
+      if (rep.chartType) attrs.push(['charttype', formatReportChartType(rep.chartType)]);
+      if (rep.showChart !== undefined) {
+        attrs.push(['chartbydefault', rep.showChart ? '1' : '0']);
+      }
+      if (rep.convertCurrency !== undefined) {
+        attrs.push(['convertcurrency', rep.convertCurrency ? '1' : '0']);
+      }
+
       return {
         kind: 'element',
         tag: tTag('REPORT', dialect),
-        attrs: [
-          ['id', rep.id],
-          ['name', rep.name],
-          ['group', rep.kind],
-          ['comment', rep.comment ?? ''],
-        ],
-        children: [],
-        selfClosing: true,
+        attrs,
+        children,
+        selfClosing: children.length === 0,
       };
     }),
   };

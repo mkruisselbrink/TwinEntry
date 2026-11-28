@@ -363,6 +363,7 @@ export type ReportKind =
   | 'category-breakdown'
   | 'payee-summary'
   | 'tag-summary'
+  | 'transactions'
   | 'investment-worth'
   | 'capital-gains'
   | 'budget-vs-actual'
@@ -370,16 +371,64 @@ export type ReportKind =
 
 export type ReportInterval = 'month' | 'quarter' | 'year';
 
+export type TransactionReportGroupBy =
+  | 'account'
+  | 'category'
+  | 'payee'
+  | 'tag'
+  | 'month'
+  | 'reconcile-state'
+  | 'none';
+
+export type ReportChartType = 'line' | 'bar' | 'stacked-bar' | 'pie' | 'ring' | 'none';
+
+export type ReportDetailLevel = 'all' | 'top-level' | 'groups' | 'total';
+
+export type TransactionTypeFilter = 'payment' | 'deposit' | 'transfer';
+
+export type TransactionValidityFilter = 'any' | 'valid' | 'unbalanced';
+
+/**
+ * Shared 8-dimension transaction filter criteria powering both Global Find Transactions
+ * (`Ctrl+Shift+F`) and Report Configuration (`<REPORTS>`).
+ */
+export interface TransactionFilterSpec {
+  readonly dateFrom?: IsoDate;
+  readonly dateTo?: IsoDate;
+  readonly text?: string;
+  readonly textInvert?: boolean;
+  readonly textCaseSensitive?: boolean;
+  readonly textRegex?: boolean;
+  readonly accountIds?: readonly string[];
+  readonly categoryIds?: readonly string[];
+  readonly payeeIds?: readonly string[];
+  readonly includeNoPayee?: boolean;
+  readonly tagIds?: readonly string[];
+  readonly minAmount?: Rational;
+  readonly maxAmount?: Rational;
+  readonly reconcileStates?: readonly ReconcileState[];
+  readonly transactionTypes?: readonly TransactionTypeFilter[];
+  readonly validity?: TransactionValidityFilter;
+}
+
 export interface SavedReportConfig {
   readonly id: string;
   readonly uuid: string;
   readonly name: string;
   readonly kind: ReportKind;
+  readonly group?: string;
+  readonly favorite?: boolean;
   readonly startDate?: IsoDate;
   readonly endDate?: IsoDate;
   readonly interval: ReportInterval;
+  readonly groupBy?: TransactionReportGroupBy;
+  readonly chartType?: ReportChartType;
+  readonly showChart?: boolean;
+  readonly detailLevel?: ReportDetailLevel;
+  readonly convertCurrency?: boolean;
   readonly accountIds?: readonly string[];
   readonly categoryIds?: readonly string[];
+  readonly filter?: TransactionFilterSpec;
   readonly comment?: string;
   readonly kmyMeta?: KmyPassthroughMeta;
 }

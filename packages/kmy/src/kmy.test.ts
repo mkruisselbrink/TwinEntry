@@ -292,4 +292,55 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       )
     ).toEqual([]);
   });
+
+  it('round-trips <REPORTS> with KMyMoney filter child elements and layout attributes', () => {
+    const withFilteredReport = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">'
+    ).replace(
+      '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
+      `<REPORT id="R000001" name="Dining Audit" group="Transactions" type="querytable" comment="Q2 check" favorite="1" rowtype="account" detail="all" charttype="none" chartbydefault="0" convertcurrency="1">
+   <DATES from="2026-04-01" to="2026-06-30"/>
+   <ACCOUNT id="A000001"/>
+   <CATEGORY id="A000002"/>
+   <PAYEE id="P000001"/>
+   <TAG id="G000001"/>
+   <TEXT pattern="pastry" casesens="1"/>
+   <AMOUNT from="5/1" to="50/1"/>
+   <STATE state="cleared"/>
+   <TYPE type="payments"/>
+  </REPORT>`
+    );
+
+    const parsed = parseKmyXmlString(withFilteredReport);
+    const rep = parsed.reports['R000001'];
+    expect(rep).toBeDefined();
+    expect(rep.kind).toBe('transactions');
+    expect(rep.favorite).toBe(true);
+    expect(rep.groupBy).toBe('account');
+    expect(rep.detailLevel).toBe('all');
+    expect(rep.chartType).toBe('none');
+    expect(rep.showChart).toBe(false);
+    expect(rep.convertCurrency).toBe(true);
+    expect(rep.filter?.dateFrom).toBe('2026-04-01');
+    expect(rep.filter?.dateTo).toBe('2026-06-30');
+    expect(rep.filter?.accountIds).toEqual(['A000001']);
+    expect(rep.filter?.categoryIds).toEqual(['A000002']);
+    expect(rep.filter?.payeeIds).toEqual(['P000001']);
+    expect(rep.filter?.tagIds).toEqual(['G000001']);
+    expect(rep.filter?.text).toBe('pastry');
+    expect(rep.filter?.textCaseSensitive).toBe(true);
+    expect(rep.filter?.minAmount?.num).toBe(5n);
+    expect(rep.filter?.maxAmount?.num).toBe(50n);
+    expect(rep.filter?.reconcileStates).toEqual(['cleared']);
+    expect(rep.filter?.transactionTypes).toEqual(['payment']);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(
+        parseXmlDocument(withFilteredReport).root,
+        parseXmlDocument(reserialized).root
+      )
+    ).toEqual([]);
+  });
 });
