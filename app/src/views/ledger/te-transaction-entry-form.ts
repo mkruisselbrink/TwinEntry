@@ -38,7 +38,12 @@ import {
   type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import {
+  buildAccountPickerOptions,
+  buildPayeePickerOptions,
+  teTokensCss,
+  type TePayeePicker,
+} from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
@@ -222,9 +227,7 @@ export class TeTransactionEntryForm extends LitElement {
   private focusPrimaryField(): void {
     queueMicrotask(() => {
       void this.updateComplete.then(() => {
-        this.renderRoot
-          .querySelector<HTMLInputElement>('[data-testid="entry-payee-input"]')
-          ?.focus();
+        this.renderRoot.querySelector<TePayeePicker>('te-payee-picker')?.focusInput();
       });
     });
   }
@@ -663,30 +666,21 @@ export class TeTransactionEntryForm extends LitElement {
 
             <div class="field">
               <span class="field-head">
-                <label class="field-label" for="entry-payee-field">Payee</label>
+                <label class="field-label">Payee</label>
                 ${!this.editingTransactionId
                   ? html`<span class="field-hint">Autofills last category & amount</span>`
                   : nothing}
               </span>
-              <input
-                id="entry-payee-field"
-                type="text"
-                class="te-input"
-                autofocus
-                style="width:100%"
-                list="payees-list-${this.account.id}"
-                placeholder="Merchant, employer, or counterparty…"
-                aria-label="Payee"
-                data-testid="entry-payee-input"
+              <te-payee-picker
+                .options=${buildPayeePickerOptions(this.ledgerState)}
                 .value=${this.entryPayeeName}
-                @input=${(e: Event) =>
-                  this.handlePayeeInput((e.currentTarget as HTMLInputElement).value)}
-              />
-              <datalist id="payees-list-${this.account.id}">
-                ${Object.values(this.ledgerState.payees).map(
-                  (p) => html`<option value=${p.name}></option>`
-                )}
-              </datalist>
+                .allowNew=${true}
+                placeholder="Merchant, employer, or counterparty…"
+                ariaLabel="Payee"
+                inputTestId="entry-payee-input"
+                @payee-input=${(e: CustomEvent<{ name: string }>) =>
+                  this.handlePayeeInput(e.detail.name)}
+              ></te-payee-picker>
             </div>
           </div>
 

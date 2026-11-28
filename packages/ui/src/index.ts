@@ -17,11 +17,21 @@ export {
 } from './shortcut-router.js';
 export { TeModal } from './te-modal.js';
 export {
+  TeComboboxBase,
+  filterComboboxOptions,
+  type ComboboxOption,
+} from './te-combobox-base.js';
+export {
   TeAccountPicker,
   buildAccountPickerOptions,
   filterAccountPickerOptions,
   type AccountPickerOption,
   type BuildAccountPickerOptionsParams,
 } from './te-account-picker.js';
+export {
+  TePayeePicker,
+  buildPayeePickerOptions,
+  type PayeePickerOption,
+} from './te-payee-picker.js';
 export { TeToast } from './te-toast.js';
 export { TeVirtualLedger } from './te-virtual-ledger.js';

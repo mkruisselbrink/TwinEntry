@@ -34,7 +34,11 @@ import {
   type WeekendOption,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import {
+  buildAccountPickerOptions,
+  buildPayeePickerOptions,
+  teTokensCss,
+} from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
@@ -619,23 +623,17 @@ export class TeScheduleEditorDialog extends LitElement {
 
           <div class="grid-2">
             <div class="field">
-              <label class="field-label" for="se-payee">Payee (Optional)</label>
-              <select
-                id="se-payee"
-                class="te-select"
+              <label class="field-label">Payee (Optional)</label>
+              <te-payee-picker
+                .options=${buildPayeePickerOptions(this.ledgerState, { allowEmpty: true })}
                 .value=${this.payeeId}
-                @change=${(e: Event) => {
-                  this.payeeId = (e.currentTarget as HTMLSelectElement).value;
+                .allowNew=${false}
+                placeholder="Search payee…"
+                ariaLabel="Payee"
+                @payee-pick=${(e: CustomEvent<{ payeeId: string }>) => {
+                  this.payeeId = e.detail.payeeId;
                 }}
-              >
-                <option value="">(None)</option>
-                ${payees.map(
-                  (p) =>
-                    html`<option value=${p.id} ?selected=${p.id === this.payeeId}>
-                      ${p.name}
-                    </option>`
-                )}
-              </select>
+              ></te-payee-picker>
             </div>
             <div class="field">
               <label class="field-label" for="se-memo">Template Memo</label>
