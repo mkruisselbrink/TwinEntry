@@ -46,21 +46,6 @@ import {
   resolveDefaultInvestmentAccountId,
 } from './investment-dialog-helpers.js';
 
-function renderHierarchyOptions(
-  nodes: readonly AccountHierarchyNode[],
-  selectedId: string,
-  includeCurrency: boolean = false
-) {
-  return nodes.map(
-    (node) =>
-      html`<option value=${node.account.id} ?selected=${node.account.id === selectedId}>
-        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}${includeCurrency
-          ? ` (${node.account.currencyId})`
-          : ''}
-      </option>`
-  );
-}
-
 @customElement('te-investment-transaction-dialog')
 export class TeInvestmentTransactionDialog extends LitElement {
   static styles = [teTokensCss, teModalFormCss];
