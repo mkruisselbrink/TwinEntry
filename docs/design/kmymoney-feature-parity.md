@@ -13,9 +13,9 @@
 | **Bank reconciliation & historical statements** | Setup modal (+ bank interest/fees), locked `R` splits, LIFO reconciliation undo, inline ledger dividers, printable multi-page Reconciliation Statement Reports | Reconciliation wizard, locked `R` splits, reconciliation history KVPs | **At parity / Ahead** (built-in historical reconciliation reports) |
 | **Loans & mortgages** | Unified Loan Dialog (Accounts, Ledgers, Scheduled), `loan` & `asset-loan`, variable-rate `ir-YYYY-MM-DD` history + auto-recalc, escrow/fee splits, balloon `final-payment` solver, exact Amortization & Extra-Principal Payoff tab | Create & edit liability/asset loans, variable-rate history (`ir-YYYY-MM-DD`), escrow/fee splits, balloon solver, full amortization preview | **At parity** |
 | **Scheduled transactions** | Full in-place Schedule Editor (multi-split, frequency multiplier, end date, `lastDayInMonth`, `fixed`, `autoEnter`), variable-amount & loan extra-principal Enter dialog, safe overdue `autoEnter` banner, List & Calendar views, optional Ledger upcoming preview | In-place full schedule editor, `autoEnter` on startup, variable/estimated amount entry prompt, calendar view, inline ledger preview | **At parity** |
-| **Bank statement imports & online banking** | `.kmy`/`.xml` books + price CSV import; `<ONLINEJOBS>` preserved via passthrough | OFX / QFX / QIF / CSV transaction import with duplicate & transfer matching; AqBanking / KBanking online download | **Missing** |
-| **Forecast & custom saved reports** | Built-in Net Worth, Cash Flow, Income/Expense, Category, Payee, Tag, Investment, and Reconciliation reports; `<REPORTS>` preserved via passthrough | Cash Flow Forecast (scheduled + historical), user-defined saved `<REPORTS>`, Tax Report, `File → Check Consistency` | **Partial** |
-| **Payees, bulk ledger edits & templates** | Payee CRUD, default category, merge; `<MATCH>` & address preserved via passthrough | Regex/keyword payee matching, default split templates, address editor, multi-select bulk transaction edit, memorized templates | **Partial** |
+| **Bank statement imports & exports** | `.kmy`/`.xml` books + price CSV import; `<ONLINEJOBS>` preserved via passthrough | OFX / QFX / QIF / CSV / GnuCash import with duplicate, transfer & manual Match/Accept; CSV & QIF export; Account Templates; AqBanking / KBanking online download | **Missing** |
+| **Reports hub, saved `<REPORTS>`, Forecast & Search** | 9 built-in reports in a flat tab strip (Income/Expense, Net Worth, Category, Payee, Tag, Investment Performance, Capital Gains, Budget vs. Actual, Reconciliation); `<REPORTS>` preserved via passthrough | Categorized Report Hub (10 groups + ★ Favorites), configurable `<REPORTS>` (layout, chart type, 8-tab filters), Global Find Transactions (`Ctrl+Shift+F`), 5-tab Cash Flow Forecast, Tax Report, `File → Check Consistency` | **Partial** |
+| **Home view, ledger ergonomics & Payees** | Home KPIs, Preferred Accounts & Upcoming Schedules; Payee CRUD, default category, merge; inline amount math (`40+9.75`); click-to-jump Payee/Category links | Customizable Home widgets (Favorite Reports, Budget & Cash Flow summaries, Forecast), Duplicate/Move/Schedule-from-Tx, configurable sort, Account Balance Limits, `<MATCH>` regex rules, Link Matching, multi-select bulk edit, memorized templates | **Partial** |
 | **Investments & securities** | Buy/sell/dividend/reinvest/interest-income/return-of-capital/yield/split/add/remove shares, FIFO & Average Cost lot basis & Capital Gains report (ST/LT, CSV export), Open Tax Lots view, Brokerage auto-creation, Finnhub + CSV quotes | Lot-level cost basis / capital gains reports, Return of Capital & Interest Income flows, multi-provider price scrapers, brokerage auto-creation | **At parity** (Finnhub + CSV quotes) |
 | **Budgets** | First-class `<BUDGETS>` codec, top-level **Budgets** workspace (Monthly / Yearly / Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals, any 12-month start date), and **Reports → Budget vs. Actual** with CSV & print/PDF | Native `<BUDGETS>` editor & Budget-vs-Actual reports | **At parity** |
 | **Encryption, SQL backends & niche entities** | Plain `.xml` and gzip `.kmy` via `StorageBackend`; `<COSTCENTERS>` preserved via passthrough | GPG-encrypted `.kmy`, SQLite/MySQL backends, `<COSTCENTERS>` UI, Check Printing | **Missing / Out of scope** |
@@ -98,34 +98,57 @@ Shared with [`myptez-feature-parity.md`](./myptez-feature-parity.md#35-batch-dep
   2. **Uncleared Transaction Match:** Match imported rows against existing uncleared (`·`) splits by amount + date window (default ±4 days) or exact check number; on accept, merge memo/payee, attach `bankId`, and promote reconcile state to **Cleared (`C`)**.
   3. **Payee Auto-Categorization:** Apply Payee matching rules (Section 3.5) and default categories for net-new transactions.
   4. **Transfer Detection:** Detect matching opposite-sign imports across two accounts (e.g., Checking → Credit Card payment) and propose linking them as a single transfer transaction instead of two duplicate entries.
+- **Manual Import Matching & Export Parity:**
+  - **Manual Match / Unmatch / Accept:** Allow selecting two transactions in a ledger to manually merge an imported row with a manually entered transaction when auto-matching misses, plus a subtle "Imported" highlight until accepted.
+  - **CSV & QIF Export + GnuCash / Account Templates:** Add client-side **CSV Export** (account register over a date range, or category list), **QIF Export**, **GnuCash XML Import** (for desktop migration), and **Account Hierarchy Templates** import/export for bootstrapping new books.
 - **Online Banking (`AqBanking` / `KBanking`) Scope Note:**
   - Direct OFX / HBCI / FinTS bank connections require native TLS sockets or paid aggregator APIs (Plaid/SimpleFIN) due to browser CORS and credential security rules. TwinEntry should preserve `<ONLINEJOBS>` losslessly and focus first on frictionless **OFX/QFX/CSV file import**, with an optional opt-in **SimpleFIN Bridge** adapter later if users want automated bank feeds without a TwinEntry-hosted server.
 
 ---
 
-### 3.4 Cash Flow Forecast, Custom Saved Reports & Consistency Check
+### 3.4 Scalable Reports Hub, Saved `<REPORTS>`, Shared Filter Engine, Forecast & Consistency Check
+
+As TwinEntry adds KMyMoney's remaining reports alongside myPTEZ's nonprofit board/tax reports (`Treasurer's Report`, `Financial Secretary's Report`, `Fundraiser & Program Net Profit`, `Form 990-EZ`), the current flat horizontal tab strip in [`app/src/views/reports-view.ts`](../../app/src/views/reports-view.ts) will not scale. Instead, TwinEntry should adopt KMyMoney's **master-detail Reports Hub + shared filter engine**:
 
 ```mermaid
 flowchart LR
-  S["Active Schedules"] --> F["Forecast Engine (@twinentry/core)"]
-  H["Historical Ledger Averages"] --> F
-  F --> Chart["Cash Flow Forecast View & Chart"]
-  F --> Alerts["Low-Balance / Overdraft Warnings"]
+  Filter["Shared TransactionFilterSpec (8 dimensions)"] --> Search["Global Find Transactions (Ctrl+Shift+F)"]
+  Filter --> Engines["Composable Report Engines (@twinentry/core)"]
+  Engines --> Pivot["Summary / Pivot Engine (Income/Exp, Net Worth, Budget, ProgramGroup)"]
+  Engines --> TxReg["Itemized Transaction Engine (Account, Category, Payee, Tag, Tax)"]
+  S["Active Schedules & History"] --> Forecast["5-Tab Forecast Engine"]
+  Pivot --> Hub["Categorized Reports Hub + Configure Drawer + Saved REPORTS"]
+  TxReg --> Hub
+  Forecast --> Hub
 ```
 
-1. **Cash Flow Forecast (`Reports → Forecast`):**
-   - Implement a pure `computeCashFlowForecast(state, options)` engine in `@twinentry/core` supporting KMyMoney's two forecast methods:
-     - **Scheduled & Future Transactions:** Projects current account balances forward `30 / 60 / 90 / 180 / 365` days by expanding all active `ScheduledTransaction`s (including dynamic loan principal/interest splits) and future-dated ledger transactions.
-     - **History-Based Moving Average:** Projects balances from prior-cycle category averages when a user doesn't maintain schedules for every bill.
-   - Surface a multi-account balance projection table, SVG balance-trend chart (`@twinentry/charts`), and **minimum projected balance / negative-balance date** callouts.
-
-2. **Custom Saved Reports (`<REPORTS>`):**
-   - Promote KMyMoney's `<REPORTS>` XML section from `kmyMeta` passthrough into first-class `SavedReportConfig` records in `LedgerState.reports` (preserving unknown attributes/elements in `kmyMeta`).
-   - Add a **Configure / Save Report** drawer to the Reports view allowing users to filter by account subset, category, payee, tag, date range preset, reconcile state, and column grouping, and save custom views back into `<REPORTS>` so they travel inside the `.kmy` file.
-
-3. **Tax Report & `File → Check Consistency`:**
-   - **Tax Report:** Filter transactions across categories flagged `tax="yes"` (KMyMoney's native `<ACCOUNT><KEYVALUEPAIRS><PAIR key="Tax" value="Yes"/>`) grouped by category and tax year, with CSV/print export.
-   - **Consistency Check (`Settings / Tools → Check Consistency`):** Port KMyMoney's read-only + auto-repair audit checks:
+1. **Categorized Report Catalog (Left Sidebar) + Full-Width Canvas (Right):**
+   - Replace the flat tab bar with a **collapsible grouped catalog** with an instant search box at the top (collapsible for wide multi-column tables and printing):
+     - **★ Favorites & Saved Reports:** User-configured `<REPORTS>` persisted inside `.kmy` and pinnable to the Home View.
+     - **Income & Expenses:** Income & Expenses by Period (Monthly / Quarterly / Yearly + multi-year comparison), Category Breakdown, Cash Flow Transactions (itemized liquidity-only).
+     - **Net Worth & Balances:** Net Worth Timeline, Account Balances by Type (point-in-time Balance Sheet), 7-Day & Multi-Month Cash Flow Forecast.
+     - **Transactions & Audits:** Itemized Transaction Register grouped by Account, Category, Month/Week, Payee, Tag, or Reconciliation Status; Bank Reconciliation Statement; Tax Transactions (`Tax=Yes`).
+     - **Budgets:** Monthly/Yearly Budget printout, Budget vs. Actual (with chart toggle).
+     - **Investments:** Holdings by Account / Type, Investment Transactions (qty & share price), Annualized IRR Performance, Capital Gains & Tax Lots, Investment Price & Worth Graphs.
+     - **Information:** Structural metadata reference reports (Account Information, Loan Information, Schedule Information).
+     - **Nonprofit / PTA (Shared with [`myptez-feature-parity.md`](./myptez-feature-parity.md)):** Treasurer's Report, Financial Secretary's Report, Fundraiser & Program Net Profit, Form 990-EZ / CA 199 Worksheet (collapsible/optional so personal users aren't cluttered).
+2. **Composable Core Engines & Uniform Report Chrome:**
+   - Factor most built-in and custom reports onto two reusable engines in `@twinentry/core`:
+     - **Summary / Pivot Engine** (rows = Account / Category / Payee / Tag / `ProgramGroup`; columns = Month / Quarter / Year / Budget / Variance; configurable detail level `All` / `Top-Level` / `Groups` / `Total`), and
+     - **Itemized Transaction Query Engine** (filtered splits grouped with subtotals by Account, Category, Payee, Tag, or Tax line).
+   - Every report shares a compact header (`Title`, `★ Favorite`, **`Configure…`** drawer, **`Save As…`**, uniform **CSV** & **HTML/Print** export) while declaring its own natural parameter strip (`date-range + interval`, `budget + period`, `account + statement-date`, `forecast horizon`, or `tax year`).
+3. **Custom Saved Reports (`<REPORTS>`) & Shared 8-Dimension `TransactionFilterSpec`:**
+   - Promote KMyMoney's `<REPORTS>` XML section from `kmyMeta` passthrough into full `SavedReportConfig` records in `LedgerState.reports` (preserving unknown attributes/elements in `kmyMeta`).
+   - Support KMyMoney's **Report Configuration** tabs:
+     - **Report tabs:** *General* (Name, Comment, Convert to base currency, ★ Favorite), *Rows/Columns* (Organize by, Detail level, Show Columns checkboxes, Include Transfers / Scheduled / Unused / Investments, Budget selector), *Range* (Date presets + Y-axis/data range), and *Chart* (`Line`, `Bar`, `Stacked Bar`, `Pie`, `Ring`, gridlines, values, Table ↔ Chart toggle).
+     - **Filters tabs (shared 1:1 with Global Find Transactions):** *Date*, *Text* (contains / not-contains, case-sensitive, regex), *Account tree*, *Category tree*, *Tag*, *Payee*, *Amount* (exact or min–max), and *State / Type* (Reconcile state, Payments/Deposits/Transfers, Valid/Unbalanced).
+4. **Global Find Transactions (`Ctrl+Shift+F`):**
+   - Reuse the exact same `TransactionFilterSpec` and 8-tab filter UI in a global cross-account **Find Transactions** modal showing matching splits/transactions with 1-click jump straight to the transaction in its account ledger.
+5. **5-Tab Cash Flow Forecast (`Reports → Forecast`):**
+   - Implement a pure `computeCashFlowForecast(state, options)` engine in `@twinentry/core` supporting KMyMoney's two methods (**Scheduled & Future Transactions** including dynamic loan splits, and **History-Based Moving Average**) across KMyMoney's **5 forecast views**: *Summary* (account cycle balances + low-balance/overdraft alerts), *Details* (per-date columns + net change), *Advanced* (min/max/average per cycle), *Budget Forecast* (category-level monthly projection), and *Chart* (using `@twinentry/charts`).
+6. **Tax Report & `Tools → Check Consistency`:**
+   - **Tax Report:** Filter transactions across categories flagged `Tax=Yes` (KMyMoney's native `<ACCOUNT><KEYVALUEPAIRS><PAIR key="Tax" value="Yes"/>`) grouped by category or payee and tax year, with CSV/print export.
+   - **Consistency Check (`Tools → Check Consistency`):** Port KMyMoney's read-only + auto-repair audit checks:
      - Unbalanced transactions (`sum(split.value) !== 0`),
      - Splits referencing missing accounts, payees, or tags,
      - Missing currency/security prices on foreign-currency or investment splits,
@@ -134,16 +157,22 @@ flowchart LR
 
 ---
 
-### 3.5 Payee Matching Rules, Bulk Ledger Edits & Memorized Templates
+### 3.5 Home View Widgets, Ledger Ergonomics, Payee Matching & Settings
 
-1. **Payee Matching Rules (`<MATCH>`) & Full Payee Details:**
-   - Promote KMyMoney's `<PAYEE>` `matchingenabled`, `usingmatchkey`, `matchignorecase`, `matchkey` (regex/substring patterns), and `<ADDRESS>` child element into first-class fields on `Payee` (already preserved on round-trip via `kmyMeta`).
-   - Expose matching rules, default split templates, and contact address in the **Payees** inspector, and run the matcher during OFX/CSV import and new transaction entry.
-2. **Multi-Select Bulk Ledger Editing:**
-   - Add checkbox / `Shift+Click` / `Cmd+Click` multi-row selection to `<te-virtual-ledger>`.
-   - When multiple transactions are selected, show a floating action bar: **Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Reconcile State (`·` / `C`)**, or **Delete Selected**, dispatching a single undoable `batch` command (while respecting locked `R`/`F` split confirmations).
-3. **Memorized Transaction Templates:**
-   - Allow saving any multi-split transaction as a reusable template (e.g., paycheck with 6 tax/401k splits) or auto-filling from the most recent transaction for the selected payee (KMyMoney's "autofill with previous transaction" behavior).
+1. **Customizable Home View Widgets:**
+   - Extend `<te-home-view>` with toggleable/reorderable KMyMoney-style summary widgets: **★ Favorite Reports**, **Current-Month Budget & Overruns**, **Current-Month Cash Flow Summary**, and **Account / Net Worth Forecast Summary** alongside Preferred Accounts and Upcoming Schedules.
+2. **Ledger Power-User Actions & Account Guardrails:**
+   - **Duplicate Transaction (`Ctrl+D`)**, **Create Schedule from Selected Transaction**, **Move Transaction to Another Account**, and **Configurable Register Sort Order** (multi-key sort by Post Date, Entry Date, Number, Payee, Amount, Reconcile State).
+   - **Multi-Select Bulk Ledger Editing:** Checkbox / `Shift+Click` / `Cmd+Click` multi-row selection in `<te-virtual-ledger>` with a floating action bar (**Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Reconcile State (`·` / `C`)**, **Delete Selected**) dispatching a single undoable `batch` command (respecting locked `R`/`F` split confirmations).
+   - **Account Balance Limits:** Honor KMyMoney's Credit Limit / Minimum Balance KVPs with visual warnings in Accounts, Ledgers, and Forecast views.
+3. **Payee Matching Rules (`<MATCH>`), Link Matching & Memorized Templates:**
+   - Promote KMyMoney's `<PAYEE>` `matchingenabled`, `usingmatchkey`, `matchignorecase`, `matchkey` (regex/substring patterns), and `<ADDRESS>` child element into first-class fields on `Payee` (already preserved on round-trip via `kmyMeta`), plus optional **Account Numbers / IBAN** and **Link Matching** (URL pattern templates turning reference numbers in memos into clickable links).
+   - Expose matching rules and default split templates in the **Payees** inspector, and run the matcher during OFX/CSV import and new transaction entry.
+   - **Memorized Transaction Templates:** Allow saving any multi-split transaction as a reusable template (e.g., paycheck with 6 tax/401k splits).
+4. **Medium / Nice-to-Have KMyMoney Polish:**
+   - **Category VAT Auto-Splitting:** Optional VAT % rate + linked VAT tax category on categories to auto-generate two-way VAT splits on entry.
+   - **Tag Lifecycle:** Closed tag state and reassign-transactions prompt on tag deletion.
+   - **Settings / Preferences Panel:** Persistent preferences for default ledger sort, hide-reconciled toggle, schedule preview days, holiday calendar region for weekend shifting, and custom online quote source configs.
 
 ---
 
@@ -173,23 +202,27 @@ Native `<BUDGETS>` XML codec, `Budget` state/commands, monthly/seasonal editor, 
 | **GPG-Encrypted `.kmy`** | Encrypts gzip XML with local `gpg` binary | **Optional / Phase 4:** Detect OpenPGP ASCII-armored / binary headers on open and show a clear message; evaluate either passphrase-based WebCrypto AES-GCM `.kmy.enc` or an optional desktop/CLI decrypt helper under `tools/` rather than pulling a large OpenPGP library into the browser bundle. |
 | **SQLite / MySQL / PostgreSQL Backends** | Desktop QtSql database storage | **Out of scope for browser:** Replace with `@twinentry/state`'s `StorageBackend` abstraction (File System Access API, Shared Cloud Drive, or optional command-log sync server) while keeping `.kmy` as the universal interchange format. |
 | **Cost Centers (`<COSTCENTERS>`)** | Optional project/department dimension on splits | **Keep passthrough-only for now:** TwinEntry's existing **Tags** cover 95% of cost-center tracking; promote `<COSTCENTERS>` to UI only if users request strict KMyMoney cost-center parity. |
+| **Woob Python Bank Scraper & QtSql Debug Tools** | Local Python 3 bank-scraper plugin; QtSql/SQL-generation developer tools | **Out of scope for browser:** Incompatible with 100% client-side browser PWA without a local Python/SQL runtime. |
 | **Check Printing** | KMyMoney Check Printing plugin | Covered in [`myptez-feature-parity.md` Section 3.2](./myptez-feature-parity.md#32-audit-safe-check-voiding--check-stock-printing) via calibrated `@media print` CSS. |
 
 ---
 
 ## 4. Recommended Phased Roadmap
 
-Prioritized for personal daily-driver KMyMoney replacement first (**Loans**, **Schedules**, and **Investments**):
+Prioritized for personal daily-driver KMyMoney replacement first (**Loans**, **Schedules**, **Investments**, **Budgets**, then **Reports/Search** and **Bank Imports**):
 
 1. **Phase 1 — Loans & Schedules Completion (Completed):**
    - ✅ Unified Loan Dialog (Accounts, Loan Ledgers, Scheduled) with edit, variable rate (`ir-YYYY-MM-DD`) history + auto-recalculation, **Escrow / Additional Fees** splits, `asset-loan` lending, balloon `final-payment` solver, and full Amortization & Extra-Principal Payoff tab.
-   - ✅ Full in-place **Schedule Editor**, safe non-mutating overdue `autoEnter` banner, variable-amount / loan extra-principal Enter confirmation dialog, Scheduled **Calendar view**, and optional **Upcoming** scheduled preview in Ledgers.
-2. **Phase 2 — Investments & Securities Depth (Completed):**
+   - ✅ Full in-place **Schedule Editor**, safe non-mutating overdue `autoEnter` banner, variable-amount / loan extra-principal Enter confirmation dialog (with schedule-template & date-shift propagation), Scheduled **Calendar view**, and inline overdue/due-today + optional **Upcoming** scheduled preview in Ledgers.
+2. **Phase 2 — Investments, Budgets & Unified UI Primitives (Completed):**
    - ✅ Exact `Rational` FIFO & Average Cost **Capital Gains & Lot Basis Report** (Short-Term vs. Long-Term realized gains, CSV export, print/PDF) + **Open Tax Lots** panel in Investments.
    - ✅ Dedicated **Return of Capital** (`ReturnOfCapital`) & **Interest Income** (`IntIncome`) flows and **Brokerage auto-creation** (`<Name> (Brokerage)`).
-3. **Phase 3 — Bank Imports, Payee Matching & Bulk Ledger Tools:**
-   - Client-side **OFX / QFX / QIF / CSV** importer with `bankId` deduplication, uncleared-check matching, and transfer detection.
-   - Native `<MATCH>` payee regex/keyword rules + **Multi-select Bulk Ledger Edit** + payee autofill from previous transaction.
-4. **Phase 4 — Budgets, Cash Flow Forecast & Custom Reports (Bridge to Dual-Purpose Format):**
-   - Native `<BUDGETS>` codec, editor, and Budget-vs-Actual report (shared with myPTEZ Phase 1).
-   - **Cash Flow Forecast** (scheduled + historical average), editable/saved `<REPORTS>`, **Tax Report**, **Check Consistency** audit tool, and readiness to demote `.kmy` to Import/Export once personal cutover is complete.
+   - ✅ Native `<BUDGETS>` codec, top-level **Budgets** workspace (Monthly / Yearly / Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals), and **Reports → Budget vs. Actual** (shared with myPTEZ Phase 1).
+3. **Phase 3 — Scalable Reports Hub, Shared Filter Engine & Global Search:**
+   - Replace the flat report tab bar with the **Categorized Reports Hub** (collapsible sidebar + ★ Favorites & Saved `<REPORTS>`).
+   - Build the shared 8-dimension **`TransactionFilterSpec`** + filter drawer powering both **Report Configuration** and **Global Find Transactions (`Ctrl+Shift+F`)**.
+   - Add the composable **Summary/Pivot** and **Itemized Transaction** report engines (delivering Transactions-by-Account/Category/Status, Cash Flow, Investment Transactions/Holdings/IRR, Tax Report, Information Reports, configurable chart types, and uniform CSV/Print export).
+   - Add the **5-Tab Cash Flow Forecast**, **Check Consistency** audit tool, and customizable **Home View** widgets (Favorite Reports, Budget & Cash Flow summaries, Forecast).
+4. **Phase 4 — Bank Imports/Exports, Payee Matching & Ledger Power Tools (Bridge to Dual-Purpose Format):**
+   - Client-side **OFX / QFX / QIF / CSV / GnuCash** importer with `bankId` deduplication, uncleared-check matching, transfer detection, and manual **Match / Unmatch / Accept**, plus **CSV / QIF Export** and **Account Templates**.
+   - Native `<MATCH>` payee regex/keyword rules + **Multi-select Bulk Ledger Edit**, **Duplicate / Move / Schedule-from-Transaction**, **Account Balance Limits**, and readiness to demote `.kmy` to Import/Export once personal cutover is complete.
