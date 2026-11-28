@@ -9,6 +9,8 @@
 
 import type { ChartDatum } from '@twinentry/charts';
 import {
+  accountGroupForType,
+  computeAccountBalances,
   computeCategoryBreakdown,
   computeIncomeExpenseByPeriod,
   computeInvestmentHoldings,
@@ -16,8 +18,10 @@ import {
   computePayeeSummary,
   computeTagSummary,
   currencySpecForCommodity,
+  formatAccountPath,
   formatMoney,
   isNegativeRational,
+  matchesAccountGroupFilter,
   rationalToApproxNumber,
   type CurrencyFormatSpec,
   type IsoDate,
@@ -142,24 +146,61 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
     ctx.filter
   );
 
-  const chartData: ChartDatum[] = points.map((p) => ({
-    key: p.asOfDate,
-    label: p.label,
-    primary: rationalToApproxNumber(p.assets),
-    secondary: rationalToApproxNumber(p.liabilities),
-    net: rationalToApproxNumber(p.netWorth),
-    formattedPrimary: `Assets ${formatMoney(p.assets, ctx.baseSpec)}`,
-    formattedSecondary: `Liab ${formatMoney(p.liabilities, ctx.baseSpec)}`,
-    formattedNet: formatMoney(p.netWorth, ctx.baseSpec),
-  }));
+  const isPieOrRing = ctx.chartType === 'pie' || ctx.chartType === 'ring';
+  const chartData: ChartDatum[] = isPieOrRing
+    ? (() => {
+        const snap = computeAccountBalances(ctx.ledgerState, ctx.endDate);
+        const acctFilter =
+          ctx.filter?.accountIds && ctx.filter.accountIds.length > 0
+            ? new Set(ctx.filter.accountIds)
+            : null;
+        const acctGroups =
+          ctx.filter?.accountGroups && ctx.filter.accountGroups.length > 0
+            ? ctx.filter.accountGroups
+            : null;
+        return Object.entries(snap.byAccount)
+          .filter(([id, bal]) => {
+            if (bal.baseTotal.num === 0n) return false;
+            if (acctFilter && !acctFilter.has(id)) return false;
+            const acct = ctx.ledgerState.accounts[id];
+            if (!acct) return false;
+            const grp = accountGroupForType(acct.type);
+            if (grp !== 'asset' && grp !== 'liability') return false;
+            if (acctGroups && !matchesAccountGroupFilter(acct.type, acctGroups)) return false;
+            return true;
+          })
+          .map(([id, bal]) => ({
+            key: id,
+            label: formatAccountPath(ctx.ledgerState.accounts, id),
+            primary: Math.abs(rationalToApproxNumber(bal.baseTotal)),
+            formattedPrimary: formatMoney(bal.baseTotal, ctx.baseSpec),
+          }))
+          .sort((a, b) => b.primary - a.primary);
+      })()
+    : points.map((p) => ({
+        key: p.asOfDate,
+        label: p.label,
+        primary: rationalToApproxNumber(p.assets),
+        secondary: rationalToApproxNumber(p.liabilities),
+        net: rationalToApproxNumber(p.netWorth),
+        formattedPrimary: `Assets ${formatMoney(p.assets, ctx.baseSpec)}`,
+        formattedSecondary: `Liab ${formatMoney(p.liabilities, ctx.baseSpec)}`,
+        formattedNet: formatMoney(p.netWorth, ctx.baseSpec),
+      }));
 
   return html`
     <te-financial-chart
-      chartTitle="Net Worth Over Time (${ctx.baseCcy})"
-      mode="net-worth"
+      chartTitle=${isPieOrRing
+        ? `Account Balances as of ${ctx.endDate} (${ctx.baseCcy})`
+        : `Net Worth Over Time (${ctx.baseCcy})`}
+      mode=${isPieOrRing ? ctx.chartType! : 'net-worth'}
       .data=${chartData}
       @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-        ctx.onDrilldown({ endDate: e.detail.key });
+        if (isPieOrRing) {
+          ctx.onDrilldown({ endDate: ctx.endDate });
+        } else {
+          ctx.onDrilldown({ endDate: e.detail.key });
+        }
       }}
     ></te-financial-chart>
 
@@ -357,7 +398,22 @@ export function renderTagSummaryPanel(ctx: ReportPanelContext): TemplateResult {
 }
 
 export function renderInvestmentReportPanel(ctx: ReportPanelContext): TemplateResult {
-  const holdings = computeInvestmentHoldings(ctx.ledgerState, undefined, ctx.endDate);
+  const allHoldings = computeInvestmentHoldings(ctx.ledgerState, undefined, ctx.endDate);
+  const acctFilter =
+    ctx.filter?.accountIds && ctx.filter.accountIds.length > 0
+      ? new Set(ctx.filter.accountIds)
+      : null;
+  const holdings = acctFilter
+    ? allHoldings.filter(
+        (h) => acctFilter.has(h.stockAccountId) || acctFilter.has(h.investmentParentId)
+      )
+    : allHoldings;
+  const chartMode =
+    ctx.chartType === 'pie'
+      ? 'pie'
+      : ctx.chartType === 'ring'
+        ? 'ring'
+        : 'category-bars';
   const chartData: ChartDatum[] = holdings.map((h) => ({
     key: h.symbol,
     label: `${h.symbol} — ${h.name}`,
@@ -368,7 +424,7 @@ export function renderInvestmentReportPanel(ctx: ReportPanelContext): TemplateRe
   return html`
     <te-financial-chart
       chartTitle="Holdings Allocation (${ctx.baseCcy})"
-      mode="category-bars"
+      mode=${chartMode}
       .data=${chartData}
     ></te-financial-chart>
     <div class="card">

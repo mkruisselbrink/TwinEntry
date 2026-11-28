@@ -397,4 +397,20 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(rep.filter?.accountGroups).toEqual(['expense']);
     expect(rep.filter?.includeTransfers).toBe(false);
   });
+
+  it('routes KMyMoney Investment Holdings Pie (investments="1" + rowtype="assetliability") to investment-worth with pie chart', () => {
+    const withInvPie = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">'
+    ).replace(
+      '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
+      `<REPORT id="R000012" name="Investment Holdings Pie (Customized)" group="Investments" type="pivottable 1.15" investments="1" datelock="today" charttype="pie" chartbydefault="1" rowtype="assetliability" includestransfers="0"/>`
+    );
+
+    const parsed = parseKmyXmlString(withInvPie);
+    const rep = parsed.reports['R000012'];
+    expect(rep.kind).toBe('investment-worth');
+    expect(rep.chartType).toBe('pie');
+    expect(rep.dateLock).toBe('today');
+  });
 });

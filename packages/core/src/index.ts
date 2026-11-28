@@ -121,6 +121,7 @@ export {
   computeItemizedTransactionReport,
   exportItemizedTransactionReportCsv,
   isEmptyTransactionFilter,
+  matchesAccountGroupFilter,
   matchesTransactionFilter,
   queryFilteredTransactions,
   type FilteredTransactionHit,

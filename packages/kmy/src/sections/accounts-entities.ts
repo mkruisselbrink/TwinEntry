@@ -839,7 +839,8 @@ function parseReportKind(
   typeAttr: string,
   rowTypeAttr: string,
   chartTypeAttr: string,
-  columnTypeAttr: string
+  columnTypeAttr: string,
+  investmentsOnly: boolean
 ): ReportKind {
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
@@ -854,8 +855,8 @@ function parseReportKind(
     return 'transactions';
   }
   if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
+  if (investmentsOnly || g.includes('investment')) return 'investment-worth';
   if (r === 'assetliability' || g.includes('net worth')) return 'net-worth';
-  if (g.includes('investment')) return 'investment-worth';
   if (ch === 'pie' || ch === 'ring' || (r === 'expenseincome' && col === 'none')) {
     return 'category-breakdown';
   }
@@ -1226,7 +1227,15 @@ export function parseReportElement(
   const rowTypeAttr = getAttr(rEl, 'rowtype') ?? '';
   const chartTypeAttr = getAttr(rEl, 'charttype') ?? '';
   const columnTypeAttr = getAttr(rEl, 'columntype') ?? getAttr(rEl, 'columns') ?? '';
-  const kind = parseReportKind(groupAttr, typeAttr, rowTypeAttr, chartTypeAttr, columnTypeAttr);
+  const investmentsOnly = getAttr(rEl, 'investments') === '1';
+  const kind = parseReportKind(
+    groupAttr,
+    typeAttr,
+    rowTypeAttr,
+    chartTypeAttr,
+    columnTypeAttr,
+    investmentsOnly
+  );
   const filter = parseReportFilter(rEl);
   const favAttr = getAttr(rEl, 'favorite');
   const dateLockAttr = getAttr(rEl, 'datelock');
@@ -1284,15 +1293,38 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
   const legacyRaw = rep.kmyMeta?.extraChildren?.find(
     (c) => c.tag.toUpperCase() === 'REPORT'
   );
-  if (!legacyRaw) return rep;
-  const parsed = parseReportElement(legacyRaw, rep.id);
-  return {
-    ...parsed,
-    uuid: rep.uuid || parsed.uuid,
-    name: rep.name || parsed.name,
-    comment: rep.comment ?? parsed.comment,
-    favorite: rep.favorite ?? parsed.favorite,
-  };
+  if (legacyRaw) {
+    const parsed = parseReportElement(legacyRaw, rep.id);
+    return {
+      ...parsed,
+      uuid: rep.uuid || parsed.uuid,
+      name: rep.name || parsed.name,
+      comment: rep.comment ?? parsed.comment,
+      favorite: rep.favorite ?? parsed.favorite,
+    };
+  }
+  if (rep.kmyMeta?.rawAttrs && rep.kmyMeta.rawAttrs.length > 0) {
+    const raw = rep.kmyMeta.rawAttrs;
+    const investmentsOnly = findRawAttrValue(raw, 'investments') === '1';
+    const groupAttr = findRawAttrValue(raw, 'group') ?? rep.group ?? '';
+    const typeAttr = findRawAttrValue(raw, 'type') ?? '';
+    const rowTypeAttr = findRawAttrValue(raw, 'rowtype') ?? '';
+    const chartTypeAttr = findRawAttrValue(raw, 'charttype') ?? '';
+    const columnTypeAttr =
+      findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '';
+    const inferredKind = parseReportKind(
+      groupAttr,
+      typeAttr,
+      rowTypeAttr,
+      chartTypeAttr,
+      columnTypeAttr,
+      investmentsOnly
+    );
+    if (inferredKind !== rep.kind) {
+      return { ...rep, kind: inferredKind };
+    }
+  }
+  return rep;
 }
 
 export function parseReportsSection(
