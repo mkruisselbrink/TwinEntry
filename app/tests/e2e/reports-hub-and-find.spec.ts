@@ -1,0 +1,87 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { expect, test } from './test-fixture.js';
+import { TwinEntryPageDriver } from './te-page-driver.js';
+
+test.describe('Reports Hub, Itemized Transactions & Global Find Transactions', () => {
+  test('navigates categorized Reports Hub, configures & saves custom report, and drills down from Itemized Transactions', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'reports', '2026-04-15');
+
+    // Catalog sidebar & search
+    await expect(page.getByTestId('reports-catalog')).toBeVisible();
+    await page.getByTestId('reports-catalog-search').fill('Itemized');
+    await expect(page.getByTestId('report-tab-transactions')).toBeVisible();
+    await page.getByTestId('reports-catalog-search').fill('');
+
+    // Open Itemized Transactions report -> grouped by Account with automatic Running Balance
+    await page.getByTestId('report-tab-transactions').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-active-title')).toHaveText('Itemized Transactions');
+    await expect(page.getByTestId('tx-report-running-bal-badge')).toBeVisible();
+    await expect(page.getByTestId('tx-report-grand-total')).toBeVisible();
+
+    // Switching Group By to Category hides Running Balance; switching back restores it
+    await page.getByTestId('tx-report-group-by').selectOption('category');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('tx-report-running-bal-badge')).not.toBeVisible();
+    await page.getByTestId('tx-report-group-by').selectOption('account');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('tx-report-running-bal-badge')).toBeVisible();
+
+    // Configure & Save custom report -> appears in Favorites & Saved
+    await page.getByTestId('report-configure-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-config-modal')).toBeVisible();
+    await page.getByTestId('filter-text-input').fill('Ballard');
+    await page.getByTestId('report-cfg-tab-layout').click();
+    await page.getByTestId('report-cfg-name').fill('Grocery Audit');
+    await page.getByTestId('report-cfg-favorite').check();
+    await page.getByTestId('report-cfg-save-btn').click();
+    await driver.waitForUiSettled();
+
+    await expect(page.getByTestId('report-config-modal')).not.toBeVisible();
+    await expect(page.getByTestId('report-active-title')).toHaveText('Grocery Audit');
+    await expect(page.getByTestId('report-active-filter-pill')).toBeVisible();
+    await expect(page.getByTestId('reports-catalog')).toContainText('★ Grocery Audit');
+
+    // Click a matching transaction row -> 1-click jump to its account ledger
+    await page.getByTestId('tx-report-row').first().click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-ledger-pane')).toBeVisible();
+  });
+
+  test('opens Global Find Transactions via topbar & shortcut, filters live, and bridges to Save as Report', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'home', '2026-04-15');
+
+    // Open via topbar Find button
+    await page.getByTestId('find-transactions-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('find-transactions-modal')).toBeVisible();
+
+    // Live filter by text
+    await page.getByTestId('filter-text-input').fill('Ballard');
+    await driver.waitForUiSettled();
+    const rowCount = await page.getByTestId('find-result-row').count();
+    expect(rowCount).toBeGreaterThan(0);
+
+    // Bridge to Save as Report…
+    await page.getByTestId('find-save-as-report-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('find-transactions-modal')).not.toBeVisible();
+    await expect(page.getByTestId('report-config-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await driver.waitForUiSettled();
+
+    // Open via Ctrl+Shift+F shortcut
+    await page.keyboard.press('Control+Shift+F');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('find-transactions-modal')).toBeVisible();
+  });
+});
