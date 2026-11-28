@@ -163,11 +163,14 @@ export {
   computeAccountReconciliationEntries,
   detectReconciledSplitImpact,
   interleaveReconciliationDividers,
+  isRegisterDataRow,
   isRegisterReconciliationDivider,
+  isRegisterScheduledRow,
   type AccountReconciliationEntry,
   type ProposedTransactionForReconcileCheck,
   type RegisterDisplayItem,
   type RegisterReconciliationDivider,
+  type RegisterScheduledRow,
   type ReconcileStatementFilterTarget,
 } from './reconciliation.js';
 
@@ -182,6 +185,7 @@ export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofil
 export {
   adjustForWeekend,
   advanceScheduleDate,
+  appendDueScheduledRowsToRegister,
   computeNextScheduleDueDate,
   extractSchedulePrimaryDisplay,
   getOverdueAutoEnterOccurrences,

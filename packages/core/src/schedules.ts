@@ -21,14 +21,26 @@ import {
 import {
   isCategoryAccountType,
   isPaymentAccountType,
+  type Account,
   type LedgerState,
   type ScheduleFrequency,
   type ScheduleType,
   type ScheduledTransaction,
   type WeekendOption,
 } from './entities.js';
-import { isKmyAutoCalcSentinel } from './loans.js';
-import { ZERO_RATIONAL, absRational, negRational, type Rational } from './rational.js';
+import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from './loans.js';
+import {
+  ZERO_RATIONAL,
+  absRational,
+  addRational,
+  negRational,
+  type Rational,
+} from './rational.js';
+import {
+  isRegisterDataRow,
+  type RegisterDisplayItem,
+  type RegisterScheduledRow,
+} from './reconciliation.js';
 
 export function adjustForWeekend(iso: IsoDate, weekendOption: WeekendOption): IsoDate {
   if (weekendOption === 'move-nothing') return iso;
@@ -492,4 +504,109 @@ export function getOverdueAutoEnterOccurrences(
     if (cmp !== 0) return cmp;
     return a.name.localeCompare(b.name);
   });
+}
+
+/**
+ * Appends KMyMoney-style inline overdue and due-today scheduled transaction rows
+ * (`kind: 'scheduled-due'`) touching `account.id` at the bottom of a register's
+ * display list, with exact projected running balances.
+ */
+export function appendDueScheduledRowsToRegister(
+  state: LedgerState,
+  account: Account,
+  items: readonly RegisterDisplayItem[],
+  referenceDate: IsoDate
+): RegisterDisplayItem[] {
+  if (!referenceDate) return [...items];
+
+  const dueOccurrences = getUpcomingScheduleOccurrences(state, referenceDate, 0);
+  const matching: Array<{
+    readonly occ: UpcomingScheduleOccurrence;
+    readonly sch: ScheduledTransaction;
+    readonly amount: Rational;
+    readonly counterLabel: string;
+    readonly memo: string;
+  }> = [];
+
+  for (const occ of dueOccurrences) {
+    const sch = state.schedules[occ.scheduleId];
+    if (!sch) continue;
+
+    const tmplSplits = sch.templateTransaction.splits;
+    if (!tmplSplits.some((sp) => sp.accountId === account.id)) continue;
+
+    const hasAutoCalc = tmplSplits.some(
+      (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares)
+    );
+    const effectiveSplits =
+      sch.type === 'loan-payment' || hasAutoCalc
+        ? (buildLoanPaymentSplits(state, sch, occ.adjustedDueDate) ?? tmplSplits)
+        : tmplSplits;
+
+    const acctSplits = effectiveSplits.filter((sp) => sp.accountId === account.id);
+    if (acctSplits.length === 0) continue;
+
+    let amount = ZERO_RATIONAL;
+    for (const sp of acctSplits) {
+      if (!isKmyAutoCalcSentinel(sp.shares)) {
+        amount = addRational(amount, sp.shares);
+      }
+    }
+
+    const counterSplits = effectiveSplits.filter((sp) => sp.accountId !== account.id);
+    const counterLabel =
+      counterSplits.length > 1
+        ? `Split (${counterSplits.length} items)`
+        : counterSplits[0]
+          ? (state.accounts[counterSplits[0].accountId]?.name ?? counterSplits[0].accountId)
+          : occ.counterAccountLabel;
+
+    matching.push({
+      occ,
+      sch,
+      amount,
+      counterLabel,
+      memo: sch.templateTransaction.memo ?? acctSplits[0]?.memo ?? '',
+    });
+  }
+
+  if (matching.length === 0) return [...items];
+
+  matching.sort(
+    (a, b) =>
+      compareIsoDates(a.occ.adjustedDueDate, b.occ.adjustedDueDate) ||
+      a.occ.name.localeCompare(b.occ.name)
+  );
+
+  let running = ZERO_RATIONAL;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (isRegisterDataRow(it)) {
+      running = it.runningBalance;
+      break;
+    }
+  }
+
+  const appended: RegisterScheduledRow[] = matching.map((m) => {
+    running = addRational(running, m.amount);
+    return {
+      kind: 'scheduled-due',
+      key: `sched:${m.occ.scheduleId}:${m.occ.rawDueDate}`,
+      scheduleId: m.occ.scheduleId,
+      name: m.occ.name,
+      rawDueDate: m.occ.rawDueDate,
+      adjustedDueDate: m.occ.adjustedDueDate,
+      isOverdue: m.occ.isOverdue,
+      overdueCount: m.occ.overdueCount,
+      daysFromReference: m.occ.daysFromReference,
+      fixed: m.occ.fixed,
+      payeeName: m.occ.payeeName,
+      counterAccountLabel: m.counterLabel,
+      memo: m.memo,
+      amount: m.amount,
+      projectedBalance: running,
+    };
+  });
+
+  return [...items, ...appended];
 }

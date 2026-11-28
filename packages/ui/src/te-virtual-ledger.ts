@@ -14,10 +14,13 @@ import {
   formatMoney,
   isNegativeRational,
   isPositiveRational,
+  isRegisterDataRow,
   isRegisterReconciliationDivider,
+  isRegisterScheduledRow,
   type CurrencyFormatSpec,
   type RegisterDisplayItem,
   type RegisterRow,
+  type RegisterScheduledRow,
   type Tag,
 } from '@twinentry/core';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
@@ -269,6 +272,76 @@ export class TeVirtualLedger extends LitElement {
         text-underline-offset: 2px;
       }
 
+      tbody tr.sched-due-row td {
+        height: 31px;
+        max-height: 31px;
+        background: color-mix(in srgb, var(--_te-warning-bg) 35%, var(--_te-bg-subtle));
+        color: var(--_te-text-muted);
+        font-style: italic;
+        border-bottom: 1px dashed var(--_te-border-strong);
+      }
+
+      tbody tr.sched-due-row.overdue td {
+        background: color-mix(in srgb, var(--_te-negative-bg, #fee2e2) 28%, var(--_te-bg-subtle));
+      }
+
+      tbody tr.sched-due-row:hover td {
+        background: var(--_te-bg-hover);
+      }
+
+      .sched-pill {
+        display: inline-block;
+        padding: 0 5px;
+        border-radius: 999px;
+        font-style: normal;
+        font-size: 10px;
+        font-weight: 700;
+        border: 1px solid var(--_te-border-strong);
+        background: var(--_te-bg-surface);
+        color: var(--_te-text-muted);
+      }
+
+      .sched-pill.overdue {
+        color: var(--_te-negative);
+        border-color: color-mix(in srgb, var(--_te-negative) 45%, transparent);
+        background: color-mix(in srgb, var(--_te-negative) 12%, transparent);
+      }
+
+      .sched-pill.today {
+        color: var(--_te-warning);
+        border-color: color-mix(in srgb, var(--_te-warning) 45%, transparent);
+        background: var(--_te-warning-bg);
+      }
+
+      .sched-inline-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-style: normal;
+      }
+
+      .sched-act-btn {
+        padding: 1px 6px;
+        border-radius: 4px;
+        border: 1px solid var(--_te-border-strong);
+        background: var(--_te-bg-surface);
+        color: var(--_te-text);
+        font: inherit;
+        font-size: 10.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .sched-act-btn:hover {
+        background: var(--_te-bg-hover);
+      }
+
+      .sched-act-btn.primary {
+        background: var(--_te-accent);
+        border-color: var(--_te-accent);
+        color: #fff;
+      }
+
       @container (width < 760px) {
         .col-num,
         .col-memo {
@@ -381,16 +454,14 @@ export class TeVirtualLedger extends LitElement {
     if (this.selectedSplitId) {
       const exact = this.rows.findIndex(
         (r) =>
-          !isRegisterReconciliationDivider(r) &&
+          isRegisterDataRow(r) &&
           r.transactionId === this.selectedTransactionId &&
           r.splitId === this.selectedSplitId
       );
       if (exact >= 0) return exact;
     }
     return this.rows.findIndex(
-      (r) =>
-        !isRegisterReconciliationDivider(r) &&
-        r.transactionId === this.selectedTransactionId
+      (r) => isRegisterDataRow(r) && r.transactionId === this.selectedTransactionId
     );
   }
 
@@ -399,7 +470,7 @@ export class TeVirtualLedger extends LitElement {
     let cursor =
       fromIdx < 0 ? (delta > 0 ? 0 : this.rows.length - 1) : fromIdx + delta;
     while (cursor >= 0 && cursor < this.rows.length) {
-      if (!isRegisterReconciliationDivider(this.rows[cursor])) {
+      if (isRegisterDataRow(this.rows[cursor])) {
         return cursor;
       }
       cursor += delta;
@@ -451,14 +522,14 @@ export class TeVirtualLedger extends LitElement {
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
       const nextIdx = this.findAdjacentDataRowIndex(idx, 1);
-      if (nextIdx >= 0 && !isRegisterReconciliationDivider(this.rows[nextIdx])) {
+      if (nextIdx >= 0 && isRegisterDataRow(this.rows[nextIdx])) {
         this.ensureRowIndexVisible(nextIdx);
         this.emitSelect(this.rows[nextIdx]);
       }
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
       const prevIdx = this.findAdjacentDataRowIndex(idx, -1);
-      if (prevIdx >= 0 && !isRegisterReconciliationDivider(this.rows[prevIdx])) {
+      if (prevIdx >= 0 && isRegisterDataRow(this.rows[prevIdx])) {
         this.ensureRowIndexVisible(prevIdx);
         this.emitSelect(this.rows[prevIdx]);
       }
@@ -466,7 +537,7 @@ export class TeVirtualLedger extends LitElement {
       ev.preventDefault();
       const item = this.rows[idx];
       if (
-        !isRegisterReconciliationDivider(item) &&
+        isRegisterDataRow(item) &&
         item.reconcileState !== 'frozen' &&
         item.reconcileState !== 'reconciled'
       ) {
@@ -475,11 +546,29 @@ export class TeVirtualLedger extends LitElement {
     } else if (ev.key === 'Enter' && idx >= 0) {
       ev.preventDefault();
       const item = this.rows[idx];
-      if (!isRegisterReconciliationDivider(item)) {
+      if (isRegisterDataRow(item)) {
         this.emitEdit(item);
       }
     }
   };
+
+  private emitScheduledAction(
+    eventName: 'enter-schedule' | 'enter-schedule-edit' | 'skip-schedule',
+    row: RegisterScheduledRow
+  ): void {
+    this.dispatchEvent(
+      new CustomEvent(eventName, {
+        detail: {
+          scheduleId: row.scheduleId,
+          name: row.name,
+          rawDueDate: row.rawDueDate,
+          adjustedDueDate: row.adjustedDueDate,
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
 
   private emitSelect(row: RegisterRow): void {
     this.dispatchEvent(
@@ -635,7 +724,7 @@ export class TeVirtualLedger extends LitElement {
                   ${repeat(
                     slice,
                     (item) =>
-                      isRegisterReconciliationDivider(item)
+                      isRegisterReconciliationDivider(item) || isRegisterScheduledRow(item)
                         ? item.key
                         : `${item.transactionId}:${item.splitId}`,
                     (item, sliceIdx) => {
@@ -681,6 +770,122 @@ export class TeVirtualLedger extends LitElement {
                                   </button>
                                 </span>
                               </span>
+                            </td>
+                          </tr>
+                        `;
+                      }
+                      if (isRegisterScheduledRow(item)) {
+                        const decreaseStr = isNegativeRational(item.amount)
+                          ? formatMoney(
+                              absRational(item.amount),
+                              ccyTarget,
+                              this.smallestFraction
+                            )
+                          : '';
+                        const increaseStr = isPositiveRational(item.amount)
+                          ? formatMoney(item.amount, ccyTarget, this.smallestFraction)
+                          : '';
+                        const projBalStr = formatMoney(
+                          item.projectedBalance,
+                          ccyTarget,
+                          this.smallestFraction
+                        );
+                        const statusLabel = item.isOverdue
+                          ? `Overdue ${Math.abs(item.daysFromReference)}d`
+                          : 'Due today';
+
+                        return html`
+                          <tr
+                            class="sched-due-row ${item.isOverdue ? 'overdue' : ''}"
+                            data-testid="ledger-sched-row-${item.scheduleId}"
+                            title="Scheduled transaction (${statusLabel}) — double-click to review & post"
+                            @dblclick=${() =>
+                              this.emitScheduledAction('enter-schedule-edit', item)}
+                          >
+                            <td class="col-date">${item.adjustedDueDate}</td>
+                            <td class="col-num">
+                              <span
+                                class="sched-pill ${item.isOverdue ? 'overdue' : 'today'}"
+                              >
+                                ${item.isOverdue ? 'Overdue' : 'Due'}
+                              </span>
+                            </td>
+                            <td class="col-payee" title=${item.name}>
+                              <strong>${item.name}</strong>
+                              ${item.payeeName && item.payeeName !== item.name
+                                ? html` · ${item.payeeName}`
+                                : nothing}
+                              ${item.overdueCount > 1
+                                ? html` <span class="sched-pill">×${item.overdueCount}</span>`
+                                : nothing}
+                            </td>
+                            <td class="col-cat" title=${item.counterAccountLabel}>
+                              ${item.counterAccountLabel}
+                            </td>
+                            <td class="col-memo">
+                              <span class="sched-inline-actions">
+                                <button
+                                  type="button"
+                                  class="sched-act-btn primary"
+                                  data-testid="ledger-inline-post-${item.scheduleId}"
+                                  title=${item.fixed
+                                    ? 'Post this scheduled transaction immediately'
+                                    : 'Review and post this variable scheduled transaction'}
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this.emitScheduledAction('enter-schedule', item);
+                                  }}
+                                >
+                                  ${item.fixed ? 'Post' : 'Review & Post…'}
+                                </button>
+                                ${item.fixed
+                                  ? html`
+                                      <button
+                                        type="button"
+                                        class="sched-act-btn"
+                                        data-testid="ledger-inline-adjust-${item.scheduleId}"
+                                        title="Adjust date, accounts, or amounts before posting"
+                                        @click=${(e: Event) => {
+                                          e.stopPropagation();
+                                          this.emitScheduledAction(
+                                            'enter-schedule-edit',
+                                            item
+                                          );
+                                        }}
+                                      >
+                                        Adjust…
+                                      </button>
+                                    `
+                                  : nothing}
+                                <button
+                                  type="button"
+                                  class="sched-act-btn"
+                                  data-testid="ledger-inline-skip-${item.scheduleId}"
+                                  title="Skip this occurrence"
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this.emitScheduledAction('skip-schedule', item);
+                                  }}
+                                >
+                                  Skip
+                                </button>
+                              </span>
+                            </td>
+                            <td class="col-rec">
+                              <span class="sched-pill" title="Scheduled (not yet posted)">
+                                S
+                              </span>
+                            </td>
+                            <td class="col-amt te-num te-neg">${decreaseStr}</td>
+                            <td class="col-amt te-num te-pos">${increaseStr}</td>
+                            <td
+                              class="col-bal te-num ${isNegativeRational(
+                                item.projectedBalance
+                              )
+                                ? 'te-neg'
+                                : ''}"
+                            >
+                              ${projBalStr}
                             </td>
                           </tr>
                         `;

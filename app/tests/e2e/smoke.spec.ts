@@ -63,6 +63,10 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('transaction-modal')).not.toBeVisible();
     await expect(page.getByText('Midweek groceries')).toBeVisible();
 
+    // Overdue scheduled transaction appears inline at the bottom of Pacific Checking ledger
+    await expect(page.getByTestId('ledger-sched-row-SCH000001')).toBeVisible();
+    await expect(page.getByTestId('ledger-inline-post-SCH000001')).toBeVisible();
+
     // Selecting a transaction row enables Edit without wrapping or shifting the ledger toolbar
     const toolbar = page.locator('te-ledger-pane .toolbar');
     const beforeClickBox = await toolbar.boundingBox();
@@ -99,6 +103,10 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByRole('button', { name: /Clear Filter/ }).click();
     await driver.waitForUiSettled();
     await expect(page.getByText('Midweek groceries')).toBeVisible();
+
+    // Overdue scheduled transaction appears inline at the bottom of Pacific Checking ledger
+    await expect(page.getByTestId('ledger-sched-row-SCH000001')).toBeVisible();
+    await expect(page.getByTestId('ledger-inline-post-SCH000001')).toBeVisible();
 
     // Clicking Report -> on the inline statement divider opens the Reconciliation Statement Report in Reports
     await page.getByTestId('reconcile-divider-report-btn-2026-04-15').click();

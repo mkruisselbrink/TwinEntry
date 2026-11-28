@@ -12,6 +12,7 @@
 import {
   STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
+  appendDueScheduledRowsToRegister,
   buildAccountHierarchyRows,
   computeAccountBalances,
   currencySpecForCommodity,
@@ -249,10 +250,24 @@ export class TeLedgerPane extends LitElement {
         Boolean(this.externalFilter.endDate) ||
         Boolean(this.externalFilter.reconcileStatementFilter);
 
-      this.displayItems =
+      const withDividers =
         acct && this.showReconciliationDividers && !hasAnyFilter
           ? interleaveReconciliationDividers(this.ledgerState, acct, this.cachedRows)
           : this.cachedRows;
+
+      this.displayItems =
+        acct &&
+        !hasAnyFilter &&
+        !isCategoryAccountType(acct.type) &&
+        acct.type !== 'investment' &&
+        acct.type !== 'stock'
+          ? appendDueScheduledRowsToRegister(
+              this.ledgerState,
+              acct,
+              withDividers,
+              this.referenceDate
+            )
+          : withDividers;
     }
   }
 

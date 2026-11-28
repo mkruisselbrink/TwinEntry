@@ -4,8 +4,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   STANDARD_ACCOUNT_IDS,
+  appendDueScheduledRowsToRegister,
   applyLedgerCommand,
   buildLoanPaymentSplits,
+  computeAccountRegisterRows,
   computeLoanAmortizationBreakdown,
   computeLoanPeriodicPayment,
   createEmptyLedgerState,
@@ -13,6 +15,7 @@ import {
   generateAmortizationSchedule,
   getOverdueAutoEnterOccurrences,
   getScheduleOccurrencesInRange,
+  isRegisterScheduledRow,
   normalizeAndApplyLedgerCommand,
   rational,
   resolveLoanInterestRate,
@@ -382,5 +385,88 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
     expect(eqRational(tx.splits.find((s) => s.accountId === 'A000002')!.value, rational(1000, 1))).toBe(true);
     expect(eqRational(tx.splits.find((s) => s.accountId === loanId)!.value, rational(500, 1))).toBe(true);
     expect(eqRational(tx.splits.find((s) => s.accountId === 'A000001')!.value, rational(-1500, 1))).toBe(true);
+  });
+
+  it('appends overdue and due-today scheduled rows inline into an account register with projected balances', () => {
+    let state = makeBaseState();
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-03-01',
+        commodity: 'USD',
+        splits: [
+          { accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(5000, 1), shares: rational(5000, 1) },
+          { accountId: 'A000004', tagIds: [], reconcileState: 'not-reconciled', value: rational(-5000, 1), shares: rational(-5000, 1) },
+        ],
+      },
+    });
+    // Overdue schedule (2026-03-10)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-schedule',
+      schedule: {
+        name: 'Overdue Internet',
+        type: 'bill',
+        occurrence: 'monthly',
+        occurrenceMultiplier: 1,
+        startDate: '2026-03-10',
+        nextDueDate: '2026-03-10',
+        weekendOption: 'move-nothing',
+        fixed: true,
+        autoEnter: false,
+        finished: false,
+        recordedDates: [],
+        templateTransaction: {
+          id: '',
+          uuid: '',
+          postDate: '2026-03-10',
+          commodity: 'USD',
+          splits: [
+            { id: 'S0001', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-80, 1), shares: rational(-80, 1) },
+            { id: 'S0002', accountId: 'A000002', tagIds: [], reconcileState: 'not-reconciled', value: rational(80, 1), shares: rational(80, 1) },
+          ],
+        },
+      },
+    });
+    // Future schedule (2026-03-25 — should NOT appear on referenceDate 2026-03-15)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-schedule',
+      schedule: {
+        name: 'Future Rent',
+        type: 'bill',
+        occurrence: 'monthly',
+        occurrenceMultiplier: 1,
+        startDate: '2026-03-25',
+        nextDueDate: '2026-03-25',
+        weekendOption: 'move-nothing',
+        fixed: true,
+        autoEnter: false,
+        finished: false,
+        recordedDates: [],
+        templateTransaction: {
+          id: '',
+          uuid: '',
+          postDate: '2026-03-25',
+          commodity: 'USD',
+          splits: [
+            { id: 'S0001', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-1500, 1), shares: rational(-1500, 1) },
+            { id: 'S0002', accountId: 'A000002', tagIds: [], reconcileState: 'not-reconciled', value: rational(1500, 1), shares: rational(1500, 1) },
+          ],
+        },
+      },
+    });
+
+    const baseRows = computeAccountRegisterRows(state, 'A000001');
+    const items = appendDueScheduledRowsToRegister(
+      state,
+      state.accounts['A000001'],
+      baseRows,
+      '2026-03-15'
+    );
+    const schedRows = items.filter(isRegisterScheduledRow);
+    expect(schedRows).toHaveLength(1);
+    expect(schedRows[0].name).toBe('Overdue Internet');
+    expect(schedRows[0].isOverdue).toBe(true);
+    expect(eqRational(schedRows[0].amount, rational(-80, 1))).toBe(true);
+    expect(eqRational(schedRows[0].projectedBalance, rational(4920, 1))).toBe(true);
   });
 });

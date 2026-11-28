@@ -41,12 +41,45 @@ export interface RegisterReconciliationDivider {
   readonly endingBalance: Rational;
 }
 
-export type RegisterDisplayItem = RegisterRow | RegisterReconciliationDivider;
+export interface RegisterScheduledRow {
+  readonly kind: 'scheduled-due';
+  readonly key: string;
+  readonly scheduleId: string;
+  readonly name: string;
+  readonly rawDueDate: IsoDate;
+  readonly adjustedDueDate: IsoDate;
+  readonly isOverdue: boolean;
+  readonly overdueCount: number;
+  readonly daysFromReference: number;
+  readonly fixed: boolean;
+  readonly payeeName: string;
+  readonly counterAccountLabel: string;
+  readonly memo: string;
+  /** Signed amount from the perspective of this account. */
+  readonly amount: Rational;
+  /** Projected balance after applying this scheduled occurrence. */
+  readonly projectedBalance: Rational;
+}
+
+export type RegisterDisplayItem =
+  | RegisterRow
+  | RegisterReconciliationDivider
+  | RegisterScheduledRow;
 
 export function isRegisterReconciliationDivider(
   item: RegisterDisplayItem
 ): item is RegisterReconciliationDivider {
   return 'kind' in item && item.kind === 'reconcile-divider';
+}
+
+export function isRegisterScheduledRow(
+  item: RegisterDisplayItem
+): item is RegisterScheduledRow {
+  return 'kind' in item && item.kind === 'scheduled-due';
+}
+
+export function isRegisterDataRow(item: RegisterDisplayItem): item is RegisterRow {
+  return !('kind' in item);
 }
 
 interface ReconciledSplitRef {
