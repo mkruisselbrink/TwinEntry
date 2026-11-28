@@ -67,7 +67,8 @@ export const teEntitiesSharedCss = css`
     background: var(--_te-bg-surface);
     border: 1px solid var(--_te-border);
     border-radius: var(--_te-radius-md);
-    overflow: hidden;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 
   .form-bar {
@@ -138,6 +139,7 @@ export const teEntitiesSharedCss = css`
     flex-direction: column;
     min-height: 0;
     height: 100%;
+    overflow: hidden;
   }
 
   .pane-scroll {

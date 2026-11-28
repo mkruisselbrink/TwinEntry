@@ -155,12 +155,12 @@ export class TeAccountsView extends LitElement {
           <table>
             <thead>
               <tr>
-                <th scope="col">Preferred</th>
+                <th scope="col" title="Preferred on Home Dashboard" aria-label="Preferred">★</th>
                 <th scope="col">Account Hierarchy</th>
                 <th scope="col">Type</th>
                 <th scope="col">Institution</th>
-                <th scope="col">Currency</th>
-                <th scope="col" class="te-num">Transactions</th>
+                <th scope="col" title="Currency">Ccy</th>
+                <th scope="col" class="te-num" title="Transactions">Txns</th>
                 <th scope="col" class="te-num">Own Balance</th>
                 <th scope="col" class="te-num">Total (${summary.baseCurrencyId})</th>
                 <th scope="col" class="te-num">Actions</th>
@@ -285,9 +285,10 @@ export class TeAccountsView extends LitElement {
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
+                        title="Open account ledger"
                         @click=${() => emitOpenAccountLedger(this, a.id)}
                       >
-                        Open Ledger
+                        Ledger
                       </button>
                       ${!isCategoryAccountType(a.type) &&
                       a.type !== 'investment' &&
