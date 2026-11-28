@@ -26,10 +26,16 @@ import {
   type TransactionValidityFilter,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { teTransactionFilterPanelCss } from './te-transaction-filter-panel.css.js';
 
 type FilterTab = 'text-date' | 'accounts' | 'categories' | 'payees-tags' | 'state-type';
+
+interface ChecklistOption {
+  readonly id: string;
+  readonly label: string;
+}
 
 const RECONCILE_OPTIONS: ReadonlyArray<{ value: ReconcileState; label: string }> = [
   { value: 'not-reconciled', label: 'Not reconciled' },
@@ -46,170 +52,7 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: TransactionTypeFilter; label: string 
 
 @customElement('te-transaction-filter-panel')
 export class TeTransactionFilterPanel extends LitElement {
-  static styles = [
-    teTokensCss,
-    css`
-      :host {
-        display: block;
-      }
-
-      .tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        border-bottom: 1px solid var(--_te-border);
-        padding-bottom: 8px;
-        margin-bottom: 12px;
-      }
-
-      .tab-btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 5px 10px;
-        border-radius: var(--_te-radius-sm);
-        border: 1px solid var(--_te-border);
-        background: var(--_te-bg-surface);
-        color: var(--_te-text-muted);
-        font: inherit;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      .tab-btn:hover {
-        background: var(--_te-bg-hover);
-        color: var(--_te-text);
-      }
-
-      .tab-btn.active {
-        background: var(--_te-accent);
-        border-color: var(--_te-accent);
-        color: #fff;
-      }
-
-      .tab-badge {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        min-width: 16px;
-        height: 16px;
-        padding: 0 4px;
-        border-radius: 999px;
-        font-size: 10px;
-        font-weight: 700;
-        background: color-mix(in srgb, currentColor 18%, transparent);
-      }
-
-      .grid-2 {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px 14px;
-      }
-
-      @media (max-width: 640px) {
-        .grid-2 {
-          grid-template-columns: 1fr;
-        }
-      }
-
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-      }
-
-      .field label {
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--_te-text-muted);
-      }
-
-      .checks-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        align-items: center;
-        margin-top: 6px;
-      }
-
-      .check-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 12px;
-        cursor: pointer;
-        user-select: none;
-      }
-
-      .preset-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        margin-top: 6px;
-      }
-
-      .checklist-box {
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-      }
-
-      .checklist-toolbar {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .checklist-toolbar input {
-        flex: 1;
-        min-width: 0;
-      }
-
-      .checklist-scroll {
-        max-height: 190px;
-        overflow-y: auto;
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-sm);
-        padding: 6px 8px;
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        background: var(--_te-bg-subtle);
-      }
-
-      .checklist-empty {
-        font-size: 12px;
-        color: var(--_te-text-muted);
-        padding: 8px 4px;
-      }
-
-      .summary-bar {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        margin-top: 10px;
-        padding-top: 8px;
-        border-top: 1px dashed var(--_te-border);
-        font-size: 11px;
-        color: var(--_te-text-muted);
-      }
-
-      .section-title {
-        font-size: 12px;
-        font-weight: 700;
-        margin: 0 0 6px;
-        color: var(--_te-text);
-      }
-
-      .input-error {
-        font-size: 11px;
-        color: var(--_te-negative);
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teTransactionFilterPanelCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -220,29 +63,14 @@ export class TeTransactionFilterPanel extends LitElement {
   @property({ type: String })
   public referenceDate: IsoDate = new Date().toISOString().slice(0, 10);
 
-  @state()
-  private activeTab: FilterTab = 'text-date';
-
-  @state()
-  private accountQuery = '';
-
-  @state()
-  private categoryQuery = '';
-
-  @state()
-  private payeeQuery = '';
-
-  @state()
-  private tagQuery = '';
-
-  @state()
-  private minAmountDraft?: string;
-
-  @state()
-  private maxAmountDraft?: string;
-
-  @state()
-  private amountError = '';
+  @state() private activeTab: FilterTab = 'text-date';
+  @state() private accountQuery = '';
+  @state() private categoryQuery = '';
+  @state() private payeeQuery = '';
+  @state() private tagQuery = '';
+  @state() private minAmountDraft?: string;
+  @state() private maxAmountDraft?: string;
+  @state() private amountError = '';
 
   private emitFilter(next: TransactionFilterSpec): void {
     this.dispatchEvent(
@@ -287,7 +115,9 @@ export class TeTransactionFilterPanel extends LitElement {
     if (checked) current.add(val);
     else current.delete(val);
     const next = Array.from(current);
-    this.patchFilter({ [key]: next.length > 0 ? next : undefined } as Partial<TransactionFilterSpec>);
+    this.patchFilter({
+      [key]: next.length > 0 ? next : undefined,
+    } as Partial<TransactionFilterSpec>);
   }
 
   private handleAmountInput(bound: 'minAmount' | 'maxAmount', raw: string): void {
@@ -316,49 +146,68 @@ export class TeTransactionFilterPanel extends LitElement {
     return val ? formatDecimal(val, 2) : '';
   }
 
-  private countTextDateActive(): number {
-    let n = 0;
-    if (this.filter.text?.trim()) n++;
-    if (this.filter.dateFrom || this.filter.dateTo) n++;
-    if (this.filter.minAmount || this.filter.maxAmount) n++;
-    return n;
-  }
-
-  private countPayeesTagsActive(): number {
-    return (
-      (this.filter.payeeIds?.length ?? 0) +
-      (this.filter.includeNoPayee ? 1 : 0) +
-      (this.filter.tagIds?.length ?? 0)
-    );
-  }
-
-  private countStateTypeActive(): number {
-    return (
-      (this.filter.reconcileStates?.length ?? 0) +
-      (this.filter.transactionTypes?.length ?? 0) +
-      (this.filter.validity && this.filter.validity !== 'any' ? 1 : 0)
-    );
-  }
-
-  private renderTabButton(tab: FilterTab, label: string, count: number) {
+  private renderSearchableChecklist(opts: {
+    readonly title?: string;
+    readonly placeholder: string;
+    readonly emptyText: string;
+    readonly query: string;
+    readonly onQuery: (val: string) => void;
+    readonly items: readonly ChecklistOption[];
+    readonly selectedIds: ReadonlySet<string>;
+    readonly onToggle: (id: string, checked: boolean) => void;
+    readonly onClear: () => void;
+    readonly clearLabel: string;
+    readonly onSelectVisible?: (ids: string[]) => void;
+    readonly listTestId?: string;
+    readonly headerExtra?: TemplateResult | typeof nothing;
+  }): TemplateResult {
     return html`
-      <button
-        type="button"
-        role="tab"
-        aria-selected=${this.activeTab === tab ? 'true' : 'false'}
-        class="tab-btn ${this.activeTab === tab ? 'active' : ''}"
-        data-testid="filter-tab-${tab}"
-        @click=${() => {
-          this.activeTab = tab;
-        }}
-      >
-        <span>${label}</span>
-        ${count > 0 ? html`<span class="tab-badge">${count}</span>` : nothing}
-      </button>
+      <div class="checklist-box">
+        ${opts.title ? html`<h4 class="section-title">${opts.title}</h4>` : nothing}
+        <div class="checklist-toolbar">
+          <input
+            type="search"
+            class="te-input"
+            placeholder=${opts.placeholder}
+            .value=${opts.query}
+            @input=${(e: Event) => opts.onQuery((e.currentTarget as HTMLInputElement).value)}
+          />
+          ${opts.onSelectVisible
+            ? html`<button
+                type="button"
+                class="te-btn te-btn-sm"
+                @click=${() => opts.onSelectVisible!(opts.items.map((i) => i.id))}
+              >
+                Select Visible
+              </button>`
+            : nothing}
+          <button type="button" class="te-btn te-btn-sm" @click=${opts.onClear}>
+            ${opts.clearLabel}
+          </button>
+        </div>
+        ${opts.headerExtra ?? nothing}
+        <div class="checklist-scroll" data-testid=${opts.listTestId ?? ''}>
+          ${opts.items.length === 0
+            ? html`<div class="checklist-empty">${opts.emptyText}</div>`
+            : opts.items.map(
+                (item) => html`
+                  <label class="check-item">
+                    <input
+                      type="checkbox"
+                      .checked=${opts.selectedIds.has(item.id)}
+                      @change=${(e: Event) =>
+                        opts.onToggle(item.id, (e.currentTarget as HTMLInputElement).checked)}
+                    />
+                    <span>${item.label}</span>
+                  </label>
+                `
+              )}
+        </div>
+      </div>
     `;
   }
 
-  private renderTextDateTab() {
+  private renderTextDateTab(): TemplateResult {
     const f = this.filter;
     const ref = this.referenceDate;
     return html`
@@ -506,187 +355,102 @@ export class TeTransactionFilterPanel extends LitElement {
     `;
   }
 
-  private renderAccountChecklist(kind: 'accounts' | 'categories') {
+  private renderAccountChecklist(kind: 'accounts' | 'categories'): TemplateResult {
     const accounts = this.ledgerState?.accounts ?? {};
     const query = (kind === 'accounts' ? this.accountQuery : this.categoryQuery)
       .trim()
       .toLowerCase();
-    const items = Object.values(accounts)
+    const items: ChecklistOption[] = Object.values(accounts)
       .filter((a) => !isStandardRootAccountId(a.id))
       .filter((a) =>
         kind === 'accounts' ? !isCategoryAccountType(a.type) : isCategoryAccountType(a.type)
       )
-      .map((a) => ({ id: a.id, path: formatAccountPath(accounts, a.id), closed: Boolean(a.closed) }))
-      .filter((item) => !query || item.path.toLowerCase().includes(query))
-      .sort((a, b) => a.path.localeCompare(b.path));
+      .map((a) => ({
+        id: a.id,
+        label: `${formatAccountPath(accounts, a.id)}${a.closed ? ' (Closed)' : ''}`,
+      }))
+      .filter((item) => !query || item.label.toLowerCase().includes(query))
+      .sort((a, b) => a.label.localeCompare(b.label));
 
     const key = kind === 'accounts' ? 'accountIds' : 'categoryIds';
-    const selected = new Set(this.filter[key] ?? []);
-
-    return html`
-      <div class="checklist-box">
-        <div class="checklist-toolbar">
-          <input
-            type="search"
-            class="te-input"
-            placeholder="Filter ${kind}…"
-            .value=${kind === 'accounts' ? this.accountQuery : this.categoryQuery}
-            @input=${(e: Event) => {
-              const v = (e.currentTarget as HTMLInputElement).value;
-              if (kind === 'accounts') this.accountQuery = v;
-              else this.categoryQuery = v;
-            }}
-          />
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            @click=${() => this.patchFilter({ [key]: items.map((i) => i.id) })}
-          >
-            Select Visible
-          </button>
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            @click=${() => this.patchFilter({ [key]: undefined })}
-          >
-            All (Unfiltered)
-          </button>
-        </div>
-        <div class="checklist-scroll" data-testid="filter-${kind}-list">
-          ${items.length === 0
-            ? html`<div class="checklist-empty">No matching ${kind}.</div>`
-            : items.map(
-                (item) => html`
-                  <label class="check-item">
-                    <input
-                      type="checkbox"
-                      .checked=${selected.has(item.id)}
-                      @change=${(e: Event) =>
-                        this.toggleId(key, item.id, (e.currentTarget as HTMLInputElement).checked)}
-                    />
-                    <span>${item.path}${item.closed ? ' (Closed)' : ''}</span>
-                  </label>
-                `
-              )}
-        </div>
-      </div>
-    `;
+    return this.renderSearchableChecklist({
+      placeholder: `Filter ${kind}…`,
+      emptyText: `No matching ${kind}.`,
+      query: kind === 'accounts' ? this.accountQuery : this.categoryQuery,
+      onQuery: (v) => {
+        if (kind === 'accounts') this.accountQuery = v;
+        else this.categoryQuery = v;
+      },
+      items,
+      selectedIds: new Set(this.filter[key] ?? []),
+      onToggle: (id, checked) => this.toggleId(key, id, checked),
+      onSelectVisible: (ids) => this.patchFilter({ [key]: ids }),
+      onClear: () => this.patchFilter({ [key]: undefined }),
+      clearLabel: 'All (Unfiltered)',
+      listTestId: `filter-${kind}-list`,
+    });
   }
 
-  private renderPayeesTagsTab() {
+  private renderPayeesTagsTab(): TemplateResult {
+    const pq = this.payeeQuery.trim().toLowerCase();
+    const tq = this.tagQuery.trim().toLowerCase();
     const payees = Object.values(this.ledgerState?.payees ?? {})
-      .filter((p) => !this.payeeQuery.trim() || p.name.toLowerCase().includes(this.payeeQuery.trim().toLowerCase()))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .filter((p) => !pq || p.name.toLowerCase().includes(pq))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => ({ id: p.id, label: p.name }));
     const tags = Object.values(this.ledgerState?.tags ?? {})
-      .filter((t) => !this.tagQuery.trim() || t.name.toLowerCase().includes(this.tagQuery.trim().toLowerCase()))
-      .sort((a, b) => a.name.localeCompare(b.name));
-
-    const selectedPayees = new Set(this.filter.payeeIds ?? []);
-    const selectedTags = new Set(this.filter.tagIds ?? []);
+      .filter((t) => !tq || t.name.toLowerCase().includes(tq))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((t) => ({ id: t.id, label: t.name }));
 
     return html`
       <div class="grid-2">
-        <div class="checklist-box">
-          <h4 class="section-title">Payees</h4>
-          <div class="checklist-toolbar">
-            <input
-              type="search"
-              class="te-input"
-              placeholder="Filter payees…"
-              .value=${this.payeeQuery}
-              @input=${(e: Event) => {
-                this.payeeQuery = (e.currentTarget as HTMLInputElement).value;
-              }}
-            />
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.patchFilter({ payeeIds: undefined, includeNoPayee: undefined })}
-            >
-              Clear
-            </button>
-          </div>
-          <label class="check-item">
-            <input
-              type="checkbox"
-              .checked=${Boolean(this.filter.includeNoPayee)}
-              @change=${(e: Event) =>
-                this.patchFilter({
-                  includeNoPayee: (e.currentTarget as HTMLInputElement).checked,
-                })}
-            />
-            Include transactions with no payee
-          </label>
-          <div class="checklist-scroll">
-            ${payees.length === 0
-              ? html`<div class="checklist-empty">No matching payees.</div>`
-              : payees.map(
-                  (p) => html`
-                    <label class="check-item">
-                      <input
-                        type="checkbox"
-                        .checked=${selectedPayees.has(p.id)}
-                        @change=${(e: Event) =>
-                          this.toggleId(
-                            'payeeIds',
-                            p.id,
-                            (e.currentTarget as HTMLInputElement).checked
-                          )}
-                      />
-                      <span>${p.name}</span>
-                    </label>
-                  `
-                )}
-          </div>
-        </div>
-
-        <div class="checklist-box">
-          <h4 class="section-title">Tags</h4>
-          <div class="checklist-toolbar">
-            <input
-              type="search"
-              class="te-input"
-              placeholder="Filter tags…"
-              .value=${this.tagQuery}
-              @input=${(e: Event) => {
-                this.tagQuery = (e.currentTarget as HTMLInputElement).value;
-              }}
-            />
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.patchFilter({ tagIds: undefined })}
-            >
-              Clear
-            </button>
-          </div>
-          <div class="checklist-scroll">
-            ${tags.length === 0
-              ? html`<div class="checklist-empty">No matching tags.</div>`
-              : tags.map(
-                  (t) => html`
-                    <label class="check-item">
-                      <input
-                        type="checkbox"
-                        .checked=${selectedTags.has(t.id)}
-                        @change=${(e: Event) =>
-                          this.toggleId(
-                            'tagIds',
-                            t.id,
-                            (e.currentTarget as HTMLInputElement).checked
-                          )}
-                      />
-                      <span>${t.name}</span>
-                    </label>
-                  `
-                )}
-          </div>
-        </div>
+        ${this.renderSearchableChecklist({
+          title: 'Payees',
+          placeholder: 'Filter payees…',
+          emptyText: 'No matching payees.',
+          query: this.payeeQuery,
+          onQuery: (v) => {
+            this.payeeQuery = v;
+          },
+          items: payees,
+          selectedIds: new Set(this.filter.payeeIds ?? []),
+          onToggle: (id, checked) => this.toggleId('payeeIds', id, checked),
+          onClear: () => this.patchFilter({ payeeIds: undefined, includeNoPayee: undefined }),
+          clearLabel: 'Clear',
+          headerExtra: html`
+            <label class="check-item">
+              <input
+                type="checkbox"
+                .checked=${Boolean(this.filter.includeNoPayee)}
+                @change=${(e: Event) =>
+                  this.patchFilter({
+                    includeNoPayee: (e.currentTarget as HTMLInputElement).checked,
+                  })}
+              />
+              Include transactions with no payee
+            </label>
+          `,
+        })}
+        ${this.renderSearchableChecklist({
+          title: 'Tags',
+          placeholder: 'Filter tags…',
+          emptyText: 'No matching tags.',
+          query: this.tagQuery,
+          onQuery: (v) => {
+            this.tagQuery = v;
+          },
+          items: tags,
+          selectedIds: new Set(this.filter.tagIds ?? []),
+          onToggle: (id, checked) => this.toggleId('tagIds', id, checked),
+          onClear: () => this.patchFilter({ tagIds: undefined }),
+          clearLabel: 'Clear',
+        })}
       </div>
     `;
   }
 
-  private renderStateTypeTab() {
+  private renderStateTypeTab(): TemplateResult {
     const selectedStates = new Set(this.filter.reconcileStates ?? []);
     const selectedTypes = new Set(this.filter.transactionTypes ?? []);
 
@@ -714,7 +478,6 @@ export class TeTransactionFilterPanel extends LitElement {
             )}
           </div>
         </div>
-
         <div>
           <h4 class="section-title">Transaction Type</h4>
           <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
@@ -736,7 +499,6 @@ export class TeTransactionFilterPanel extends LitElement {
               `
             )}
           </div>
-
           <div class="field">
             <label for="te-filter-validity">Split Validity</label>
             <select
@@ -759,15 +521,44 @@ export class TeTransactionFilterPanel extends LitElement {
     `;
   }
 
+  private renderTabButton(tab: FilterTab, label: string, count: number): TemplateResult {
+    return html`
+      <button
+        type="button"
+        role="tab"
+        aria-selected=${this.activeTab === tab ? 'true' : 'false'}
+        class="tab-btn ${this.activeTab === tab ? 'active' : ''}"
+        data-testid="filter-tab-${tab}"
+        @click=${() => {
+          this.activeTab = tab;
+        }}
+      >
+        <span>${label}</span>
+        ${count > 0 ? html`<span class="tab-badge">${count}</span>` : nothing}
+      </button>
+    `;
+  }
+
   protected render() {
-    const hasFilter = !isEmptyTransactionFilter(this.filter);
+    const f = this.filter;
+    const textDateCount =
+      (f.text?.trim() ? 1 : 0) +
+      (f.dateFrom || f.dateTo ? 1 : 0) +
+      (f.minAmount || f.maxAmount ? 1 : 0);
+    const payeesTagsCount =
+      (f.payeeIds?.length ?? 0) + (f.includeNoPayee ? 1 : 0) + (f.tagIds?.length ?? 0);
+    const stateTypeCount =
+      (f.reconcileStates?.length ?? 0) +
+      (f.transactionTypes?.length ?? 0) +
+      (f.validity && f.validity !== 'any' ? 1 : 0);
+
     return html`
       <div class="tabs" role="tablist" aria-label="Transaction filter dimensions">
-        ${this.renderTabButton('text-date', 'Text, Date & Amount', this.countTextDateActive())}
-        ${this.renderTabButton('accounts', 'Accounts', this.filter.accountIds?.length ?? 0)}
-        ${this.renderTabButton('categories', 'Categories', this.filter.categoryIds?.length ?? 0)}
-        ${this.renderTabButton('payees-tags', 'Payees & Tags', this.countPayeesTagsActive())}
-        ${this.renderTabButton('state-type', 'State & Type', this.countStateTypeActive())}
+        ${this.renderTabButton('text-date', 'Text, Date & Amount', textDateCount)}
+        ${this.renderTabButton('accounts', 'Accounts', f.accountIds?.length ?? 0)}
+        ${this.renderTabButton('categories', 'Categories', f.categoryIds?.length ?? 0)}
+        ${this.renderTabButton('payees-tags', 'Payees & Tags', payeesTagsCount)}
+        ${this.renderTabButton('state-type', 'State & Type', stateTypeCount)}
       </div>
 
       <div role="tabpanel">
@@ -782,7 +573,7 @@ export class TeTransactionFilterPanel extends LitElement {
                 : this.renderStateTypeTab()}
       </div>
 
-      ${hasFilter
+      ${!isEmptyTransactionFilter(f)
         ? html`
             <div class="summary-bar">
               <span>Active filter criteria applied.</span>
