@@ -157,7 +157,6 @@ export class TeAccountsView extends LitElement {
               <tr>
                 <th scope="col" title="Preferred on Home Dashboard" aria-label="Preferred">★</th>
                 <th scope="col">Account Hierarchy</th>
-                <th scope="col">Type</th>
                 <th scope="col">Institution</th>
                 <th scope="col" title="Currency">Ccy</th>
                 <th scope="col" class="te-num" title="Transactions">Txns</th>
@@ -189,7 +188,6 @@ export class TeAccountsView extends LitElement {
                           <span>${a.name}</span>
                         </span>
                       </td>
-                      <td><span class="te-badge">${a.type}</span></td>
                       <td>—</td>
                       <td>${summary.baseCurrencyId}</td>
                       <td class="te-num">—</td>
@@ -259,10 +257,10 @@ export class TeAccountsView extends LitElement {
                         >
                           ${a.name}
                         </button>
+                        <span class="te-badge">${a.type}</span>
                         ${a.closed ? html`<span class="te-badge">Closed</span>` : nothing}
                       </span>
                     </td>
-                    <td><span class="te-badge">${a.type}</span></td>
                     <td>${instName || '—'}</td>
                     <td>${a.currencyId}</td>
                     <td class="te-num">${bal.transactionCount}</td>
