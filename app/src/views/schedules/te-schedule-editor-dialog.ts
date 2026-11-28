@@ -414,6 +414,14 @@ export class TeScheduleEditorDialog extends LitElement {
 
   protected render() {
     if (!this.ledgerState) return nothing;
+    if (!this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle="Scheduled Transaction"
+        maxWidth="780px"
+        dialogTestId="schedule-editor-dialog"
+      ></te-modal>`;
+    }
 
     const paymentAccounts = Object.values(this.ledgerState.accounts)
       .filter(
@@ -438,12 +446,14 @@ export class TeScheduleEditorDialog extends LitElement {
     const netPrimary = this.computePrimarySignedTotal();
 
     return html`
-      <te-modal-dialog
-        ?open=${this.open}
-        title=${this.editingId ? `Edit Schedule — ${this.schName}` : 'New Scheduled Transaction'}
+      <te-modal
+        .open=${this.open}
+        .modalTitle=${this.editingId
+          ? `Edit Schedule — ${this.schName}`
+          : 'New Scheduled Transaction'}
         maxWidth="780px"
-        data-testid="schedule-editor-dialog"
-        @dialog-close=${() => {
+        dialogTestId="schedule-editor-dialog"
+        @close-modal=${() => {
           this.open = false;
         }}
       >
@@ -784,28 +794,27 @@ export class TeScheduleEditorDialog extends LitElement {
           ${this.formError
             ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
             : nothing}
-        </form>
 
-        <div slot="footer" style="display:flex;justify-content:flex-end;gap:8px;width:100%">
-          <button
-            type="button"
-            class="te-btn"
-            @click=${() => {
-              this.open = false;
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="schedule-editor-form"
-            class="te-btn te-btn-primary"
-            data-testid="se-save-btn"
-          >
-            ${this.editingId ? 'Save Schedule' : 'Create Schedule'}
-          </button>
-        </div>
-      </te-modal-dialog>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="te-btn"
+              @click=${() => {
+                this.open = false;
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="te-btn te-btn-primary"
+              data-testid="se-save-btn"
+            >
+              ${this.editingId ? 'Save Schedule' : 'Create Schedule'}
+            </button>
+          </div>
+        </form>
+      </te-modal>
     `;
   }
 }

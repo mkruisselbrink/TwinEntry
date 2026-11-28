@@ -13,6 +13,8 @@ import {
   addRational,
   currencySpecForCommodity,
   formatMoney,
+  getLedgerIndex,
+  isCategoryAccountType,
   mulRational,
   parseAmountExpression,
   quantizeRational,
@@ -55,19 +57,130 @@ export function resolveDefaultInvestmentAccountId(
   );
 }
 
-export function resolveDefaultBrokerageAccountId(
+/**
+ * Resolves the brokerage/cash settlement account explicitly linked to an investment
+ * account via `brokerageAccountId` (KVP `kmm-brokerage-account`) OR KMyMoney's native
+ * `<Investment Name> (Brokerage)` naming convention. Returns `''` if no linked
+ * brokerage account exists.
+ */
+export function resolveLinkedBrokerageAccountId(
   ledgerState: LedgerState | undefined,
   invAcctId: string
 ): string {
-  const invAcct = ledgerState?.accounts[invAcctId];
-  if (invAcct?.brokerageAccountId && ledgerState?.accounts[invAcct.brokerageAccountId]) {
+  if (!ledgerState || !invAcctId) return '';
+  const invAcct = ledgerState.accounts[invAcctId];
+  if (!invAcct) return '';
+
+  if (invAcct.brokerageAccountId && ledgerState.accounts[invAcct.brokerageAccountId]) {
     return invAcct.brokerageAccountId;
   }
+
+  // KMyMoney convention: "<Investment Name> (Brokerage)"
+  const expectedName = `${invAcct.name} (Brokerage)`.toLowerCase();
+  const candidates = Object.values(ledgerState.accounts).filter(
+    (a) =>
+      a.id !== invAcct.id &&
+      !isCategoryAccountType(a.type) &&
+      a.type !== 'investment' &&
+      a.type !== 'stock' &&
+      a.name.trim().toLowerCase() === expectedName
+  );
+  if (candidates.length > 0) {
+    const exactSibling = candidates.find(
+      (a) => !a.closed && a.parentId === invAcct.parentId
+    );
+    const sameInst = candidates.find(
+      (a) => !a.closed && invAcct.institutionId && a.institutionId === invAcct.institutionId
+    );
+    const openMatch = candidates.find((a) => !a.closed);
+    return (exactSibling ?? sameInst ?? openMatch ?? candidates[0]).id;
+  }
+
+  return '';
+}
+
+/**
+ * Resolves the best default brokerage/settlement cash account for a new investment
+ * transaction in `invAcctId` (optionally scoped to `securityId`):
+ * 1. Explicitly linked `brokerageAccountId` or KMyMoney `<Name> (Brokerage)` account,
+ * 2. Settlement cash account used in the most recent trade for that security or portfolio,
+ * 3. Open checking/savings/cash/money-market account at the same institution,
+ * 4. First open checking/savings/cash/money-market account.
+ */
+export function resolveDefaultBrokerageAccountId(
+  ledgerState: LedgerState | undefined,
+  invAcctId: string,
+  securityId?: string
+): string {
+  if (!ledgerState) return '';
+
+  const linked = resolveLinkedBrokerageAccountId(ledgerState, invAcctId);
+  if (linked) return linked;
+
+  const invAcct = ledgerState.accounts[invAcctId];
+  if (invAcct) {
+    const stockSubAccounts = Object.values(ledgerState.accounts).filter(
+      (a) => a.type === 'stock' && a.parentId === invAcct.id
+    );
+    const matchingSecStockIds = securityId
+      ? new Set(
+          stockSubAccounts
+            .filter((a) => a.currencyId === securityId)
+            .map((a) => a.id)
+        )
+      : null;
+    const allPortfolioStockIds = new Set(stockSubAccounts.map((a) => a.id));
+
+    const findMostRecentCashSplitAccount = (targetStockIds: ReadonlySet<string>): string => {
+      if (targetStockIds.size === 0) return '';
+      const { sortedTransactions } = getLedgerIndex(ledgerState);
+      for (let i = sortedTransactions.length - 1; i >= 0; i--) {
+        const tx = sortedTransactions[i];
+        if (!tx.splits.some((sp) => targetStockIds.has(sp.accountId))) continue;
+        const cashSplit = tx.splits.find((sp) => {
+          const acct = ledgerState.accounts[sp.accountId];
+          return (
+            acct &&
+            !acct.closed &&
+            !isCategoryAccountType(acct.type) &&
+            acct.type !== 'investment' &&
+            acct.type !== 'stock'
+          );
+        });
+        if (cashSplit) return cashSplit.accountId;
+      }
+      return '';
+    };
+
+    if (matchingSecStockIds) {
+      const recentForSec = findMostRecentCashSplitAccount(matchingSecStockIds);
+      if (recentForSec) return recentForSec;
+    }
+    const recentForPortfolio = findMostRecentCashSplitAccount(allPortfolioStockIds);
+    if (recentForPortfolio) return recentForPortfolio;
+
+    if (invAcct.institutionId) {
+      const sameInstCash = Object.values(ledgerState.accounts).find(
+        (a) =>
+          !a.closed &&
+          a.institutionId === invAcct.institutionId &&
+          (a.type === 'checking' ||
+            a.type === 'savings' ||
+            a.type === 'cash' ||
+            a.type === 'money-market')
+      );
+      if (sameInstCash) return sameInstCash.id;
+    }
+  }
+
   return (
-    Object.values(ledgerState?.accounts ?? {}).find(
+    Object.values(ledgerState.accounts).find(
       (a) =>
         !a.closed &&
-        (a.type === 'checking' || a.type === 'savings' || a.type === 'cash')
+        (a.type === 'checking' ||
+          a.type === 'savings' ||
+          a.type === 'cash' ||
+          a.type === 'money-market')
     )?.id ?? ''
   );
 }

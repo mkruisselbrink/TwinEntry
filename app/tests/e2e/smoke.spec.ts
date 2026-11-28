@@ -205,11 +205,30 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByTestId('cg-method-fifo').click();
     await driver.waitForUiSettled();
 
-    // Investments view: verify Open Tax Lots panel renders open lots
+    // Investments view: verify Open Tax Lots panel renders open lots and Trade… uses linked brokerage
     await driver.navigate('investments');
     await page.getByTestId('inv-tab-lots').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('investment-lots-panel')).toBeVisible();
+    await page.getByTestId('inv-tab-holdings').click();
+    await driver.waitForUiSettled();
+    await page.getByRole('button', { name: 'Trade…' }).first().click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('investment-tx-modal')).toBeVisible();
+    await expect(page.getByTestId('inv-brokerage-select')).toHaveValue('A000004');
+    await page.keyboard.press('Escape');
+    await driver.waitForUiSettled();
+
+    // Scheduled view: verify loan dialog is closed by default and schedule editor opens as a real modal
+    await driver.navigate('scheduled');
+    await expect(page.getByTestId('loan-dialog')).not.toBeVisible();
+    await expect(page.getByTestId('schedule-editor-dialog')).not.toBeVisible();
+    await page.getByTestId('edit-schedule-btn-SCH000001').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('schedule-editor-dialog')).toBeVisible();
+    await page.getByTestId('se-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('schedule-editor-dialog')).not.toBeVisible();
 
     // Budgets view: inspect 2026 Household Budget, edit an allocation, and jump to Budget vs. Actual report
     await driver.navigate('budgets');

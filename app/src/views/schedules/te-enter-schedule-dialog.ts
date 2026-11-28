@@ -263,13 +263,22 @@ export class TeEnterScheduleDialog extends LitElement {
           )
         : null;
 
-    return html`
-      <te-modal-dialog
-        ?open=${this.open}
-        title=${sch ? `Enter Scheduled Transaction — ${sch.name}` : 'Enter Schedule'}
+    if (!this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle="Enter Scheduled Transaction"
         maxWidth="620px"
-        data-testid="enter-schedule-dialog"
-        @dialog-close=${() => {
+        dialogTestId="enter-schedule-dialog"
+      ></te-modal>`;
+    }
+
+    return html`
+      <te-modal
+        .open=${this.open}
+        .modalTitle=${sch ? `Enter Scheduled Transaction — ${sch.name}` : 'Enter Schedule'}
+        maxWidth="620px"
+        dialogTestId="enter-schedule-dialog"
+        @close-modal=${() => {
           this.open = false;
         }}
       >
@@ -397,28 +406,27 @@ export class TeEnterScheduleDialog extends LitElement {
           ${this.formError
             ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
             : nothing}
-        </form>
 
-        <div slot="footer" style="display:flex;justify-content:flex-end;gap:8px;width:100%">
-          <button
-            type="button"
-            class="te-btn"
-            @click=${() => {
-              this.open = false;
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            form="enter-schedule-form"
-            class="te-btn te-btn-primary"
-            data-testid="es-confirm-btn"
-          >
-            Enter Transaction
-          </button>
-        </div>
-      </te-modal-dialog>
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="te-btn"
+              @click=${() => {
+                this.open = false;
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              class="te-btn te-btn-primary"
+              data-testid="es-confirm-btn"
+            >
+              Enter Transaction
+            </button>
+          </div>
+        </form>
+      </te-modal>
     `;
   }
 }

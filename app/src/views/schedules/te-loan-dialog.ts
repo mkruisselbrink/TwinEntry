@@ -625,6 +625,14 @@ export class TeLoanDialog extends LitElement {
 
   protected render() {
     if (!this.ledgerState) return nothing;
+    if (!this.open) {
+      return html`<te-modal
+        .open=${false}
+        modalTitle="Amortized Loan"
+        maxWidth="820px"
+        dialogTestId="loan-dialog"
+      ></te-modal>`;
+    }
 
     const allOpenAccounts = Object.values(this.ledgerState.accounts)
       .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
@@ -650,12 +658,12 @@ export class TeLoanDialog extends LitElement {
         : `Loan Details — ${this.loanName || 'Loan'}`;
 
     return html`
-      <te-modal-dialog
-        ?open=${this.open}
-        title=${title}
+      <te-modal
+        .open=${this.open}
+        .modalTitle=${title}
         maxWidth="820px"
-        data-testid="loan-dialog"
-        @dialog-close=${() => {
+        dialogTestId="loan-dialog"
+        @close-modal=${() => {
           this.open = false;
         }}
       >
@@ -1236,7 +1244,7 @@ export class TeLoanDialog extends LitElement {
               `}
         </div>
 
-        <div slot="footer" style="display:flex;justify-content:flex-end;gap:8px;width:100%">
+        <div class="modal-footer" style="margin-top:12px">
           <button
             type="button"
             class="te-btn"
@@ -1261,7 +1269,7 @@ export class TeLoanDialog extends LitElement {
               `
             : nothing}
         </div>
-      </te-modal-dialog>
+      </te-modal>
     `;
   }
 }

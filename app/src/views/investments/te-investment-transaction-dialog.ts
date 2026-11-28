@@ -157,7 +157,8 @@ export class TeInvestmentTransactionDialog extends LitElement {
     this.tradeSecurityId = options?.securityId || this.preferredSecurityId || firstSec;
     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
       this.ledgerState,
-      invId
+      invId,
+      this.tradeSecurityId || undefined
     );
     this.tradeIncomeCategoryId = resolveDefaultDividendCategoryId(this.ledgerState);
     this.tradeFeeCategoryId = resolveDefaultCommissionCategoryId(this.ledgerState);
@@ -495,7 +496,8 @@ export class TeInvestmentTransactionDialog extends LitElement {
                   if (!this.editingTransactionId) {
                     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
                       this.ledgerState,
-                      nextId
+                      nextId,
+                      this.tradeSecurityId || undefined
                     );
                   }
                 }}

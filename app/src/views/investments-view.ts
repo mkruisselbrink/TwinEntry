@@ -39,6 +39,7 @@ import {
   loadFinnhubApiKey,
 } from '../state/quote-provider.js';
 import './investments/te-investment-lots-panel.js';
+import { resolveLinkedBrokerageAccountId } from './investments/investment-dialog-helpers.js';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
@@ -267,7 +268,9 @@ export class TeInvestmentsView extends LitElement {
     const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
     const baseSf = smallestFractionForCommodity(this.ledgerState, baseCcy);
 
-    const brokerageId = activeInv?.brokerageAccountId;
+    const brokerageId = activeInv
+      ? resolveLinkedBrokerageAccountId(this.ledgerState, activeInv.id)
+      : '';
     const brokerageAcct = brokerageId ? this.ledgerState.accounts[brokerageId] : undefined;
     const brokerageNative = brokerageId
       ? (summary.byAccount[brokerageId]?.nativeTotal ?? ZERO_RATIONAL)
