@@ -38,7 +38,7 @@ import {
   type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
@@ -706,55 +706,27 @@ export class TeTransactionEntryForm extends LitElement {
                   ${this.splitMode ? 'Single Category' : 'Split Lines…'}
                 </button>
               </span>
-              <select
-                id="entry-cat-field"
-                class="te-select"
-                style="width:100%"
-                aria-label="Category or transfer account"
-                data-testid="entry-category-select"
+              <te-account-picker
+                .options=${buildAccountPickerOptions(this.ledgerState, {
+                  mode: 'categories-and-transfers',
+                  excludeAccountId: this.account.id,
+                  selectedAccountId: this.entryCounterAccountId,
+                  primaryCurrencyId: ccy,
+                })}
+                .value=${this.splitMode ? '' : this.entryCounterAccountId}
+                .placeholder=${this.splitMode
+                  ? `Split across ${this.draftSplits.length} lines below`
+                  : 'Type to search category or account…'}
+                ariaLabel="Category or transfer account"
+                inputTestId="entry-category-select"
                 ?disabled=${this.splitMode}
-                .value=${this.entryCounterAccountId}
-                @change=${(e: Event) => {
-                  const v = (e.currentTarget as HTMLSelectElement).value;
+                @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                  const v = e.detail.value;
                   this.entryCounterAccountId = v;
                   this.applyInferredDirectionFromCategory(v);
                   this.prefillFxIfCrossCurrency(v);
                 }}
-              >
-                <option value="" ?selected=${!this.entryCounterAccountId}>
-                  ${this.splitMode
-                    ? `Split across ${this.draftSplits.length} lines below`
-                    : 'Select category or account…'}
-                </option>
-                <optgroup label="Categories">
-                  ${categoryTreeNodes.map(
-                    (node) =>
-                      html`<option
-                        value=${node.account.id}
-                        ?selected=${node.account.id === this.entryCounterAccountId}
-                      >
-                        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                        ${node.account.currencyId !== ccy
-                          ? ` (${node.account.currencyId})`
-                          : ''}
-                      </option>`
-                  )}
-                </optgroup>
-                <optgroup label="Transfer Accounts">
-                  ${transferTreeNodes.map(
-                    (node) =>
-                      html`<option
-                        value=${node.account.id}
-                        ?selected=${node.account.id === this.entryCounterAccountId}
-                      >
-                        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                        ${node.account.currencyId !== ccy
-                          ? ` (${node.account.currencyId})`
-                          : ''}
-                      </option>`
-                  )}
-                </optgroup>
-              </select>
+              ></te-account-picker>
             </div>
 
             <fieldset class="dir-fieldset">

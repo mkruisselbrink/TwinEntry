@@ -79,6 +79,25 @@ export class TwinEntryPageDriver {
     await this.waitForUiSettled();
   }
 
+  /**
+   * Selects an option inside a searchable `<te-account-picker>` combobox.
+   */
+  public async pickAccount(
+    inputTestId: string,
+    accountId: string,
+    filterText?: string
+  ): Promise<void> {
+    const input = this.page.getByTestId(inputTestId);
+    await input.click();
+    if (filterText) {
+      await input.fill(filterText);
+    }
+    await this.waitForUiSettled();
+    // Click the matching option inside the active popover dropdown
+    await this.page.getByTestId(`picker-opt-${accountId}`).first().click();
+    await this.waitForUiSettled();
+  }
+
   public async setColorScheme(scheme: 'light' | 'dark' | 'system'): Promise<void> {
     await this.page.evaluate((pref) => {
       const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');

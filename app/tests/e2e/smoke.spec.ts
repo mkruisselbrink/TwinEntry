@@ -40,17 +40,20 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
 
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('entry-category-select')).toHaveValue('A000025');
+    await expect(page.getByTestId('entry-category-select')).toHaveAttribute(
+      'data-selected-id',
+      'A000025'
+    );
     await expect(
       page.getByTestId('entry-direction-decrease').locator('input[type="radio"]')
     ).toBeChecked();
 
-    // Selecting an Income category auto-switches Direction to Deposit, and Expense switches back to Payment
-    await page.getByTestId('entry-category-select').selectOption('A000020');
+    // Typing part of a category name filters the unified combobox and auto-switches Direction
+    await driver.pickAccount('entry-category-select', 'A000020', 'salary');
     await expect(
       page.getByTestId('entry-direction-increase').locator('input[type="radio"]')
     ).toBeChecked();
-    await page.getByTestId('entry-category-select').selectOption('A000025');
+    await driver.pickAccount('entry-category-select', 'A000025', 'grocer');
     await expect(
       page.getByTestId('entry-direction-decrease').locator('input[type="radio"]')
     ).toBeChecked();

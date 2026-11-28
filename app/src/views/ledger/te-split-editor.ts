@@ -17,7 +17,8 @@ import {
   type LedgerState,
   type Rational,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import '@twinentry/ui';
+import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
@@ -63,7 +64,7 @@ export class TeSplitEditor extends LitElement {
 
       .split-col-labels {
         display: grid;
-        grid-template-columns: minmax(185px, 1.6fr) minmax(125px, 1.1fr) 86px 114px 108px;
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.1fr) 86px 114px 108px;
         gap: 6px;
         padding: 0 2px 4px;
         font-size: 11px;
@@ -78,10 +79,14 @@ export class TeSplitEditor extends LitElement {
 
       .split-row {
         display: grid;
-        grid-template-columns: minmax(185px, 1.6fr) minmax(125px, 1.1fr) 86px 114px 108px;
+        grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.1fr) 86px 114px 108px;
         gap: 6px;
         align-items: center;
         margin-top: 6px;
+      }
+
+      .split-row > * {
+        min-width: 0;
       }
 
       .split-row .seg-opt {
@@ -218,30 +223,20 @@ export class TeSplitEditor extends LitElement {
 
           return html`
             <div class="split-row">
-              <select
-                class="te-select"
-                aria-label="Split ${idx + 1} category"
-                data-testid="split-account-${idx}"
+              <te-account-picker
+                .options=${buildAccountPickerOptions(this.ledgerState, {
+                  mode: 'categories-and-transfers',
+                  accounts: this.selectableAccounts,
+                  selectedAccountId: sp.accountId,
+                  primaryCurrencyId: this.primaryCurrencyId,
+                })}
                 .value=${sp.accountId}
-                @change=${(e: Event) =>
-                  this.handleAccountChange(
-                    idx,
-                    (e.currentTarget as HTMLSelectElement).value
-                  )}
-              >
-                <option value="" ?selected=${!sp.accountId}>
-                  Select category / account…
-                </option>
-                ${this.selectableAccounts.map(
-                  (c) =>
-                    html`<option value=${c.id} ?selected=${c.id === sp.accountId}>
-                      ${formatAccountPath(this.ledgerState.accounts, c.id)}
-                      ${c.currencyId !== this.primaryCurrencyId
-                        ? ` (${c.currencyId})`
-                        : ''}
-                    </option>`
-                )}
-              </select>
+                placeholder="Search category / account…"
+                ariaLabel="Split ${idx + 1} category"
+                inputTestId="split-account-${idx}"
+                @account-pick=${(e: CustomEvent<{ value: string }>) =>
+                  this.handleAccountChange(idx, e.detail.value)}
+              ></te-account-picker>
 
               <input
                 type="text"

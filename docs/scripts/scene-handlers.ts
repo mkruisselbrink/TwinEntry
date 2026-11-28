@@ -58,9 +58,9 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('entry-payee-input').fill('Northwest Co-op Wholesale');
     await page.getByTestId('entry-amount-input').fill('248.60');
     await page.getByTestId('toggle-splits-btn').click();
-    await page.getByTestId('split-account-0').selectOption('A000025');
+    await driver.pickAccount('split-account-0', 'A000025', 'grocer');
     await page.getByTestId('split-amount-0').fill('184.20');
-    await page.getByTestId('split-account-1').selectOption('A000028');
+    await driver.pickAccount('split-account-1', 'A000028', 'home');
     await driver.captureScreenshot({
       path: spec.outputAbsPath,
       region: spec.region ?? 'ledger-entry-bar',
@@ -155,7 +155,7 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-amount-input').fill('550.00');
-    await page.getByTestId('entry-category-select').selectOption('A000003');
+    await driver.pickAccount('entry-category-select', 'A000003', 'euro');
     await driver.captureScreenshot({
       path: spec.outputAbsPath,
       region: spec.region ?? 'ledger-entry-bar',

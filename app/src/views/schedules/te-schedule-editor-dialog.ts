@@ -34,7 +34,7 @@ import {
   type WeekendOption,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
@@ -94,9 +94,13 @@ export class TeScheduleEditorDialog extends LitElement {
 
       .split-row {
         display: grid;
-        grid-template-columns: 1.5fr 0.7fr 0.8fr 1.1fr auto;
+        grid-template-columns: minmax(0, 1.7fr) 70px 92px minmax(0, 1fr) 28px;
         gap: 6px;
         align-items: center;
+      }
+
+      .split-row > * {
+        min-width: 0;
       }
 
       @media (max-width: 680px) {
@@ -426,18 +430,14 @@ export class TeScheduleEditorDialog extends LitElement {
       ></te-modal>`;
     }
 
-    const paymentAccounts = Object.values(this.ledgerState.accounts)
-      .filter(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const allCounterAccounts = Object.values(this.ledgerState.accounts)
-      .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
-      .sort((a, b) =>
-        formatAccountPath(this.ledgerState.accounts, a.id).localeCompare(
-          formatAccountPath(this.ledgerState.accounts, b.id)
-        )
-      );
+    const paymentOptions = buildAccountPickerOptions(this.ledgerState, {
+      mode: 'payment-accounts',
+      selectedAccountId: this.primaryAccountId,
+    });
+    const counterOptions = buildAccountPickerOptions(this.ledgerState, {
+      mode: 'categories-and-transfers',
+      excludeAccountId: this.primaryAccountId,
+    });
     const payees = Object.values(this.ledgerState.payees).sort((a, b) =>
       a.name.localeCompare(b.name)
     );
@@ -502,22 +502,16 @@ export class TeScheduleEditorDialog extends LitElement {
             </div>
 
             <div class="field">
-              <label class="field-label" for="se-primary-acct">Primary Account</label>
-              <select
-                id="se-primary-acct"
-                class="te-select"
+              <label class="field-label">Primary Account</label>
+              <te-account-picker
+                .options=${paymentOptions}
                 .value=${this.primaryAccountId}
-                @change=${(e: Event) => {
-                  this.primaryAccountId = (e.currentTarget as HTMLSelectElement).value;
+                placeholder="Search account…"
+                ariaLabel="Primary account"
+                @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                  this.primaryAccountId = e.detail.value;
                 }}
-              >
-                ${paymentAccounts.map(
-                  (a) =>
-                    html`<option value=${a.id} ?selected=${a.id === this.primaryAccountId}>
-                      ${a.name}
-                    </option>`
-                )}
-              </select>
+              ></te-account-picker>
             </div>
           </div>
 
@@ -711,26 +705,20 @@ export class TeScheduleEditorDialog extends LitElement {
             ${this.counterSplits.map(
               (row, idx) => html`
                 <div class="split-row">
-                  <select
-                    class="te-select"
-                    aria-label="Split category or account"
+                  <te-account-picker
+                    .options=${counterOptions}
                     .value=${row.accountId}
-                    @change=${(e: Event) => {
+                    placeholder="Search category or account…"
+                    ariaLabel="Split category or account"
+                    @account-pick=${(e: CustomEvent<{ value: string }>) => {
                       const next = [...this.counterSplits];
                       next[idx] = {
                         ...next[idx],
-                        accountId: (e.currentTarget as HTMLSelectElement).value,
+                        accountId: e.detail.value,
                       };
                       this.counterSplits = next;
                     }}
-                  >
-                    ${allCounterAccounts.map(
-                      (c) =>
-                        html`<option value=${c.id} ?selected=${c.id === row.accountId}>
-                          ${formatAccountPath(this.ledgerState.accounts, c.id)}
-                        </option>`
-                    )}
-                  </select>
+                  ></te-account-picker>
                   <select
                     class="te-select"
                     aria-label="Split direction"

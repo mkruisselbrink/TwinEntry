@@ -18,7 +18,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Reload Persistence Bistro');
-    await page.getByTestId('entry-category-select').selectOption('A000025');
+    await driver.pickAccount('entry-category-select', 'A000025', 'grocer');
     await page.getByTestId('entry-amount-input').fill('18.50');
     await page.getByTestId('entry-memo-input').fill('Saved in IndexedDB');
     await page.getByTestId('entry-save-btn').click();
@@ -38,7 +38,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-payee-input').fill('Demo Ephemeral Shop');
-    await page.getByTestId('entry-category-select').selectOption('A000025');
+    await driver.pickAccount('entry-category-select', 'A000025', 'grocer');
     await page.getByTestId('entry-amount-input').fill('9.99');
     await page.getByTestId('entry-memo-input').fill('Ephemeral Demo Only');
     await page.getByTestId('entry-save-btn').click();
@@ -216,7 +216,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     // Record transfer from Checking (A000001) -> High-Yield Savings (A000002) using 'n' shortcut
     await page.keyboard.press('n');
     await driver.waitForUiSettled();
-    await page.getByTestId('entry-category-select').selectOption('A000002');
+    await driver.pickAccount('entry-category-select', 'A000002', 'savings');
     await page.getByTestId('entry-amount-input').fill('125.00');
     await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard');
     await page.getByTestId('entry-save-btn').click();
