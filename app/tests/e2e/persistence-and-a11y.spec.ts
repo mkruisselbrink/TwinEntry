@@ -8,12 +8,18 @@ import { createHouseholdDemoLedger } from '@twinentry/kmy/fixtures';
 import { TwinEntryPageDriver } from './te-page-driver.ts';
 
 test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialog A11y', () => {
-  test('persists real working ledger in IndexedDB across reloads and isolates ?demoDate sessions', async ({
+  test('shows Welcome screen on empty IndexedDB, persists real working ledger across reloads, and isolates ?demoDate sessions', async ({
     page,
   }) => {
     const driver = new TwinEntryPageDriver(page);
     await page.goto('/?view=ledgers');
     await driver.waitForUiSettled();
+
+    // Normal startup with empty IndexedDB must NOT auto-load demo data
+    await expect(page.getByTestId('welcome-screen')).toBeVisible();
+    await page.getByTestId('welcome-load-demo-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('welcome-screen')).toHaveCount(0);
 
     await page.getByTestId('new-transaction-btn').click();
     await driver.waitForUiSettled();

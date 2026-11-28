@@ -54,6 +54,7 @@ export interface UrlViewState {
   readonly view: NavSection;
   readonly accountId?: string;
   readonly demoDate?: IsoDate;
+  readonly demo?: boolean;
 }
 
 export interface LedgerFilterSpec {
@@ -95,8 +96,10 @@ export function parseUrlViewState(search: string): UrlViewState {
   const accountId = /^[A-Za-z0-9:_-]+$/.test(rawAcct) ? rawAcct : undefined;
   const rawDemoDate = params.get('demoDate') ?? '';
   const demoDate = isValidIsoDate(rawDemoDate) ? rawDemoDate : undefined;
+  const rawDemo = params.get('demo') ?? '';
+  const demo = rawDemo === '1' || rawDemo === 'true' ? true : undefined;
 
-  return { view, accountId, demoDate };
+  return { view, accountId, demoDate, demo };
 }
 
 export function serializeUrlViewState(state: UrlViewState): string {
@@ -109,6 +112,8 @@ export function serializeUrlViewState(state: UrlViewState): string {
   }
   if (state.demoDate) {
     params.set('demoDate', state.demoDate);
+  } else if (state.demo) {
+    params.set('demo', '1');
   }
   return formatQueryString(params);
 }

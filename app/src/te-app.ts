@@ -11,6 +11,7 @@
  */
 
 import {
+  createEmptyLedgerState,
   getOverdueAutoEnterOccurrences,
   isCategoryAccountType,
   isStandardRootAccountId,
@@ -42,6 +43,7 @@ import './components/te-nav-rail.js';
 import './components/te-quick-switcher.js';
 import './components/te-topbar.js';
 import type { TeTopbar } from './components/te-topbar.js';
+import './components/te-welcome-screen.js';
 import { FilePersistenceController } from './controllers/file-persistence-controller.js';
 import {
   isLedgerCommandEnvelope,
@@ -102,6 +104,15 @@ export class TeApp extends LitElement {
 
   @state()
   private demoDateParam?: IsoDate;
+
+  @state()
+  private demoFlagParam?: boolean;
+
+  @state()
+  private isHydrated = false;
+
+  @state()
+  private hasActiveBook = false;
 
   @state()
   private themePref: ThemePreference = 'system';
@@ -173,6 +184,7 @@ export class TeApp extends LitElement {
     );
     this.activeView = initialUrl.view;
     this.demoDateParam = initialUrl.demoDate;
+    this.demoFlagParam = initialUrl.demo;
     // Use real wall-clock civil date unless ?demoDate=YYYY-MM-DD is explicitly requested
     this.referenceDate = resolveReferenceDate(initialUrl);
     this.prefs = loadWorkspacePrefs();
@@ -180,10 +192,13 @@ export class TeApp extends LitElement {
       this.prefs = { ...this.prefs, activeAccountId: initialUrl.accountId };
     }
 
-    const initialDemoState = createHouseholdDemoLedger();
-    this.persistence = new FilePersistenceController(initialDemoState, {
-      isDemoSession: Boolean(this.demoDateParam),
-      defaultBookName: 'Maple Household.kmy',
+    const isExplicitDemo = Boolean(this.demoDateParam || this.demoFlagParam);
+    const initialState = isExplicitDemo
+      ? createHouseholdDemoLedger()
+      : createEmptyLedgerState('USD', this.referenceDate);
+    this.persistence = new FilePersistenceController(initialState, {
+      isDemoSession: isExplicitDemo,
+      defaultBookName: isExplicitDemo ? 'Maple Household.kmy' : 'Untitled.kmy',
       host: {
         onStateOrMetaChanged: () => this.syncStoreSnapshot(),
         onToast: (msg, tone) => this.showToast(msg, tone),
@@ -201,6 +216,9 @@ export class TeApp extends LitElement {
     });
 
     this.ledgerState = this.persistence.sessionStore.state;
+    this.bookName = this.persistence.sessionStore.bookName;
+    this.isHydrated = this.persistence.isHydrated;
+    this.hasActiveBook = this.persistence.hasActiveBook;
     this.themePref = readThemePreference();
   }
 
@@ -262,6 +280,8 @@ export class TeApp extends LitElement {
     const store = this.persistence.sessionStore;
     this.ledgerState = store.state;
     this.bookName = store.bookName;
+    this.isHydrated = this.persistence.isHydrated;
+    this.hasActiveBook = this.persistence.hasActiveBook;
     this.hasUnsavedChanges = store.hasUnsavedFileChanges;
     this.supportsDirectSave = this.persistence.storageBackend.supportsDirectSave;
     this.isMemoryFallback = !this.persistence.isDemoSession && store.isUsingMemoryFallback;
@@ -413,6 +433,7 @@ export class TeApp extends LitElement {
         accountId:
           view === 'ledgers' ? (accountId ?? this.prefs.activeAccountId) : undefined,
         demoDate: this.demoDateParam,
+        demo: this.demoFlagParam,
       }),
       'push'
     );
@@ -863,78 +884,93 @@ export class TeApp extends LitElement {
       ></te-topbar>
 
       <div class="body-shell">
-        <te-nav-rail
-          .activeView=${this.activeView}
-          .collapsed=${this.prefs.navCollapsed}
-          @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
-            this.navigateTo(e.detail.view)}
-        ></te-nav-rail>
-
-        <main
-          class="workspace"
-          @enter-schedule=${(
-            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
-          ) => {
-            e.stopPropagation();
-            this.handleEnterScheduleOccurrence(e.detail, false);
-          }}
-          @enter-schedule-edit=${(
-            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
-          ) => {
-            e.stopPropagation();
-            this.handleEnterScheduleOccurrence(e.detail, true);
-          }}
-          @skip-schedule=${(
-            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
-          ) => {
-            e.stopPropagation();
-            this.executeCommand({
-              type: 'skip-schedule-occurrence',
-              scheduleId: e.detail.scheduleId,
-              rawDueDate: e.detail.rawDueDate,
-            });
-          }}
-        >
-          ${showAutoBanner
+        ${!this.isHydrated
+          ? html`<main class="workspace" aria-busy="true"></main>`
+          : !this.hasActiveBook
             ? html`
-                <div class="auto-enter-banner" data-testid="overdue-autoenter-banner">
-                  <span>
-                    <strong>${overdueAuto.length}</strong>
-                    overdue auto-enter
-                    ${overdueAuto.length === 1 ? 'schedule is' : 'schedules are'}
-                    ready to post as of ${this.referenceDate}.
-                  </span>
-                  <div class="auto-enter-actions">
-                    <button
-                      type="button"
-                      class="te-btn te-btn-primary te-btn-sm"
-                      data-testid="enter-overdue-autoenter-btn"
-                      @click=${() => this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
-                    >
-                      Enter ${overdueAuto.length} Overdue
-                    </button>
-                    <button
-                      type="button"
-                      class="te-btn te-btn-sm"
-                      @click=${() => this.navigateTo('scheduled')}
-                    >
-                      Review in Scheduled
-                    </button>
-                    <button
-                      type="button"
-                      class="te-btn te-btn-sm"
-                      @click=${() => {
-                        this.autoEnterBannerDismissedForBook = this.bookName;
-                      }}
-                    >
-                      Dismiss
-                    </button>
-                  </div>
-                </div>
+                <main class="workspace">
+                  <te-welcome-screen
+                    @open-kmy=${() => void this.persistence.openLocalKmyFile()}
+                    @create-new-book=${() => void this.persistence.createNewBlankBook()}
+                    @load-demo-book=${() => void this.persistence.loadDemoBook()}
+                  ></te-welcome-screen>
+                </main>
               `
-            : nothing}
-          <div class="workspace-content">${this.renderMainView()}</div>
-        </main>
+            : html`
+                <te-nav-rail
+                  .activeView=${this.activeView}
+                  .collapsed=${this.prefs.navCollapsed}
+                  @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
+                    this.navigateTo(e.detail.view)}
+                ></te-nav-rail>
+
+                <main
+                  class="workspace"
+                  @enter-schedule=${(
+                    e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
+                  ) => {
+                    e.stopPropagation();
+                    this.handleEnterScheduleOccurrence(e.detail, false);
+                  }}
+                  @enter-schedule-edit=${(
+                    e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
+                  ) => {
+                    e.stopPropagation();
+                    this.handleEnterScheduleOccurrence(e.detail, true);
+                  }}
+                  @skip-schedule=${(
+                    e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
+                  ) => {
+                    e.stopPropagation();
+                    this.executeCommand({
+                      type: 'skip-schedule-occurrence',
+                      scheduleId: e.detail.scheduleId,
+                      rawDueDate: e.detail.rawDueDate,
+                    });
+                  }}
+                >
+                  ${showAutoBanner
+                    ? html`
+                        <div class="auto-enter-banner" data-testid="overdue-autoenter-banner">
+                          <span>
+                            <strong>${overdueAuto.length}</strong>
+                            overdue auto-enter
+                            ${overdueAuto.length === 1 ? 'schedule is' : 'schedules are'}
+                            ready to post as of ${this.referenceDate}.
+                          </span>
+                          <div class="auto-enter-actions">
+                            <button
+                              type="button"
+                              class="te-btn te-btn-primary te-btn-sm"
+                              data-testid="enter-overdue-autoenter-btn"
+                              @click=${() =>
+                                this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
+                            >
+                              Enter ${overdueAuto.length} Overdue
+                            </button>
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              @click=${() => this.navigateTo('scheduled')}
+                            >
+                              Review in Scheduled
+                            </button>
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              @click=${() => {
+                                this.autoEnterBannerDismissedForBook = this.bookName;
+                              }}
+                            >
+                              Dismiss
+                            </button>
+                          </div>
+                        </div>
+                      `
+                    : nothing}
+                  <div class="workspace-content">${this.renderMainView()}</div>
+                </main>
+              `}
       </div>
 
       <te-quick-switcher

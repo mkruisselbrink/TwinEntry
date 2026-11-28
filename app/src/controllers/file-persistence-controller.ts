@@ -7,8 +7,8 @@
  * `BroadcastChannel` synchronization for `<te-app>`.
  */
 
-import { todayIsoDate, type LedgerState } from '@twinentry/core';
-import { decodeKmyBytes, encodeKmyBytes } from '@twinentry/kmy';
+import { createEmptyLedgerState, todayIsoDate, type LedgerState } from '@twinentry/core';
+import { createHouseholdDemoLedger, decodeKmyBytes, encodeKmyBytes } from '@twinentry/kmy';
 import {
   InMemorySnapshotRepository,
   LedgerSessionStore,
@@ -39,6 +39,7 @@ export class FilePersistenceController {
   private readonly host: FilePersistenceHost;
   private readonly tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   private hydrated = false;
+  private hasBook = false;
   private hydrationPromise: Promise<void> | null = null;
   private persistTimer?: ReturnType<typeof setTimeout>;
   private dirtyForIdb = false;
@@ -68,11 +69,46 @@ export class FilePersistenceController {
 
     if (options.isDemoSession) {
       this.hydrated = true;
+      this.hasBook = true;
     }
   }
 
   public get isHydrated(): boolean {
     return this.hydrated;
+  }
+
+  public get hasActiveBook(): boolean {
+    return this.hasBook;
+  }
+
+  public async createNewBlankBook(currencyId: string = 'USD'): Promise<void> {
+    const empty = createEmptyLedgerState(currencyId, todayIsoDate());
+    const name = 'My Finances.kmy';
+    this.storageBackend = new ManualFileBackend(name);
+    this.sessionStore.loadBook(empty, name, null);
+    this.hasBook = true;
+    if (!this.isDemoSession) {
+      await this.sessionStore.clearPersistedFileHandle().catch(() => {});
+      this.dirtyForIdb = true;
+      await this.flushPendingPersist();
+    }
+    this.host.onStateOrMetaChanged();
+    this.host.onToast(`Created ${name}`);
+  }
+
+  public async loadDemoBook(): Promise<void> {
+    const demo = createHouseholdDemoLedger();
+    const name = 'Maple Household.kmy';
+    this.storageBackend = new ManualFileBackend(name);
+    this.sessionStore.loadBook(demo, name, null);
+    this.hasBook = true;
+    if (!this.isDemoSession) {
+      await this.sessionStore.clearPersistedFileHandle().catch(() => {});
+      this.dirtyForIdb = true;
+      await this.flushPendingPersist();
+    }
+    this.host.onStateOrMetaChanged();
+    this.host.onToast(`Loaded demo book (${name})`);
   }
 
   public connect(): Promise<void> {
@@ -134,6 +170,9 @@ export class FilePersistenceController {
         this.sessionStore.restoreWorkingSnapshot(),
         this.sessionStore.loadPersistedFileHandle().catch(() => undefined),
       ]);
+      if (restored) {
+        this.hasBook = true;
+      }
       if (savedHandle) {
         this.storageBackend = new LocalFileHandleBackend(savedHandle);
       } else if (restored) {
@@ -234,6 +273,7 @@ export class FilePersistenceController {
         const decoded = await decodeKmyBytes(loaded.bytes);
         this.storageBackend = backend;
         this.sessionStore.loadBook(decoded.state, loaded.fileName, loaded.revision);
+        this.hasBook = true;
         if (!this.isDemoSession) {
           await this.sessionStore.savePersistedFileHandle(handle).catch(() => {});
           this.dirtyForIdb = true;
@@ -263,6 +303,7 @@ export class FilePersistenceController {
       this.sessionStore.loadBook(decoded.state, file.name, {
         etag: `import:${file.lastModified}:${file.size}`,
       });
+      this.hasBook = true;
       if (!this.isDemoSession) {
         await this.sessionStore.clearPersistedFileHandle().catch(() => {});
         this.dirtyForIdb = true;
