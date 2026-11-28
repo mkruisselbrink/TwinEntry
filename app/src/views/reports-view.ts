@@ -2,32 +2,46 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Interactive Financial Reports & Charts workspace (`<te-reports-view>`) with:
- * - Quick time-range presets (`This Month`, `This Quarter`, `YTD`, `Last 12M`, `3Y`, `5Y`, `All Time`),
- * - 1-click Calendar / Fiscal Year stepper (`‹ Year ›`) + configurable Fiscal Year start month,
- * - Smart `Auto` interval scaling across multi-year timelines (`Monthly` / `Quarterly` / `Yearly`),
- * - 1-click and keyboard (`Enter`/`Space`) drilldown into `<te-ledger-pane>`.
+ * Master-Detail Categorized Reports Hub (`<te-reports-view>`) with:
+ * - Collapsible left catalog sidebar (instant search + Favorites & Saved + working groups),
+ * - Uniform report header chrome (`Title`, `★ Favorite`, `Configure…`, `Save As…`, `CSV`, `Print / PDF`),
+ * - Shared 8-dimension `TransactionFilterSpec` wired into summary & itemized reports,
+ * - Full KMyMoney `<REPORTS>` persistence (`upsert-report` / `delete-report`),
+ * - Quick time-range presets, Fiscal/Calendar Year stepper, and 1-click ledger drilldown.
  */
 
 import '@twinentry/charts';
 import {
   addMonthsIso,
   compareIsoDates,
+  computeCategoryBreakdown,
+  computeIncomeExpenseByPeriod,
+  computeNetWorthTimeline,
+  computePayeeSummary,
+  computeTagSummary,
   currencySpecForCommodity,
   endOfMonthIso,
   fiscalYearStartForDate,
+  formatDecimal,
   getLedgerDateBounds,
+  isEmptyTransactionFilter,
   parseIsoDateParts,
   resolveAutoReportInterval,
   startOfMonthIso,
   type IsoDate,
   type LedgerState,
+  type ReportChartType,
+  type ReportDetailLevel,
   type ReportInterval,
   type ReportKind,
+  type SavedReportConfig,
+  type TransactionFilterSpec,
+  type TransactionReportGroupBy,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { emitLedgerCommand } from '../state/command-event.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
 import {
   renderCategoriesPanel,
@@ -41,6 +55,11 @@ import {
 import './reports/te-budget-vs-actual-report.js';
 import './reports/te-capital-gains-report.js';
 import './reports/te-reconciliation-report.js';
+import './reports/te-report-config-dialog.js';
+import type { ReportConfigDraft } from './reports/te-report-config-dialog.js';
+import { teReportsViewCss } from './reports/te-reports-view.css.js';
+import './reports/te-transaction-report.js';
+import type { TeTransactionReport } from './reports/te-transaction-report.js';
 
 export interface ReconciliationReportTarget {
   readonly accountId: string;
@@ -50,6 +69,11 @@ export interface ReconciliationReportTarget {
 
 export interface BudgetReportTarget {
   readonly budgetId: string;
+  readonly seq: number;
+}
+
+export interface PendingReportFilterTarget {
+  readonly filter: TransactionFilterSpec;
   readonly seq: number;
 }
 
@@ -63,6 +87,62 @@ type RangePresetId =
   | 'all-time'
   | 'year'
   | 'custom';
+
+interface BuiltinReportItem {
+  readonly id: ReportKind;
+  readonly label: string;
+  readonly group: string;
+}
+
+const CATALOG_GROUPS: ReadonlyArray<{
+  readonly title: string;
+  readonly items: ReadonlyArray<BuiltinReportItem>;
+}> = [
+  {
+    title: 'Income & Expenses',
+    items: [
+      { id: 'income-expense', label: 'Income & Expenses', group: 'Income and Expenses' },
+      { id: 'category-breakdown', label: 'Category Breakdown', group: 'Income and Expenses' },
+    ],
+  },
+  {
+    title: 'Net Worth & Balances',
+    items: [{ id: 'net-worth', label: 'Net Worth Over Time', group: 'Net Worth' }],
+  },
+  {
+    title: 'Transactions & Audits',
+    items: [
+      { id: 'transactions', label: 'Itemized Transactions', group: 'Transactions' },
+      { id: 'payee-summary', label: 'Transactions by Payee', group: 'Transactions' },
+      { id: 'tag-summary', label: 'Transactions by Tag', group: 'Transactions' },
+      { id: 'reconciliation', label: 'Reconciliations', group: 'Transactions' },
+    ],
+  },
+  {
+    title: 'Budgets',
+    items: [{ id: 'budget-vs-actual', label: 'Budget vs. Actual', group: 'Budgeting' }],
+  },
+  {
+    title: 'Investments',
+    items: [
+      { id: 'investment-worth', label: 'Investment Performance', group: 'Investments' },
+      { id: 'capital-gains', label: 'Capital Gains', group: 'Investments' },
+    ],
+  },
+];
+
+const BUILTIN_LABELS: Readonly<Record<ReportKind, string>> = {
+  'income-expense': 'Income & Expenses',
+  'net-worth': 'Net Worth Over Time',
+  'category-breakdown': 'Category Breakdown',
+  'payee-summary': 'Transactions by Payee',
+  'tag-summary': 'Transactions by Tag',
+  transactions: 'Itemized Transactions',
+  'investment-worth': 'Investment Performance',
+  'capital-gains': 'Capital Gains',
+  'budget-vs-actual': 'Budget vs. Actual',
+  reconciliation: 'Reconciliations',
+};
 
 const MONTH_SHORT_NAMES = [
   'Jan',
@@ -97,155 +177,28 @@ function readInitialFiscalMonth(state?: LedgerState): number {
   return 1;
 }
 
+function escapeCsvCell(raw: string): string {
+  if (/[",\n\r]/.test(raw)) {
+    return `"${raw.replace(/"/g, '""')}"`;
+  }
+  return raw;
+}
+
+function downloadTextFile(filename: string, content: string, mime = 'text/csv;charset=utf-8'): void {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 @customElement('te-reports-view')
 export class TeReportsView extends LitElement {
-  static styles = [
-    teTokensCss,
-    css`
-      :host {
-        display: block;
-        height: 100%;
-        overflow-y: auto;
-        padding: 16px 20px 28px;
-      }
-
-      .wrap {
-        max-width: 1280px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-
-      .preset-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 10px;
-      }
-
-      .preset-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
-
-      .period-panel {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding: 10px 12px;
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        font-size: 12px;
-      }
-
-      .period-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px 12px;
-      }
-
-      .quick-pills {
-        display: inline-flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .year-stepper {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-      }
-
-      .custom-dates {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 10px;
-        color: var(--_te-text-muted);
-      }
-
-      .custom-dates label {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-      }
-
-      .divider {
-        width: 1px;
-        height: 20px;
-        background: var(--_te-border);
-      }
-
-      .card {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        overflow: hidden;
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 12px;
-      }
-
-      th {
-        padding: 7px 12px;
-        text-align: left;
-        color: var(--_te-text-muted);
-        border-bottom: 1px solid var(--_te-border-strong);
-        background: var(--_te-bg-subtle);
-      }
-
-      th.te-num {
-        text-align: right;
-      }
-
-      td {
-        padding: 7px 12px;
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      tr.drill-row {
-        cursor: pointer;
-      }
-
-      tr.drill-row:hover td {
-        background: var(--_te-bg-hover);
-      }
-
-      tr.drill-row:focus-visible {
-        outline: 2px solid var(--_te-accent);
-        outline-offset: -2px;
-      }
-
-      tr:last-child td {
-        border-bottom: none;
-      }
-
-      @media print {
-        :host,
-        .wrap {
-          display: block !important;
-          max-width: none !important;
-          height: auto !important;
-          overflow: visible !important;
-          padding: 0 !important;
-        }
-        .preset-bar,
-        .period-panel {
-          display: none !important;
-        }
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teReportsViewCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -259,8 +212,20 @@ export class TeReportsView extends LitElement {
   @property({ attribute: false })
   public budgetTarget?: BudgetReportTarget;
 
+  @property({ attribute: false })
+  public pendingFilterTarget?: PendingReportFilterTarget;
+
   @state()
   private reportKind: ReportKind = 'income-expense';
+
+  @state()
+  private activeSavedReportId: string | null = null;
+
+  @state()
+  private catalogCollapsed = false;
+
+  @state()
+  private catalogQuery = '';
 
   @state()
   private activePreset: RangePresetId = 'ytd';
@@ -283,12 +248,65 @@ export class TeReportsView extends LitElement {
   @state()
   private intervalChoice: 'auto' | ReportInterval = 'auto';
 
+  @state()
+  private activeFilter: TransactionFilterSpec = {};
+
+  @state()
+  private groupBy: TransactionReportGroupBy = 'account';
+
+  @state()
+  private detailLevel: ReportDetailLevel = 'all';
+
+  @state()
+  private chartType: ReportChartType = 'bar';
+
+  @state()
+  private showChart = true;
+
+  @state()
+  private convertCurrency = true;
+
+  @state()
+  private configDialogOpen = false;
+
+  @state()
+  private configDialogTab: 'layout' | 'filters' = 'layout';
+
+  @state()
+  private configDialogDraft?: ReportConfigDraft;
+
+  private lastPendingFilterSeq = 0;
+
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has('reconciliationTarget') && this.reconciliationTarget) {
+      this.activeSavedReportId = null;
       this.reportKind = 'reconciliation';
     }
     if (changed.has('budgetTarget') && this.budgetTarget) {
+      this.activeSavedReportId = null;
       this.reportKind = 'budget-vs-actual';
+    }
+    if (
+      changed.has('pendingFilterTarget') &&
+      this.pendingFilterTarget &&
+      this.pendingFilterTarget.seq !== this.lastPendingFilterSeq
+    ) {
+      this.lastPendingFilterSeq = this.pendingFilterTarget.seq;
+      const incoming = this.pendingFilterTarget.filter;
+      this.activeSavedReportId = null;
+      this.reportKind = 'transactions';
+      this.activeFilter = { ...incoming };
+      if (incoming.dateFrom || incoming.dateTo) {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        if (incoming.dateFrom) this.startDate = incoming.dateFrom;
+        if (incoming.dateTo) this.endDate = incoming.dateTo;
+      }
+      this.openConfigDialog('layout', {
+        name: 'Custom Transaction Report',
+        kind: 'transactions',
+        filter: this.effectiveTransactionFilter(),
+      });
     }
     if (!this.fiscalMonthInitialized && this.ledgerState) {
       this.fiscalStartMonth = readInitialFiscalMonth(this.ledgerState);
@@ -296,11 +314,15 @@ export class TeReportsView extends LitElement {
     }
     if (
       this.referenceDate &&
-      (!this.endDate ||
-        (changed.has('referenceDate') && this.activePreset === 'ytd'))
+      (!this.endDate || (changed.has('referenceDate') && this.activePreset === 'ytd'))
     ) {
       this.applyRangePreset('ytd');
     }
+  }
+
+  private get activeSavedReport(): SavedReportConfig | undefined {
+    if (!this.activeSavedReportId) return undefined;
+    return this.ledgerState?.reports?.[this.activeSavedReportId];
   }
 
   private effectiveInterval(): ReportInterval {
@@ -312,6 +334,248 @@ export class TeReportsView extends LitElement {
       this.endDate,
       this.reportKind === 'net-worth' ? 'net-worth' : 'income-expense'
     );
+  }
+
+  private effectiveTransactionFilter(): TransactionFilterSpec {
+    return {
+      ...this.activeFilter,
+      dateFrom: this.startDate || this.activeFilter.dateFrom,
+      dateTo: this.endDate || this.activeFilter.dateTo,
+    };
+  }
+
+  private hasNonDateFilters(): boolean {
+    const { dateFrom: _df, dateTo: _dt, ...rest } = this.activeFilter;
+    return !isEmptyTransactionFilter(rest);
+  }
+
+  private selectBuiltinReport(kind: ReportKind): void {
+    this.activeSavedReportId = null;
+    this.reportKind = kind;
+  }
+
+  private selectSavedReport(rep: SavedReportConfig): void {
+    this.activeSavedReportId = rep.id;
+    this.reportKind = rep.kind;
+    this.intervalChoice = rep.interval ?? 'auto';
+    this.groupBy = rep.groupBy ?? 'account';
+    this.detailLevel = rep.detailLevel ?? 'all';
+    this.chartType = rep.chartType ?? (rep.kind === 'transactions' ? 'none' : 'bar');
+    this.showChart = rep.showChart ?? rep.kind !== 'transactions';
+    this.convertCurrency = rep.convertCurrency ?? true;
+    this.activeFilter = { ...(rep.filter ?? {}) };
+    const from = rep.filter?.dateFrom ?? rep.startDate;
+    const to = rep.filter?.dateTo ?? rep.endDate;
+    if (from || to) {
+      this.activePreset = 'custom';
+      this.selectedYearStart = null;
+      if (from) this.startDate = from;
+      if (to) this.endDate = to;
+    }
+  }
+
+  private openConfigDialog(
+    tab: 'layout' | 'filters',
+    overrides?: Partial<ReportConfigDraft>,
+    forceNew = false
+  ): void {
+    const saved = forceNew ? undefined : this.activeSavedReport;
+    this.configDialogTab = tab;
+    this.configDialogDraft = {
+      id: saved?.id,
+      name:
+        overrides?.name ??
+        (saved
+          ? saved.name
+          : `${BUILTIN_LABELS[this.reportKind]}`),
+      comment: overrides?.comment ?? saved?.comment ?? '',
+      kind: overrides?.kind ?? saved?.kind ?? this.reportKind,
+      group: saved?.group,
+      favorite: overrides?.favorite ?? saved?.favorite ?? false,
+      interval: saved?.interval ?? this.effectiveInterval(),
+      groupBy: overrides?.groupBy ?? saved?.groupBy ?? this.groupBy,
+      detailLevel: saved?.detailLevel ?? this.detailLevel,
+      chartType: saved?.chartType ?? this.chartType,
+      showChart: saved?.showChart ?? this.showChart,
+      convertCurrency: saved?.convertCurrency ?? this.convertCurrency,
+      filter: overrides?.filter ?? this.effectiveTransactionFilter(),
+      kmyMeta: saved?.kmyMeta,
+    };
+    this.configDialogOpen = true;
+  }
+
+  private handleApplyConfig(draft: ReportConfigDraft): void {
+    this.reportKind = draft.kind;
+    this.groupBy = draft.groupBy;
+    this.detailLevel = draft.detailLevel;
+    this.chartType = draft.chartType;
+    this.showChart = draft.showChart;
+    this.convertCurrency = draft.convertCurrency;
+    this.intervalChoice = draft.interval;
+    this.activeFilter = { ...draft.filter };
+    if (draft.filter.dateFrom || draft.filter.dateTo) {
+      this.activePreset = 'custom';
+      this.selectedYearStart = null;
+      if (draft.filter.dateFrom) this.startDate = draft.filter.dateFrom;
+      if (draft.filter.dateTo) this.endDate = draft.filter.dateTo;
+    }
+  }
+
+  private handleSaveConfig(draft: ReportConfigDraft, saveAsNew: boolean): void {
+    this.handleApplyConfig(draft);
+    const id = saveAsNew ? undefined : draft.id;
+    const outcome = emitLedgerCommand(this, {
+      type: 'upsert-report',
+      report: {
+        ...(id ? { id } : {}),
+        name: draft.name,
+        kind: draft.kind,
+        group: draft.group,
+        favorite: draft.favorite,
+        interval: draft.interval,
+        startDate: draft.filter.dateFrom,
+        endDate: draft.filter.dateTo,
+        comment: draft.comment,
+        groupBy: draft.kind === 'transactions' ? draft.groupBy : undefined,
+        detailLevel: draft.detailLevel,
+        chartType: draft.chartType,
+        showChart: draft.showChart,
+        convertCurrency: draft.convertCurrency,
+        filter: isEmptyTransactionFilter(draft.filter) ? undefined : draft.filter,
+        ...(id && draft.kmyMeta ? { kmyMeta: draft.kmyMeta } : {}),
+      },
+    });
+    if (outcome?.ok) {
+      const createdId = outcome.result?.createdIds.reportId ?? id;
+      if (createdId) {
+        this.activeSavedReportId = createdId;
+      }
+    }
+  }
+
+  private toggleFavoriteCurrent(): void {
+    const saved = this.activeSavedReport;
+    if (saved) {
+      emitLedgerCommand(this, {
+        type: 'upsert-report',
+        report: {
+          ...saved,
+          favorite: !saved.favorite,
+        },
+      });
+    } else {
+      this.openConfigDialog('layout', { favorite: true }, true);
+    }
+  }
+
+  private deleteSavedReport(rep: SavedReportConfig): void {
+    if (this.activeSavedReportId === rep.id) {
+      this.activeSavedReportId = null;
+    }
+    emitLedgerCommand(this, {
+      type: 'delete-report',
+      reportId: rep.id,
+    });
+  }
+
+  private handleExportCsv(): void {
+    const slug = (this.activeSavedReport?.name ?? BUILTIN_LABELS[this.reportKind])
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+    const filename = `${slug || 'report'}-${this.endDate || 'export'}.csv`;
+
+    if (this.reportKind === 'transactions') {
+      const el = this.renderRoot.querySelector<TeTransactionReport>('te-transaction-report');
+      if (el) {
+        downloadTextFile(filename, el.buildCsv());
+        return;
+      }
+    }
+
+    const lines: string[] = [];
+    const f = this.hasNonDateFilters() ? this.activeFilter : undefined;
+    if (this.reportKind === 'income-expense') {
+      lines.push('Period,Start,End,Income,Expenses,Net Savings');
+      for (const r of computeIncomeExpenseByPeriod(
+        this.ledgerState,
+        this.startDate,
+        this.endDate,
+        this.effectiveInterval(),
+        this.fiscalStartMonth,
+        f
+      )) {
+        lines.push(
+          [
+            escapeCsvCell(r.label),
+            r.startDate,
+            r.endDate,
+            formatDecimal(r.income, 2),
+            formatDecimal(r.expense, 2),
+            formatDecimal(r.netSavings, 2),
+          ].join(',')
+        );
+      }
+    } else if (this.reportKind === 'net-worth') {
+      lines.push('Period,As Of,Assets,Liabilities,Net Worth');
+      for (const p of computeNetWorthTimeline(
+        this.ledgerState,
+        this.startDate,
+        this.endDate,
+        this.effectiveInterval(),
+        this.fiscalStartMonth,
+        f
+      )) {
+        lines.push(
+          [
+            escapeCsvCell(p.label),
+            p.asOfDate,
+            formatDecimal(p.assets, 2),
+            formatDecimal(p.liabilities, 2),
+            formatDecimal(p.netWorth, 2),
+          ].join(',')
+        );
+      }
+    } else if (this.reportKind === 'category-breakdown') {
+      lines.push('Category,Type,Transactions,Total');
+      for (const r of computeCategoryBreakdown(
+        this.ledgerState,
+        this.startDate,
+        this.endDate,
+        f
+      ).rows) {
+        lines.push(
+          [
+            escapeCsvCell(r.categoryPath),
+            r.group,
+            String(r.transactionCount),
+            formatDecimal(r.total, 2),
+          ].join(',')
+        );
+      }
+    } else if (this.reportKind === 'payee-summary') {
+      lines.push('Payee,Transactions,Net');
+      for (const r of computePayeeSummary(this.ledgerState, this.startDate, this.endDate, f)) {
+        lines.push(
+          [escapeCsvCell(r.name), String(r.transactionCount), formatDecimal(r.netOutflow, 2)].join(
+            ','
+          )
+        );
+      }
+    } else if (this.reportKind === 'tag-summary') {
+      lines.push('Tag,Transactions,Net');
+      for (const r of computeTagSummary(this.ledgerState, this.startDate, this.endDate, f)) {
+        lines.push(
+          [escapeCsvCell(r.name), String(r.transactionCount), formatDecimal(r.netOutflow, 2)].join(
+            ','
+          )
+        );
+      }
+    }
+
+    if (lines.length > 0) {
+      downloadTextFile(filename, `${lines.join('\n')}\n`);
+    }
   }
 
   private getAvailableYearStarts(): number[] {
@@ -335,7 +599,6 @@ export class TeReportsView extends LitElement {
     const mStr = String(this.fiscalStartMonth).padStart(2, '0');
     const fyStart = `${String(startYear).padStart(4, '0')}-${mStr}-01`;
     const fyFullEnd = endOfMonthIso(addMonthsIso(fyStart, 11, 1));
-    // Clip the in-progress current year at referenceDate so future empty months don't dilute Net Worth / YTD charts
     const clippedEnd =
       compareIsoDates(fyStart, this.referenceDate) <= 0 &&
       compareIsoDates(this.referenceDate, fyFullEnd) < 0
@@ -349,13 +612,14 @@ export class TeReportsView extends LitElement {
   }
 
   private stepYear(delta: -1 | 1): void {
-    const years = this.getAvailableYearStarts(); // descending: [2026, 2025, ...]
+    const years = this.getAvailableYearStarts();
     if (years.length === 0) return;
 
     const currentRefStart =
       this.selectedYearStart ??
-      parseIsoDateParts(fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth))
-        ?.year ??
+      parseIsoDateParts(
+        fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth)
+      )?.year ??
       years[0];
 
     const targetYear = currentRefStart + delta;
@@ -443,26 +707,127 @@ export class TeReportsView extends LitElement {
       fiscalStartMonth: this.fiscalStartMonth,
       baseCcy,
       baseSpec: currencySpecForCommodity(this.ledgerState, baseCcy),
+      filter: this.hasNonDateFilters() ? this.activeFilter : undefined,
       onDrilldown: (filter) => this.emitDrilldown(filter),
     };
+  }
+
+  private renderCatalogSidebar() {
+    const q = this.catalogQuery.trim().toLowerCase();
+    const savedReports = Object.values(this.ledgerState.reports ?? {})
+      .filter((r) => !q || r.name.toLowerCase().includes(q) || (r.comment ?? '').toLowerCase().includes(q))
+      .sort((a, b) => {
+        if (Boolean(a.favorite) !== Boolean(b.favorite)) return a.favorite ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      });
+
+    return html`
+      <aside
+        class="catalog ${this.catalogCollapsed ? 'collapsed' : ''}"
+        aria-label="Reports catalog"
+        data-testid="reports-catalog"
+      >
+        <div class="catalog-head">
+          <input
+            type="search"
+            class="te-input"
+            data-testid="reports-catalog-search"
+            aria-label="Search reports"
+            placeholder="Search reports…"
+            .value=${this.catalogQuery}
+            @input=${(e: Event) => {
+              this.catalogQuery = (e.currentTarget as HTMLInputElement).value;
+            }}
+          />
+        </div>
+        <div class="catalog-scroll">
+          <div>
+            <div class="cat-group-title">★ Favorites &amp; Saved</div>
+            <div class="cat-list">
+              ${savedReports.length === 0
+                ? html`<div class="cat-empty">
+                    No saved reports yet. Click <strong>Save As…</strong> on any report to pin it
+                    here.
+                  </div>`
+                : savedReports.map(
+                    (rep) => html`
+                      <div class="cat-item-row">
+                        <button
+                          type="button"
+                          class="cat-item ${this.activeSavedReportId === rep.id ? 'active' : ''}"
+                          data-testid="saved-report-${rep.id}"
+                          title=${rep.comment || rep.name}
+                          @click=${() => this.selectSavedReport(rep)}
+                        >
+                          <span class="cat-item-label">
+                            ${rep.favorite ? '★ ' : ''}${rep.name}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          class="cat-del-btn"
+                          title="Delete saved report"
+                          aria-label="Delete ${rep.name}"
+                          @click=${() => this.deleteSavedReport(rep)}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    `
+                  )}
+            </div>
+          </div>
+
+          ${CATALOG_GROUPS.map((grp) => {
+            const visibleItems = grp.items.filter(
+              (item) =>
+                !q ||
+                item.label.toLowerCase().includes(q) ||
+                grp.title.toLowerCase().includes(q)
+            );
+            if (visibleItems.length === 0) return nothing;
+            return html`
+              <div>
+                <div class="cat-group-title">${grp.title}</div>
+                <div class="cat-list">
+                  ${visibleItems.map(
+                    (item) => html`
+                      <button
+                        type="button"
+                        class="cat-item ${!this.activeSavedReportId && this.reportKind === item.id
+                          ? 'active'
+                          : ''}"
+                        data-testid="report-tab-${item.id}"
+                        @click=${() => this.selectBuiltinReport(item.id)}
+                      >
+                        <span class="cat-item-label">${item.label}</span>
+                      </button>
+                    `
+                  )}
+                </div>
+              </div>
+            `;
+          })}
+        </div>
+      </aside>
+    `;
   }
 
   protected render() {
     if (!this.ledgerState) return nothing;
     const baseCcy = this.ledgerState.fileMeta.baseCurrencyId;
-    const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
-
-    const presets: ReadonlyArray<{ id: ReportKind; label: string }> = [
-      { id: 'income-expense', label: 'Income & Expenses' },
-      { id: 'net-worth', label: 'Net Worth Over Time' },
-      { id: 'category-breakdown', label: 'Category Breakdown' },
-      { id: 'payee-summary', label: 'Transactions by Payee' },
-      { id: 'tag-summary', label: 'Transactions by Tag' },
-      { id: 'investment-worth', label: 'Investment Performance' },
-      { id: 'capital-gains', label: 'Capital Gains' },
-      { id: 'budget-vs-actual', label: 'Budget vs. Actual' },
-      { id: 'reconciliation', label: 'Reconciliations' },
-    ];
+    const saved = this.activeSavedReport;
+    const headerTitle = saved ? saved.name : BUILTIN_LABELS[this.reportKind];
+    const headerSubtitle = saved?.comment ?? '';
+    const isFav = Boolean(saved?.favorite);
+    const hasFilters = this.hasNonDateFilters();
+    const canExportCsv =
+      this.reportKind === 'transactions' ||
+      this.reportKind === 'income-expense' ||
+      this.reportKind === 'net-worth' ||
+      this.reportKind === 'category-breakdown' ||
+      this.reportKind === 'payee-summary' ||
+      this.reportKind === 'tag-summary';
 
     const rangePresets: ReadonlyArray<{
       id: Exclude<RangePresetId, 'year' | 'custom'>;
@@ -497,253 +862,369 @@ export class TeReportsView extends LitElement {
       this.reportKind === 'income-expense' || this.reportKind === 'net-worth';
 
     return html`
-      <div class="wrap" data-doc-region="reports-workspace">
-        <div class="preset-bar">
-          <div class="preset-tabs">
-            ${presets.map(
-              (p) => html`
+      <div class="hub-shell" data-doc-region="reports-workspace">
+        ${this.renderCatalogSidebar()}
+
+        <div class="canvas">
+          <div class="wrap">
+            <header class="report-header" data-testid="report-header">
+              <div class="report-title-group">
                 <button
                   type="button"
-                  class="te-btn te-btn-sm ${this.reportKind === p.id ? 'te-btn-primary' : ''}"
-                  data-testid="report-tab-${p.id}"
+                  class="te-btn te-btn-sm catalog-toggle-btn"
+                  title=${this.catalogCollapsed ? 'Show reports catalog' : 'Hide reports catalog'}
+                  aria-label="Toggle reports catalog"
                   @click=${() => {
-                    this.reportKind = p.id;
+                    this.catalogCollapsed = !this.catalogCollapsed;
                   }}
                 >
-                  ${p.label}
+                  ☰
                 </button>
-              `
-            )}
-          </div>
-        </div>
+                <div class="report-title-text">
+                  <h2 data-testid="report-active-title">${headerTitle}</h2>
+                  ${headerSubtitle
+                    ? html`<span class="report-subtitle">${headerSubtitle}</span>`
+                    : nothing}
+                </div>
+                ${hasFilters
+                  ? html`
+                      <span class="filter-pill" data-testid="report-active-filter-pill">
+                        Filtered
+                        <button
+                          type="button"
+                          title="Clear report filters"
+                          aria-label="Clear report filters"
+                          @click=${() => {
+                            this.activeFilter = {};
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    `
+                  : nothing}
+              </div>
 
-        ${this.reportKind !== 'reconciliation' && this.reportKind !== 'budget-vs-actual'
-          ? html`
-        <div class="period-panel">
-          <div class="period-row">
-            <div class="quick-pills" role="group" aria-label="Quick date range presets">
-              ${rangePresets.map(
-                (rp) => html`
-                  <button
-                    type="button"
-                    class="te-btn te-btn-sm ${this.activePreset === rp.id
-                      ? 'te-btn-primary'
-                      : ''}"
-                    data-testid="report-range-${rp.id}"
-                    @click=${() => this.applyRangePreset(rp.id)}
-                  >
-                    ${rp.label}
-                  </button>
-                `
-              )}
-            </div>
-
-            <div class="year-stepper">
-              <button
-                type="button"
-                class="te-btn te-btn-sm"
-                data-testid="report-prev-year-btn"
-                aria-label="Previous year"
-                title="Previous year"
-                ?disabled=${currentEffectiveYear <= minYear && this.activePreset === 'year'}
-                @click=${() => this.stepYear(-1)}
-              >
-                ‹
-              </button>
-              <select
-                class="te-select"
-                aria-label="Select specific year or fiscal year"
-                data-testid="report-year-select"
-                .value=${this.activePreset === 'year' && this.selectedYearStart !== null
-                  ? String(this.selectedYearStart)
-                  : ''}
-                @change=${(e: Event) => {
-                  const val = Number((e.currentTarget as HTMLSelectElement).value);
-                  if (Number.isInteger(val) && val > 0) {
-                    this.applyFiscalOrCalendarYear(val);
-                  }
-                }}
-              >
-                <option
-                  value=""
-                  ?selected=${this.activePreset !== 'year' || this.selectedYearStart === null}
+              <div class="report-actions">
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm"
+                  data-testid="report-favorite-btn"
+                  title=${isFav ? 'Unpin favorite' : 'Pin to Favorites & Saved'}
+                  @click=${() => this.toggleFavoriteCurrent()}
                 >
-                  ${this.fiscalStartMonth === 1 ? 'Pick Year…' : 'Pick Fiscal Year…'}
-                </option>
-                ${availableYears.map(
-                  (y) =>
-                    html`<option
-                      value=${String(y)}
-                      ?selected=${this.activePreset === 'year' &&
-                      this.selectedYearStart === y}
+                  ${isFav ? '★ Favorited' : '☆ Favorite'}
+                </button>
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm"
+                  data-testid="report-configure-btn"
+                  @click=${() => this.openConfigDialog('filters')}
+                >
+                  Configure…
+                </button>
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm"
+                  data-testid="report-save-as-btn"
+                  @click=${() => this.openConfigDialog('layout', undefined, true)}
+                >
+                  Save As…
+                </button>
+                ${canExportCsv
+                  ? html`<button
+                      type="button"
+                      class="te-btn te-btn-sm"
+                      data-testid="report-export-csv-btn"
+                      @click=${() => this.handleExportCsv()}
                     >
-                      ${this.formatYearOptionLabel(y)}
-                    </option>`
-                )}
-              </select>
-              <button
-                type="button"
-                class="te-btn te-btn-sm"
-                data-testid="report-next-year-btn"
-                aria-label="Next year"
-                title="Next year"
-                ?disabled=${currentEffectiveYear >= maxYear && this.activePreset === 'year'}
-                @click=${() => this.stepYear(1)}
-              >
-                ›
-              </button>
-
-              <span class="divider" aria-hidden="true"></span>
-
-              <label style="display:inline-flex;align-items:center;gap:4px;color:var(--_te-text-muted)">
-                Year Starts:
-                <select
-                  class="te-select"
-                  aria-label="Fiscal year start month"
-                  data-testid="report-fy-month-select"
-                  .value=${String(this.fiscalStartMonth)}
-                  @change=${(e: Event) => {
-                    const nextMonth = Number((e.currentTarget as HTMLSelectElement).value) || 1;
-                    this.fiscalStartMonth = nextMonth;
-                    try {
-                      localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(nextMonth));
-                    } catch {
-                      // Ignore storage write errors
-                    }
-                    if (this.activePreset === 'year' && this.selectedYearStart !== null) {
-                      this.applyFiscalOrCalendarYear(this.selectedYearStart);
-                    } else if (
-                      this.activePreset === 'ytd' ||
-                      this.activePreset === 'this-quarter'
-                    ) {
-                      this.applyRangePreset(this.activePreset);
-                    }
-                  }}
+                      CSV
+                    </button>`
+                  : nothing}
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm"
+                  data-testid="report-print-btn"
+                  @click=${() => window.print()}
                 >
-                  ${MONTH_SHORT_NAMES.map(
-                    (name, idx) =>
-                      html`<option
-                        value=${String(idx + 1)}
-                        ?selected=${this.fiscalStartMonth === idx + 1}
-                      >
-                        ${idx === 0 ? 'Jan (Calendar)' : `${name} (Fiscal)`}
-                      </option>`
-                  )}
-                </select>
-              </label>
-            </div>
-          </div>
+                  Print / PDF
+                </button>
+              </div>
+            </header>
 
-          <div class="period-row">
-            <div class="custom-dates">
-              <label>
-                From:
-                <input
-                  type="date"
-                  class="te-input"
-                  .value=${this.startDate}
-                  @input=${(e: Event) => {
-                    this.activePreset = 'custom';
-                    this.selectedYearStart = null;
-                    this.startDate = (e.currentTarget as HTMLInputElement).value;
-                  }}
-                />
-              </label>
-              <label>
-                To:
-                <input
-                  type="date"
-                  class="te-input"
-                  .value=${this.endDate}
-                  @input=${(e: Event) => {
-                    this.activePreset = 'custom';
-                    this.selectedYearStart = null;
-                    this.endDate = (e.currentTarget as HTMLInputElement).value;
-                  }}
-                />
-              </label>
-            </div>
+            ${this.reportKind !== 'reconciliation' && this.reportKind !== 'budget-vs-actual'
+              ? html`
+                  <div class="period-panel">
+                    <div class="period-row">
+                      <div class="quick-pills" role="group" aria-label="Quick date range presets">
+                        ${rangePresets.map(
+                          (rp) => html`
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm ${this.activePreset === rp.id
+                                ? 'te-btn-primary'
+                                : ''}"
+                              data-testid="report-range-${rp.id}"
+                              @click=${() => this.applyRangePreset(rp.id)}
+                            >
+                              ${rp.label}
+                            </button>
+                          `
+                        )}
+                      </div>
 
-            ${showsPeriodInterval
-              ? html`<label
-                  style="display:inline-flex;align-items:center;gap:5px;color:var(--_te-text-muted)"
-                >
-                  Interval:
-                  <select
-                    class="te-select"
-                    aria-label="Report bucketing interval"
-                    data-testid="report-interval-select"
-                    .value=${this.intervalChoice}
-                    @change=${(e: Event) => {
-                      this.intervalChoice = (e.currentTarget as HTMLSelectElement).value as
-                        | 'auto'
-                        | ReportInterval;
-                    }}
-                  >
-                    <option value="auto" ?selected=${this.intervalChoice === 'auto'}>
-                      Auto (${resolvedIntervalName})
-                    </option>
-                    <option value="month" ?selected=${this.intervalChoice === 'month'}>
-                      Monthly
-                    </option>
-                    <option value="quarter" ?selected=${this.intervalChoice === 'quarter'}>
-                      Quarterly
-                    </option>
-                    <option value="year" ?selected=${this.intervalChoice === 'year'}>
-                      Yearly
-                    </option>
-                  </select>
-                </label>`
+                      <div class="year-stepper">
+                        <button
+                          type="button"
+                          class="te-btn te-btn-sm"
+                          data-testid="report-prev-year-btn"
+                          aria-label="Previous year"
+                          title="Previous year"
+                          ?disabled=${currentEffectiveYear <= minYear &&
+                          this.activePreset === 'year'}
+                          @click=${() => this.stepYear(-1)}
+                        >
+                          ‹
+                        </button>
+                        <select
+                          class="te-select"
+                          aria-label="Select specific year or fiscal year"
+                          data-testid="report-year-select"
+                          .value=${this.activePreset === 'year' && this.selectedYearStart !== null
+                            ? String(this.selectedYearStart)
+                            : ''}
+                          @change=${(e: Event) => {
+                            const val = Number((e.currentTarget as HTMLSelectElement).value);
+                            if (Number.isInteger(val) && val > 0) {
+                              this.applyFiscalOrCalendarYear(val);
+                            }
+                          }}
+                        >
+                          <option
+                            value=""
+                            ?selected=${this.activePreset !== 'year' ||
+                            this.selectedYearStart === null}
+                          >
+                            ${this.fiscalStartMonth === 1 ? 'Pick Year…' : 'Pick Fiscal Year…'}
+                          </option>
+                          ${availableYears.map(
+                            (y) =>
+                              html`<option
+                                value=${String(y)}
+                                ?selected=${this.activePreset === 'year' &&
+                                this.selectedYearStart === y}
+                              >
+                                ${this.formatYearOptionLabel(y)}
+                              </option>`
+                          )}
+                        </select>
+                        <button
+                          type="button"
+                          class="te-btn te-btn-sm"
+                          data-testid="report-next-year-btn"
+                          aria-label="Next year"
+                          title="Next year"
+                          ?disabled=${currentEffectiveYear >= maxYear &&
+                          this.activePreset === 'year'}
+                          @click=${() => this.stepYear(1)}
+                        >
+                          ›
+                        </button>
+
+                        <span class="divider" aria-hidden="true"></span>
+
+                        <label
+                          style="display:inline-flex;align-items:center;gap:4px;color:var(--_te-text-muted)"
+                        >
+                          Year Starts:
+                          <select
+                            class="te-select"
+                            aria-label="Fiscal year start month"
+                            data-testid="report-fy-month-select"
+                            .value=${String(this.fiscalStartMonth)}
+                            @change=${(e: Event) => {
+                              const nextMonth =
+                                Number((e.currentTarget as HTMLSelectElement).value) || 1;
+                              this.fiscalStartMonth = nextMonth;
+                              try {
+                                localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(nextMonth));
+                              } catch {
+                                // Ignore storage write errors
+                              }
+                              if (
+                                this.activePreset === 'year' &&
+                                this.selectedYearStart !== null
+                              ) {
+                                this.applyFiscalOrCalendarYear(this.selectedYearStart);
+                              } else if (
+                                this.activePreset === 'ytd' ||
+                                this.activePreset === 'this-quarter'
+                              ) {
+                                this.applyRangePreset(this.activePreset);
+                              }
+                            }}
+                          >
+                            ${MONTH_SHORT_NAMES.map(
+                              (name, idx) =>
+                                html`<option
+                                  value=${String(idx + 1)}
+                                  ?selected=${this.fiscalStartMonth === idx + 1}
+                                >
+                                  ${idx === 0 ? 'Jan (Calendar)' : `${name} (Fiscal)`}
+                                </option>`
+                            )}
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+
+                    <div class="period-row">
+                      <div class="custom-dates">
+                        <label>
+                          From:
+                          <input
+                            type="date"
+                            class="te-input"
+                            .value=${this.startDate}
+                            @input=${(e: Event) => {
+                              this.activePreset = 'custom';
+                              this.selectedYearStart = null;
+                              this.startDate = (e.currentTarget as HTMLInputElement).value;
+                            }}
+                          />
+                        </label>
+                        <label>
+                          To:
+                          <input
+                            type="date"
+                            class="te-input"
+                            .value=${this.endDate}
+                            @input=${(e: Event) => {
+                              this.activePreset = 'custom';
+                              this.selectedYearStart = null;
+                              this.endDate = (e.currentTarget as HTMLInputElement).value;
+                            }}
+                          />
+                        </label>
+                      </div>
+
+                      ${showsPeriodInterval
+                        ? html`<label
+                            style="display:inline-flex;align-items:center;gap:5px;color:var(--_te-text-muted)"
+                          >
+                            Interval:
+                            <select
+                              class="te-select"
+                              aria-label="Report bucketing interval"
+                              data-testid="report-interval-select"
+                              .value=${this.intervalChoice}
+                              @change=${(e: Event) => {
+                                this.intervalChoice = (e.currentTarget as HTMLSelectElement)
+                                  .value as 'auto' | ReportInterval;
+                              }}
+                            >
+                              <option value="auto" ?selected=${this.intervalChoice === 'auto'}>
+                                Auto (${resolvedIntervalName})
+                              </option>
+                              <option value="month" ?selected=${this.intervalChoice === 'month'}>
+                                Monthly
+                              </option>
+                              <option
+                                value="quarter"
+                                ?selected=${this.intervalChoice === 'quarter'}
+                              >
+                                Quarterly
+                              </option>
+                              <option value="year" ?selected=${this.intervalChoice === 'year'}>
+                                Yearly
+                              </option>
+                            </select>
+                          </label>`
+                        : nothing}
+                    </div>
+                  </div>
+                `
               : nothing}
+
+            ${this.reportKind === 'transactions'
+              ? html`
+                  <te-transaction-report
+                    .ledgerState=${this.ledgerState}
+                    .filter=${this.effectiveTransactionFilter()}
+                    .groupBy=${this.groupBy}
+                    .detailLevel=${this.detailLevel}
+                    @group-by-change=${(
+                      e: CustomEvent<{ groupBy: TransactionReportGroupBy }>
+                    ) => {
+                      this.groupBy = e.detail.groupBy;
+                    }}
+                  ></te-transaction-report>
+                `
+              : this.reportKind === 'reconciliation'
+                ? html`
+                    <te-reconciliation-report
+                      .ledgerState=${this.ledgerState}
+                      .initialAccountId=${this.reconciliationTarget?.accountId ?? ''}
+                      .initialStatementDate=${this.reconciliationTarget?.statementDate ?? ''}
+                      .targetSeq=${this.reconciliationTarget?.seq ?? 0}
+                    ></te-reconciliation-report>
+                  `
+                : this.reportKind === 'budget-vs-actual'
+                  ? html`
+                      <te-budget-vs-actual-report
+                        .ledgerState=${this.ledgerState}
+                        .referenceDate=${this.referenceDate}
+                        .initialBudgetId=${this.budgetTarget?.budgetId ?? ''}
+                        .targetSeq=${this.budgetTarget?.seq ?? 0}
+                      ></te-budget-vs-actual-report>
+                    `
+                  : this.reportKind === 'capital-gains'
+                    ? html`
+                        <te-capital-gains-report
+                          .ledgerState=${this.ledgerState}
+                          startDate=${this.startDate}
+                          endDate=${this.endDate}
+                        ></te-capital-gains-report>
+                      `
+                    : (() => {
+                        const ctx = this.buildPanelContext(baseCcy);
+                        switch (this.reportKind) {
+                          case 'income-expense':
+                            return renderIncomeExpensePanel(ctx);
+                          case 'net-worth':
+                            return renderNetWorthPanel(ctx);
+                          case 'category-breakdown':
+                            return renderCategoriesPanel(ctx);
+                          case 'payee-summary':
+                            return renderPayeeSummaryPanel(ctx);
+                          case 'tag-summary':
+                            return renderTagSummaryPanel(ctx);
+                          default:
+                            return renderInvestmentReportPanel(ctx);
+                        }
+                      })()}
           </div>
         </div>
-          `
-          : nothing}
-
-        ${this.reportKind === 'reconciliation'
-          ? html`
-              <te-reconciliation-report
-                .ledgerState=${this.ledgerState}
-                .initialAccountId=${this.reconciliationTarget?.accountId ?? ''}
-                .initialStatementDate=${this.reconciliationTarget?.statementDate ?? ''}
-                .targetSeq=${this.reconciliationTarget?.seq ?? 0}
-              ></te-reconciliation-report>
-            `
-          : this.reportKind === 'budget-vs-actual'
-            ? html`
-                <te-budget-vs-actual-report
-                  .ledgerState=${this.ledgerState}
-                  .referenceDate=${this.referenceDate}
-                  .initialBudgetId=${this.budgetTarget?.budgetId ?? ''}
-                  .targetSeq=${this.budgetTarget?.seq ?? 0}
-                ></te-budget-vs-actual-report>
-              `
-            : this.reportKind === 'capital-gains'
-            ? html`
-                <te-capital-gains-report
-                  .ledgerState=${this.ledgerState}
-                  startDate=${this.startDate}
-                  endDate=${this.endDate}
-                ></te-capital-gains-report>
-              `
-            : (() => {
-              const ctx = this.buildPanelContext(baseCcy);
-              switch (this.reportKind) {
-                case 'income-expense':
-                  return renderIncomeExpensePanel(ctx);
-                case 'net-worth':
-                  return renderNetWorthPanel(ctx);
-                case 'category-breakdown':
-                  return renderCategoriesPanel(ctx);
-                case 'payee-summary':
-                  return renderPayeeSummaryPanel(ctx);
-                case 'tag-summary':
-                  return renderTagSummaryPanel(ctx);
-                default:
-                  return renderInvestmentReportPanel(ctx);
-              }
-            })()}
       </div>
+
+      <te-report-config-dialog
+        .open=${this.configDialogOpen}
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+        .initialDraft=${this.configDialogDraft}
+        .initialTab=${this.configDialogTab}
+        @close-report-config=${() => {
+          this.configDialogOpen = false;
+        }}
+        @apply-report-config=${(e: CustomEvent<{ draft: ReportConfigDraft }>) => {
+          this.handleApplyConfig(e.detail.draft);
+        }}
+        @save-report-config=${(
+          e: CustomEvent<{ draft: ReportConfigDraft; saveAsNew: boolean }>
+        ) => {
+          this.handleSaveConfig(e.detail.draft, e.detail.saveAsNew);
+        }}
+      ></te-report-config-dialog>
     `;
   }
 }

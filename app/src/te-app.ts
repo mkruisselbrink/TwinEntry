@@ -823,9 +823,19 @@ export class TeApp extends LitElement {
             .referenceDate=${this.referenceDate}
             .reconciliationTarget=${this.reconciliationReportTarget}
             .budgetTarget=${this.budgetReportTarget}
+            .pendingFilterTarget=${this.pendingReportFilter}
             @report-drilldown=${(e: CustomEvent<LedgerFilterSpec>) => {
               this.drilldownFilter = e.detail;
               this.navigateTo('ledgers', this.prefs.activeAccountId, false);
+            }}
+            @jump-to-transaction=${(
+              e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>
+            ) => {
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId
+              );
             }}
             @open-account-ledger=${(
               e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>

@@ -23,6 +23,7 @@ import {
   type IsoDate,
   type LedgerState,
   type ReportInterval,
+  type TransactionFilterSpec,
 } from '@twinentry/core';
 import { html, type TemplateResult } from 'lit';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
@@ -35,6 +36,7 @@ export interface ReportPanelContext {
   readonly fiscalStartMonth: number;
   readonly baseCcy: string;
   readonly baseSpec: CurrencyFormatSpec;
+  readonly filter?: TransactionFilterSpec;
   readonly onDrilldown: (filter: LedgerFilterSpec) => void;
 }
 
@@ -55,7 +57,8 @@ export function renderIncomeExpensePanel(ctx: ReportPanelContext): TemplateResul
     ctx.startDate,
     ctx.endDate,
     ctx.interval,
-    ctx.fiscalStartMonth
+    ctx.fiscalStartMonth,
+    ctx.filter
   );
 
   const chartData: ChartDatum[] = rows.map((r) => ({
@@ -133,7 +136,8 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
     ctx.startDate,
     ctx.endDate,
     ctx.interval,
-    ctx.fiscalStartMonth
+    ctx.fiscalStartMonth,
+    ctx.filter
   );
 
   const chartData: ChartDatum[] = points.map((p) => ({
@@ -196,7 +200,8 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
   const breakdown = computeCategoryBreakdown(
     ctx.ledgerState,
     ctx.startDate,
-    ctx.endDate
+    ctx.endDate,
+    ctx.filter
   );
   const expenseRows = breakdown.rows.filter((r) => r.group === 'expense');
 
@@ -263,7 +268,7 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
 }
 
 export function renderPayeeSummaryPanel(ctx: ReportPanelContext): TemplateResult {
-  const rows = computePayeeSummary(ctx.ledgerState, ctx.startDate, ctx.endDate);
+  const rows = computePayeeSummary(ctx.ledgerState, ctx.startDate, ctx.endDate, ctx.filter);
   return html`
     <div class="card">
       <table>
@@ -302,7 +307,7 @@ export function renderPayeeSummaryPanel(ctx: ReportPanelContext): TemplateResult
 }
 
 export function renderTagSummaryPanel(ctx: ReportPanelContext): TemplateResult {
-  const rows = computeTagSummary(ctx.ledgerState, ctx.startDate, ctx.endDate);
+  const rows = computeTagSummary(ctx.ledgerState, ctx.startDate, ctx.endDate, ctx.filter);
   return html`
     <div class="card">
       <table>
