@@ -40,99 +40,27 @@ import {
 } from '@twinentry/core';
 import '@twinentry/ui';
 import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
+import {
+  LOAN_FREQUENCIES,
+  addLoanRateHistoryEntry,
+  computeRemainingLoanTermMonths,
+  formatLoanRatePercent,
+  removeLoanRateHistoryEntry,
+  resolveDefaultLoanInterestCategoryId,
+  resolveDefaultLoanPaymentAccountId,
+  validateAndBuildLoanCommand,
+  type DraftAdditionalSplit,
+} from './loan-dialog-helpers.js';
+import { teLoanDialogCss } from './te-loan-dialog.css.js';
 import './te-loan-amortization-panel.js';
-
-interface DraftAdditionalSplit {
-  accountId: string;
-  amountInput: string;
-  memo: string;
-}
-
-const LOAN_FREQUENCIES: ReadonlyArray<{ value: ScheduleFrequency; label: string }> = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'every-other-week', label: 'Bi-weekly (every 2 weeks)' },
-  { value: 'every-half-month', label: 'Semi-monthly (twice/month)' },
-  { value: 'weekly', label: 'Weekly' },
-  { value: 'every-three-months', label: 'Quarterly' },
-  { value: 'yearly', label: 'Yearly' },
-];
 
 @customElement('te-loan-dialog')
 export class TeLoanDialog extends LitElement {
-  static styles = [
-    teTokensCss,
-    teModalFormCss,
-    css`
-      .tab-bar {
-        display: flex;
-        gap: 6px;
-        border-bottom: 1px solid var(--_te-border);
-        padding-bottom: 8px;
-      }
-
-      .tab-btn {
-        padding: 5px 12px;
-        border: 1px solid var(--_te-border-strong);
-        border-radius: var(--_te-radius-sm);
-        background: var(--_te-bg-subtle);
-        color: var(--_te-text-muted);
-        font: inherit;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-      }
-
-      .tab-btn[aria-selected='true'] {
-        background: var(--_te-accent);
-        border-color: var(--_te-accent);
-        color: #fff;
-      }
-
-      .section-box {
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-sm);
-        padding: 10px 12px;
-        background: var(--_te-bg-subtle);
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .section-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 12px;
-        font-weight: 700;
-      }
-
-      .sub-row {
-        display: grid;
-        grid-template-columns: 1.4fr 0.8fr 1.2fr auto;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .rate-row {
-        display: grid;
-        grid-template-columns: 1fr 0.8fr auto;
-        gap: 8px;
-        align-items: center;
-        font-size: 12px;
-      }
-
-      .hint-note {
-        font-size: 11px;
-        color: var(--_te-text-muted);
-        line-height: 1.4;
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teModalFormCss, teLoanDialogCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -229,32 +157,11 @@ export class TeLoanDialog extends LitElement {
   }
 
   private defaultPaymentAccountId(): string {
-    if (!this.ledgerState) return '';
-    const firstPay = Object.values(this.ledgerState.accounts).find(
-      (a) =>
-        !isStandardRootAccountId(a.id) &&
-        !isCategoryAccountType(a.type) &&
-        a.type !== 'loan' &&
-        a.type !== 'asset-loan' &&
-        !a.closed
-    );
-    return firstPay?.id ?? '';
+    return resolveDefaultLoanPaymentAccountId(this.ledgerState);
   }
 
   private defaultInterestCategoryId(type: 'loan' | 'asset-loan'): string {
-    if (!this.ledgerState) return '';
-    const targetType = type === 'asset-loan' ? 'income' : 'expense';
-    const preferred = Object.values(this.ledgerState.accounts).find(
-      (a) =>
-        !isStandardRootAccountId(a.id) &&
-        a.type === targetType &&
-        a.name.toLowerCase().includes('interest') &&
-        !a.closed
-    );
-    const fallback = Object.values(this.ledgerState.accounts).find(
-      (a) => !isStandardRootAccountId(a.id) && a.type === targetType && !a.closed
-    );
-    return preferred?.id ?? fallback?.id ?? '';
+    return resolveDefaultLoanInterestCategoryId(this.ledgerState, type);
   }
 
   public openCreate(defaultType: 'loan' | 'asset-loan' = 'loan'): void {
@@ -378,16 +285,13 @@ export class TeLoanDialog extends LitElement {
   }
 
   private computeRemainingTermMonths(): number {
-    const fullTerm = Math.max(1, parseInt(this.termMonthsInput, 10) || 360);
-    if (this.mode !== 'edit' || !this.editingAccountId) return fullTerm;
-    const acct = this.ledgerState?.accounts[this.editingAccountId];
-    const sch = acct?.loan?.scheduleId
-      ? this.ledgerState.schedules[acct.loan.scheduleId]
-      : undefined;
-    const py = paymentsPerYearForFrequency(this.frequency);
-    const recordedCount = sch?.recordedDates.length ?? 0;
-    const elapsedMonths = Math.round((recordedCount * 12) / Math.max(1, py));
-    return Math.max(1, fullTerm - elapsedMonths);
+    return computeRemainingLoanTermMonths(
+      this.ledgerState,
+      this.mode,
+      this.editingAccountId,
+      this.termMonthsInput,
+      this.frequency
+    );
   }
 
   private computeCalculatedPeriodicPayment(): Rational {
@@ -410,40 +314,29 @@ export class TeLoanDialog extends LitElement {
   }
 
   private handleAddRateChange(): void {
-    const parsedRate = parseAmountExpression(this.newRateInput);
-    if (!isValidIsoDate(this.newRateDate) || !parsedRate || parsedRate.num < 0n) {
-      this.formError = 'Enter a valid effective date and non-negative interest rate %.';
+    const res = addLoanRateHistoryEntry(
+      this.rateHistory,
+      this.newRateDate,
+      this.newRateInput
+    );
+    if (!res.ok) {
+      this.formError = res.error;
       return;
     }
     this.formError = '';
-    const nextHistory: Record<IsoDate, Rational> = {
-      ...this.rateHistory,
-      [this.newRateDate]: absRational(parsedRate),
-    };
-    this.rateHistory = nextHistory;
+    this.rateHistory = res.nextHistory;
     this.interestRateType = 'variable';
-    const latestDate = Object.keys(nextHistory).sort().at(-1)!;
-    this.rateInput = formatDecimal(nextHistory[latestDate], 4).replace(
-      /(\.\d{2})0+$/,
-      '$1'
-    );
+    this.rateInput = res.latestRateDisplay;
     this.newRateInput = '';
-    // Automatically recalculate periodic payment from current unpaid principal + remaining term
     this.manualPaymentOverride = false;
     this.recomputePeriodicPayment(true);
   }
 
   private handleRemoveRateDate(dateKey: IsoDate): void {
-    const keys = Object.keys(this.rateHistory);
-    if (keys.length <= 1) return;
-    const nextHistory = { ...this.rateHistory };
-    delete nextHistory[dateKey];
-    this.rateHistory = nextHistory;
-    const latestDate = Object.keys(nextHistory).sort().at(-1)!;
-    this.rateInput = formatDecimal(nextHistory[latestDate], 4).replace(
-      /(\.\d{2})0+$/,
-      '$1'
-    );
+    const res = removeLoanRateHistoryEntry(this.rateHistory, dateKey);
+    if (!res) return;
+    this.rateHistory = res.nextHistory;
+    this.rateInput = res.latestRateDisplay;
     this.recomputePeriodicPayment(true);
   }
 
@@ -461,123 +354,37 @@ export class TeLoanDialog extends LitElement {
     ev.preventDefault();
     this.formError = '';
 
-    const name = this.loanName.trim();
-    const rate = parseAmountExpression(this.rateInput);
-    const term = parseInt(this.termMonthsInput, 10);
-    const payment = parseAmountExpression(this.periodicPaymentInput);
-    const balloon = this.finalPaymentInput.trim()
-      ? parseAmountExpression(this.finalPaymentInput)
-      : null;
-
-    if (!name) {
-      this.formError = 'Loan name is required.';
-      return;
-    }
-    if (!rate || rate.num < 0n) {
-      this.formError = 'Enter a valid non-negative annual interest rate.';
-      return;
-    }
-    if (!Number.isFinite(term) || term < 1) {
-      this.formError = 'Term must be at least 1 month.';
-      return;
-    }
-    if (!this.paymentAccountId || !this.interestCategoryId) {
-      this.formError = 'Select both a Payment Account and an Interest Category.';
-      return;
-    }
-    if (this.finalPaymentInput.trim() && (!balloon || balloon.num < 0n)) {
-      this.formError = 'Final balloon payment must be a valid non-negative amount.';
-      return;
-    }
-
-    const parsedAdditional = this.additionalSplits
-      .map((row) => ({
-        accountId: row.accountId,
-        amount: parseAmountExpression(row.amountInput) ?? ZERO_RATIONAL,
-        memo: row.memo.trim() || undefined,
-      }))
-      .filter((row) => row.accountId && row.amount.num > 0n);
-
-    if (this.mode === 'create') {
-      const principal = parseAmountExpression(this.principalInput);
-      if (!principal || principal.num <= 0n) {
-        this.formError = 'Enter a positive initial principal amount.';
-        return;
-      }
-      if (!isValidIsoDate(this.openingDate) || !isValidIsoDate(this.firstDueDate)) {
-        this.formError = 'Enter valid Opening and First Due dates.';
-        return;
-      }
-
-      const outcome = emitLedgerCommand(this, {
-        type: 'create-amortized-loan',
-        spec: {
-          name,
-          accountType: this.accountType,
-          institutionId: this.institutionId || null,
-          openingDate: this.openingDate,
-          principalAmount: principal,
-          annualRatePercent: rate,
-          interestRateType: this.interestRateType,
-          termMonths: term,
-          finalPayment: balloon && balloon.num > 0n ? balloon : undefined,
-          periodicPaymentOverride:
-            this.manualPaymentOverride && payment && payment.num > 0n ? payment : undefined,
-          interestCalculation: this.interestCalculation,
-          paymentFrequency: this.frequency,
-          paymentsPerYear: paymentsPerYearForFrequency(this.frequency),
-          firstDueDate: this.firstDueDate,
-          paymentAccountId: this.paymentAccountId,
-          interestCategoryId: this.interestCategoryId,
-          disbursementAccountId: this.disbursementAccountId || undefined,
-          additionalSplits: parsedAdditional,
-          borrower: this.borrower.trim() || undefined,
-        },
-      });
-      if (!outcome.ok) {
-        this.formError = outcome.error;
-        return;
-      }
-      this.open = false;
-      return;
-    }
-
-    // Edit mode
-    if (!payment || payment.num <= 0n) {
-      this.formError = 'Periodic P&I payment must be positive.';
-      return;
-    }
-    const nextHistory = { ...this.rateHistory };
-    const sortedDates = Object.keys(nextHistory).sort();
-    if (sortedDates.length === 0) {
-      nextHistory[this.openingDate || this.defaultDate] = rate;
-    } else {
-      const latest = sortedDates[sortedDates.length - 1];
-      nextHistory[latest] = rate;
-    }
-
-    const outcome = emitLedgerCommand(this, {
-      type: 'update-amortized-loan',
-      spec: {
-        accountId: this.editingAccountId,
-        name,
-        institutionId: this.institutionId || null,
-        annualRatePercent: rate,
-        interestRateType: this.interestRateType,
-        interestRateHistory: nextHistory,
-        termMonths: term,
-        periodicPayment: payment,
-        finalPayment: balloon && balloon.num > 0n ? balloon : undefined,
-        compoundingFrequency: paymentsPerYearForFrequency(this.frequency),
-        interestCalculation: this.interestCalculation,
-        interestCategoryId: this.interestCategoryId,
-        paymentAccountId: this.paymentAccountId,
-        paymentFrequency: this.frequency,
-        nextDueDate: isValidIsoDate(this.firstDueDate) ? this.firstDueDate : undefined,
-        additionalSplits: parsedAdditional,
-        borrower: this.borrower.trim() || undefined,
-      },
+    const validated = validateAndBuildLoanCommand({
+      mode: this.mode,
+      editingAccountId: this.editingAccountId,
+      accountType: this.accountType,
+      loanName: this.loanName,
+      institutionId: this.institutionId,
+      borrower: this.borrower,
+      openingDate: this.openingDate,
+      firstDueDate: this.firstDueDate,
+      defaultDate: this.defaultDate,
+      principalInput: this.principalInput,
+      rateInput: this.rateInput,
+      interestRateType: this.interestRateType,
+      rateHistory: this.rateHistory,
+      termMonthsInput: this.termMonthsInput,
+      finalPaymentInput: this.finalPaymentInput,
+      periodicPaymentInput: this.periodicPaymentInput,
+      manualPaymentOverride: this.manualPaymentOverride,
+      frequency: this.frequency,
+      interestCalculation: this.interestCalculation,
+      paymentAccountId: this.paymentAccountId,
+      interestCategoryId: this.interestCategoryId,
+      disbursementAccountId: this.disbursementAccountId,
+      additionalSplits: this.additionalSplits,
     });
+    if (!validated.ok) {
+      this.formError = validated.error;
+      return;
+    }
+
+    const outcome = emitLedgerCommand(this, validated.command);
     if (!outcome.ok) {
       this.formError = outcome.error;
       return;
