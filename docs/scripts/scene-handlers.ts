@@ -112,6 +112,12 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
 
+  't04-ledger-inline-schedule': async (_page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'ledgers', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await driver.captureScreenshot({ path: spec.outputAbsPath });
+  },
+
   't04-schedule-editor': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
     await driver.setColorScheme(spec.theme);

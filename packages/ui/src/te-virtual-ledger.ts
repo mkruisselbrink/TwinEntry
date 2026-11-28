@@ -182,6 +182,15 @@ export class TeVirtualLedger extends LitElement {
         border-color: var(--_te-positive);
       }
 
+      .rec-pill.scheduled {
+        font-style: normal;
+        line-height: 1;
+        cursor: default;
+        background: var(--_te-bg-surface);
+        color: var(--_te-text-muted);
+        border-style: dashed;
+      }
+
       .tag-chip {
         display: inline-block;
         margin-left: 4px;
@@ -290,12 +299,17 @@ export class TeVirtualLedger extends LitElement {
       }
 
       .sched-pill {
-        display: inline-block;
-        padding: 0 5px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 18px;
+        line-height: 1;
+        padding: 0 6px;
         border-radius: 999px;
         font-style: normal;
         font-size: 10px;
         font-weight: 700;
+        vertical-align: middle;
         border: 1px solid var(--_te-border-strong);
         background: var(--_te-bg-surface);
         color: var(--_te-text-muted);
@@ -317,18 +331,27 @@ export class TeVirtualLedger extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 4px;
+        height: 22px;
+        line-height: 1;
+        vertical-align: middle;
         font-style: normal;
       }
 
       .sched-act-btn {
-        padding: 1px 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 21px;
+        line-height: 1;
+        padding: 0 7px;
         border-radius: 4px;
         border: 1px solid var(--_te-border-strong);
         background: var(--_te-bg-surface);
         color: var(--_te-text);
-        font: inherit;
-        font-size: 10.5px;
+        font-family: inherit;
+        font-size: 11px;
         font-weight: 600;
+        white-space: nowrap;
         cursor: pointer;
       }
 
@@ -872,7 +895,10 @@ export class TeVirtualLedger extends LitElement {
                               </span>
                             </td>
                             <td class="col-rec">
-                              <span class="sched-pill" title="Scheduled (not yet posted)">
+                              <span
+                                class="rec-pill scheduled"
+                                title="Scheduled (not yet posted)"
+                              >
                                 S
                               </span>
                             </td>

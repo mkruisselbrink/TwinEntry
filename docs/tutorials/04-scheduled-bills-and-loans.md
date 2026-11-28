@@ -33,6 +33,12 @@ theme: light
 ![Enter Variable Schedule Confirmation Dialog](./images/t04-enter-schedule.png)
 
 <!-- screenshot
+scene: t04-ledger-inline-schedule
+theme: light
+-->
+![Overdue Scheduled Transaction Inline in Account Ledger](./images/t04-ledger-inline-schedule.png)
+
+<!-- screenshot
 scene: t04-schedule-calendar
 theme: light
 -->
