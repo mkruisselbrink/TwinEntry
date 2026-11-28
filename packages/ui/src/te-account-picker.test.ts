@@ -62,5 +62,20 @@ describe('te-account-picker option building & substring filtering', () => {
     // Multi-token substring ("rec sheet") matches nested path
     const multiHits = filterAccountPickerOptions(options, 'rec sheet');
     expect(multiHits.map((o) => o.id)).toEqual([musicSub]);
+
+    // Mode filters: income-categories, expense-categories, categories-only + allowEmpty
+    const incomeOnly = buildAccountPickerOptions(state, { mode: 'income-categories' });
+    expect(incomeOnly.map((o) => o.label)).toEqual(['Salary']);
+
+    const expenseOnly = buildAccountPickerOptions(state, { mode: 'expense-categories' });
+    expect(expenseOnly.every((o) => o.label !== 'Salary' && !o.label.includes('Euro'))).toBe(true);
+
+    const catsWithEmpty = buildAccountPickerOptions(state, {
+      mode: 'categories-only',
+      allowEmpty: true,
+      emptyLabel: 'Use last transaction',
+    });
+    expect(catsWithEmpty[0]).toMatchObject({ id: '', label: 'Use last transaction' });
+    expect(catsWithEmpty.find((o) => o.id === euro)).toBeUndefined();
   });
 });

@@ -237,7 +237,10 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByRole('button', { name: 'Trade…' }).first().click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('investment-tx-modal')).toBeVisible();
-    await expect(page.getByTestId('inv-brokerage-select')).toHaveValue('A000004');
+    await expect(page.getByTestId('inv-brokerage-select')).toHaveAttribute(
+      'data-selected-id',
+      'A000004'
+    );
     await page.keyboard.press('Escape');
     await driver.waitForUiSettled();
 
@@ -301,10 +304,18 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.locator('te-ledger-pane')).toHaveCount(1);
     await expect(page.getByText('Metro City Light & Gas').first()).toBeVisible();
 
-    // Payees view shows both Account and Category links and jumps directly to the selected transaction in either ledger
+    // Payees view uses unified te-account-picker (Default Category) & te-payee-picker (Merge target),
+    // and jumps directly to the selected transaction in either ledger
     await driver.navigate('payees');
     await page.locator('tr.selectable-row', { hasText: 'Ballard Town Market' }).click();
     await driver.waitForUiSettled();
+    await expect(page.getByTestId('payee-default-category-picker')).toBeVisible();
+    await expect(page.getByTestId('payee-merge-target-picker')).toBeVisible();
+    await driver.pickAccount('payee-default-category-picker', 'A000025', 'grocer');
+    await expect(page.getByTestId('payee-default-category-picker')).toHaveAttribute(
+      'data-selected-id',
+      'A000025'
+    );
 
     const acctLink = page.locator('[data-testid^="entity-tx-acct-link-"]').first();
     const catLink = page.locator('[data-testid^="entity-tx-cat-link-"]').first();

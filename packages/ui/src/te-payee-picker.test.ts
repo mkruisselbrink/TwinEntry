@@ -26,5 +26,15 @@ describe('te-payee-picker option building & filtering', () => {
 
     const hits = filterComboboxOptions(withEmpty, 'market');
     expect(hits.map((o) => o.label)).toEqual(['Ballard Town Market']);
+
+    // excludePayeeId + custom emptyLabel (used by Payees merge picker)
+    const ballardId = withEmpty.find((o) => o.label === 'Ballard Town Market')!.id;
+    const mergeOpts = buildPayeePickerOptions(state, {
+      allowEmpty: true,
+      emptyLabel: 'Select target payee…',
+      excludePayeeId: ballardId,
+    });
+    expect(mergeOpts[0]).toMatchObject({ id: '', label: 'Select target payee…' });
+    expect(mergeOpts.find((o) => o.id === ballardId)).toBeUndefined();
   });
 });
