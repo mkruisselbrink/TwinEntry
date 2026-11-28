@@ -230,6 +230,24 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('schedule-editor-dialog')).not.toBeVisible();
 
+    // Review & Post variable schedule: adjust amount & date and propagate both to the recurring schedule
+    await page.getByTestId('sched-enter-SCH000002').first().click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('enter-schedule-dialog')).toBeVisible();
+    await expect(page.getByTestId('es-primary-account-select')).toBeVisible();
+    await expect(page.getByTestId('es-split-account-0')).toBeVisible();
+    await page.getByTestId('es-post-date-input').fill('2026-04-20');
+    await page.getByTestId('es-split-amount-0').fill('168.50');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('es-update-schedule-box')).toBeVisible();
+    await page.getByTestId('es-update-template-checkbox').check();
+    await page.getByTestId('es-update-dates-checkbox').check();
+    await page.getByTestId('es-confirm-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('enter-schedule-dialog')).not.toBeVisible();
+    await expect(page.getByText('2026-05-20').first()).toBeVisible();
+    await expect(page.getByText('-$168.50').first()).toBeVisible();
+
     // Budgets view: inspect 2026 Household Budget, edit an allocation, and jump to Budget vs. Actual report
     await driver.navigate('budgets');
     await expect(page.getByTestId('budgets-workspace')).toBeVisible();

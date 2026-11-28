@@ -125,6 +125,9 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('sched-enter-SCH000002').first().click();
     await driver.waitForUiSettled();
+    await page.getByTestId('es-post-date-input').fill('2026-04-20');
+    await page.getByTestId('es-split-amount-0').fill('168.50');
+    await driver.waitForUiSettled();
     await driver.captureScreenshot({ path: spec.outputAbsPath });
   },
 
