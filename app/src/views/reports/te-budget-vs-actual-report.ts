@@ -254,14 +254,15 @@ export class TeBudgetVsActualReport extends LitElement {
   @state() private includeUnbudgeted = true;
 
   protected willUpdate(changed: PropertyValues): void {
-    if (changed.has('targetSeq') && this.initialBudgetId && this.ledgerState?.budgets[this.initialBudgetId]) {
+    const budgetsMap = this.ledgerState?.budgets ?? {};
+    if (changed.has('targetSeq') && this.initialBudgetId && budgetsMap[this.initialBudgetId]) {
       this.selectedBudgetId = this.initialBudgetId;
     }
-    if (changed.has('ledgerState')) {
-      const budgets = Object.values(this.ledgerState.budgets);
-      if (!this.selectedBudgetId || !this.ledgerState.budgets[this.selectedBudgetId]) {
+    if (changed.has('ledgerState') && this.ledgerState) {
+      const budgets = Object.values(budgetsMap);
+      if (!this.selectedBudgetId || !budgetsMap[this.selectedBudgetId]) {
         this.selectedBudgetId =
-          (this.initialBudgetId && this.ledgerState.budgets[this.initialBudgetId]
+          (this.initialBudgetId && budgetsMap[this.initialBudgetId]
             ? this.initialBudgetId
             : budgets[0]?.id) ?? '';
       }
@@ -349,11 +350,12 @@ export class TeBudgetVsActualReport extends LitElement {
   }
 
   protected render() {
-    const budgets = Object.values(this.ledgerState.budgets).sort((a, b) =>
+    const budgetsMap = this.ledgerState.budgets ?? {};
+    const budgets = Object.values(budgetsMap).sort((a, b) =>
       b.startDate.localeCompare(a.startDate)
     );
     const activeBudget = this.selectedBudgetId
-      ? this.ledgerState.budgets[this.selectedBudgetId] ?? null
+      ? budgetsMap[this.selectedBudgetId] ?? null
       : null;
 
     if (!activeBudget) {

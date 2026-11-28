@@ -316,4 +316,43 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     );
     expect(reported?.isQuotaExceeded).toBe(true);
   });
+
+  it('migrates legacy IndexedDB snapshots missing budgets and nextCounters.budget on restore', async () => {
+    const repo = new InMemorySnapshotRepository();
+    const base = createEmptyLedgerState('USD', '2026-04-01');
+    // Simulate a snapshot saved before LedgerState.budgets and nextCounters.budget existed
+    const legacyState = JSON.parse(JSON.stringify(base)) as Record<string, unknown>;
+    delete legacyState.budgets;
+    delete (legacyState.fileMeta as { nextCounters: Record<string, unknown> }).nextCounters.budget;
+
+    await repo.put('sessions', {
+      id: 'active-working-book',
+      bookName: 'Legacy.kmy',
+      serializedState: JSON.stringify(legacyState),
+      serializedPendingCommands: '[]',
+      baseRevision: null,
+      updatedAtMs: Date.now(),
+    });
+
+    const session = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
+      repository: repo,
+      sessionKey: 'active-working-book',
+    });
+    expect(await session.restoreWorkingSnapshot()).toBe(true);
+    expect(session.state.budgets).toEqual({});
+    expect(session.state.fileMeta.nextCounters.budget).toBe(1);
+
+    // Creating a new budget after restoring a legacy snapshot succeeds cleanly
+    const res = session.dispatch({
+      type: 'upsert-budget',
+      budget: {
+        name: '2026 Budget',
+        startDate: '2026-01-01',
+        version: 2,
+        allocations: {},
+      },
+    });
+    expect(res.createdIds.budgetId).toBe('B000001');
+    expect(session.state.budgets['B000001']?.name).toBe('2026 Budget');
+  });
 });

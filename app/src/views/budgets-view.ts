@@ -236,9 +236,10 @@ export class TeBudgetsView extends LitElement {
   @state() private renameDraft = '';
 
   protected willUpdate(changed: PropertyValues): void {
-    if (changed.has('ledgerState')) {
-      const budgets = Object.values(this.ledgerState.budgets);
-      if (!this.selectedBudgetId || !this.ledgerState.budgets[this.selectedBudgetId]) {
+    if (changed.has('ledgerState') && this.ledgerState) {
+      const budgetsMap = this.ledgerState.budgets ?? {};
+      const budgets = Object.values(budgetsMap);
+      if (!this.selectedBudgetId || !budgetsMap[this.selectedBudgetId]) {
         this.selectedBudgetId = budgets[0]?.id ?? '';
       }
       if (!this.selectedAccountId || !this.ledgerState.accounts[this.selectedAccountId]) {
@@ -325,11 +326,13 @@ export class TeBudgetsView extends LitElement {
   }
 
   protected render() {
-    const budgets = Object.values(this.ledgerState.budgets).sort((a, b) =>
+    if (!this.ledgerState) return nothing;
+    const budgetsMap = this.ledgerState.budgets ?? {};
+    const budgets = Object.values(budgetsMap).sort((a, b) =>
       b.startDate.localeCompare(a.startDate)
     );
     const activeBudget = this.selectedBudgetId
-      ? this.ledgerState.budgets[this.selectedBudgetId] ?? null
+      ? budgetsMap[this.selectedBudgetId] ?? null
       : null;
     const baseId = this.ledgerState.fileMeta.baseCurrencyId;
     const spec = currencySpecForCommodity(this.ledgerState, baseId);

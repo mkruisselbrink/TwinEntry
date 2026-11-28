@@ -226,8 +226,22 @@ export function computeStateDeltaCommand(
       });
     }
   }
+  for (const [id, bud] of Object.entries(toState.budgets ?? {})) {
+    if (fromState.budgets?.[id] !== bud) {
+      actions.push({
+        type: 'upsert-budget',
+        budget: bud,
+        isInsert: !fromState.budgets?.[id],
+      });
+    }
+  }
 
-  // Delete removed reports, tags, payees, accounts (children before parents), institutions
+  // Delete removed budgets, reports, tags, payees, accounts (children before parents), institutions
+  for (const id of Object.keys(fromState.budgets ?? {})) {
+    if (!toState.budgets?.[id]) {
+      actions.push({ type: 'delete-budget', budgetId: id });
+    }
+  }
   for (const id of Object.keys(fromState.reports)) {
     if (!toState.reports[id]) {
       actions.push({ type: 'delete-report', reportId: id });
@@ -287,6 +301,54 @@ export function replayLedgerCommands(
   }
 
   return { state, appliedCount, failedCommands };
+}
+
+function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
+  const counters = raw.fileMeta?.nextCounters;
+  const needsMigration =
+    !raw.budgets ||
+    !raw.reports ||
+    !raw.schedules ||
+    !raw.tags ||
+    !raw.payees ||
+    !raw.institutions ||
+    !raw.securities ||
+    !raw.currencies ||
+    !raw.prices ||
+    !raw.transactions ||
+    !raw.accounts ||
+    typeof counters?.budget !== 'number';
+
+  if (!needsMigration) return raw;
+
+  return {
+    ...raw,
+    fileMeta: {
+      ...raw.fileMeta,
+      nextCounters: {
+        institution: counters?.institution ?? 1,
+        account: counters?.account ?? 1,
+        payee: counters?.payee ?? 1,
+        tag: counters?.tag ?? 1,
+        security: counters?.security ?? 1,
+        transaction: counters?.transaction ?? 1,
+        schedule: counters?.schedule ?? 1,
+        report: counters?.report ?? 1,
+        budget: counters?.budget ?? 1,
+      },
+    },
+    currencies: raw.currencies ?? {},
+    securities: raw.securities ?? {},
+    institutions: raw.institutions ?? {},
+    accounts: raw.accounts ?? {},
+    payees: raw.payees ?? {},
+    tags: raw.tags ?? {},
+    transactions: raw.transactions ?? {},
+    schedules: raw.schedules ?? {},
+    prices: raw.prices ?? [],
+    reports: raw.reports ?? {},
+    budgets: raw.budgets ?? {},
+  };
 }
 
 export class LedgerSessionStore {
@@ -536,7 +598,9 @@ export class LedgerSessionStore {
     );
     if (!saved) return false;
 
-    const restoredState = deserializeWithRationals<LedgerState>(saved.serializedState);
+    const restoredState = migrateRestoredLedgerState(
+      deserializeWithRationals<LedgerState>(saved.serializedState)
+    );
     const rawRestoredCommands = deserializeWithRationals<LedgerCommand[]>(
       saved.serializedPendingCommands
     );

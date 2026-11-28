@@ -78,7 +78,7 @@ export class TeNewBudgetDialog extends LitElement {
     this.startYear = parts?.year ?? 2026;
     this.startMonth = 1;
     this.budgetName = `${this.startYear} Budget`;
-    const existing = Object.values(this.ledgerState.budgets);
+    const existing = Object.values(this.ledgerState?.budgets ?? {});
     this.cloneSourceId = existing[0]?.id ?? '';
     this.initMode = 'blank';
     this.errorMessage = '';
