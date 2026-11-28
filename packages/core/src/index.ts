@@ -130,6 +130,15 @@ export {
 } from './transaction-filter.js';
 
 export {
+  getAvailableFiscalYearStarts,
+  resolveFiscalOrCalendarYearRange,
+  resolveKmyDateLock,
+  resolveReportRangePreset,
+  type ReportRangePresetId,
+  type ResolvedReportDateRange,
+} from './report-dates.js';
+
+export {
   buildAccountHierarchyRows,
   currencySpecForCommodity,
   defaultParentForAccountType,

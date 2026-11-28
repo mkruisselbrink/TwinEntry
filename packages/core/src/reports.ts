@@ -20,8 +20,11 @@ import {
 } from './calendar.js';
 import {
   accountGroupForType,
+  type Account,
   type LedgerState,
   type ReportInterval,
+  type Split,
+  type Transaction,
   type TransactionFilterSpec,
 } from './entities.js';
 import { getLedgerIndex, sliceTransactionsByDateRange } from './index-cache.js';
@@ -243,17 +246,27 @@ export interface IncomeExpenseBucketRow {
   readonly netSavings: Rational;
 }
 
-export function computeIncomeExpenseByPeriod(
+interface FilteredCategorySplitVisit {
+  readonly tx: Transaction;
+  readonly split: Split;
+  readonly account: Account;
+  readonly group: 'income' | 'expense';
+  readonly baseValue: Rational;
+}
+
+function iterateFilteredCategorySplits(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  interval: ReportInterval = 'month',
-  fiscalStartMonth: number = 1,
-  filter?: TransactionFilterSpec
-): IncomeExpenseBucketRow[] {
-  const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
+  filter: TransactionFilterSpec | undefined,
+  visit: (item: FilteredCategorySplitVisit) => void
+): void {
   const baseId = state.fileMeta.baseCurrencyId;
-  const { sortedTransactions } = getLedgerIndex(state);
+  const slice = sliceTransactionsByDateRange(
+    getLedgerIndex(state).sortedTransactions,
+    startDate,
+    endDate
+  );
   const activeFilter =
     filter && !isEmptyTransactionFilter(filter)
       ? { ...filter, dateFrom: undefined, dateTo: undefined }
@@ -268,40 +281,53 @@ export function computeIncomeExpenseByPeriod(
       ? activeFilter.accountGroups.filter((g) => g === 'income' || g === 'expense')
       : null;
 
+  for (const tx of slice) {
+    if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
+    for (const split of tx.splits) {
+      const account = state.accounts[split.accountId];
+      if (!account) continue;
+      const group = accountGroupForType(account.type);
+      if (group !== 'income' && group !== 'expense') continue;
+      if (catFilter && !catFilter.has(account.id)) continue;
+      if (catGroups && !catGroups.includes(group)) continue;
+
+      const baseValue = convertCommodityAmount(
+        state,
+        split.value,
+        tx.commodity,
+        baseId,
+        tx.postDate
+      );
+      visit({ tx, split, account, group, baseValue });
+    }
+  }
+}
+
+export function computeIncomeExpenseByPeriod(
+  state: LedgerState,
+  startDate: IsoDate,
+  endDate: IsoDate,
+  interval: ReportInterval = 'month',
+  fiscalStartMonth: number = 1,
+  filter?: TransactionFilterSpec
+): IncomeExpenseBucketRow[] {
+  const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
   return buckets.map((bucket) => {
     let income = ZERO_RATIONAL;
     let expense = ZERO_RATIONAL;
-    const slice = sliceTransactionsByDateRange(
-      sortedTransactions,
+    iterateFilteredCategorySplits(
+      state,
       bucket.startDate,
-      bucket.endDate
-    );
-
-    for (const tx of slice) {
-      if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
-      for (const sp of tx.splits) {
-        const acct = state.accounts[sp.accountId];
-        if (!acct) continue;
-        const group = accountGroupForType(acct.type);
-        if (group !== 'income' && group !== 'expense') continue;
-        if (catFilter && !catFilter.has(acct.id)) continue;
-        if (catGroups && !catGroups.includes(group)) continue;
-
-        const baseVal = convertCommodityAmount(
-          state,
-          sp.value,
-          tx.commodity,
-          baseId,
-          tx.postDate
-        );
+      bucket.endDate,
+      filter,
+      ({ group, baseValue }) => {
         if (group === 'income') {
-          income = addRational(income, negRational(baseVal));
+          income = addRational(income, negRational(baseValue));
         } else {
-          expense = addRational(expense, baseVal);
+          expense = addRational(expense, baseValue);
         }
       }
-    }
-
+    );
     return {
       label: bucket.label,
       startDate: bucket.startDate,
@@ -335,51 +361,27 @@ export function computeCategoryBreakdown(
   const baseId = state.fileMeta.baseCurrencyId;
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
-  const slice = sliceTransactionsByDateRange(
-    getLedgerIndex(state).sortedTransactions,
+  const seenByTx = new Map<string, Set<string>>();
+
+  iterateFilteredCategorySplits(
+    state,
     startDate,
-    endDate
-  );
-  const activeFilter =
-    filter && !isEmptyTransactionFilter(filter)
-      ? { ...filter, dateFrom: undefined, dateTo: undefined }
-      : null;
-  const catFilter =
-    activeFilter?.categoryIds && activeFilter.categoryIds.length > 0
-      ? new Set(activeFilter.categoryIds)
-      : null;
-  const catGroups =
-    activeFilter?.accountGroups &&
-    activeFilter.accountGroups.some((g) => g === 'income' || g === 'expense')
-      ? activeFilter.accountGroups.filter((g) => g === 'income' || g === 'expense')
-      : null;
-
-  for (const tx of slice) {
-    if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
-    const seenCat = new Set<string>();
-    for (const sp of tx.splits) {
-      const acct = state.accounts[sp.accountId];
-      if (!acct) continue;
-      const group = accountGroupForType(acct.type);
-      if (group !== 'income' && group !== 'expense') continue;
-      if (catFilter && !catFilter.has(acct.id)) continue;
-      if (catGroups && !catGroups.includes(group)) continue;
-
-      const baseVal = convertCommodityAmount(
-        state,
-        sp.value,
-        tx.commodity,
-        baseId,
-        tx.postDate
-      );
-      const displayVal = group === 'income' ? negRational(baseVal) : baseVal;
-      sums.set(acct.id, addRational(sums.get(acct.id) ?? ZERO_RATIONAL, displayVal));
-      if (!seenCat.has(acct.id)) {
-        seenCat.add(acct.id);
-        counts.set(acct.id, (counts.get(acct.id) ?? 0) + 1);
+    endDate,
+    filter,
+    ({ tx, account, group, baseValue }) => {
+      const displayVal = group === 'income' ? negRational(baseValue) : baseValue;
+      sums.set(account.id, addRational(sums.get(account.id) ?? ZERO_RATIONAL, displayVal));
+      let seen = seenByTx.get(tx.id);
+      if (!seen) {
+        seen = new Set();
+        seenByTx.set(tx.id, seen);
+      }
+      if (!seen.has(account.id)) {
+        seen.add(account.id);
+        counts.set(account.id, (counts.get(account.id) ?? 0) + 1);
       }
     }
-  }
+  );
 
   const rows: CategoryBreakdownRow[] = [];
   let totalIncome = ZERO_RATIONAL;
@@ -428,51 +430,25 @@ export function computePayeeSummary(
   endDate: IsoDate,
   filter?: TransactionFilterSpec
 ): EntitySummaryRow[] {
-  const baseId = state.fileMeta.baseCurrencyId;
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
-  const slice = sliceTransactionsByDateRange(
-    getLedgerIndex(state).sortedTransactions,
-    startDate,
-    endDate
-  );
-  const activeFilter =
-    filter && !isEmptyTransactionFilter(filter)
-      ? { ...filter, dateFrom: undefined, dateTo: undefined }
-      : null;
-  const catFilter =
-    activeFilter?.categoryIds && activeFilter.categoryIds.length > 0
-      ? new Set(activeFilter.categoryIds)
-      : null;
+  const seenByTx = new Map<string, Set<string>>();
 
-  for (const tx of slice) {
-    if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
-    const seenPayees = new Set<string>();
-    for (const sp of tx.splits) {
-      const acct = state.accounts[sp.accountId];
-      if (!acct) continue;
-      const group = accountGroupForType(acct.type);
-      if (group !== 'income' && group !== 'expense') continue;
-      if (catFilter && !catFilter.has(acct.id)) continue;
-
-      const payeeId =
-        sp.payeeId || tx.splits.find((cand) => Boolean(cand.payeeId))?.payeeId || '';
-      if (!payeeId) continue;
-
-      const baseVal = convertCommodityAmount(
-        state,
-        sp.value,
-        tx.commodity,
-        baseId,
-        tx.postDate
-      );
-      sums.set(payeeId, addRational(sums.get(payeeId) ?? ZERO_RATIONAL, baseVal));
-      if (!seenPayees.has(payeeId)) {
-        seenPayees.add(payeeId);
-        counts.set(payeeId, (counts.get(payeeId) ?? 0) + 1);
-      }
+  iterateFilteredCategorySplits(state, startDate, endDate, filter, ({ tx, split, baseValue }) => {
+    const payeeId =
+      split.payeeId || tx.splits.find((cand) => Boolean(cand.payeeId))?.payeeId || '';
+    if (!payeeId) return;
+    sums.set(payeeId, addRational(sums.get(payeeId) ?? ZERO_RATIONAL, baseValue));
+    let seen = seenByTx.get(tx.id);
+    if (!seen) {
+      seen = new Set();
+      seenByTx.set(tx.id, seen);
     }
-  }
+    if (!seen.has(payeeId)) {
+      seen.add(payeeId);
+      counts.set(payeeId, (counts.get(payeeId) ?? 0) + 1);
+    }
+  });
 
   return Array.from(sums.entries())
     .filter(([, total]) => total.num !== 0n)
@@ -497,50 +473,25 @@ export function computeTagSummary(
   endDate: IsoDate,
   filter?: TransactionFilterSpec
 ): EntitySummaryRow[] {
-  const baseId = state.fileMeta.baseCurrencyId;
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
-  const slice = sliceTransactionsByDateRange(
-    getLedgerIndex(state).sortedTransactions,
-    startDate,
-    endDate
-  );
-  const activeFilter =
-    filter && !isEmptyTransactionFilter(filter)
-      ? { ...filter, dateFrom: undefined, dateTo: undefined }
-      : null;
-  const catFilter =
-    activeFilter?.categoryIds && activeFilter.categoryIds.length > 0
-      ? new Set(activeFilter.categoryIds)
-      : null;
+  const seenByTx = new Map<string, Set<string>>();
 
-  for (const tx of slice) {
-    if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
-    const seenTags = new Set<string>();
-    for (const sp of tx.splits) {
-      const acct = state.accounts[sp.accountId];
-      if (!acct) continue;
-      const group = accountGroupForType(acct.type);
-      if (group !== 'income' && group !== 'expense') continue;
-      if (catFilter && !catFilter.has(acct.id)) continue;
-      if (sp.tagIds.length === 0) continue;
-
-      const baseVal = convertCommodityAmount(
-        state,
-        sp.value,
-        tx.commodity,
-        baseId,
-        tx.postDate
-      );
-      for (const tagId of sp.tagIds) {
-        sums.set(tagId, addRational(sums.get(tagId) ?? ZERO_RATIONAL, baseVal));
-        if (!seenTags.has(tagId)) {
-          seenTags.add(tagId);
-          counts.set(tagId, (counts.get(tagId) ?? 0) + 1);
-        }
+  iterateFilteredCategorySplits(state, startDate, endDate, filter, ({ tx, split, baseValue }) => {
+    if (split.tagIds.length === 0) return;
+    let seen = seenByTx.get(tx.id);
+    if (!seen) {
+      seen = new Set();
+      seenByTx.set(tx.id, seen);
+    }
+    for (const tagId of split.tagIds) {
+      sums.set(tagId, addRational(sums.get(tagId) ?? ZERO_RATIONAL, baseValue));
+      if (!seen.has(tagId)) {
+        seen.add(tagId);
+        counts.set(tagId, (counts.get(tagId) ?? 0) + 1);
       }
     }
-  }
+  });
 
   return Array.from(sums.entries())
     .filter(([, total]) => total.num !== 0n)
