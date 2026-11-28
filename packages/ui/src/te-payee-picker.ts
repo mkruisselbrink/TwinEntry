@@ -89,6 +89,28 @@ export class TePayeePicker extends TeComboboxBase {
       })
     );
   }
+
+  protected override onInputBlur(ev: FocusEvent): void {
+    if (!this.allowNew) return;
+    const matched = this.options.find(
+      (o) => o.label.toLowerCase() === this.value.trim().toLowerCase()
+    );
+    this.dispatchEvent(
+      new CustomEvent<{
+        name: string;
+        payeeId?: string;
+        relatedTarget: EventTarget | null;
+      }>('payee-blur', {
+        detail: {
+          name: this.value,
+          payeeId: matched?.id,
+          relatedTarget: ev.relatedTarget,
+        },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
 }
 
 declare global {

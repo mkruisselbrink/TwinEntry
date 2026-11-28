@@ -266,6 +266,10 @@ export abstract class TeComboboxBase extends LitElement {
     // Optional hook for free-text subclasses
   }
 
+  protected onInputBlur(_ev: FocusEvent): void {
+    // Optional hook invoked when the combobox input loses focus
+  }
+
   private handleDocPointerDown = (ev: PointerEvent): void => {
     if (!this.isOpen) return;
     const path = ev.composedPath();
@@ -466,8 +470,9 @@ export abstract class TeComboboxBase extends LitElement {
             }
             (e.currentTarget as HTMLInputElement).select();
           }}
-          @blur=${() => {
+          @blur=${(e: FocusEvent) => {
             this.closeDropdown();
+            this.onInputBlur(e);
           }}
           @click=${() => {
             if (!this.isOpen) this.openDropdown();

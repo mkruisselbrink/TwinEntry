@@ -157,6 +157,10 @@ export class TeTransactionEntryForm extends LitElement {
   @state()
   private directionTouchedByUser = false;
 
+  private categoryTouchedByUser = false;
+  private amountTouchedByUser = false;
+  private lastAutofilledPayeeId: string | null = null;
+
   @state()
   private entryAmount = '';
 
@@ -199,6 +203,9 @@ export class TeTransactionEntryForm extends LitElement {
     this.entryMemo = '';
     this.entryDirection = 'decrease';
     this.directionTouchedByUser = false;
+    this.categoryTouchedByUser = false;
+    this.amountTouchedByUser = false;
+    this.lastAutofilledPayeeId = null;
     this.entryAmount = '';
     this.fxTargetAmountInput = '';
     this.fxRateInput = '';
@@ -250,6 +257,9 @@ export class TeTransactionEntryForm extends LitElement {
     this.entryMemo = hydrated.entryMemo;
     this.entryDirection = hydrated.entryDirection;
     this.directionTouchedByUser = false;
+    this.categoryTouchedByUser = false;
+    this.amountTouchedByUser = false;
+    this.lastAutofilledPayeeId = null;
     this.entryAmount = hydrated.entryAmount;
     this.fxTargetAmountInput = hydrated.fxTargetAmountInput;
     this.fxRateInput = hydrated.fxRateInput;
@@ -286,10 +296,21 @@ export class TeTransactionEntryForm extends LitElement {
 
   private handlePayeeInput(value: string): void {
     this.entryPayeeName = value;
+  }
+
+  private applyPayeeAutofill(
+    value: string,
+    payeeId?: string,
+    relatedTarget: EventTarget | null = null
+  ): void {
+    this.entryPayeeName = value;
     if (this.editingTransactionId) return;
 
-    const matchedPayee = findPayeeByName(this.ledgerState, value);
+    const matchedPayee =
+      (payeeId ? this.ledgerState.payees[payeeId] : undefined) ??
+      findPayeeByName(this.ledgerState, value);
     if (!matchedPayee) return;
+    if (matchedPayee.id === this.lastAutofilledPayeeId) return;
 
     const template = findPayeeAutofillTemplate(
       this.ledgerState,
@@ -298,12 +319,20 @@ export class TeTransactionEntryForm extends LitElement {
     );
     if (!template) return;
 
-    if (!this.entryCounterAccountId && template.defaultCategoryOrAccountId) {
+    this.lastAutofilledPayeeId = matchedPayee.id;
+
+    if (
+      (!this.categoryTouchedByUser || !this.entryCounterAccountId) &&
+      template.defaultCategoryOrAccountId
+    ) {
       this.entryCounterAccountId = template.defaultCategoryOrAccountId;
       this.applyInferredDirectionFromCategory(template.defaultCategoryOrAccountId);
       this.prefillFxIfCrossCurrency(template.defaultCategoryOrAccountId);
     }
-    if (!this.entryAmount && template.lastAmountInCurrentAccount) {
+    if (
+      (!this.amountTouchedByUser || !this.entryAmount) &&
+      template.lastAmountInCurrentAccount
+    ) {
       const amt = template.lastAmountInCurrentAccount;
       const dec = this.primaryDecimals();
       if (!this.directionTouchedByUser && amt.num !== 0n) {
@@ -313,6 +342,17 @@ export class TeTransactionEntryForm extends LitElement {
         this.entryAmount = formatDecimal(absRational(amt), dec, {
           groupThousands: false,
         });
+        const amountInput = this.renderRoot.querySelector<HTMLInputElement>(
+          '[data-testid="entry-amount-input"]'
+        );
+        if (
+          amountInput &&
+          (relatedTarget === amountInput ||
+            this.shadowRoot?.activeElement === amountInput)
+        ) {
+          amountInput.value = this.entryAmount;
+          amountInput.select();
+        }
       }
     }
   }
@@ -680,6 +720,20 @@ export class TeTransactionEntryForm extends LitElement {
                 inputTestId="entry-payee-input"
                 @payee-input=${(e: CustomEvent<{ name: string }>) =>
                   this.handlePayeeInput(e.detail.name)}
+                @payee-pick=${(e: CustomEvent<{ payeeId: string; name: string }>) =>
+                  this.applyPayeeAutofill(e.detail.name, e.detail.payeeId)}
+                @payee-blur=${(
+                  e: CustomEvent<{
+                    name: string;
+                    payeeId?: string;
+                    relatedTarget: EventTarget | null;
+                  }>
+                ) =>
+                  this.applyPayeeAutofill(
+                    e.detail.name,
+                    e.detail.payeeId,
+                    e.detail.relatedTarget
+                  )}
               ></te-payee-picker>
             </div>
           </div>
@@ -717,6 +771,7 @@ export class TeTransactionEntryForm extends LitElement {
                 @account-pick=${(e: CustomEvent<{ value: string }>) => {
                   const v = e.detail.value;
                   this.entryCounterAccountId = v;
+                  this.categoryTouchedByUser = true;
                   this.applyInferredDirectionFromCategory(v);
                   this.prefillFxIfCrossCurrency(v);
                 }}
@@ -766,6 +821,7 @@ export class TeTransactionEntryForm extends LitElement {
                 .value=${this.entryAmount}
                 @input=${(e: Event) => {
                   this.entryAmount = (e.currentTarget as HTMLInputElement).value;
+                  this.amountTouchedByUser = true;
                   this.syncFxTargetFromRate();
                 }}
               />

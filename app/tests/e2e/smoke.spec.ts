@@ -38,7 +38,18 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('transaction-modal')).toBeVisible();
 
+    // Typing a payee without committing does not prematurely lock autofill;
+    // committing via Tab/Enter autofills category & amount, and switching payees updates them until manually edited.
+    await page.getByTestId('entry-payee-input').fill('Pacific Fiber Networks');
+    await page.getByTestId('entry-payee-input').press('Enter');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('entry-category-select')).toHaveAttribute(
+      'data-selected-id',
+      'A000024'
+    );
+
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
+    await page.getByTestId('entry-payee-input').press('Tab');
     await driver.waitForUiSettled();
     await expect(page.getByTestId('entry-category-select')).toHaveAttribute(
       'data-selected-id',
