@@ -20,6 +20,7 @@ import {
   type LedgerCommand,
   type LedgerState,
   type ScheduledCalendarOccurrence,
+  type TransactionFilterSpec,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
@@ -39,6 +40,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
 import './components/te-conflict-dialog.js';
+import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';
 import './components/te-quick-switcher.js';
 import './components/te-topbar.js';
@@ -140,6 +142,13 @@ export class TeApp extends LitElement {
 
   @state()
   private quickSwitchOpen = false;
+
+  @state()
+  private findTransactionsOpen = false;
+
+  @state()
+  private pendingReportFilter?: { readonly filter: TransactionFilterSpec; readonly seq: number };
+  private reportFilterSeq = 0;
 
   @state()
   private conflictModalOpen = false;
@@ -382,6 +391,11 @@ export class TeApp extends LitElement {
       },
       onQuickSwitch: () => {
         this.quickSwitchOpen = !this.quickSwitchOpen;
+      },
+      onFindTransactions: () => {
+        if (this.hasActiveBook) {
+          this.findTransactionsOpen = !this.findTransactionsOpen;
+        }
       },
       onUndo: () => {
         if (this.persistence.sessionStore.undo()) {
@@ -866,6 +880,11 @@ export class TeApp extends LitElement {
         @close-account-tab=${(e: CustomEvent<{ accountId: string }>) =>
           this.closeAccountTab(e.detail.accountId)}
         @toggle-split-pane=${() => this.toggleSplitLedger()}
+        @open-find-transactions=${() => {
+          if (this.hasActiveBook) {
+            this.findTransactionsOpen = true;
+          }
+        }}
         @open-quick-switch=${() => {
           this.quickSwitchOpen = true;
         }}
@@ -979,6 +998,12 @@ export class TeApp extends LitElement {
         @close-quick-switch=${() => {
           this.quickSwitchOpen = false;
         }}
+        @open-find-transactions=${() => {
+          this.quickSwitchOpen = false;
+          if (this.hasActiveBook) {
+            this.findTransactionsOpen = true;
+          }
+        }}
         @quick-select-account=${(e: CustomEvent<{ account: Account }>) => {
           this.quickSwitchOpen = false;
           const a = e.detail.account;
@@ -992,6 +1017,27 @@ export class TeApp extends LitElement {
           }
         }}
       ></te-quick-switcher>
+
+      <te-find-transactions-dialog
+        .open=${this.findTransactionsOpen}
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+        @close-find-transactions=${() => {
+          this.findTransactionsOpen = false;
+        }}
+        @jump-to-transaction=${(
+          e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>
+        ) => {
+          this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
+        }}
+        @save-filter-as-report=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) => {
+          this.pendingReportFilter = {
+            filter: e.detail.filter,
+            seq: ++this.reportFilterSeq,
+          };
+          this.navigateTo('reports');
+        }}
+      ></te-find-transactions-dialog>
 
       <te-conflict-dialog
         .open=${this.conflictModalOpen}

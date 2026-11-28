@@ -145,6 +145,18 @@ export class TeQuickSwitcher extends LitElement {
           }}
         />
         <div class="quick-list" role="listbox" aria-label="Matching accounts">
+          <button
+            type="button"
+            class="quick-item"
+            data-testid="quick-find-transactions-btn"
+            @click=${() =>
+              this.dispatchEvent(
+                new CustomEvent('open-find-transactions', { bubbles: true, composed: true })
+              )}
+          >
+            <strong>Find Transactions…</strong>
+            <span class="te-badge">⇧⌘F</span>
+          </button>
           ${matches.map(
             (a, idx) => html`
               <button

@@ -304,6 +304,16 @@ export class TeTopbar extends LitElement {
         <button
           type="button"
           class="te-btn te-btn-sm"
+          title="Find Transactions (Cmd/Ctrl+Shift+F)"
+          data-testid="find-transactions-btn"
+          @click=${() => this.emit('open-find-transactions')}
+        >
+          Find
+        </button>
+
+        <button
+          type="button"
+          class="te-btn te-btn-sm"
           title="Quick Switcher (Cmd/Ctrl+K)"
           data-testid="quick-switch-btn"
           @click=${() => this.emit('open-quick-switch')}

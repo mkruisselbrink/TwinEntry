@@ -28,6 +28,7 @@ export interface ShortcutRouterConfig {
   readonly onRedo?: () => void;
   readonly onSave?: () => void;
   readonly onQuickSwitch?: () => void;
+  readonly onFindTransactions?: () => void;
   readonly bindings?: Readonly<Record<string, (() => void) | undefined>>;
 }
 
@@ -89,6 +90,12 @@ export function dispatchKeyboardShortcut(
   if (mod && !alt && !shift && lower === 'k' && config.onQuickSwitch) {
     ev.preventDefault?.();
     config.onQuickSwitch();
+    return true;
+  }
+
+  if (mod && !alt && shift && lower === 'f' && config.onFindTransactions) {
+    ev.preventDefault?.();
+    config.onFindTransactions();
     return true;
   }
 
