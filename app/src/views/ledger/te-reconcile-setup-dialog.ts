@@ -34,7 +34,7 @@ import {
   type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
@@ -530,29 +530,22 @@ export class TeReconcileSetupDialog extends LitElement {
                 />
               </label>
 
-              <label class="field">
+              <div class="field">
                 <span class="field-label">Interest Category</span>
-                <select
-                  class="te-select"
-                  data-testid="reconcile-interest-category-select"
+                <te-account-picker
+                  .options=${buildAccountPickerOptions(this.ledgerState, {
+                    mode: 'income-categories',
+                    selectedAccountId: this.interestCategoryId,
+                  })}
                   .value=${this.interestCategoryId}
-                  @change=${(e: Event) => {
-                    this.interestCategoryId = (
-                      e.currentTarget as HTMLSelectElement
-                    ).value;
+                  ariaLabel="Interest category"
+                  inputTestId="reconcile-interest-category-select"
+                  placeholder="Type to search income category…"
+                  @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                    this.interestCategoryId = e.detail.value;
                   }}
-                >
-                  ${incomeNodes.map(
-                    (node) =>
-                      html`<option
-                        value=${node.account.id}
-                        ?selected=${node.account.id === this.interestCategoryId}
-                      >
-                        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                      </option>`
-                  )}
-                </select>
-              </label>
+                ></te-account-picker>
+              </div>
             </div>
 
             <div class="grid-2">
@@ -573,29 +566,22 @@ export class TeReconcileSetupDialog extends LitElement {
                 />
               </label>
 
-              <label class="field">
+              <div class="field">
                 <span class="field-label">Charges Category</span>
-                <select
-                  class="te-select"
-                  data-testid="reconcile-charge-category-select"
+                <te-account-picker
+                  .options=${buildAccountPickerOptions(this.ledgerState, {
+                    mode: 'expense-categories',
+                    selectedAccountId: this.chargeCategoryId,
+                  })}
                   .value=${this.chargeCategoryId}
-                  @change=${(e: Event) => {
-                    this.chargeCategoryId = (
-                      e.currentTarget as HTMLSelectElement
-                    ).value;
+                  ariaLabel="Charges category"
+                  inputTestId="reconcile-charge-category-select"
+                  placeholder="Type to search expense category…"
+                  @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                    this.chargeCategoryId = e.detail.value;
                   }}
-                >
-                  ${expenseNodes.map(
-                    (node) =>
-                      html`<option
-                        value=${node.account.id}
-                        ?selected=${node.account.id === this.chargeCategoryId}
-                      >
-                        ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                      </option>`
-                  )}
-                </select>
-              </label>
+                ></te-account-picker>
+              </div>
             </div>
           </fieldset>
 

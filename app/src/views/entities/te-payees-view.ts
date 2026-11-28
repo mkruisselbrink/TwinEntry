@@ -7,13 +7,13 @@
  * rename/default-category/duplicate-merge controls, and `<te-entity-transactions-table>`.
  */
 
+import { getLedgerIndex, type LedgerState } from '@twinentry/core';
+import '@twinentry/ui';
 import {
-  getLedgerIndex,
-  isCategoryAccountType,
-  isStandardRootAccountId,
-  type LedgerState,
-} from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+  buildAccountPickerOptions,
+  buildPayeePickerOptions,
+  teTokensCss,
+} from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
@@ -86,10 +86,6 @@ export class TePayeesView extends LitElement {
         ? this.selectedPayeeId
         : (filteredPayees[0]?.id ?? allPayees[0]?.id ?? '');
     const activePayee = this.ledgerState.payees[activeId];
-
-    const categories = Object.values(this.ledgerState.accounts)
-      .filter((a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type))
-      .sort((a, b) => a.name.localeCompare(b.name));
 
     const { sortedTransactions } = getLedgerIndex(this.ledgerState);
     const matchingTxs = sortedTransactions
@@ -239,63 +235,50 @@ export class TePayeesView extends LitElement {
                       />
                     </label>
 
-                    <label>
+                    <label style="display:inline-flex;align-items:center;gap:6px">
                       Default Category:
-                      <select
-                        class="te-select"
+                      <te-account-picker
+                        style="width:220px"
+                        .options=${buildAccountPickerOptions(this.ledgerState, {
+                          mode: 'categories-only',
+                          selectedAccountId: activePayee.defaultAccountId,
+                          allowEmpty: true,
+                          emptyLabel: 'Use last transaction',
+                        })}
                         .value=${activePayee.defaultAccountId ?? ''}
-                        @change=${(e: Event) => {
-                          const val = (e.currentTarget as HTMLSelectElement).value;
+                        ariaLabel="Default category"
+                        inputTestId="payee-default-category-picker"
+                        placeholder="Use last transaction"
+                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
                           emitLedgerCommand(this, {
                             type: 'upsert-payee',
                             payee: {
                               ...activePayee,
-                              defaultAccountId: val || undefined,
+                              defaultAccountId: e.detail.value || undefined,
                             },
                           });
                         }}
-                      >
-                        <option value="" ?selected=${!activePayee.defaultAccountId}>
-                          Use last transaction
-                        </option>
-                        ${categories.map(
-                          (c) =>
-                            html`<option
-                              value=${c.id}
-                              ?selected=${c.id === activePayee.defaultAccountId}
-                            >
-                              ${c.name}
-                            </option>`
-                        )}
-                      </select>
+                      ></te-account-picker>
                     </label>
 
-                    <label>
+                    <label style="display:inline-flex;align-items:center;gap:6px">
                       Merge into:
-                      <select
-                        class="te-select"
+                      <te-payee-picker
+                        style="width:200px"
+                        .options=${buildPayeePickerOptions(this.ledgerState, {
+                          allowEmpty: true,
+                          emptyLabel: 'Select target payee…',
+                          excludePayeeId: activePayee.id,
+                        })}
                         .value=${this.mergeTargetPayeeId}
-                        @change=${(e: Event) => {
-                          this.mergeTargetPayeeId = (
-                            e.currentTarget as HTMLSelectElement
-                          ).value;
+                        .allowNew=${false}
+                        ariaLabel="Merge target payee"
+                        inputTestId="payee-merge-target-picker"
+                        placeholder="Select target payee…"
+                        @payee-pick=${(e: CustomEvent<{ payeeId: string }>) => {
+                          this.mergeTargetPayeeId = e.detail.payeeId;
                         }}
-                      >
-                        <option value="" ?selected=${!this.mergeTargetPayeeId}>
-                          Select target payee…
-                        </option>
-                        ${allPayees
-                          .filter((p) => p.id !== activePayee.id)
-                          .map(
-                            (p) =>
-                              html`<option
-                                value=${p.id}
-                                ?selected=${p.id === this.mergeTargetPayeeId}
-                              >
-                                ${p.name}
-                              </option>`
-                          )}
-                      </select>
+                      ></te-payee-picker>
                     </label>
                     <button
                       type="button"

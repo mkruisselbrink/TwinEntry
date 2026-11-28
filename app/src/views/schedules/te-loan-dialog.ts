@@ -39,7 +39,7 @@ import {
   type ScheduleFrequency,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
@@ -966,54 +966,44 @@ export class TeLoanDialog extends LitElement {
 
                   <div class="grid-3">
                     <div class="field">
-                      <label class="field-label" for="loan-pay-acct">Payment Account</label>
-                      <select
-                        id="loan-pay-acct"
-                        class="te-select"
+                      <span class="field-label">Payment Account</span>
+                      <te-account-picker
+                        .options=${buildAccountPickerOptions(this.ledgerState, {
+                          mode: 'payment-accounts',
+                          accounts: paymentAccounts,
+                          selectedAccountId: this.paymentAccountId,
+                        })}
                         .value=${this.paymentAccountId}
-                        @change=${(e: Event) => {
-                          this.paymentAccountId = (
-                            e.currentTarget as HTMLSelectElement
-                          ).value;
+                        ariaLabel="Payment account"
+                        inputTestId="loan-pay-acct"
+                        placeholder="Type to search payment account…"
+                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                          this.paymentAccountId = e.detail.value;
                         }}
-                      >
-                        ${paymentAccounts.map(
-                          (a) =>
-                            html`<option
-                              value=${a.id}
-                              ?selected=${a.id === this.paymentAccountId}
-                            >
-                              ${a.name}
-                            </option>`
-                        )}
-                      </select>
+                      ></te-account-picker>
                     </div>
                     <div class="field">
-                      <label class="field-label" for="loan-int-cat">
+                      <span class="field-label">
                         ${this.accountType === 'asset-loan'
                           ? 'Interest Income Category'
                           : 'Interest Expense Category'}
-                      </label>
-                      <select
-                        id="loan-int-cat"
-                        class="te-select"
+                      </span>
+                      <te-account-picker
+                        .options=${buildAccountPickerOptions(this.ledgerState, {
+                          mode:
+                            this.accountType === 'asset-loan'
+                              ? 'income-categories'
+                              : 'expense-categories',
+                          selectedAccountId: this.interestCategoryId,
+                        })}
                         .value=${this.interestCategoryId}
-                        @change=${(e: Event) => {
-                          this.interestCategoryId = (
-                            e.currentTarget as HTMLSelectElement
-                          ).value;
+                        ariaLabel="Interest category"
+                        inputTestId="loan-int-cat"
+                        placeholder="Type to search category…"
+                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                          this.interestCategoryId = e.detail.value;
                         }}
-                      >
-                        ${interestCategories.map(
-                          (a) =>
-                            html`<option
-                              value=${a.id}
-                              ?selected=${a.id === this.interestCategoryId}
-                            >
-                              ${a.name}
-                            </option>`
-                        )}
-                      </select>
+                      ></te-account-picker>
                     </div>
                     <div class="field">
                       <label class="field-label" for="loan-next-due">
@@ -1051,30 +1041,25 @@ export class TeLoanDialog extends LitElement {
                             />
                           </div>
                           <div class="field">
-                            <label class="field-label" for="loan-disb-acct">
+                            <span class="field-label">
                               Initial Disbursement Account (optional)
-                            </label>
-                            <select
-                              id="loan-disb-acct"
-                              class="te-select"
+                            </span>
+                            <te-account-picker
+                              .options=${buildAccountPickerOptions(this.ledgerState, {
+                                mode: 'payment-accounts',
+                                accounts: paymentAccounts,
+                                selectedAccountId: this.disbursementAccountId,
+                                allowEmpty: true,
+                                emptyLabel: '(None — record principal later)',
+                              })}
                               .value=${this.disbursementAccountId}
-                              @change=${(e: Event) => {
-                                this.disbursementAccountId = (
-                                  e.currentTarget as HTMLSelectElement
-                                ).value;
+                              ariaLabel="Initial disbursement account"
+                              inputTestId="loan-disb-acct"
+                              placeholder="(None — record principal later)"
+                              @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                                this.disbursementAccountId = e.detail.value;
                               }}
-                            >
-                              <option value="">(None — record principal later)</option>
-                              ${paymentAccounts.map(
-                                (a) =>
-                                  html`<option
-                                    value=${a.id}
-                                    ?selected=${a.id === this.disbursementAccountId}
-                                  >
-                                    ${a.name}
-                                  </option>`
-                              )}
-                            </select>
+                            ></te-account-picker>
                           </div>
                         </div>
                       `
@@ -1167,29 +1152,24 @@ export class TeLoanDialog extends LitElement {
                       : this.additionalSplits.map(
                           (row, idx) => html`
                             <div class="sub-row">
-                              <select
-                                class="te-select"
-                                aria-label="Escrow or fee category"
+                              <te-account-picker
+                                .options=${buildAccountPickerOptions(this.ledgerState, {
+                                  mode: 'categories-and-transfers',
+                                  accounts: allOpenAccounts,
+                                  selectedAccountId: row.accountId,
+                                })}
                                 .value=${row.accountId}
-                                @change=${(e: Event) => {
+                                ariaLabel="Escrow or fee category"
+                                placeholder="Type to search category or account…"
+                                @account-pick=${(e: CustomEvent<{ value: string }>) => {
                                   const next = [...this.additionalSplits];
                                   next[idx] = {
                                     ...next[idx],
-                                    accountId: (e.currentTarget as HTMLSelectElement).value,
+                                    accountId: e.detail.value,
                                   };
                                   this.additionalSplits = next;
                                 }}
-                              >
-                                ${allOpenAccounts.map(
-                                  (a) =>
-                                    html`<option
-                                      value=${a.id}
-                                      ?selected=${a.id === row.accountId}
-                                    >
-                                      ${a.name}
-                                    </option>`
-                                )}
-                              </select>
+                              ></te-account-picker>
                               <input
                                 class="te-input te-num"
                                 placeholder="Amount"

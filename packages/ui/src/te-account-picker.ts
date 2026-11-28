@@ -24,7 +24,13 @@ export type AccountPickerOption = ComboboxOption;
 
 export interface BuildAccountPickerOptionsParams {
   /** Which accounts to include. */
-  readonly mode: 'categories-and-transfers' | 'payment-accounts' | 'all-non-root';
+  readonly mode:
+    | 'categories-and-transfers'
+    | 'payment-accounts'
+    | 'all-non-root'
+    | 'categories-only'
+    | 'income-categories'
+    | 'expense-categories';
   /** Account ID to exclude (e.g. the primary register account in transfer lists). */
   readonly excludeAccountId?: string;
   /** Currently selected account ID (kept visible even if closed). */
@@ -33,6 +39,10 @@ export interface BuildAccountPickerOptionsParams {
   readonly primaryCurrencyId?: string;
   /** Optional explicit subset of accounts instead of scanning `state.accounts`. */
   readonly accounts?: readonly Account[];
+  /** Include a leading empty-value option (e.g. "None" or "Use last transaction"). */
+  readonly allowEmpty?: boolean;
+  /** Custom label for the leading empty option when `allowEmpty` is true. */
+  readonly emptyLabel?: string;
 }
 
 /**
@@ -54,6 +64,9 @@ export function buildAccountPickerOptions(
 
     const isCat = isCategoryAccountType(a.type);
     if (params.mode === 'payment-accounts' && isCat) continue;
+    if (params.mode === 'categories-only' && !isCat) continue;
+    if (params.mode === 'income-categories' && a.type !== 'income') continue;
+    if (params.mode === 'expense-categories' && a.type !== 'expense') continue;
 
     const path = formatAccountPath(state.accounts, a.id);
     const ccySuffix =
@@ -62,17 +75,21 @@ export function buildAccountPickerOptions(
         : '';
     const label = `${path}${ccySuffix}`;
 
+    const hideGroup =
+      params.mode === 'payment-accounts' ||
+      params.mode === 'income-categories' ||
+      params.mode === 'expense-categories';
+
     const opt: AccountPickerOption = {
       id: a.id,
       label,
-      group:
-        params.mode === 'payment-accounts'
-          ? undefined
-          : isCat
-            ? a.type === 'income'
-              ? 'Income Categories'
-              : 'Expense Categories'
-            : 'Accounts & Transfers',
+      group: hideGroup
+        ? undefined
+        : isCat
+          ? a.type === 'income'
+            ? 'Income Categories'
+            : 'Expense Categories'
+          : 'Accounts & Transfers',
       searchText: `${path} ${a.name} ${a.currencyId}`.toLowerCase(),
     };
 
@@ -86,10 +103,23 @@ export function buildAccountPickerOptions(
   categories.sort((a, b) => a.label.localeCompare(b.label));
   transfers.sort((a, b) => a.label.localeCompare(b.label));
 
-  if (params.mode === 'payment-accounts') {
-    return transfers;
+  const body =
+    params.mode === 'payment-accounts'
+      ? transfers
+      : params.mode === 'categories-only' ||
+          params.mode === 'income-categories' ||
+          params.mode === 'expense-categories'
+        ? categories
+        : [...categories, ...transfers];
+
+  if (params.allowEmpty) {
+    const emptyLabel = params.emptyLabel ?? '(None)';
+    return [
+      { id: '', label: emptyLabel, searchText: `${emptyLabel} none clear`.toLowerCase() },
+      ...body,
+    ];
   }
-  return [...categories, ...transfers];
+  return body;
 }
 
 export const filterAccountPickerOptions = filterComboboxOptions;

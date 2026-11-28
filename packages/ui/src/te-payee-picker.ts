@@ -19,9 +19,14 @@ export type PayeePickerOption = ComboboxOption;
 
 export function buildPayeePickerOptions(
   state: LedgerState,
-  options?: { readonly allowEmpty?: boolean }
+  options?: {
+    readonly allowEmpty?: boolean;
+    readonly emptyLabel?: string;
+    readonly excludePayeeId?: string;
+  }
 ): PayeePickerOption[] {
   const list: PayeePickerOption[] = Object.values(state.payees)
+    .filter((p) => !options?.excludePayeeId || p.id !== options.excludePayeeId)
     .map((p) => ({
       id: p.id,
       label: p.name,
@@ -30,7 +35,11 @@ export function buildPayeePickerOptions(
     .sort((a, b) => a.label.localeCompare(b.label));
 
   if (options?.allowEmpty) {
-    return [{ id: '', label: '(No Payee)', searchText: 'none no payee clear' }, ...list];
+    const emptyLabel = options.emptyLabel ?? '(No Payee)';
+    return [
+      { id: '', label: emptyLabel, searchText: `${emptyLabel} none no payee clear`.toLowerCase() },
+      ...list,
+    ];
   }
   return list;
 }

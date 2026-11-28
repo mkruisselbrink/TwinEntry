@@ -29,7 +29,7 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import {
@@ -541,46 +541,43 @@ export class TeInvestmentTransactionDialog extends LitElement {
 
             ${needsBrokerage
               ? html`
-                  <label class="field">
+                  <div class="field">
                     <span class="field-label">Brokerage / Settlement Account</span>
-                    <select
-                      class="te-select"
-                      data-testid="inv-brokerage-select"
+                    <te-account-picker
+                      .options=${buildAccountPickerOptions(this.ledgerState, {
+                        mode: 'payment-accounts',
+                        accounts: cashAccountNodes.map((n) => n.account),
+                        selectedAccountId: this.tradeBrokerageAccountId,
+                        primaryCurrencyId: tradingCurrency,
+                      })}
                       .value=${this.tradeBrokerageAccountId}
-                      @change=${(e: Event) => {
-                        this.tradeBrokerageAccountId = (
-                          e.currentTarget as HTMLSelectElement
-                        ).value;
+                      ariaLabel="Brokerage or settlement account"
+                      inputTestId="inv-brokerage-select"
+                      placeholder="Type to search settlement account…"
+                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                        this.tradeBrokerageAccountId = e.detail.value;
                       }}
-                    >
-                      ${renderHierarchyOptions(
-                        cashAccountNodes,
-                        this.tradeBrokerageAccountId,
-                        true
-                      )}
-                    </select>
-                  </label>
+                    ></te-account-picker>
+                  </div>
                 `
               : needsIncomeCat
                 ? html`
-                    <label class="field">
+                    <div class="field">
                       <span class="field-label">Dividend / Income Category</span>
-                      <select
-                        class="te-select"
-                        data-testid="inv-income-category-select"
+                      <te-account-picker
+                        .options=${buildAccountPickerOptions(this.ledgerState, {
+                          mode: 'income-categories',
+                          selectedAccountId: this.tradeIncomeCategoryId,
+                        })}
                         .value=${this.tradeIncomeCategoryId}
-                        @change=${(e: Event) => {
-                          this.tradeIncomeCategoryId = (
-                            e.currentTarget as HTMLSelectElement
-                          ).value;
+                        ariaLabel="Dividend or income category"
+                        inputTestId="inv-income-category-select"
+                        placeholder="Type to search income category…"
+                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                          this.tradeIncomeCategoryId = e.detail.value;
                         }}
-                      >
-                        ${renderHierarchyOptions(
-                          incomeCategoryNodes,
-                          this.tradeIncomeCategoryId
-                        )}
-                      </select>
-                    </label>
+                      ></te-account-picker>
+                    </div>
                   `
                 : html`
                     <label class="field">
@@ -601,7 +598,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
           ${isCashDiv
             ? html`
                 <div class="grid-2">
-                  <label class="field">
+                  <div class="field">
                     <span class="field-label">
                       ${this.tradeAction === 'yield'
                         ? 'Yield Category'
@@ -611,22 +608,20 @@ export class TeInvestmentTransactionDialog extends LitElement {
                             ? 'Return of Capital Category'
                             : 'Dividend Category'}
                     </span>
-                    <select
-                      class="te-select"
-                      data-testid="inv-income-category-select"
+                    <te-account-picker
+                      .options=${buildAccountPickerOptions(this.ledgerState, {
+                        mode: 'income-categories',
+                        selectedAccountId: this.tradeIncomeCategoryId,
+                      })}
                       .value=${this.tradeIncomeCategoryId}
-                      @change=${(e: Event) => {
-                        this.tradeIncomeCategoryId = (
-                          e.currentTarget as HTMLSelectElement
-                        ).value;
+                      ariaLabel="Income category"
+                      inputTestId="inv-income-category-select"
+                      placeholder="Type to search income category…"
+                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                        this.tradeIncomeCategoryId = e.detail.value;
                       }}
-                    >
-                      ${renderHierarchyOptions(
-                        incomeCategoryNodes,
-                        this.tradeIncomeCategoryId
-                      )}
-                    </select>
-                  </label>
+                    ></te-account-picker>
+                  </div>
 
                   <label class="field">
                     <span class="field-label">
@@ -730,24 +725,22 @@ export class TeInvestmentTransactionDialog extends LitElement {
 
                   ${isBuySell && parsedFee && parsedFee.num > 0n
                     ? html`
-                        <label class="field">
+                        <div class="field">
                           <span class="field-label">Fee / Commission Category</span>
-                          <select
-                            class="te-select"
-                            data-testid="inv-fee-category-select"
+                          <te-account-picker
+                            .options=${buildAccountPickerOptions(this.ledgerState, {
+                              mode: 'expense-categories',
+                              selectedAccountId: this.tradeFeeCategoryId,
+                            })}
                             .value=${this.tradeFeeCategoryId}
-                            @change=${(e: Event) => {
-                              this.tradeFeeCategoryId = (
-                                e.currentTarget as HTMLSelectElement
-                              ).value;
+                            ariaLabel="Fee or commission category"
+                            inputTestId="inv-fee-category-select"
+                            placeholder="Type to search expense category…"
+                            @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                              this.tradeFeeCategoryId = e.detail.value;
                             }}
-                          >
-                            ${renderHierarchyOptions(
-                              expenseCategoryNodes,
-                              this.tradeFeeCategoryId
-                            )}
-                          </select>
-                        </label>
+                          ></te-account-picker>
+                        </div>
                       `
                     : nothing}
                 `
