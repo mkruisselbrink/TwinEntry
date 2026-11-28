@@ -227,6 +227,69 @@ export class TeFinancialChart extends LitElement {
         border-radius: 999px;
         background: var(--_te-accent-strong);
       }
+      .pie-wrap {
+        display: grid;
+        grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+        gap: 16px;
+        align-items: center;
+      }
+
+      @media (max-width: 600px) {
+        .pie-wrap {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .pie-svg {
+        width: 220px;
+        height: 220px;
+        margin: 0 auto;
+        display: block;
+      }
+
+      .pie-slice {
+        cursor: pointer;
+        transition: opacity 0.12s ease;
+      }
+
+      .pie-slice:hover {
+        opacity: 0.85;
+      }
+
+      .pie-legend {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        max-height: 220px;
+        overflow-y: auto;
+      }
+
+      .pie-legend-row {
+        display: grid;
+        grid-template-columns: 10px minmax(0, 1fr) 52px 92px;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        border: none;
+        border-radius: var(--_te-radius-sm);
+        background: transparent;
+        color: var(--_te-text);
+        font: inherit;
+        font-size: 12px;
+        text-align: left;
+        cursor: pointer;
+      }
+
+      .pie-legend-row:hover,
+      .pie-legend-row.hovered {
+        background: var(--_te-bg-hover);
+      }
+
+      .pie-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 2px;
+      }
     `,
   ];
 
@@ -234,7 +297,8 @@ export class TeFinancialChart extends LitElement {
   public chartTitle = '';
 
   @property({ type: String })
-  public mode: 'net-worth' | 'income-expense' | 'category-bars' = 'income-expense';
+  public mode: 'net-worth' | 'income-expense' | 'category-bars' | 'pie' | 'ring' =
+    'income-expense';
 
   @property({ attribute: false })
   public data: readonly ChartDatum[] = [];
@@ -557,17 +621,138 @@ export class TeFinancialChart extends LitElement {
     `;
   }
 
+  private renderPieOrRing(isRing: boolean) {
+    const palette = [
+      '#2563eb',
+      '#10b981',
+      '#f59e0b',
+      '#ef4444',
+      '#8b5cf6',
+      '#06b6d4',
+      '#ec4899',
+      '#84cc16',
+      '#f97316',
+      '#6366f1',
+      '#14b8a6',
+      '#a855f7',
+    ];
+    const items = this.data
+      .map((d) => ({ datum: d, value: Math.abs(d.primary) }))
+      .filter((x) => x.value > 0);
+    const total = items.reduce((acc, x) => acc + x.value, 0);
+    if (items.length === 0 || total <= 0) {
+      return html`<div style="padding:20px;text-align:center;color:var(--_te-text-muted);font-size:12px">
+        No positive category totals in this date range.
+      </div>`;
+    }
+
+    const cx = 110;
+    const cy = 110;
+    const rOuter = 96;
+    const rInner = isRing ? 52 : 0;
+    let angle = -Math.PI / 2;
+
+    const slices = items.map((item, idx) => {
+      const share = item.value / total;
+      const sweep = share * Math.PI * 2;
+      const start = angle;
+      const end = angle + sweep;
+      angle = end;
+      const color = palette[idx % palette.length];
+
+      let pathD: string;
+      if (share >= 0.9999) {
+        pathD = isRing
+          ? `M ${cx} ${cy - rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx - 0.01} ${cy - rOuter} Z M ${cx} ${cy - rInner} A ${rInner} ${rInner} 0 1 0 ${cx - 0.01} ${cy - rInner} Z`
+          : `M ${cx} ${cy - rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx - 0.01} ${cy - rOuter} Z`;
+      } else {
+        const largeArc = sweep > Math.PI ? 1 : 0;
+        const x1 = cx + rOuter * Math.cos(start);
+        const y1 = cy + rOuter * Math.sin(start);
+        const x2 = cx + rOuter * Math.cos(end);
+        const y2 = cy + rOuter * Math.sin(end);
+        if (isRing) {
+          const ix1 = cx + rInner * Math.cos(end);
+          const iy1 = cy + rInner * Math.sin(end);
+          const ix2 = cx + rInner * Math.cos(start);
+          const iy2 = cy + rInner * Math.sin(start);
+          pathD = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${ix1.toFixed(2)} ${iy1.toFixed(2)} A ${rInner} ${rInner} 0 ${largeArc} 0 ${ix2.toFixed(2)} ${iy2.toFixed(2)} Z`;
+        } else {
+          pathD = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+        }
+      }
+      return { ...item, share, color, pathD, idx };
+    });
+
+    return html`
+      <div class="pie-wrap" data-testid="chart-pie-view">
+        <svg class="pie-svg" viewBox="0 0 220 220" role="img" aria-label=${this.chartTitle}>
+          ${slices.map(
+            (s) => svg`
+              <path
+                class="pie-slice"
+                d=${s.pathD}
+                fill=${s.color}
+                fill-rule="evenodd"
+                stroke="var(--_te-bg-surface)"
+                stroke-width="1.5"
+                @mouseenter=${() => {
+                  this.hoveredIndex = s.idx;
+                }}
+                @mouseleave=${() => {
+                  this.hoveredIndex = -1;
+                }}
+                @click=${() => this.emitDrilldown(s.datum)}
+              >
+                <title>${s.datum.label}: ${s.datum.formattedPrimary} (${(s.share * 100).toFixed(1)}%)</title>
+              </path>
+            `
+          )}
+        </svg>
+        <div class="pie-legend">
+          ${slices.map(
+            (s) => html`
+              <button
+                type="button"
+                class="pie-legend-row ${this.hoveredIndex === s.idx ? 'hovered' : ''}"
+                @mouseenter=${() => {
+                  this.hoveredIndex = s.idx;
+                }}
+                @mouseleave=${() => {
+                  this.hoveredIndex = -1;
+                }}
+                @click=${() => this.emitDrilldown(s.datum)}
+              >
+                <span class="pie-swatch" style="background:${s.color}"></span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
+                  ${s.datum.label}
+                </span>
+                <span class="te-num" style="text-align:right;color:var(--_te-text-muted)">
+                  ${(s.share * 100).toFixed(1)}%
+                </span>
+                <span class="te-num" style="text-align:right;font-weight:600">
+                  ${s.datum.formattedPrimary}
+                </span>
+              </button>
+            `
+          )}
+        </div>
+      </div>
+    `;
+  }
+
   protected render() {
     const hovered =
       this.hoveredIndex >= 0 && this.hoveredIndex < this.data.length
         ? this.data[this.hoveredIndex]
         : this.data[this.data.length - 1];
+    const isPieMode = this.mode === 'pie' || this.mode === 'ring';
 
     return html`
       <div class="chart-card">
         <div class="chart-head">
           <span class="chart-title">${this.chartTitle}</span>
-          ${hovered && this.mode !== 'category-bars'
+          ${hovered && this.mode !== 'category-bars' && !isPieMode
             ? html`<span class="hud-pill">
                 ${hovered.label}: ${hovered.formattedPrimary}
                 ${hovered.formattedSecondary ? ` · ${hovered.formattedSecondary}` : ''}
@@ -587,12 +772,14 @@ export class TeFinancialChart extends LitElement {
                     <span><i class="legend-dot" style="background:var(--_te-negative)"></i>Liabilities</span>
                     <span><i class="legend-dot" style="background:var(--_te-accent-strong)"></i>Net Worth</span>
                   `
-                : html`<span>Click any bar to inspect transactions</span>`}
+                : html`<span>Click any ${isPieMode ? 'slice' : 'bar'} to inspect transactions</span>`}
           </div>
         </div>
         ${this.mode === 'category-bars'
           ? this.renderCategoryBars()
-          : this.renderCartesianSvg()}
+          : isPieMode
+            ? this.renderPieOrRing(this.mode === 'ring')
+            : this.renderCartesianSvg()}
       </div>
     `;
   }

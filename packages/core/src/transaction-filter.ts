@@ -9,7 +9,9 @@
 
 import type { IsoDate } from './calendar.js';
 import {
+  accountGroupForType,
   isCategoryAccountType,
+  type AccountType,
   type LedgerState,
   type ReconcileState,
   type Split,
@@ -76,6 +78,21 @@ export interface ItemizedTransactionReport {
   readonly grandTotalBase: Rational;
 }
 
+export function matchesAccountGroupFilter(
+  acctType: AccountType,
+  accountGroups: readonly AccountType[]
+): boolean {
+  if (accountGroups.includes(acctType)) return true;
+  const grp = accountGroupForType(acctType);
+  return (
+    (grp === 'asset' && accountGroups.includes('asset')) ||
+    (grp === 'liability' && accountGroups.includes('liability')) ||
+    (grp === 'income' && accountGroups.includes('income')) ||
+    (grp === 'expense' && accountGroups.includes('expense')) ||
+    (grp === 'equity' && accountGroups.includes('equity'))
+  );
+}
+
 export function isEmptyTransactionFilter(filter?: TransactionFilterSpec): boolean {
   if (!filter) return true;
   return (
@@ -83,6 +100,7 @@ export function isEmptyTransactionFilter(filter?: TransactionFilterSpec): boolea
     !filter.dateTo &&
     !(filter.text && filter.text.trim()) &&
     !(filter.accountIds && filter.accountIds.length > 0) &&
+    !(filter.accountGroups && filter.accountGroups.length > 0) &&
     !(filter.categoryIds && filter.categoryIds.length > 0) &&
     !(filter.payeeIds && filter.payeeIds.length > 0) &&
     !filter.includeNoPayee &&
@@ -91,7 +109,8 @@ export function isEmptyTransactionFilter(filter?: TransactionFilterSpec): boolea
     !filter.maxAmount &&
     !(filter.reconcileStates && filter.reconcileStates.length > 0) &&
     !(filter.transactionTypes && filter.transactionTypes.length > 0) &&
-    (!filter.validity || filter.validity === 'any')
+    (!filter.validity || filter.validity === 'any') &&
+    filter.includeTransfers !== false
   );
 }
 
@@ -163,6 +182,14 @@ export function matchesTransactionFilter(
     if (!tx.splits.some((s) => acctSet.has(s.accountId))) return false;
   }
 
+  if (filter.accountGroups && filter.accountGroups.length > 0) {
+    const matchesAnyGroup = tx.splits.some((s) => {
+      const a = state.accounts[s.accountId];
+      return a ? matchesAccountGroupFilter(a.type, filter.accountGroups!) : false;
+    });
+    if (!matchesAnyGroup) return false;
+  }
+
   if (filter.categoryIds && filter.categoryIds.length > 0) {
     const catSet = new Set(filter.categoryIds);
     if (!tx.splits.some((s) => catSet.has(s.accountId))) return false;
@@ -195,14 +222,24 @@ export function matchesTransactionFilter(
     if (!stateSet.has(primary.reconcileState)) return false;
   }
 
-  if (filter.transactionTypes && filter.transactionTypes.length > 0) {
+  if (
+    (filter.transactionTypes && filter.transactionTypes.length > 0) ||
+    filter.includeTransfers === false
+  ) {
     const primary = resolvePrimarySplit(
       state,
       tx,
       filter.accountIds ? new Set(filter.accountIds) : undefined
     );
     const txType = classifyTransactionType(state, tx, primary);
-    if (!filter.transactionTypes.includes(txType)) return false;
+    if (filter.includeTransfers === false && txType === 'transfer') return false;
+    if (
+      filter.transactionTypes &&
+      filter.transactionTypes.length > 0 &&
+      !filter.transactionTypes.includes(txType)
+    ) {
+      return false;
+    }
   }
 
   if (filter.validity && filter.validity !== 'any') {

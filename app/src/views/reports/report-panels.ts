@@ -22,6 +22,7 @@ import {
   type CurrencyFormatSpec,
   type IsoDate,
   type LedgerState,
+  type ReportChartType,
   type ReportInterval,
   type TransactionFilterSpec,
 } from '@twinentry/core';
@@ -37,6 +38,7 @@ export interface ReportPanelContext {
   readonly baseCcy: string;
   readonly baseSpec: CurrencyFormatSpec;
   readonly filter?: TransactionFilterSpec;
+  readonly chartType?: ReportChartType;
   readonly onDrilldown: (filter: LedgerFilterSpec) => void;
 }
 
@@ -204,8 +206,17 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
     ctx.filter
   );
   const expenseRows = breakdown.rows.filter((r) => r.group === 'expense');
+  const incomeRows = breakdown.rows.filter((r) => r.group === 'income');
+  const chartRows = expenseRows.length > 0 ? expenseRows : incomeRows;
+  const chartLabelPrefix = expenseRows.length > 0 ? 'Expense' : 'Income';
+  const chartMode =
+    ctx.chartType === 'pie'
+      ? 'pie'
+      : ctx.chartType === 'ring'
+        ? 'ring'
+        : 'category-bars';
 
-  const chartData: ChartDatum[] = expenseRows.map((r) => ({
+  const chartData: ChartDatum[] = chartRows.map((r) => ({
     key: r.categoryId,
     label: r.categoryPath,
     primary: rationalToApproxNumber(r.total),
@@ -214,8 +225,8 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
 
   return html`
     <te-financial-chart
-      chartTitle="Expense Breakdown by Category (${ctx.baseCcy})"
-      mode="category-bars"
+      chartTitle="${chartLabelPrefix} Breakdown by Category (${ctx.baseCcy})"
+      mode=${chartMode}
       .data=${chartData}
       @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
         ctx.onDrilldown({

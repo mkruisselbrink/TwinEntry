@@ -299,16 +299,18 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       '<ACCOUNTS count="7">'
     ).replace(
       '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
-      `<REPORT id="R000001" name="Dining Audit" group="Transactions" type="querytable" comment="Q2 check" favorite="1" rowtype="account" detail="all" charttype="none" chartbydefault="0" convertcurrency="1">
-   <DATES from="2026-04-01" to="2026-06-30"/>
-   <ACCOUNT id="A000001"/>
-   <CATEGORY id="A000002"/>
+      `<REPORT id="R000001" name="Dining Audit" group="Transactions" type="querytable 1.15" comment="Q2 check" favorite="1" rowtype="account" detail="all" charttype="none" chartbydefault="0" convertcurrency="1">
+   <TEXT pattern="pastry" casesensitive="1"/>
+   <TYPE type="payments"/>
+   <STATE state="cleared"/>
+   <VALIDITY validity="valid"/>
+   <AMOUNT from="5/1" to="50/1"/>
    <PAYEE id="P000001"/>
    <TAG id="G000001"/>
-   <TEXT pattern="pastry" casesens="1"/>
-   <AMOUNT from="5/1" to="50/1"/>
-   <STATE state="cleared"/>
-   <TYPE type="payments"/>
+   <ACCOUNTGROUP group="expense"/>
+   <ACCOUNT id="A000001"/>
+   <CATEGORY id="A000002"/>
+   <DATES from="2026-04-01" to="2026-06-30"/>
   </REPORT>`
     );
 
@@ -325,7 +327,9 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(rep.filter?.dateFrom).toBe('2026-04-01');
     expect(rep.filter?.dateTo).toBe('2026-06-30');
     expect(rep.filter?.accountIds).toEqual(['A000001']);
+    expect(rep.filter?.accountGroups).toEqual(['expense']);
     expect(rep.filter?.categoryIds).toEqual(['A000002']);
+    expect(rep.filter?.validity).toBe('valid');
     expect(rep.filter?.payeeIds).toEqual(['P000001']);
     expect(rep.filter?.tagIds).toEqual(['G000001']);
     expect(rep.filter?.text).toBe('pastry');
@@ -370,5 +374,27 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
         parseXmlDocument(reserialized).root
       )
     ).toEqual([]);
+  });
+
+  it('parses KMyMoney Expense Pie Chart pivottable with ACCOUNTGROUP, columntype, and includestransfers', () => {
+    const withPieReport = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">'
+    ).replace(
+      '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
+      `<REPORT id="R000001" name="Expenses Pie Chart" group="Income and Expenses" type="pivottable 1.16" datelock="currentFiscalYear" rowtype="expenseincome" columntype="quarters" charttype="pie" chartbydefault="1" includestransfers="0">
+   <ACCOUNTGROUP group="expense"/>
+  </REPORT>`
+    );
+
+    const parsed = parseKmyXmlString(withPieReport);
+    const rep = parsed.reports['R000001'];
+    expect(rep.kind).toBe('category-breakdown');
+    expect(rep.chartType).toBe('pie');
+    expect(rep.showChart).toBe(true);
+    expect(rep.interval).toBe('quarter');
+    expect(rep.dateLock).toBe('currentFiscalYear');
+    expect(rep.filter?.accountGroups).toEqual(['expense']);
+    expect(rep.filter?.includeTransfers).toBe(false);
   });
 });

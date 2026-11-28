@@ -42,6 +42,7 @@ import {
 } from './rational.js';
 import {
   isEmptyTransactionFilter,
+  matchesAccountGroupFilter,
   matchesTransactionFilter,
 } from './transaction-filter.js';
 
@@ -196,9 +197,11 @@ export function computeNetWorthTimeline(
   const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
   const acctFilter =
     filter?.accountIds && filter.accountIds.length > 0 ? new Set(filter.accountIds) : null;
+  const acctGroups =
+    filter?.accountGroups && filter.accountGroups.length > 0 ? filter.accountGroups : null;
   return buckets.map((b) => {
     const snap = computeAccountBalances(state, b.endDate);
-    if (!acctFilter) {
+    if (!acctFilter && !acctGroups) {
       return {
         label: b.label,
         asOfDate: b.endDate,
@@ -210,9 +213,10 @@ export function computeNetWorthTimeline(
     let assets = ZERO_RATIONAL;
     let liabilities = ZERO_RATIONAL;
     for (const [acctId, bal] of Object.entries(snap.byAccount)) {
-      if (!acctFilter.has(acctId)) continue;
+      if (acctFilter && !acctFilter.has(acctId)) continue;
       const acct = state.accounts[acctId];
       if (!acct) continue;
+      if (acctGroups && !matchesAccountGroupFilter(acct.type, acctGroups)) continue;
       const grp = accountGroupForType(acct.type);
       if (grp === 'asset') {
         assets = addRational(assets, bal.baseTotal);
@@ -258,6 +262,11 @@ export function computeIncomeExpenseByPeriod(
     activeFilter?.categoryIds && activeFilter.categoryIds.length > 0
       ? new Set(activeFilter.categoryIds)
       : null;
+  const catGroups =
+    activeFilter?.accountGroups &&
+    activeFilter.accountGroups.some((g) => g === 'income' || g === 'expense')
+      ? activeFilter.accountGroups.filter((g) => g === 'income' || g === 'expense')
+      : null;
 
   return buckets.map((bucket) => {
     let income = ZERO_RATIONAL;
@@ -276,6 +285,7 @@ export function computeIncomeExpenseByPeriod(
         const group = accountGroupForType(acct.type);
         if (group !== 'income' && group !== 'expense') continue;
         if (catFilter && !catFilter.has(acct.id)) continue;
+        if (catGroups && !catGroups.includes(group)) continue;
 
         const baseVal = convertCommodityAmount(
           state,
@@ -338,6 +348,11 @@ export function computeCategoryBreakdown(
     activeFilter?.categoryIds && activeFilter.categoryIds.length > 0
       ? new Set(activeFilter.categoryIds)
       : null;
+  const catGroups =
+    activeFilter?.accountGroups &&
+    activeFilter.accountGroups.some((g) => g === 'income' || g === 'expense')
+      ? activeFilter.accountGroups.filter((g) => g === 'income' || g === 'expense')
+      : null;
 
   for (const tx of slice) {
     if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
@@ -348,6 +363,7 @@ export function computeCategoryBreakdown(
       const group = accountGroupForType(acct.type);
       if (group !== 'income' && group !== 'expense') continue;
       if (catFilter && !catFilter.has(acct.id)) continue;
+      if (catGroups && !catGroups.includes(group)) continue;
 
       const baseVal = convertCommodityAmount(
         state,

@@ -400,6 +400,7 @@ export interface TransactionFilterSpec {
   readonly textCaseSensitive?: boolean;
   readonly textRegex?: boolean;
   readonly accountIds?: readonly string[];
+  readonly accountGroups?: readonly AccountType[];
   readonly categoryIds?: readonly string[];
   readonly payeeIds?: readonly string[];
   readonly includeNoPayee?: boolean;
@@ -409,6 +410,7 @@ export interface TransactionFilterSpec {
   readonly reconcileStates?: readonly ReconcileState[];
   readonly transactionTypes?: readonly TransactionTypeFilter[];
   readonly validity?: TransactionValidityFilter;
+  readonly includeTransfers?: boolean;
 }
 
 export interface SavedReportConfig {
@@ -419,6 +421,7 @@ export interface SavedReportConfig {
   readonly group?: string;
   readonly favorite?: boolean;
   readonly dateLock?: string;
+  readonly budgetId?: string;
   readonly startDate?: IsoDate;
   readonly endDate?: IsoDate;
   readonly interval: ReportInterval;

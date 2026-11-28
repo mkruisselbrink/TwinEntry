@@ -31,6 +31,7 @@ import {
   type TransactionFilterSpec,
   type TransactionReportGroupBy,
   type TransactionTypeFilter,
+  type TransactionValidityFilter,
 } from '@twinentry/core';
 import {
   extractIsoDatePrefix,
@@ -755,6 +756,7 @@ export function serializeAccountsSection(
 const REPORT_FILTER_CHILD_TAGS = new Set([
   'DATES',
   'ACCOUNT',
+  'ACCOUNTGROUP',
   'CATEGORY',
   'PAYEE',
   'TAG',
@@ -762,7 +764,46 @@ const REPORT_FILTER_CHILD_TAGS = new Set([
   'AMOUNT',
   'STATE',
   'TYPE',
+  'VALIDITY',
 ]);
+
+const KMY_ACCOUNT_GROUP_TO_TYPE: Readonly<Record<string, AccountType>> = {
+  checkings: 'checking',
+  savings: 'savings',
+  cash: 'cash',
+  creditcard: 'credit-card',
+  loan: 'loan',
+  certificatedep: 'certificate-dep',
+  investment: 'investment',
+  moneymarket: 'money-market',
+  asset: 'asset',
+  liability: 'liability',
+  currency: 'currency',
+  income: 'income',
+  expense: 'expense',
+  assetloan: 'asset-loan',
+  stock: 'stock',
+  equity: 'equity',
+};
+
+const TYPE_TO_KMY_ACCOUNT_GROUP: Readonly<Record<AccountType, string>> = {
+  checking: 'checkings',
+  savings: 'savings',
+  cash: 'cash',
+  'credit-card': 'creditcard',
+  loan: 'loan',
+  'certificate-dep': 'certificatedep',
+  investment: 'investment',
+  'money-market': 'moneymarket',
+  asset: 'asset',
+  liability: 'liability',
+  currency: 'currency',
+  income: 'income',
+  expense: 'expense',
+  'asset-loan': 'assetloan',
+  stock: 'stock',
+  equity: 'equity',
+};
 
 const KMY_STATE_TO_FLAG: Readonly<Record<string, ReconcileState>> = {
   notreconciled: 'not-reconciled',
@@ -796,17 +837,29 @@ const FILTER_TO_KMY_TYPE: Readonly<Record<TransactionTypeFilter, string>> = {
 function parseReportKind(
   groupAttr: string,
   typeAttr: string,
-  rowTypeAttr: string
+  rowTypeAttr: string,
+  chartTypeAttr: string,
+  columnTypeAttr: string
 ): ReportKind {
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
   const r = rowTypeAttr.toLowerCase();
-  if (t.startsWith('querytable') || g.includes('transaction') || g.includes('tax')) {
+  const ch = chartTypeAttr.toLowerCase();
+  const col = columnTypeAttr.toLowerCase();
+
+  if (t.startsWith('querytable')) {
+    if (r === 'performancetopaccount' || r === 'performancetype') return 'investment-worth';
+    if (r === 'capitaltopaccount' || r === 'capitaltype') return 'capital-gains';
+    if (r === 'accountreconcile') return 'reconciliation';
     return 'transactions';
   }
-  if (g.includes('net worth') || r === 'assetliability') return 'net-worth';
+  if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
+  if (r === 'assetliability' || g.includes('net worth')) return 'net-worth';
   if (g.includes('investment')) return 'investment-worth';
-  if (g.includes('budget')) return 'budget-vs-actual';
+  if (ch === 'pie' || ch === 'ring' || (r === 'expenseincome' && col === 'none')) {
+    return 'category-breakdown';
+  }
+  if (g.includes('transaction') || g.includes('tax')) return 'transactions';
   if (g.includes('category')) return 'category-breakdown';
   if (g.includes('payee')) return 'payee-summary';
   if (g.includes('tag')) return 'tag-summary';
@@ -921,6 +974,7 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
   let dateFrom: IsoDate | undefined;
   let dateTo: IsoDate | undefined;
   const accountIds: string[] = [];
+  const accountGroups: AccountType[] = [];
   const categoryIds: string[] = [];
   const payeeIds: string[] = [];
   let includeNoPayee = false;
@@ -933,6 +987,15 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
   let maxAmount: TransactionFilterSpec['maxAmount'];
   const reconcileStates: ReconcileState[] = [];
   const transactionTypes: TransactionTypeFilter[] = [];
+  let validity: TransactionValidityFilter | undefined;
+
+  const incTransfersAttr = getAttr(rEl, 'includestransfers');
+  const includeTransfers =
+    incTransfersAttr === '0' || incTransfersAttr === 'false'
+      ? false
+      : incTransfersAttr === '1' || incTransfersAttr === 'true'
+        ? true
+        : undefined;
 
   for (const child of rEl.children) {
     if (child.kind !== 'element') continue;
@@ -945,13 +1008,18 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
     } else if (tag === 'ACCOUNT') {
       const id = getAttr(child, 'id');
       if (id) accountIds.push(id);
+    } else if (tag === 'ACCOUNTGROUP') {
+      const grp = (getAttr(child, 'group') ?? '').toLowerCase();
+      if (grp in KMY_ACCOUNT_GROUP_TO_TYPE) {
+        accountGroups.push(KMY_ACCOUNT_GROUP_TO_TYPE[grp]);
+      }
     } else if (tag === 'CATEGORY') {
       const id = getAttr(child, 'id');
       if (id) categoryIds.push(id);
     } else if (tag === 'PAYEE') {
       const id = getAttr(child, 'id');
       if (id) payeeIds.push(id);
-      else if (getAttr(child, 'notassigned') === '1' || id === '') includeNoPayee = true;
+      else includeNoPayee = true;
     } else if (tag === 'TAG') {
       const id = getAttr(child, 'id');
       if (id) tagIds.push(id);
@@ -959,8 +1027,10 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
       const p = getAttr(child, 'pattern');
       if (p) text = p;
       if (getAttr(child, 'inverttext') === '1') textInvert = true;
-      if (getAttr(child, 'casesens') === '1') textCaseSensitive = true;
-      if (getAttr(child, 'treatasregexp') === '1') textRegex = true;
+      const cs = getAttr(child, 'casesensitive') ?? getAttr(child, 'casesens');
+      if (cs === '1') textCaseSensitive = true;
+      const rx = getAttr(child, 'regex') ?? getAttr(child, 'treatasregexp');
+      if (rx === '1') textRegex = true;
     } else if (tag === 'AMOUNT') {
       const f = getAttr(child, 'from');
       const t = getAttr(child, 'to');
@@ -974,6 +1044,10 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
       if (tp in KMY_TYPE_TO_FILTER) {
         transactionTypes.push(KMY_TYPE_TO_FILTER[tp]);
       }
+    } else if (tag === 'VALIDITY') {
+      const v = (getAttr(child, 'validity') ?? '').toLowerCase();
+      if (v === 'valid') validity = 'valid';
+      else if (v === 'invalid') validity = 'unbalanced';
     }
   }
 
@@ -981,6 +1055,7 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
     ...(dateFrom ? { dateFrom } : {}),
     ...(dateTo ? { dateTo } : {}),
     ...(accountIds.length > 0 ? { accountIds } : {}),
+    ...(accountGroups.length > 0 ? { accountGroups } : {}),
     ...(categoryIds.length > 0 ? { categoryIds } : {}),
     ...(payeeIds.length > 0 ? { payeeIds } : {}),
     ...(includeNoPayee ? { includeNoPayee: true } : {}),
@@ -993,6 +1068,8 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
     ...(maxAmount ? { maxAmount } : {}),
     ...(reconcileStates.length > 0 ? { reconcileStates } : {}),
     ...(transactionTypes.length > 0 ? { transactionTypes } : {}),
+    ...(validity ? { validity } : {}),
+    ...(includeTransfers !== undefined ? { includeTransfers } : {}),
   };
   return Object.keys(filter).length > 0 ? filter : undefined;
 }
@@ -1004,14 +1081,104 @@ function serializeReportFilterChildren(
   if (!filter) return [];
   const children: RawXmlElement[] = [];
 
-  if (filter.dateFrom || filter.dateTo) {
-    const attrs: [string, string][] = [];
-    if (filter.dateFrom) attrs.push(['from', filter.dateFrom]);
-    if (filter.dateTo) attrs.push(['to', filter.dateTo]);
+  if (filter.text) {
+    const attrs: [string, string][] = [['pattern', filter.text]];
+    if (filter.textCaseSensitive !== undefined) {
+      attrs.push(['casesensitive', filter.textCaseSensitive ? '1' : '0']);
+    }
+    if (filter.textRegex !== undefined) {
+      attrs.push(['regex', filter.textRegex ? '1' : '0']);
+    }
+    if (filter.textInvert) attrs.push(['inverttext', '1']);
     children.push({
       kind: 'element',
-      tag: tTag('DATES', dialect),
+      tag: tTag('TEXT', dialect),
       attrs,
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const tp of filter.transactionTypes ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('TYPE', dialect),
+      attrs: [['type', FILTER_TO_KMY_TYPE[tp]]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const st of filter.reconcileStates ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('STATE', dialect),
+      attrs: [['state', FLAG_TO_KMY_STATE[st]]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  if (filter.validity && filter.validity !== 'any') {
+    children.push({
+      kind: 'element',
+      tag: tTag('VALIDITY', dialect),
+      attrs: [['validity', filter.validity === 'valid' ? 'valid' : 'invalid']],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  if (filter.minAmount || filter.maxAmount) {
+    const attrs: [string, string][] = [];
+    if (filter.minAmount) attrs.push(['from', formatRational(filter.minAmount)]);
+    if (filter.maxAmount) attrs.push(['to', formatRational(filter.maxAmount)]);
+    children.push({
+      kind: 'element',
+      tag: tTag('AMOUNT', dialect),
+      attrs,
+      children: [],
+      selfClosing: true,
+    });
+  }
+  if (filter.includeNoPayee && (filter.payeeIds ?? []).length === 0) {
+    children.push({
+      kind: 'element',
+      tag: tTag('PAYEE', dialect),
+      attrs: [],
+      children: [],
+      selfClosing: true,
+    });
+  } else {
+    for (const id of filter.payeeIds ?? []) {
+      children.push({
+        kind: 'element',
+        tag: tTag('PAYEE', dialect),
+        attrs: [['id', id]],
+        children: [],
+        selfClosing: true,
+      });
+    }
+    if (filter.includeNoPayee) {
+      children.push({
+        kind: 'element',
+        tag: tTag('PAYEE', dialect),
+        attrs: [],
+        children: [],
+        selfClosing: true,
+      });
+    }
+  }
+  for (const id of filter.tagIds ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('TAG', dialect),
+      attrs: [['id', id]],
+      children: [],
+      selfClosing: true,
+    });
+  }
+  for (const grp of filter.accountGroups ?? []) {
+    children.push({
+      kind: 'element',
+      tag: tTag('ACCOUNTGROUP', dialect),
+      attrs: [['group', TYPE_TO_KMY_ACCOUNT_GROUP[grp]]],
       children: [],
       selfClosing: true,
     });
@@ -1034,72 +1201,14 @@ function serializeReportFilterChildren(
       selfClosing: true,
     });
   }
-  for (const id of filter.payeeIds ?? []) {
-    children.push({
-      kind: 'element',
-      tag: tTag('PAYEE', dialect),
-      attrs: [['id', id]],
-      children: [],
-      selfClosing: true,
-    });
-  }
-  if (filter.includeNoPayee) {
-    children.push({
-      kind: 'element',
-      tag: tTag('PAYEE', dialect),
-      attrs: [['notassigned', '1']],
-      children: [],
-      selfClosing: true,
-    });
-  }
-  for (const id of filter.tagIds ?? []) {
-    children.push({
-      kind: 'element',
-      tag: tTag('TAG', dialect),
-      attrs: [['id', id]],
-      children: [],
-      selfClosing: true,
-    });
-  }
-  if (filter.text) {
-    const attrs: [string, string][] = [['pattern', filter.text]];
-    if (filter.textInvert) attrs.push(['inverttext', '1']);
-    if (filter.textCaseSensitive) attrs.push(['casesens', '1']);
-    if (filter.textRegex) attrs.push(['treatasregexp', '1']);
-    children.push({
-      kind: 'element',
-      tag: tTag('TEXT', dialect),
-      attrs,
-      children: [],
-      selfClosing: true,
-    });
-  }
-  if (filter.minAmount || filter.maxAmount) {
+  if (filter.dateFrom || filter.dateTo) {
     const attrs: [string, string][] = [];
-    if (filter.minAmount) attrs.push(['from', formatRational(filter.minAmount)]);
-    if (filter.maxAmount) attrs.push(['to', formatRational(filter.maxAmount)]);
+    if (filter.dateFrom) attrs.push(['from', filter.dateFrom]);
+    if (filter.dateTo) attrs.push(['to', filter.dateTo]);
     children.push({
       kind: 'element',
-      tag: tTag('AMOUNT', dialect),
+      tag: tTag('DATES', dialect),
       attrs,
-      children: [],
-      selfClosing: true,
-    });
-  }
-  for (const st of filter.reconcileStates ?? []) {
-    children.push({
-      kind: 'element',
-      tag: tTag('STATE', dialect),
-      attrs: [['state', FLAG_TO_KMY_STATE[st]]],
-      children: [],
-      selfClosing: true,
-    });
-  }
-  for (const tp of filter.transactionTypes ?? []) {
-    children.push({
-      kind: 'element',
-      tag: tTag('TYPE', dialect),
-      attrs: [['type', FILTER_TO_KMY_TYPE[tp]]],
       children: [],
       selfClosing: true,
     });
@@ -1115,12 +1224,19 @@ export function parseReportElement(
   const groupAttr = getAttr(rEl, 'group') ?? '';
   const typeAttr = getAttr(rEl, 'type') ?? '';
   const rowTypeAttr = getAttr(rEl, 'rowtype') ?? '';
-  const kind = parseReportKind(groupAttr, typeAttr, rowTypeAttr);
+  const chartTypeAttr = getAttr(rEl, 'charttype') ?? '';
+  const columnTypeAttr = getAttr(rEl, 'columntype') ?? getAttr(rEl, 'columns') ?? '';
+  const kind = parseReportKind(groupAttr, typeAttr, rowTypeAttr, chartTypeAttr, columnTypeAttr);
   const filter = parseReportFilter(rEl);
   const favAttr = getAttr(rEl, 'favorite');
   const dateLockAttr = getAttr(rEl, 'datelock');
+  const budgetAttr = getAttr(rEl, 'budget');
+  const hideTransactions = getAttr(rEl, 'hidetransactions') === '1';
   const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
   const convertCurrencyAttr = getAttr(rEl, 'convertcurrency');
+  const parsedDetail =
+    parseReportDetailLevel(getAttr(rEl, 'detail')) ??
+    (hideTransactions ? 'groups' : undefined);
   const extraChildren = rEl.children.filter(
     (c): c is RawXmlElement =>
       c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase())
@@ -1132,8 +1248,9 @@ export function parseReportElement(
     name: getAttr(rEl, 'name') ?? id,
     kind,
     group: groupAttr || undefined,
-    interval: parseReportInterval(getAttr(rEl, 'columns')),
+    interval: parseReportInterval(columnTypeAttr),
     ...(dateLockAttr ? { dateLock: dateLockAttr } : {}),
+    ...(budgetAttr ? { budgetId: budgetAttr } : {}),
     startDate: filter?.dateFrom,
     endDate: filter?.dateTo,
     comment: getAttr(rEl, 'comment'),
@@ -1141,15 +1258,13 @@ export function parseReportElement(
     ...(kind === 'transactions' && parseReportGroupBy(rowTypeAttr)
       ? { groupBy: parseReportGroupBy(rowTypeAttr) }
       : {}),
-    ...(parseReportChartType(getAttr(rEl, 'charttype'))
-      ? { chartType: parseReportChartType(getAttr(rEl, 'charttype')) }
+    ...(parseReportChartType(chartTypeAttr)
+      ? { chartType: parseReportChartType(chartTypeAttr) }
       : {}),
     ...(chartByDefaultAttr !== undefined
       ? { showChart: chartByDefaultAttr === '1' || chartByDefaultAttr === 'true' }
       : {}),
-    ...(parseReportDetailLevel(getAttr(rEl, 'detail'))
-      ? { detailLevel: parseReportDetailLevel(getAttr(rEl, 'detail')) }
-      : {}),
+    ...(parsedDetail ? { detailLevel: parsedDetail } : {}),
     ...(convertCurrencyAttr !== undefined
       ? { convertCurrency: convertCurrencyAttr === '1' || convertCurrencyAttr === 'true' }
       : {}),

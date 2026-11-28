@@ -416,6 +416,7 @@ export class TeReportsView extends LitElement {
     this.activeSavedReportId = null;
     this.reportKind = kind;
     this.activeFilter = {};
+    this.chartType = kind === 'transactions' ? 'none' : 'bar';
   }
 
   private normalizeSavedFilter(rep: SavedReportConfig): TransactionFilterSpec {
@@ -453,18 +454,131 @@ export class TeReportsView extends LitElement {
       case 'alldates':
         this.applyRangePreset('all-time');
         return true;
+      case 'untiltoday': {
+        const bounds = getLedgerDateBounds(this.ledgerState, ref);
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = bounds.earliestDate;
+        this.endDate = ref;
+        return true;
+      }
       case 'yeartodate':
+      case 'fiscalyeartodate':
         this.applyRangePreset('ytd');
         return true;
-      case 'currentmonth':
+      case 'monthtodate':
+      case 'fiscalmonthtodate':
         this.applyRangePreset('this-month');
         return true;
+      case 'currentmonth': {
+        const start = startOfMonthIso(ref);
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = start;
+        this.endDate = endOfMonthIso(start);
+        return true;
+      }
+      case 'yeartomonth': {
+        const prevMonthEnd = endOfMonthIso(addMonthsIso(startOfMonthIso(ref), -1, 1));
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = fiscalYearStartForDate(ref, this.fiscalStartMonth);
+        this.endDate = prevMonthEnd;
+        return true;
+      }
       case 'currentquarter':
         this.applyRangePreset('this-quarter');
         return true;
+      case 'lastquarter': {
+        const p = parseIsoDateParts(ref)!;
+        const offsetFromFy = (p.month - this.fiscalStartMonth + 12) % 12;
+        const qMod = offsetFromFy % 3;
+        const thisQStart = addMonthsIso(startOfMonthIso(ref), -qMod, 1);
+        const prevQStart = addMonthsIso(thisQStart, -3, 1);
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = prevQStart;
+        this.endDate = endOfMonthIso(addMonthsIso(prevQStart, 2, 1));
+        return true;
+      }
+      case 'nextquarter': {
+        const p = parseIsoDateParts(ref)!;
+        const offsetFromFy = (p.month - this.fiscalStartMonth + 12) % 12;
+        const qMod = offsetFromFy % 3;
+        const thisQStart = addMonthsIso(startOfMonthIso(ref), -qMod, 1);
+        const nextQStart = addMonthsIso(thisQStart, 3, 1);
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = nextQStart;
+        this.endDate = endOfMonthIso(addMonthsIso(nextQStart, 2, 1));
+        return true;
+      }
       case 'last12months':
         this.applyRangePreset('last-12m');
         return true;
+      case 'last11months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = addMonthsIso(startOfMonthIso(ref), -10, 1);
+        this.endDate = ref;
+        return true;
+      }
+      case 'last7days': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = addDaysIso(ref, -7);
+        this.endDate = ref;
+        return true;
+      }
+      case 'next7days': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = addDaysIso(ref, 7);
+        return true;
+      }
+      case 'next30days': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = addDaysIso(ref, 30);
+        return true;
+      }
+      case 'next3months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = addMonthsIso(ref, 3);
+        return true;
+      }
+      case 'next6months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = addMonthsIso(ref, 6);
+        return true;
+      }
+      case 'next12months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = addMonthsIso(ref, 12);
+        return true;
+      }
+      case 'next18months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = ref;
+        this.endDate = addMonthsIso(ref, 18);
+        return true;
+      }
+      case 'last3tonext3months': {
+        this.activePreset = 'custom';
+        this.selectedYearStart = null;
+        this.startDate = addMonthsIso(ref, -3);
+        this.endDate = addMonthsIso(ref, 3);
+        return true;
+      }
       case 'currentyear': {
         const y = parseIsoDateParts(ref)?.year;
         if (y) {
@@ -911,6 +1025,7 @@ export class TeReportsView extends LitElement {
       baseCcy,
       baseSpec: currencySpecForCommodity(this.ledgerState, baseCcy),
       filter: this.hasNonDateFilters() ? this.activeFilter : undefined,
+      chartType: this.chartType,
       onDrilldown: (filter) => this.emitDrilldown(filter),
     };
   }
@@ -1393,7 +1508,7 @@ export class TeReportsView extends LitElement {
                       <te-budget-vs-actual-report
                         .ledgerState=${this.ledgerState}
                         .referenceDate=${this.referenceDate}
-                        .initialBudgetId=${this.budgetTarget?.budgetId ?? ''}
+                        .initialBudgetId=${saved?.budgetId ?? this.budgetTarget?.budgetId ?? ''}
                         .targetSeq=${this.budgetTarget?.seq ?? 0}
                       ></te-budget-vs-actual-report>
                     `
