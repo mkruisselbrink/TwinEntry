@@ -422,7 +422,7 @@ export class TeReportConfigDialog extends LitElement {
                   </div>
                 </div>
 
-                <div class="grid-2">
+                <div class="grid-2" style="align-items:start">
                   <div class="field">
                     <label for="te-rcfg-chart">Chart Type</label>
                     <select

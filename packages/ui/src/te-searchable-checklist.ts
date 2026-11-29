@@ -6,7 +6,7 @@
  * `ComboboxOption` and `filterComboboxOptions` with `TeComboboxBase`.
  */
 
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
@@ -90,13 +90,22 @@ export class TeSearchableChecklist extends LitElement {
   @property({ type: String })
   public listTestId = '';
 
+  @property({ type: String })
+  public listKey = '';
+
   @state()
   private query = '';
 
-  private emitSelection(nextIds: readonly string[]): void {
+  protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('listKey')) {
+      this.query = '';
+    }
+  }
+
+  private emitSelection(nextIds: readonly string[], cleared = false): void {
     this.dispatchEvent(
-      new CustomEvent<{ selectedIds: readonly string[] }>('selection-change', {
-        detail: { selectedIds: nextIds },
+      new CustomEvent<{ selectedIds: readonly string[]; cleared: boolean }>('selection-change', {
+        detail: { selectedIds: nextIds, cleared },
         bubbles: true,
         composed: true,
       }),
@@ -130,13 +139,16 @@ export class TeSearchableChecklist extends LitElement {
             ? html`<button
                 type="button"
                 class="te-btn te-btn-sm"
-                @click=${() => this.emitSelection(filtered.map((o) => o.id))}
+                @click=${() =>
+                  this.emitSelection(
+                    Array.from(new Set([...this.selectedIds, ...filtered.map((o) => o.id)])),
+                  )}
               >
                 ${this.selectAllLabel}
               </button>`
             : nothing
         }
-        <button type="button" class="te-btn te-btn-sm" @click=${() => this.emitSelection([])}>
+        <button type="button" class="te-btn te-btn-sm" @click=${() => this.emitSelection([], true)}>
           ${this.clearLabel}
         </button>
       </div>

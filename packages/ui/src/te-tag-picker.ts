@@ -3,12 +3,13 @@
 
 /**
  * Searchable Tag Picker (`<te-tag-picker>`) supporting both single-tag selection
- * and multi-tag chip editing (`multiple = true`).
+ * and multi-tag chip editing (`multiple = true`), with Top-Layer `popover="manual"`
+ * dropdown menu and modal-safe `Escape` handling.
  */
 
 import type { LedgerState } from '@twinentry/core';
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -59,7 +60,7 @@ export class TeTagPicker extends LitElement {
         gap: 4px;
         padding: 3px 6px;
         min-height: 30px;
-        border: 1px solid var(--_te-border);
+        border: 1px solid var(--_te-border-strong);
         border-radius: var(--_te-radius-sm);
         background: var(--_te-bg-surface);
       }
@@ -76,8 +77,9 @@ export class TeTagPicker extends LitElement {
         gap: 4px;
         padding: 1px 6px;
         border-radius: 999px;
-        background: var(--_te-accent-soft);
-        color: var(--_te-accent);
+        background: var(--_te-bg-selected);
+        color: var(--_te-text);
+        border: 1px solid color-mix(in srgb, var(--_te-accent) 35%, transparent);
         font-size: 11px;
         font-weight: 600;
       }
@@ -111,17 +113,16 @@ export class TeTagPicker extends LitElement {
       }
 
       .menu {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: calc(100% + 2px);
-        z-index: 40;
-        max-height: 200px;
+        margin: 0;
+        position: fixed;
+        inset: auto;
+        max-height: 220px;
         overflow-y: auto;
-        border: 1px solid var(--_te-border);
+        border: 1px solid var(--_te-border-strong);
         border-radius: var(--_te-radius-sm);
         background: var(--_te-bg-surface);
-        box-shadow: var(--_te-shadow-md);
+        color: var(--_te-text);
+        box-shadow: 0 10px 24px rgb(0 0 0 / 0.2);
         padding: 4px;
       }
 
@@ -182,6 +183,76 @@ export class TeTagPicker extends LitElement {
   @state()
   private activeIdx = 0;
 
+  @query('.chip-box')
+  private chipBoxEl?: HTMLDivElement;
+
+  @query('.menu')
+  private menuEl?: HTMLDivElement;
+
+  private blurTimerId: ReturnType<typeof setTimeout> | null = null;
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this.blurTimerId !== null) {
+      clearTimeout(this.blurTimerId);
+      this.blurTimerId = null;
+    }
+    this.hideMenuPopover();
+    this.open = false;
+  }
+
+  private openDropdown(): void {
+    if (this.disabled) return;
+    if (this.blurTimerId !== null) {
+      clearTimeout(this.blurTimerId);
+      this.blurTimerId = null;
+    }
+    this.open = true;
+    this.activeIdx = 0;
+    void this.updateComplete.then(() => this.positionAndShowPopover());
+  }
+
+  private closeDropdown(): void {
+    this.open = false;
+    this.hideMenuPopover();
+  }
+
+  private positionAndShowPopover(): void {
+    const menu = this.menuEl;
+    const box = this.chipBoxEl;
+    if (!menu || !box) return;
+    const rect = box.getBoundingClientRect();
+    menu.style.left = `${rect.left}px`;
+    menu.style.width = `${Math.max(rect.width, 160)}px`;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < 160 && rect.top > spaceBelow) {
+      menu.style.top = 'auto';
+      menu.style.bottom = `${window.innerHeight - rect.top + 2}px`;
+    } else {
+      menu.style.bottom = 'auto';
+      menu.style.top = `${rect.bottom + 2}px`;
+    }
+    try {
+      if (typeof menu.showPopover === 'function' && !menu.matches(':popover-open')) {
+        menu.showPopover();
+      }
+    } catch {
+      // Ignore if disconnected or unsupported
+    }
+  }
+
+  private hideMenuPopover(): void {
+    const menu = this.menuEl;
+    if (!menu) return;
+    try {
+      if (typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) {
+        menu.hidePopover();
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
   private emitSelection(nextIds: readonly string[], picked?: TagPickerOption): void {
     this.dispatchEvent(
       new CustomEvent<{ tagIds: readonly string[] }>('tags-change', {
@@ -190,28 +261,32 @@ export class TeTagPicker extends LitElement {
         composed: true,
       }),
     );
-    if (picked) {
-      this.dispatchEvent(
-        new CustomEvent<{ tagId: string; name: string }>('tag-pick', {
-          detail: { tagId: picked.id, name: picked.id ? picked.label : '' },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    }
+    const primaryId = picked ? picked.id : (nextIds[0] ?? '');
+    const primaryName = picked
+      ? picked.id
+        ? picked.label
+        : ''
+      : (this.options.find((o) => o.id === primaryId)?.label ?? '');
+    this.dispatchEvent(
+      new CustomEvent<{ tagId: string; name: string }>('tag-pick', {
+        detail: { tagId: primaryId, name: primaryName },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private addOrToggle(opt: TagPickerOption): void {
     if (!this.multiple) {
       this.emitSelection(opt.id ? [opt.id] : [], opt);
       this.query = '';
-      this.open = false;
+      this.closeDropdown();
       return;
     }
     if (!opt.id) {
       this.emitSelection([], opt);
       this.query = '';
-      this.open = false;
+      this.closeDropdown();
       return;
     }
     const next = this.selectedIds.includes(opt.id)
@@ -229,7 +304,7 @@ export class TeTagPicker extends LitElement {
   protected render() {
     const byId = new Map(this.options.map((o) => [o.id, o]));
     const available = this.multiple
-      ? this.options.filter((o) => !this.selectedIds.includes(o.id))
+      ? this.options.filter((o) => o.id !== '' && !this.selectedIds.includes(o.id))
       : this.options;
     const filtered = filterComboboxOptions(available, this.query) as TagPickerOption[];
     const clampedIdx = Math.min(this.activeIdx, Math.max(0, filtered.length - 1));
@@ -268,25 +343,22 @@ export class TeTagPicker extends LitElement {
           placeholder=${this.selectedIds.length === 0 ? this.placeholder : ''}
           .value=${this.query}
           ?disabled=${this.disabled}
-          @focus=${() => {
-            this.open = true;
-            this.activeIdx = 0;
-          }}
+          @focus=${() => this.openDropdown()}
           @blur=${() => {
-            setTimeout(() => {
-              this.open = false;
+            this.blurTimerId = setTimeout(() => {
+              this.blurTimerId = null;
+              this.closeDropdown();
             }, 120);
           }}
           @input=${(e: Event) => {
             this.query = (e.currentTarget as HTMLInputElement).value;
-            this.open = true;
-            this.activeIdx = 0;
+            this.openDropdown();
           }}
           @keydown=${(e: KeyboardEvent) => {
             if (e.key === 'ArrowDown') {
               e.preventDefault();
-              this.open = true;
-              this.activeIdx = Math.min(clampedIdx + 1, Math.max(0, filtered.length - 1));
+              if (!this.open) this.openDropdown();
+              else this.activeIdx = Math.min(clampedIdx + 1, Math.max(0, filtered.length - 1));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               this.activeIdx = Math.max(0, clampedIdx - 1);
@@ -294,7 +366,11 @@ export class TeTagPicker extends LitElement {
               e.preventDefault();
               this.addOrToggle(filtered[clampedIdx]);
             } else if (e.key === 'Escape') {
-              this.open = false;
+              if (this.open) {
+                e.preventDefault();
+                e.stopPropagation();
+                this.closeDropdown();
+              }
             } else if (
               e.key === 'Backspace' &&
               this.query === '' &&
@@ -306,41 +382,39 @@ export class TeTagPicker extends LitElement {
           }}
         />
       </div>
-      ${
-        this.open && !this.disabled
-          ? html`
-              <div class="menu" role="listbox">
-                ${
-                  filtered.length === 0
-                    ? html`<div class="empty">No matching tags</div>`
-                    : filtered.map(
-                        (opt, idx) => html`
-                          <button
-                            type="button"
-                            class="opt ${idx === clampedIdx ? 'active' : ''}"
-                            role="option"
-                            @mousedown=${(e: MouseEvent) => {
-                              e.preventDefault();
-                              this.addOrToggle(opt);
-                            }}
-                          >
-                            ${
-                              opt.color
-                                ? html`<span
-                                    class="chip-dot"
-                                    style="background:${opt.color}"
-                                  ></span>`
-                                : nothing
-                            }
-                            <span>${opt.label}</span>
-                          </button>
-                        `,
-                      )
-                }
-              </div>
-            `
-          : nothing
-      }
+      <div
+        class="menu"
+        popover="manual"
+        role="listbox"
+        @mousedown=${(e: MouseEvent) => e.preventDefault()}
+      >
+        ${
+          this.open && !this.disabled
+            ? filtered.length === 0
+              ? html`<div class="empty">No matching tags</div>`
+              : filtered.map(
+                  (opt, idx) => html`
+                    <button
+                      type="button"
+                      class="opt ${idx === clampedIdx ? 'active' : ''}"
+                      role="option"
+                      @mousedown=${(e: MouseEvent) => {
+                        e.preventDefault();
+                        this.addOrToggle(opt);
+                      }}
+                    >
+                      ${
+                        opt.color
+                          ? html`<span class="chip-dot" style="background:${opt.color}"></span>`
+                          : nothing
+                      }
+                      <span>${opt.label}</span>
+                    </button>
+                  `,
+                )
+            : nothing
+        }
+      </div>
     `;
   }
 }

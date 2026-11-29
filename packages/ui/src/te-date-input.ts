@@ -13,11 +13,17 @@ import { teTokensCss } from './tokens.css.js';
 
 @customElement('te-date-input')
 export class TeDateInput extends LitElement {
+  static override shadowRootOptions = {
+    ...LitElement.shadowRootOptions,
+    delegatesFocus: true,
+  };
+
   static styles = [
     teTokensCss,
     css`
       :host {
-        display: inline-block;
+        display: block;
+        width: 100%;
       }
 
       input {
@@ -58,14 +64,14 @@ export class TeDateInput extends LitElement {
   }
 
   private handleKeydown(ev: KeyboardEvent): void {
-    if (this.disabled) return;
+    if (this.disabled || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.key === '+' || ev.key === '=') {
       ev.preventDefault();
-      const base = isValidIsoDate(this.value) ? this.value : todayIsoDate();
+      const base = isValidIsoDate(this.value) ? this.value : this.referenceDate || todayIsoDate();
       this.commit(addDaysIso(base, 1));
     } else if (ev.key === '-') {
       ev.preventDefault();
-      const base = isValidIsoDate(this.value) ? this.value : todayIsoDate();
+      const base = isValidIsoDate(this.value) ? this.value : this.referenceDate || todayIsoDate();
       this.commit(addDaysIso(base, -1));
     } else if (ev.key === 't' || ev.key === 'T') {
       ev.preventDefault();

@@ -99,9 +99,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
   private tradeNumber = '';
 
   @state()
-  private tradeTagId = '';
-
-  private preservedExtraTagIds: string[] = [];
+  private tradeTagIds: string[] = [];
 
   @state()
   private tradeMemo = '';
@@ -148,8 +146,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     this.tradeFeeInput = '';
     this.tradeDividendCashInput = '';
     this.tradeNumber = '';
-    this.tradeTagId = '';
-    this.preservedExtraTagIds = [];
+    this.tradeTagIds = [];
     this.tradeMemo = '';
     this.formError = '';
     this.open = true;
@@ -205,8 +202,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
       ? formatDecimal(parsed.dividendCashAmount, cashDec, { groupThousands: false })
       : '';
     this.tradeNumber = parsed.number;
-    this.tradeTagId = parsed.tagIds[0] ?? '';
-    this.preservedExtraTagIds = parsed.tagIds.slice(1);
+    this.tradeTagIds = [...parsed.tagIds];
     this.tradeMemo = parsed.memo;
     this.formError = '';
     this.open = true;
@@ -286,9 +282,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
       feeAmount,
       dividendCashAmount,
       number: this.tradeNumber,
-      tagIds: Array.from(
-        new Set([...(this.tradeTagId ? [this.tradeTagId] : []), ...this.preservedExtraTagIds]),
-      ),
+      tagIds: Array.from(new Set(this.tradeTagIds)),
       memo: this.tradeMemo,
     };
 
@@ -408,7 +402,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
             tradeFeeInput: this.tradeFeeInput,
             tradeDividendCashInput: this.tradeDividendCashInput,
             tradeNumber: this.tradeNumber,
-            tradeTagId: this.tradeTagId,
+            tradeTagIds: this.tradeTagIds,
             tradeMemo: this.tradeMemo,
             onDateChange: (date) => {
               this.tradeDate = date;
@@ -458,8 +452,8 @@ export class TeInvestmentTransactionDialog extends LitElement {
             onNumberInput: (value) => {
               this.tradeNumber = value;
             },
-            onTagChange: (tagId) => {
-              this.tradeTagId = tagId;
+            onTagsChange: (tagIds) => {
+              this.tradeTagIds = [...tagIds];
             },
             onMemoInput: (value) => {
               this.tradeMemo = value;

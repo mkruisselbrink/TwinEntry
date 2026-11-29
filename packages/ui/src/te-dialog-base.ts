@@ -46,7 +46,7 @@ export abstract class TeDialogBase extends LitElement {
 
   protected renderFormError(): TemplateResult | typeof nothing {
     if (!this.formError) return nothing;
-    return html`<div class="form-error" role="alert">${this.formError}</div>`;
+    return html`<div class="error-msg" role="alert">${this.formError}</div>`;
   }
 
   protected renderModalFrame(opts: RenderModalFrameOptions): TemplateResult {

@@ -30,7 +30,7 @@ export class TeOverdueAutoenterBanner extends LitElement {
         margin: 10px 16px 0;
         border-radius: var(--_te-radius-md);
         border: 1px solid var(--_te-warning);
-        background: var(--_te-warning-soft);
+        background: var(--_te-warning-bg);
         font-size: 13px;
       }
 

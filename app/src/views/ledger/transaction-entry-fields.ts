@@ -39,7 +39,7 @@ export interface TransactionEntryFieldsParams {
   readonly entryDirection: EntryDirection;
   readonly dirLabels: { readonly decrease: string; readonly increase: string };
   readonly entryAmount: string;
-  readonly entryTagId: string;
+  readonly entryTagIds: readonly string[];
   readonly entryMemo: string;
   readonly splitMode: boolean;
   readonly draftSplits: readonly DraftSplitRow[];
@@ -63,7 +63,7 @@ export interface TransactionEntryFieldsParams {
   readonly onCounterAccountPick: (accountId: string) => void;
   readonly onDirectionChange: (dir: EntryDirection) => void;
   readonly onAmountInput: (value: string) => void;
-  readonly onTagPick: (tagId: string) => void;
+  readonly onTagsChange: (tagIds: readonly string[]) => void;
   readonly onMemoInput: (value: string) => void;
   readonly onFxTargetAmountInput: (value: string) => void;
   readonly onFxRateInput: (value: string) => void;
@@ -205,17 +205,15 @@ export function renderTransactionEntryFields(p: TransactionEntryFieldsParams): T
 
     <div class="row-grid-bot">
       <div class="field">
-        <span class="field-label">Tag</span>
+        <span class="field-label">Tags</span>
         <te-tag-picker
-          ariaLabel="Tag"
-          placeholder="No Tag"
-          .multiple=${false}
-          .options=${buildTagPickerOptions(p.ledgerState, {
-            allowEmpty: true,
-            emptyLabel: 'No Tag',
-          })}
-          .selectedIds=${p.entryTagId ? [p.entryTagId] : []}
-          @tag-pick=${(e: CustomEvent<{ tagId: string }>) => p.onTagPick(e.detail.tagId)}
+          ariaLabel="Tags"
+          placeholder="Add tag…"
+          .multiple=${true}
+          .options=${buildTagPickerOptions(p.ledgerState)}
+          .selectedIds=${p.entryTagIds}
+          @tags-change=${(e: CustomEvent<{ tagIds: readonly string[] }>) =>
+            p.onTagsChange(e.detail.tagIds)}
         ></te-tag-picker>
       </div>
 

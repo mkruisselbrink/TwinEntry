@@ -37,7 +37,7 @@ export interface InvestmentTradeFieldsParams {
   readonly tradeFeeInput: string;
   readonly tradeDividendCashInput: string;
   readonly tradeNumber: string;
-  readonly tradeTagId: string;
+  readonly tradeTagIds: readonly string[];
   readonly tradeMemo: string;
   readonly onDateChange: (date: IsoDate) => void;
   readonly onActionChange: (action: InvestmentTradeAction) => void;
@@ -51,7 +51,7 @@ export interface InvestmentTradeFieldsParams {
   readonly onFeeInput: (value: string) => void;
   readonly onDividendCashInput: (value: string) => void;
   readonly onNumberInput: (value: string) => void;
-  readonly onTagChange: (tagId: string) => void;
+  readonly onTagsChange: (tagIds: readonly string[]) => void;
   readonly onMemoInput: (value: string) => void;
 }
 
@@ -353,17 +353,15 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
 
     <div class="grid-2">
       <div class="field">
-        <span class="field-label">Tag</span>
+        <span class="field-label">Tags</span>
         <te-tag-picker
-          ariaLabel="Tag"
-          placeholder="No Tag"
-          .multiple=${false}
-          .options=${buildTagPickerOptions(p.ledgerState, {
-            allowEmpty: true,
-            emptyLabel: 'No Tag',
-          })}
-          .selectedIds=${p.tradeTagId ? [p.tradeTagId] : []}
-          @tag-pick=${(e: CustomEvent<{ tagId: string }>) => p.onTagChange(e.detail.tagId)}
+          ariaLabel="Tags"
+          placeholder="Add tag…"
+          .multiple=${true}
+          .options=${buildTagPickerOptions(p.ledgerState)}
+          .selectedIds=${p.tradeTagIds}
+          @tags-change=${(e: CustomEvent<{ tagIds: readonly string[] }>) =>
+            p.onTagsChange(e.detail.tagIds)}
         ></te-tag-picker>
       </div>
 

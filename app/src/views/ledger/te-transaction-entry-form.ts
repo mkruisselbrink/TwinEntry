@@ -86,9 +86,7 @@ export class TeTransactionEntryForm extends LitElement {
   private entryCounterAccountId = '';
 
   @state()
-  private entryTagId = '';
-
-  private preservedExtraTagIds: string[] = [];
+  private entryTagIds: string[] = [];
 
   @state()
   private entryMemo = '';
@@ -141,8 +139,7 @@ export class TeTransactionEntryForm extends LitElement {
     this.entryNumber = '';
     this.entryPayeeName = '';
     this.entryCounterAccountId = '';
-    this.entryTagId = '';
-    this.preservedExtraTagIds = [];
+    this.entryTagIds = [];
     this.entryMemo = '';
     this.entryDirection = 'decrease';
     this.directionTouchedByUser = false;
@@ -192,11 +189,14 @@ export class TeTransactionEntryForm extends LitElement {
     this.entryNumber = hydrated.entryNumber;
     this.entryPayeeName = hydrated.entryPayeeName;
     this.entryCounterAccountId = hydrated.entryCounterAccountId;
-    this.entryTagId = hydrated.entryTagId;
     const rawPrimary = this.ledgerState.transactions[hydrated.editingTransactionId]?.splits.find(
       (s) => s.accountId === this.account.id,
     );
-    this.preservedExtraTagIds = rawPrimary ? rawPrimary.tagIds.slice(1) : [];
+    this.entryTagIds = rawPrimary
+      ? [...rawPrimary.tagIds]
+      : hydrated.entryTagId
+        ? [hydrated.entryTagId]
+        : [];
     this.entryMemo = hydrated.entryMemo;
     this.entryDirection = hydrated.entryDirection;
     this.directionTouchedByUser = false;
@@ -480,9 +480,7 @@ export class TeTransactionEntryForm extends LitElement {
         postDate: this.entryDate,
         number: this.entryNumber,
         payeeId: existingPayee?.id,
-        tagIds: Array.from(
-          new Set([...(this.entryTagId ? [this.entryTagId] : []), ...this.preservedExtraTagIds]),
-        ),
+        tagIds: Array.from(new Set(this.entryTagIds)),
         memo: this.entryMemo,
         primarySignedAmount: signedPrimary,
         counterSplits: counterRes.counterSplits,
@@ -573,7 +571,7 @@ export class TeTransactionEntryForm extends LitElement {
             entryDirection: this.entryDirection,
             dirLabels,
             entryAmount: this.entryAmount,
-            entryTagId: this.entryTagId,
+            entryTagIds: this.entryTagIds,
             entryMemo: this.entryMemo,
             splitMode: this.splitMode,
             draftSplits: this.draftSplits,
@@ -613,8 +611,8 @@ export class TeTransactionEntryForm extends LitElement {
               this.amountTouchedByUser = true;
               this.syncFxTargetFromRate();
             },
-            onTagPick: (tagId) => {
-              this.entryTagId = tagId;
+            onTagsChange: (tagIds) => {
+              this.entryTagIds = [...tagIds];
             },
             onMemoInput: (value) => {
               this.entryMemo = value;

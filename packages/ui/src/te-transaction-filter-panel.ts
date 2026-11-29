@@ -296,6 +296,7 @@ export class TeTransactionFilterPanel extends LitElement {
     const key = kind === 'accounts' ? 'accountIds' : 'categoryIds';
     return html`
       <te-searchable-checklist
+        .listKey=${kind}
         .options=${items}
         .selectedIds=${this.filter[key] ?? []}
         placeholder="Filter ${kind}…"
@@ -330,13 +331,15 @@ export class TeTransactionFilterPanel extends LitElement {
             emptyMessage="No matching payees."
             .showSelectAll=${false}
             clearLabel="Clear"
-            @selection-change=${(e: CustomEvent<{ selectedIds: readonly string[] }>) => {
+            @selection-change=${(
+              e: CustomEvent<{ selectedIds: readonly string[]; cleared?: boolean }>,
+            ) => {
               const ids = e.detail.selectedIds;
-              this.patchFilter(
-                ids.length > 0
-                  ? { payeeIds: [...ids] }
-                  : { payeeIds: undefined, includeNoPayee: undefined },
-              );
+              if (e.detail.cleared) {
+                this.patchFilter({ payeeIds: undefined, includeNoPayee: undefined });
+              } else {
+                this.patchFilter({ payeeIds: ids.length > 0 ? [...ids] : undefined });
+              }
             }}
           >
             <label slot="header-extra" class="check-item">

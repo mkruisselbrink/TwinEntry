@@ -148,8 +148,13 @@ export class TeSplitsEditor extends LitElement {
       }
 
       .seg-opt:has(input:checked) {
-        background: var(--_te-accent);
+        background: var(--_te-accent-strong);
         color: var(--_te-accent-fg);
+      }
+
+      .seg-opt:has(input:focus-visible) {
+        outline: 2px solid var(--_te-accent);
+        outline-offset: -2px;
       }
 
       .row-actions {
