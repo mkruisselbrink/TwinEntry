@@ -98,7 +98,15 @@ async function main(): Promise<void> {
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
         deviceScaleFactor: 2,
+        colorScheme: spec.theme,
       });
+      await context.addInitScript((theme: string) => {
+        try {
+          window.localStorage.setItem('twin-entry:color-scheme', theme);
+        } catch {
+          // Ignore storage restrictions
+        }
+      }, spec.theme);
       const page = await context.newPage();
       const driver = new TwinEntryPageDriver(page);
       fs.mkdirSync(path.dirname(spec.outputAbsPath), { recursive: true });

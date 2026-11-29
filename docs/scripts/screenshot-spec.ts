@@ -35,6 +35,8 @@ function collectMarkdownFiles(dir: string): string[] {
   return out.sort();
 }
 
+const ALLOWED_SPEC_KEYS = new Set(['scene', 'theme', 'region', 'padding', 'pwaCopy']);
+
 export function parseAllMarkdownScreenshotSpecs(repoRoot: string): MarkdownScreenshotSpec[] {
   const mdFiles = [
     ...collectMarkdownFiles(path.join(repoRoot, 'app/docs')),
@@ -55,6 +57,11 @@ export function parseAllMarkdownScreenshotSpecs(repoRoot: string): MarkdownScree
       const parsed = parseYaml(yamlBody) as Record<string, unknown> | null;
       if (!parsed || typeof parsed !== 'object') {
         throw new Error(`${relMd}: invalid YAML in <!-- screenshot --> block`);
+      }
+      for (const key of Object.keys(parsed)) {
+        if (!ALLOWED_SPEC_KEYS.has(key)) {
+          throw new Error(`${relMd}: unknown key "${key}" in <!-- screenshot --> block`);
+        }
       }
       const scene = typeof parsed.scene === 'string' ? parsed.scene.trim() : '';
       if (!scene) {

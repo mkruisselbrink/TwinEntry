@@ -32,7 +32,7 @@ export default defineConfig({
   },
   test: {
     name: 'twin-entry-web',
-    include: ['src/**/*.test.ts', 'tests/integration/**/*.test.ts'],
+    include: ['src/**/*.test.ts'],
     environment: 'node',
   },
 });

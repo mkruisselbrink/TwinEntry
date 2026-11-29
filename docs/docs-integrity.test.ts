@@ -323,4 +323,23 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     const specScenes = new Set(specs.map((s) => s.scene));
     expect(Array.from(specScenes).sort()).toEqual(Array.from(ALL_REGISTERED_SCENE_IDS).sort());
   });
+
+  it('validates PWA manifest screenshots[] paths and PNG dimensions', () => {
+    const manifestPath = path.join(REPO_ROOT, 'app/public/manifest.webmanifest');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      screenshots?: ReadonlyArray<{ src: string; sizes?: string; type?: string }>;
+    };
+    const shots = manifest.screenshots ?? [];
+    expect(shots.length).toBeGreaterThan(0);
+    for (const shot of shots) {
+      const rel = shot.src.replace(/^\/+/, '');
+      const abs = path.join(REPO_ROOT, 'app/public', rel);
+      expect(fs.existsSync(abs), `Missing manifest screenshot ${abs}`).toBe(true);
+      const buf = fs.readFileSync(abs);
+      const width = buf.readUInt32BE(16);
+      const height = buf.readUInt32BE(20);
+      expect(width).toBeGreaterThanOrEqual(800);
+      expect(height).toBeGreaterThanOrEqual(600);
+    }
+  });
 });
