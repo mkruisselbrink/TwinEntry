@@ -346,12 +346,12 @@ export function parseMarkdownScreenshotSpecsFromString(
   const relMd = path.relative(repoRoot, absMdPath);
   const masked = maskFencedCodeBlocks(rawMarkdown);
 
-  const commentRe = /<!--\s*screenshot\b([\s\S]*?)-->/g;
+  const commentRe = /(<!--\s*screenshot\b)([\s\S]*?)-->/g;
   const matches: { readonly body: string; readonly start: number; readonly end: number }[] = [];
   let cm: RegExpExecArray | null;
   while ((cm = commentRe.exec(masked)) !== null) {
     matches.push({
-      body: rawMarkdown.slice(cm.index + cm[0].indexOf(cm[1]), cm.index + cm[0].length - 3),
+      body: rawMarkdown.slice(cm.index + cm[1].length, cm.index + cm[0].length - 3),
       start: cm.index,
       end: cm.index + cm[0].length,
     });

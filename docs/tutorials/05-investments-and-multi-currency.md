@@ -10,16 +10,17 @@ annotations:
   - badge: 1
     testid: inv-tab-lots
     label: Inspect Open Tax Lots
-    placement: left
+    placement: bottom
   - badge: 2
     testid: new-investment-tx-btn
-    label: Record trade or dividend
+    label: Record trade
     placement: bottom
   - badge: 3
     testid: inv-holding-trade-btn
-    nth: 0
+    nth: 1
     label: 1-click Trade
-    placement: left
+    placement: bottom
+    tone: ok
 -->
 
 ![Investments Portfolio & Holdings Summary](./images/t05-investments-portfolio.png)
@@ -106,7 +107,7 @@ annotations:
     placement: bottom
   - badge: 2
     testid: fx-rate-input
-    label: Rational exchange rate
+    label: Exact FX rate
     placement: bottom
   - badge: 3
     testid: fx-save-rate-label

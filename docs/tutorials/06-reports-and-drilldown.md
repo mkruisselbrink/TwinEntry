@@ -82,19 +82,23 @@ steps:
   - click: report-tab-transactions
 annotations:
   - badge: 1
-    testid: tx-report-group-by
-    label: Group by Account, Payee, Category…
-    placement: bottom
-  - badge: 2
-    testid: tx-report-running-bal-badge
-    label: Automatic Running Balance
+    target: "te-transaction-report .toolbar-group"
+    nth: 0
+    label: Group by Account + Running Balance
     placement: right
     tone: ok
-  - badge: 3
+  - badge: 2
     testid: tx-report-row
-    nth: 9
+    nth: 4
     label: Click any row to open ledger
     placement: bottom
+  - badge: 3
+    testid: tx-report-group
+    nth: 1
+    subbox: [0.83, 0.03, 0.16, 0.22]
+    label: Exact Rational group subtotal
+    placement: left
+    tone: ok
 -->
 
 ![Itemized Transactions Report Grouped by Account with Running Balance](./images/t06-itemized-transactions.png)
@@ -216,17 +220,19 @@ steps:
   - click: report-tab-budget-vs-actual
 annotations:
   - badge: 1
-    testid: bva-budget-select
-    label: Saved budget
+    testid: bva-period-select
+    label: Compare Month, YTD, or Full Year
     placement: top
   - badge: 2
-    testid: bva-period-select
-    label: Month, YTD, or Full Year
-    placement: top
-  - badge: 3
     testid: bva-export-csv
-    label: Export variance CSV
+    label: CSV
+    placement: left
+  - badge: 3
+    target: "te-budget-vs-actual-report tr.total-row"
+    nth: 1
+    label: Category rollups & click-to-drilldown
     placement: bottom
+    tone: ok
 -->
 
 ![Budget vs. Actual Report](./images/t06-budget-vs-actual.png)

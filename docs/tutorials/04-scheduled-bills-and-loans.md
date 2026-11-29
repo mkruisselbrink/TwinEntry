@@ -8,19 +8,22 @@ view: scheduled
 theme: light
 annotations:
   - badge: 1
-    testid: sched-enter-SCH000001
-    nth: 0
-    label: Post fixed bill in 1 click
-    placement: top
+    testid: sched-enter-SCH000003
+    nth: 1
+    label: Post fixed payment in 1 click
+    placement: bottom
   - badge: 2
-    testid: sched-enter-SCH000002
-    nth: 0
-    label: Review variable bill amount
-    placement: left
+    target: "[data-doc-region='schedules-directory'] tbody tr"
+    nth: 1
+    subbox: [0.01, 0.12, 0.24, 0.76]
+    label: Variable amount prompts on entry
+    placement: right
+    tone: warn
   - badge: 3
     testid: amortization-loan-btn-A000009
     label: Loan payoff & amortization
-    placement: top
+    placement: bottom
+    tone: ok
 -->
 
 ![Scheduled Transactions & Amortized Loans](./images/t04-schedules-and-loans.png)

@@ -26,8 +26,8 @@ steps:
 annotations:
   - badge: 1
     testid: toggle-splits-btn
-    label: Toggle multi-category splits
-    placement: right
+    label: Toggle splits
+    placement: left
   - badge: 2
     testid: split-unassigned-badge
     label: Live unassigned balance
