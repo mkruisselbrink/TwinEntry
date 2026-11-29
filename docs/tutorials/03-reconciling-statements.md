@@ -1,6 +1,62 @@
-# 03. Reconciling Bank & Credit Card Statements
+# 03. Importing & Reconciling Bank Statements
 
-Monthly statement reconciliation verifies that your cleared ledger entries match your institution's official statement ending balance to the cent.
+Monthly statement import and reconciliation bring in downloaded bank or credit card transactions locally (`OFX`, `QFX`, or `CSV`), match existing hand-entered checks, and verify that your cleared ledger entries tie out to your institution's official statement ending balance to the cent.
+
+<!-- screenshot
+id: t03-statement-import
+view: ledgers
+theme: light
+steps:
+  - click: ledger-import-statement-btn
+  - click: paste-statement-summary
+  - fill: statement-raw-textarea
+    value: |
+      Date,Check,Payee,Amount,Memo
+      2026-04-13,1042,CHECK 1042,-248.60,Cleared check
+      2026-04-14,,POS BALLARD MKT #04,-64.15,Seattle WA
+      2026-04-14,,SQ *FREMONT ROASTERS,-8.75,Morning espresso
+  - click: parse-pasted-statement-btn
+annotations:
+  - badge: 1
+    testid: import-matched-count
+    label: "Uncleared check #1042 matched (· → C)"
+    placement: right
+    tone: ok
+  - badge: 2
+    testid: import-row-2
+    subbox: [0.18, 0.08, 0.36, 0.84]
+    label: "Payee <MATCH> rule + auto-category"
+    placement: bottom
+    tone: ok
+  - badge: 3
+    testid: confirm-statement-import-btn
+    label: "Commit entire import as 1 undoable batch"
+    placement: bottom
+    tone: accent
+-->
+
+![Bank Statement Import Modal with Check Matching and Payee Rules](./images/t03-statement-import.png)
+
+---
+
+## 1. Importing Bank & Credit Card Statements (`OFX` / `QFX` / `CSV`)
+
+1. Open **Payees** (optional setup) to configure **Bank Import Matching Rules (`<PAYEE>`)** on recurring merchants:
+   - Choose **`No auto-matching`**, **`Payee name (substring)`**, **`Payee name (exact)`**, or **`Match patterns`** (one substring or regular expression per line, such as `BALLARD MKT` or `SQ \*FREMONT ROASTERS`, stored losslessly in KMyMoney's `<PAYEE>` XML attributes).
+   - Use **Test sample bank text** to verify live pattern matches before importing, and set **Default Category** so matched merchants categorize themselves automatically.
+2. Open the target account in **Ledgers** and click **`Import…`** (or press `Cmd/Ctrl + K` → **`Import Bank Statement (OFX / QFX / CSV)…`**):
+   - Choose a local **`.ofx`**, **`.qfx`** (SGML v1 or XML v2), or **`.csv`** file (or expand **Or paste OFX / QFX / CSV statement text**).
+   - For **CSV** files, TwinEntry auto-detects the delimiter, date format (`YYYY-MM-DD`, `MM/DD/YYYY`, `DD/MM/YYYY`, `DD.MM.YYYY`), and signed vs. separate Outflow/Inflow columns—and saves any column adjustments per account in local browser storage for future imports.
+3. Review the preview table before committing:
+   - **`Duplicate (Skip)`** — Automatically skips rows whose `Split.bankId` (`FITID` or deterministic CSV hash) was already imported into this account.
+   - **`Match Existing (· → C)`** — Matches hand-entered uncleared (`·`) transactions within the **Match Window (± days)** or by exact check number, attaching `bankId` and promoting the split to **Cleared (`C`)** without altering your multi-category splits.
+   - **`Link Transfer`** — Links opposite-sign transfers already imported on the counterpart bank or credit card account instead of creating duplicate transfer entries.
+   - **`Import New`** — Auto-fills matched payees and categories; use the per-row searchable category/transfer combobox to adjust any row or set **Action** to **`Skip Row`**.
+4. Click **`Import N Transactions`**. Every imported and matched row is applied in a single undoable command (`Cmd/Ctrl + Z`). You can also click **`Export CSV`** in the ledger toolbar at any time to download the currently filtered register rows as CSV.
+
+---
+
+## 2. Step-by-Step Reconciliation Workflow
 
 <!-- screenshot
 id: t03-reconcile-setup
@@ -58,10 +114,6 @@ annotations:
 
 ![Statement Reconciliation Banner](./images/t03-reconcile-banner.png)
 
----
-
-## 1. Step-by-Step Reconciliation Workflow
-
 1. Open the target checking, savings, or credit card account in **Ledgers** and click **`Reconcile…`** in the top-right toolbar.
 2. In the **Reconcile Account** modal dialog:
    - Verify **Last Reconciled** and **Starting Balance** match your prior statement's closing balance (or click **`History…`** to inspect past reconciliations).
@@ -74,7 +126,7 @@ annotations:
 
 ---
 
-## 2. Statement Dividers, Reconciliation History & Reverting a Statement
+## 3. Statement Dividers, Reconciliation History & Reverting a Statement
 
 - **Inline Statement Dividers:** Unfiltered account registers display a **`✓ Reconciled YYYY-MM-DD · Statement Balance`** divider bar after each completed statement (toggleable via the **`Statements`** checkbox in the ledger toolbar), with a 1-click **`Report →`** link to that statement's reconciliation report.
 - **Inspecting Past Statements & Reconciliation Reports:** Click **`History`** in the ledger toolbar (or **`Reconciliations`** on any account in **Accounts**) to view every past statement date, ending balance, and reconciled split count. Click any statement date (or **`Report`**) to open its full **Account Reconciliation Report** in **Reports → Reconciliations** (showing Statement Beginning/Ending Balances, itemized Cleared vs. Uncleared Payments and Deposits as of the statement date, and **`Print / Save PDF`**), or click **`View Splits`** to filter the register.

@@ -65,7 +65,7 @@ export class TeStatementImportPreviewTable extends LitElement {
             ? html`<span class="te-badge te-badge-ok">Rule → ${pName}</span>`
             : r.payeeMatchKind === 'exact-name' && pName
               ? html`<span class="te-badge">Payee: ${pName}</span>`
-              : r.newPayeeName
+              : r.disposition === 'new' && r.newPayeeName
                 ? html`<span class="te-badge">+ New: ${r.newPayeeName}</span>`
                 : nothing
         }

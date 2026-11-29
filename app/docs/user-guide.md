@@ -37,7 +37,7 @@ When you launch TwinEntry with no open book, the **Welcome Screen** lets you cho
 | **`2-Pane` / `1-Pane`**    | —                                       | Splits the Ledgers workspace into two side-by-side registers so you can inspect both sides of transfers or brokerage settlements simultaneously.                                                                             |
 | **`Find`**                 | `Cmd/Ctrl + Shift + F`                  | Opens **Global Find Transactions** to search across the entire book by text/regex, date, amount, accounts, categories, payees, tags, reconcile state, or transaction type, with 1-click ledger jump and **Save as Report…**. |
 | **`Check`**                | —                                       | Opens **Check Book Consistency** to audit double-entry split balance, dangling entity references, missing FX/security prices, orphaned schedules, and statement reconciliation dates, with 1-click jump and auto-repair.     |
-| **`Jump ⌘K`**              | `Cmd/Ctrl + K`                          | Opens the Quick Switcher modal to jump to any account or category by name, or launch **Find Transactions** and **Check Book Consistency**.                                                                                   |
+| **`Jump ⌘K`**              | `Cmd/Ctrl + K`                          | Opens the Quick Switcher modal to jump to any account or category by name, or launch **Find Transactions**, **Check Book Consistency**, and **Import Bank Statement (OFX / QFX / CSV)…**.                                    |
 | **`Undo` / `Redo`**        | `Cmd/Ctrl + Z` / `Cmd/Ctrl + Shift + Z` | Steps backward or forward through up to 60 editing operations across accounts, transactions, schedules, and prices.                                                                                                          |
 | **`Theme`**                | —                                       | Cycles between **`system`** (follows OS preference), **`light`**, and **`dark`**.                                                                                                                                            |
 
@@ -69,13 +69,14 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 - **Search, Status, Statements & Upcoming Filters:** Filter by payee, category, memo, check number, reconciliation state, toggle **`All accounts`** for global search, toggle **`Statements`** to show inline reconciliation divider rows, or toggle **`Upcoming`** to preview upcoming scheduled occurrences touching the active account (with inline **`Post`**, **`Adjust…`**, and **`Skip`** actions). On `loan` / `asset-loan` registers, click **`Loan Details…`** to edit terms, record rate changes, or inspect the amortization schedule.
 - **Labeled Transaction Modal (`+ New` / `N` / Double-Click to Edit):** Click **`+ New`** (or press `N`) to open a labeled transaction dialog—or double-click / press `Enter` on any existing row to edit it with **`Save Changes`**, **`Cancel`** (`Esc`), and **`Delete Transaction`**. Searchable comboboxes for accounts, categories, payees, institutions, currencies, and tags support multi-token substring matching (and `+ Use new payee` for free-text payee creation). Use **`Save & New`** when entering multiple receipts in a row, `+`/`-`/`T` in **Date**, and arithmetic expressions such as `120.50 + 14.25` in amount fields.
 - **Splits & Multi-Currency FX:** Click **`Split Lines…`** inside the transaction dialog to expand multi-category rows with live unassigned remainder calculation, or select a foreign-currency account to open the two-way **`Converted Amount ↔ Exchange Rate`** panel.
+- **Bank Statement Import (`Import…`) & Register CSV Export (`Export CSV`):** Click **`Import…`** on any checking, savings, credit card, cash, or loan register (or via **`Jump ⌘K`**) to import **`.ofx`**, **`.qfx`** (SGML v1 & XML v2), or **`.csv`** bank statements 100% locally in your browser. TwinEntry automatically skips previously imported rows via `Split.bankId` (`FITID` or deterministic CSV fingerprint), matches hand-entered uncleared splits within a configurable day window or by check number (**`· → C`**), categorizes new merchants using KMyMoney **`<PAYEE>` matching rules** and default categories, detects opposite-sign cross-account transfers, remembers per-account CSV column mappings, and commits the entire import as a single undoable batch. Click **`Export CSV`** to download the currently visible filtered register rows as a RFC-4180 `.csv` file.
 
 ### Accounts, Institutions, Categories, Payees & Tags
 
 - **Accounts:** Star preferred accounts (`★`) for the Home Dashboard, create or edit accounts and amortized loans (`+ New Loan` / `Loan Details`), inspect security symbols and rollup balances, and manage statement reconciliation history.
 - **Institutions:** Store bank/brokerage routing codes, manager contacts, and street addresses, and view every linked account.
 - **Categories:** Organize hierarchical Income and Expense category trees with rollup balances and inline drilldown into category registers.
-- **Payees:** Configure default autofill categories, rename payees, inspect payee transaction history, or merge duplicate payees in one click.
+- **Payees:** Configure default autofill categories, edit KMyMoney **`<PAYEE>` Bank Import Matching Rules** (**`No auto-matching`**, **`Payee name (substring)`**, **`Payee name (exact)`**, or **`Match patterns`** with newline-separated substring/regex keys, **`Ignore case`**, and live sample bank-text testing), rename payees, inspect payee transaction history, or merge duplicate payees in one click.
 - **Tags:** Assign color-coded tags across splits and inspect all tagged transactions in one place.
 
 <!-- screenshot
@@ -90,9 +91,12 @@ theme: light
 id: payees-workspace
 view: payees
 theme: light
+steps:
+  - fill: payee-match-test-input
+    value: "POS BALLARD MKT #04"
 -->
 
-![Payees Workspace with Default Category Picker and Transaction History](./images/07-payees-workspace.png)
+![Payees Workspace with Matching Rules, Default Category Picker and Transaction History](./images/07-payees-workspace.png)
 
 ### Scheduled Transactions & Loans
 
