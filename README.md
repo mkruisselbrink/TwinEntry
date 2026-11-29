@@ -49,5 +49,9 @@ npm run verify:kmy -- /path/to/finances.kmy
   - [02. Exact Rational Math & Lossless `.kmy` Codec](docs/architecture/02-rational-math-and-kmy-codec.md)
   - [03. Command-Sourced Store & Pluggable Sync Backends](docs/architecture/03-command-store-and-sync-backends.md)
   - [04. Light/Dark Design Tokens, Virtualized Register & Overlays](docs/architecture/04-ui-tokens-and-virtual-ledger.md)
+- **Roadmap & Feature Parity Designs:**
+  - [Prioritized Feature Roadmap](docs/design/roadmap.md)
+  - [KMyMoney 5.x Feature Parity Design](docs/design/kmymoney-feature-parity.md)
+  - [myPTEZ / PTA Feature Parity Design](docs/design/myptez-feature-parity.md)
 - **Agent Operational Rules:**
   - [AGENTS.md](AGENTS.md) and [app/AGENTS.md](app/AGENTS.md)
