@@ -1,0 +1,161 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+/**
+ * First-class multi-select searchable checklist (`<te-searchable-checklist>`) sharing
+ * `ComboboxOption` and `filterComboboxOptions` with `TeComboboxBase`.
+ */
+
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
+import { teTokensCss } from './tokens.css.js';
+
+@customElement('te-searchable-checklist')
+export class TeSearchableChecklist extends LitElement {
+  static styles = [
+    teTokensCss,
+    css`
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .search {
+        flex: 1;
+        min-width: 140px;
+      }
+
+      .list {
+        max-height: 220px;
+        overflow-y: auto;
+        border: 1px solid var(--_te-border);
+        border-radius: var(--_te-radius-sm);
+        background: var(--_te-bg-surface);
+        padding: 4px;
+      }
+
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        border-radius: var(--_te-radius-sm);
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .row:hover {
+        background: var(--_te-bg-hover);
+      }
+
+      .empty {
+        padding: 12px;
+        text-align: center;
+        color: var(--_te-text-muted);
+        font-size: 12px;
+      }
+    `,
+  ];
+
+  @property({ attribute: false })
+  public options: readonly ComboboxOption[] = [];
+
+  @property({ attribute: false })
+  public selectedIds: readonly string[] = [];
+
+  @property({ type: String })
+  public placeholder = 'Filter options…';
+
+  @property({ type: String })
+  public emptyMessage = 'No matching items';
+
+  @state()
+  private query = '';
+
+  private emitSelection(nextIds: readonly string[]): void {
+    this.dispatchEvent(
+      new CustomEvent<{ selectedIds: readonly string[] }>('selection-change', {
+        detail: { selectedIds: nextIds },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private toggleId(id: string): void {
+    const set = new Set(this.selectedIds);
+    if (set.has(id)) set.delete(id);
+    else set.add(id);
+    this.emitSelection(Array.from(set));
+  }
+
+  protected render() {
+    const filtered = filterComboboxOptions(this.options, this.query);
+    const selectedSet = new Set(this.selectedIds);
+
+    return html`
+      <div class="bar">
+        <input
+          type="search"
+          class="te-input search"
+          placeholder=${this.placeholder}
+          .value=${this.query}
+          @input=${(e: Event) => {
+            this.query = (e.currentTarget as HTMLInputElement).value;
+          }}
+        />
+        <button
+          type="button"
+          class="te-btn te-btn-sm"
+          @click=${() => this.emitSelection(filtered.map((o) => o.id))}
+        >
+          All
+        </button>
+        <button type="button" class="te-btn te-btn-sm" @click=${() => this.emitSelection([])}>
+          Clear
+        </button>
+      </div>
+      <div class="list" role="group">
+        ${
+          filtered.length === 0
+            ? html`<div class="empty">${this.emptyMessage}</div>`
+            : filtered.map(
+                (opt) => html`
+                  <label class="row">
+                    <input
+                      type="checkbox"
+                      .checked=${selectedSet.has(opt.id)}
+                      @change=${() => this.toggleId(opt.id)}
+                    />
+                    <span>${opt.label}</span>
+                    ${
+                      opt.group
+                        ? html`<span
+                            style="margin-left:auto;font-size:11px;color:var(--_te-text-muted)"
+                            >${opt.group}</span
+                          >`
+                        : nothing
+                    }
+                  </label>
+                `,
+              )
+        }
+      </div>
+    `;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'te-searchable-checklist': TeSearchableChecklist;
+  }
+}

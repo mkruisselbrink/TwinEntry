@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 export { teTokensCss } from './tokens.css.js';
+export { teDataTableCss, teSurfaceCss } from './surfaces.css.js';
+export { TeDialogBase, type RenderModalFrameOptions } from './te-dialog-base.js';
+export { TeSearchableChecklist } from './te-searchable-checklist.js';
 export {
   COLOR_SCHEME_STORAGE_KEY,
   applyThemePreferenceToDocument,
