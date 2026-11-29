@@ -336,10 +336,22 @@ export const teVirtualLedgerCss = css`
     color: #fff;
   }
 
+  .sched-narrow-only {
+    display: none;
+  }
+
   @container (width < 760px) {
     .col-num,
     .col-memo {
       display: none;
+    }
+
+    .sched-narrow-only {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-right: 4px;
+      margin-left: 4px;
     }
   }
 `;

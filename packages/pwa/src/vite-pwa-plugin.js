@@ -69,9 +69,6 @@ export function twinEntryPwaPlugin(options) {
     configureServer(server) {
       server.middlewares.use(handleSwRequest);
     },
-    configurePreviewServer(server) {
-      server.middlewares.use(handleSwRequest);
-    },
     generateBundle(_outputOptions, bundle) {
       const urls = new Set(['./']);
       const digestEntries = [];

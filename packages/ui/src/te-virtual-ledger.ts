@@ -67,6 +67,9 @@ export class TeVirtualLedger extends LitElement {
   @state()
   private viewportHeight = 520;
 
+  @state()
+  private isNarrow = false;
+
   private lastScrollTop = 0;
 
   private pinnedToBottom = true;
@@ -92,6 +95,9 @@ export class TeVirtualLedger extends LitElement {
     if (vp.clientHeight > 0) {
       this.viewportHeight = vp.clientHeight;
     }
+    if (vp.clientWidth > 0) {
+      this.isNarrow = vp.clientWidth < 760;
+    }
     if (this.selectedTransactionId) {
       this.scrollToSelectedRow();
     } else if (this.pinnedToBottom) {
@@ -99,7 +105,15 @@ export class TeVirtualLedger extends LitElement {
     }
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
-        const height = Math.round(entries[0]?.contentRect.height ?? vp.clientHeight);
+        const rect = entries[0]?.contentRect;
+        const height = Math.round(rect?.height ?? vp.clientHeight);
+        const width = Math.round(rect?.width ?? vp.clientWidth);
+        if (width > 0) {
+          const narrow = width < 760;
+          if (narrow !== this.isNarrow) {
+            this.isNarrow = narrow;
+          }
+        }
         if (height > 0 && height !== this.viewportHeight) {
           this.viewportHeight = height;
           if (this.pinnedToBottom) {
@@ -203,6 +217,10 @@ export class TeVirtualLedger extends LitElement {
 
   private handleKeyDown = (ev: KeyboardEvent): void => {
     if (this.rows.length === 0) return;
+    const target = ev.target as HTMLElement | null;
+    const isInteractiveTarget = Boolean(
+      target?.closest('button, a, input, select, textarea')
+    );
     const idx = this.findSelectedRowIndex();
 
     if (ev.key === 'ArrowDown') {
@@ -219,7 +237,11 @@ export class TeVirtualLedger extends LitElement {
         this.ensureRowIndexVisible(prevIdx);
         this.emitSelect(this.rows[prevIdx]);
       }
-    } else if ((ev.key === 'c' || ev.key === 'C' || ev.key === ' ') && idx >= 0) {
+    } else if (
+      !isInteractiveTarget &&
+      (ev.key === 'c' || ev.key === 'C' || ev.key === ' ') &&
+      idx >= 0
+    ) {
       ev.preventDefault();
       const item = this.rows[idx];
       if (
@@ -229,7 +251,7 @@ export class TeVirtualLedger extends LitElement {
       ) {
         this.emitToggleReconcile(item);
       }
-    } else if (ev.key === 'Enter' && idx >= 0) {
+    } else if (!isInteractiveTarget && ev.key === 'Enter' && idx >= 0) {
       ev.preventDefault();
       const item = this.rows[idx];
       if (isRegisterDataRow(item)) {
@@ -363,6 +385,7 @@ export class TeVirtualLedger extends LitElement {
     const bottomSpacerPx = Math.max(0, (totalRows - endIdx) * ROW_HEIGHT_PX);
     const slice = this.rows.slice(startIdx, endIdx);
     const ccyTarget = this.currencySpec ?? this.currencyId;
+    const colSpan = this.isNarrow ? 7 : 9;
 
     return html`
       <div
@@ -396,13 +419,13 @@ export class TeVirtualLedger extends LitElement {
           <tbody>
             ${totalRows === 0
               ? html`<tr class="empty-row">
-                  <td colspan="9">No matching transactions in this register.</td>
+                  <td colspan=${colSpan}>No matching transactions in this register.</td>
                 </tr>`
               : html`
                   ${topSpacerPx > 0
                     ? html`<tr aria-hidden="true">
                         <td
-                          colspan="9"
+                          colspan=${colSpan}
                           style="height:${topSpacerPx}px;padding:0;border:none"
                         ></td>
                       </tr>`
@@ -420,7 +443,7 @@ export class TeVirtualLedger extends LitElement {
                             class="rec-divider-row"
                             data-testid="reconcile-divider-${item.statementDate}"
                           >
-                            <td colspan="9" class="rec-divider-cell">
+                            <td colspan=${colSpan} class="rec-divider-cell">
                               <span class="rec-divider-inner">
                                 <span class="rec-divider-badge">
                                   ✓ Reconciled ${item.statementDate}
@@ -497,6 +520,11 @@ export class TeVirtualLedger extends LitElement {
                               </span>
                             </td>
                             <td class="col-payee" title=${item.name}>
+                              <span
+                                class="sched-narrow-only sched-pill ${item.isOverdue ? 'overdue' : 'today'}"
+                              >
+                                ${item.isOverdue ? 'Overdue' : 'Due'}
+                              </span>
                               <strong>${item.name}</strong>
                               ${item.payeeName && item.payeeName !== item.name
                                 ? html` · ${item.payeeName}`
@@ -504,6 +532,28 @@ export class TeVirtualLedger extends LitElement {
                               ${item.overdueCount > 1
                                 ? html` <span class="sched-pill">×${item.overdueCount}</span>`
                                 : nothing}
+                              <span class="sched-narrow-only sched-inline-actions">
+                                <button
+                                  type="button"
+                                  class="sched-act-btn primary"
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this.emitScheduledAction('enter-schedule', item);
+                                  }}
+                                >
+                                  ${item.fixed ? 'Post' : 'Review…'}
+                                </button>
+                                <button
+                                  type="button"
+                                  class="sched-act-btn"
+                                  @click=${(e: Event) => {
+                                    e.stopPropagation();
+                                    this.emitScheduledAction('skip-schedule', item);
+                                  }}
+                                >
+                                  Skip
+                                </button>
+                              </span>
                             </td>
                             <td class="col-cat" title=${item.counterAccountLabel}>
                               ${item.counterAccountLabel}
@@ -723,7 +773,7 @@ export class TeVirtualLedger extends LitElement {
                   ${bottomSpacerPx > 0
                     ? html`<tr aria-hidden="true">
                         <td
-                          colspan="9"
+                          colspan=${colSpan}
                           style="height:${bottomSpacerPx}px;padding:0;border:none"
                         ></td>
                       </tr>`

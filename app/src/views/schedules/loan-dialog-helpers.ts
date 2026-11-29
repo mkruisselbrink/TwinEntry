@@ -237,7 +237,15 @@ export function validateAndBuildLoanCommand(
   if (sortedDates.length === 0) {
     nextHistory[p.openingDate || p.defaultDate] = rate;
   } else {
-    nextHistory[sortedDates[sortedDates.length - 1]] = rate;
+    // Update the currently effective rate date (<= defaultDate) so future
+    // scheduled ARM rate changes are preserved instead of overwritten.
+    const refDate = p.defaultDate || p.openingDate;
+    let activeDate = sortedDates[0];
+    for (const d of sortedDates) {
+      if (d <= refDate) activeDate = d;
+      else break;
+    }
+    nextHistory[activeDate] = rate;
   }
 
   return {

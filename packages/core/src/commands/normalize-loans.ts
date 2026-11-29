@@ -265,13 +265,19 @@ export function normalizeUpdateAmortizedLoan(
     existingAcct.loan?.compoundingFrequency ??
     paymentsPerYearForFrequency(freq);
 
-  const updatedHistory =
-    spec.interestRateHistory && Object.keys(spec.interestRateHistory).length > 0
-      ? spec.interestRateHistory
-      : existingAcct.loan?.interestRateHistory;
-  const latestRate = updatedHistory
-    ? updatedHistory[Object.keys(updatedHistory).sort().at(-1)!]
-    : spec.annualRatePercent;
+  let updatedHistory: Readonly<Record<string, typeof spec.annualRatePercent>> | undefined;
+  if (spec.interestRateHistory && Object.keys(spec.interestRateHistory).length > 0) {
+    updatedHistory = spec.interestRateHistory;
+  } else if (spec.interestRateType === 'fixed') {
+    const anchorDate =
+      existingAcct.openingDate ??
+      Object.keys(existingAcct.loan?.interestRateHistory ?? {}).sort()[0] ??
+      '2000-01-01';
+    updatedHistory = { [anchorDate]: spec.annualRatePercent };
+  } else {
+    updatedHistory = existingAcct.loan?.interestRateHistory;
+  }
+  const effectiveRate = spec.annualRatePercent;
 
   ctx.normalizeSubCommand({
     type: 'upsert-account',
@@ -282,7 +288,7 @@ export function normalizeUpdateAmortizedLoan(
         spec.institutionId !== undefined ? spec.institutionId : existingAcct.institutionId,
       loan: stripUndefinedProps<LoanMetadata>({
         ...existingAcct.loan,
-        interestRatePercent: latestRate,
+        interestRatePercent: effectiveRate,
         interestRateType: spec.interestRateType,
         interestRateHistory: updatedHistory,
         termMonths: spec.termMonths ?? existingAcct.loan?.termMonths,
@@ -321,7 +327,7 @@ export function normalizeUpdateAmortizedLoan(
     summary.byAccount[existingAcct.id]?.nativeTotal ?? absRational(spec.periodicPayment);
   const breakdown = computeLoanAmortizationBreakdown(
     currentPrincipal,
-    latestRate,
+    effectiveRate,
     absRational(spec.periodicPayment),
     py,
     sf

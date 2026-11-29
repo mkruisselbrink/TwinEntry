@@ -16,6 +16,7 @@ import {
   formatDecimal,
   isCategoryAccountType,
   isNegativeRational,
+  mulRational,
   negRational,
   parseAmountExpression,
   smallestFractionForCommodity,
@@ -103,6 +104,17 @@ export function hydrateTransactionDraft(
   });
 
   if (others.length > 1) {
+    // Keep `entryAmount` and `draftSplits[*].amountInput` in the same currency
+    // (`account.currencyId`) when editing a multi-split transaction whose `tx.commodity`
+    // differs from the currently viewed foreign-currency register.
+    const needsTxToPrimaryRatio =
+      tx.commodity !== account.currencyId &&
+      primarySplit.value.num !== 0n &&
+      primarySplit.shares.num !== 0n;
+    const txToPrimaryRatio = needsTxToPrimaryRatio
+      ? divRational(absRational(primarySplit.shares), absRational(primarySplit.value))
+      : null;
+
     const draftSplits: DraftSplitRow[] = others.map((o, i) => {
       const targetAcct = ledgerState.accounts[o.accountId];
       const targetDecimals = targetAcct
@@ -111,6 +123,9 @@ export function hydrateTransactionDraft(
           )
         : primaryDec;
       const splitDir: SplitFlowDirection = isNegativeRational(o.value) ? 'in' : 'out';
+      const splitAmtInPrimary = txToPrimaryRatio
+        ? mulRational(absRational(o.value), txToPrimaryRatio)
+        : absRational(o.value);
       return {
         key: `sp-${i}-${o.id}`,
         splitId: o.id,
@@ -120,7 +135,7 @@ export function hydrateTransactionDraft(
         directionTouched: true,
         amountInput:
           o.value.num !== 0n
-            ? formatDecimal(absRational(o.value), primaryDec, { groupThousands: false })
+            ? formatDecimal(splitAmtInPrimary, primaryDec, { groupThousands: false })
             : '',
         fxTargetSharesInput:
           targetAcct && targetAcct.currencyId !== account.currencyId

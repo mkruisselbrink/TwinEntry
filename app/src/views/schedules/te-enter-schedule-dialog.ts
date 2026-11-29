@@ -235,7 +235,7 @@ export class TeEnterScheduleDialog extends LitElement {
   private buildScheduleUpdateCommand(
     sch: ScheduledTransaction,
     overrideSplits?: readonly SplitInput[]
-  ): LedgerCommandInput | null {
+  ): { readonly runBeforeEnter: boolean; readonly command: LedgerCommandInput } | null {
     const applyTemplate = this.updateScheduleTemplate;
     const applyDates =
       this.updateScheduleDates &&
@@ -243,13 +243,6 @@ export class TeEnterScheduleDialog extends LitElement {
       this.postDate !== this.initialAdjustedDueDate;
 
     if (!applyTemplate && !applyDates) return null;
-
-    const recordedDates = sch.recordedDates.includes(this.rawDueDate)
-      ? sch.recordedDates
-      : [...sch.recordedDates, this.rawDueDate];
-    const baseNext = applyDates
-      ? this.computeShiftedNextDue(sch)
-      : computeNextScheduleDueDate(sch, this.rawDueDate);
 
     const nextTemplateSplits =
       applyTemplate && overrideSplits && sch.type !== 'loan-payment'
@@ -259,20 +252,49 @@ export class TeEnterScheduleDialog extends LitElement {
       ? this.memo.trim() || undefined
       : sch.templateTransaction.memo;
 
+    // When only updating the template (not shifting schedule dates), run BEFORE
+    // `enter-schedule-occurrence` so the engine's authoritative date/occurrence
+    // advancement (`nextDueDate`, `lastPaymentDate`, `recordedDates`, `finished`)
+    // is never clobbered by a stale snapshot.
+    if (!applyDates) {
+      return {
+        runBeforeEnter: true,
+        command: {
+          type: 'upsert-schedule',
+          schedule: {
+            ...sch,
+            templateTransaction: {
+              ...sch.templateTransaction,
+              memo: nextTemplateMemo,
+              splits: nextTemplateSplits,
+            },
+          },
+        },
+      };
+    }
+
+    const recordedDates = sch.recordedDates.includes(this.rawDueDate)
+      ? sch.recordedDates
+      : [...sch.recordedDates, this.rawDueDate];
+    const baseNext = this.computeShiftedNextDue(sch);
+
     return {
-      type: 'upsert-schedule',
-      schedule: {
-        ...sch,
-        startDate: applyDates ? this.postDate : sch.startDate,
-        nextDueDate: baseNext.nextDueDate,
-        lastPaymentDate: this.postDate,
-        finished: baseNext.finished,
-        recordedDates,
-        templateTransaction: {
-          ...sch.templateTransaction,
-          postDate: applyDates ? baseNext.nextDueDate : sch.templateTransaction.postDate,
-          memo: nextTemplateMemo,
-          splits: nextTemplateSplits,
+      runBeforeEnter: false,
+      command: {
+        type: 'upsert-schedule',
+        schedule: {
+          ...sch,
+          startDate: this.postDate,
+          nextDueDate: baseNext.nextDueDate,
+          lastPaymentDate: this.postDate,
+          finished: baseNext.finished,
+          recordedDates,
+          templateTransaction: {
+            ...sch.templateTransaction,
+            postDate: baseNext.nextDueDate,
+            memo: nextTemplateMemo,
+            splits: nextTemplateSplits,
+          },
         },
       },
     };
@@ -305,14 +327,16 @@ export class TeEnterScheduleDialog extends LitElement {
         overrideMemo: this.memo.trim() || undefined,
         extraPrincipal: extra && extra.num > 0n ? extra : undefined,
       };
-      const updateSchCmd = this.buildScheduleUpdateCommand(sch);
+      const updateSchPlan = this.buildScheduleUpdateCommand(sch);
       const outcome = emitLedgerCommand(
         this,
-        updateSchCmd
+        updateSchPlan
           ? {
               type: 'batch',
               label: `Enter "${sch.name}" & update schedule`,
-              commands: [enterCmd, updateSchCmd],
+              commands: updateSchPlan.runBeforeEnter
+                ? [updateSchPlan.command, enterCmd]
+                : [enterCmd, updateSchPlan.command],
             }
           : enterCmd
       );
@@ -378,14 +402,16 @@ export class TeEnterScheduleDialog extends LitElement {
       overrideSplits,
       overrideMemo: this.memo.trim() || undefined,
     };
-    const updateSchCmd = this.buildScheduleUpdateCommand(sch, overrideSplits);
+    const updateSchPlan = this.buildScheduleUpdateCommand(sch, overrideSplits);
     const outcome = emitLedgerCommand(
       this,
-      updateSchCmd
+      updateSchPlan
         ? {
             type: 'batch',
             label: `Enter "${sch.name}" & update schedule`,
-            commands: [enterCmd, updateSchCmd],
+            commands: updateSchPlan.runBeforeEnter
+              ? [updateSchPlan.command, enterCmd]
+              : [enterCmd, updateSchPlan.command],
           }
         : enterCmd
     );

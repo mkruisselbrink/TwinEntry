@@ -85,4 +85,69 @@ describe('transaction-entry-helpers', () => {
     expect(hydrated!.draftSplits).toHaveLength(2);
     expect(hydrated!.draftSplits.every((r) => r.direction === 'out')).toBe(true);
   });
+
+  it('keeps multi-split draft amounts in the register currency when editing a cross-currency transaction', () => {
+    let state = createHouseholdDemoLedger();
+    // Add a EUR account and record a USD-denominated multi-split transaction touching it
+    const eurAcct = {
+      id: 'A000999',
+      uuid: 'eur-acct-1',
+      name: 'Euro Checking',
+      type: 'checking' as const,
+      parentId: 'AStd::Asset',
+      institutionId: null,
+      currencyId: 'EUR',
+      closed: false,
+      favorite: false,
+    };
+    state = {
+      ...state,
+      accounts: { ...state.accounts, [eurAcct.id]: eurAcct },
+      transactions: {
+        ...state.transactions,
+        T_FX_SPLIT: {
+          id: 'T_FX_SPLIT',
+          uuid: 'fx-split-1',
+          postDate: '2026-06-10',
+          commodity: 'USD',
+          splits: [
+            {
+              id: 'S0001',
+              accountId: 'A000999',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-100, 1), // -$100 USD
+              shares: rational(-80, 1), // -€80 EUR
+            },
+            {
+              id: 'S0002',
+              accountId: Object.values(state.accounts).find((a) => a.type === 'expense')!.id,
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(60, 1), // $60 USD -> €48 EUR
+              shares: rational(60, 1),
+            },
+            {
+              id: 'S0003',
+              accountId: Object.values(state.accounts).filter((a) => a.type === 'expense')[1]!.id,
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(40, 1), // $40 USD -> €32 EUR
+              shares: rational(40, 1),
+            },
+          ],
+        },
+      },
+    };
+
+    const hydrated = hydrateTransactionDraft(state, eurAcct, 'T_FX_SPLIT');
+    expect(hydrated).not.toBeNull();
+    expect(hydrated!.entryAmount).toBe('80.00');
+    expect(hydrated!.draftSplits.map((s) => s.amountInput)).toEqual(['48.00', '32.00']);
+    const unassigned = computeDraftSplitUnassigned(
+      rational(-80, 1),
+      hydrated!.draftSplits
+    );
+    expect(unassigned.num).toBe(0n);
+  });
 });

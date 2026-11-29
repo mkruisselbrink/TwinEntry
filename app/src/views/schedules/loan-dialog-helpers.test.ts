@@ -1,6 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { rational } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
 import { describe, expect, it } from 'vitest';
 import {
@@ -109,5 +110,43 @@ describe('loan-dialog-helpers', () => {
     expect(
       computeRemainingLoanTermMonths(state, 'create', '', '360', 'monthly')
     ).toBe(360);
+  });
+
+  it('preserves future ARM rate entries when editing a variable-rate loan', () => {
+    const res = validateAndBuildLoanCommand({
+      mode: 'edit',
+      editingAccountId: 'A000010',
+      accountType: 'loan',
+      loanName: 'ARM Mortgage',
+      institutionId: '',
+      borrower: '',
+      openingDate: '2025-01-01',
+      firstDueDate: '2026-07-01',
+      defaultDate: '2026-06-15',
+      principalInput: '300000',
+      rateInput: '4.75',
+      interestRateType: 'variable',
+      rateHistory: {
+        '2025-01-01': rational(450, 100),
+        '2027-01-01': rational(625, 100),
+      },
+      termMonthsInput: '360',
+      finalPaymentInput: '',
+      periodicPaymentInput: '1565.00',
+      manualPaymentOverride: true,
+      frequency: 'monthly',
+      interestCalculation: 'payment-received',
+      paymentAccountId: 'A000001',
+      interestCategoryId: 'A000002',
+      disbursementAccountId: '',
+      additionalSplits: [],
+    });
+    expect(res.ok).toBe(true);
+    if (res.ok && res.command.type === 'update-amortized-loan') {
+      expect(res.command.spec.interestRateHistory).toEqual({
+        '2025-01-01': rational(475, 100),
+        '2027-01-01': rational(625, 100),
+      });
+    }
   });
 });
