@@ -432,9 +432,7 @@ export function serializeReportsSection(
           updates.push(['rowtype', identity.rowtype]);
           updates.push(['investments', identity.investments]);
           if (identity.columntype) updates.push(['columntype', identity.columntype]);
-          if (rep.group === undefined) {
-            updates.push(['group', defaultGroupForReportKind(rep.kind)]);
-          }
+          updates.push(['group', defaultGroupForReportKind(rep.kind)]);
         } else {
           if (rep.kind === 'transactions' && rep.groupBy) {
             const origRowType = findRawAttrValue(raw, 'rowtype');
@@ -444,10 +442,17 @@ export function serializeReportsSection(
           }
           const origColType = findRawAttrValue(raw, 'columntype');
           const desiredColType = formatReportInterval(rep.interval);
+          const isTimeSeriesKind =
+            rep.kind === 'income-expense' ||
+            rep.kind === 'net-worth' ||
+            rep.kind === 'investment-worth' ||
+            rep.kind === 'budget-vs-actual';
           if (
-            origColType !== undefined &&
-            origColType.toLowerCase() !== 'none' &&
-            parseReportInterval(origColType) !== rep.interval
+            isTimeSeriesKind &&
+            ((origColType === undefined && rep.interval !== 'month') ||
+              (origColType !== undefined &&
+                origColType.toLowerCase() !== 'none' &&
+                parseReportInterval(origColType) !== rep.interval))
           ) {
             updates.push(['columntype', desiredColType]);
           }

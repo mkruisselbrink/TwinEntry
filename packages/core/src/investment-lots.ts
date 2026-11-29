@@ -174,13 +174,14 @@ export function computeInvestmentLots(
 
       // 2. Return of Capital: reduce open lot cost basis proportionally down to $0; excess -> realized gain
       if (action === 'return-of-capital') {
-        const rocAmt = roles.brokerageSplit
+        const rawRocAmt = roles.brokerageSplit
           ? absRational(roles.brokerageSplit.value)
           : roles.incomeSplit
             ? absRational(roles.incomeSplit.value)
             : stockSplit.value.num !== 0n
               ? absRational(stockSplit.value)
               : ZERO_RATIONAL;
+        const rocAmt = toTrading(rawRocAmt);
         if (rocAmt.num <= 0n) continue;
 
         const inDateRange =
@@ -264,7 +265,7 @@ export function computeInvestmentLots(
             basis = mulRational(qty, absRational(stockSplit.price));
             isZeroBasis = false;
           } else if (stockSplit.value.num !== 0n) {
-            basis = absRational(stockSplit.value);
+            basis = toTrading(absRational(stockSplit.value));
             isZeroBasis = false;
           }
           lots.push({

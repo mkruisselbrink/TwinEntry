@@ -190,7 +190,7 @@ export class TeTransactionReport extends LitElement {
     const report = computeItemizedTransactionReport(this.ledgerState, this.filter, {
       groupBy: this.groupBy,
     });
-    return exportItemizedTransactionReportCsv(report);
+    return exportItemizedTransactionReportCsv(report, this.ledgerState);
   }
 
   private emitJump(row: FilteredTransactionHit): void {

@@ -98,7 +98,7 @@ export function advanceScheduleDate(
     case 'every-half-month': {
       let cursor = currentIso;
       for (let i = 0; i < mult; i++) {
-        cursor = stepSingleHalfMonth(cursor, anchorParts?.day, lastDayInMonth);
+        cursor = stepSingleHalfMonth(cursor, anchorDay, lastDayInMonth);
       }
       return cursor;
     }

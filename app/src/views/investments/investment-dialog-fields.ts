@@ -190,32 +190,36 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
     ${
       isCashDiv
         ? html`
-            <div class="grid-2">
-              <div class="field">
-                <span class="field-label">
-                  ${
-                    p.tradeAction === 'yield'
-                      ? 'Yield Category'
-                      : p.tradeAction === 'interest-income'
-                        ? 'Interest Income Category'
-                        : p.tradeAction === 'return-of-capital'
-                          ? 'Return of Capital Category'
-                          : 'Dividend Category'
-                  }
-                </span>
-                <te-account-picker
-                  .options=${buildAccountPickerOptions(p.ledgerState, {
-                    mode: 'income-categories',
-                    selectedAccountId: p.tradeIncomeCategoryId,
-                  })}
-                  .value=${p.tradeIncomeCategoryId}
-                  ariaLabel="Income category"
-                  inputTestId="inv-income-category-select"
-                  placeholder="Type to search income category…"
-                  @account-pick=${(e: CustomEvent<{ value: string }>) =>
-                    p.onIncomeCategoryChange(e.detail.value)}
-                ></te-account-picker>
-              </div>
+            <div class=${p.tradeAction === 'return-of-capital' ? 'field' : 'grid-2'}>
+              ${
+                p.tradeAction !== 'return-of-capital'
+                  ? html`
+                      <div class="field">
+                        <span class="field-label">
+                          ${
+                            p.tradeAction === 'yield'
+                              ? 'Yield Category'
+                              : p.tradeAction === 'interest-income'
+                                ? 'Interest Income Category'
+                                : 'Dividend Category'
+                          }
+                        </span>
+                        <te-account-picker
+                          .options=${buildAccountPickerOptions(p.ledgerState, {
+                            mode: 'income-categories',
+                            selectedAccountId: p.tradeIncomeCategoryId,
+                          })}
+                          .value=${p.tradeIncomeCategoryId}
+                          ariaLabel="Income category"
+                          inputTestId="inv-income-category-select"
+                          placeholder="Type to search income category…"
+                          @account-pick=${(e: CustomEvent<{ value: string }>) =>
+                            p.onIncomeCategoryChange(e.detail.value)}
+                        ></te-account-picker>
+                      </div>
+                    `
+                  : nothing
+              }
 
               <label class="field">
                 <span class="field-label">
