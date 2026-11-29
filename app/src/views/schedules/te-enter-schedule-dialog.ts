@@ -36,13 +36,16 @@ import {
   type SplitInput,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { TeDialogBase, buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import {
+  TeDialogBase,
+  buildAccountPickerOptions,
+  teTokensCss,
+  type EditableSplitRow,
+} from '@twinentry/ui';
 import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
-import './te-schedule-splits-editor.js';
-import type { ScheduleSplitRow } from './te-schedule-splits-editor.js';
 
 export interface EnterScheduleDialogTarget {
   readonly scheduleId: string;
@@ -577,7 +580,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                   }
                 `
               : html`
-                  <te-schedule-splits-editor
+                  <te-splits-editor
                     .rows=${this.counterRows}
                     .options=${counterOptions}
                     addButtonTestId="es-add-split-btn"
@@ -586,7 +589,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                     memoPlaceholder="Memo"
                     .defaultDirection=${sch.type === 'deposit' ? 'in' : 'out'}
                     .defaultAccountId=${this.firstCategoryAccountId()}
-                    @rows-change=${(e: CustomEvent<{ rows: readonly ScheduleSplitRow[] }>) => {
+                    @rows-change=${(e: CustomEvent<{ rows: readonly EditableSplitRow[] }>) => {
                       this.counterRows = e.detail.rows.map((r) => ({
                         id: r.id,
                         accountId: r.accountId,
@@ -599,7 +602,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                     }}
                   >
                     <strong slot="header">Adjust Accounts & Amounts for This Occurrence</strong>
-                  </te-schedule-splits-editor>
+                  </te-splits-editor>
                 `
           }
           ${

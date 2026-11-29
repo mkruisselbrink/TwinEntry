@@ -38,13 +38,12 @@ import {
   buildAccountPickerOptions,
   buildPayeePickerOptions,
   teTokensCss,
+  type EditableSplitRow,
 } from '@twinentry/ui';
 import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
-import './te-schedule-splits-editor.js';
-import type { ScheduleSplitRow } from './te-schedule-splits-editor.js';
 
 interface DraftCounterSplit {
   id?: string;
@@ -671,13 +670,13 @@ export class TeScheduleEditorDialog extends TeDialogBase {
             </label>
           </div>
 
-          <te-schedule-splits-editor
+          <te-splits-editor
             .rows=${this.counterSplits}
             .options=${counterOptions}
             addButtonTestId="se-add-split-btn"
             .defaultDirection=${this.schType === 'deposit' ? 'in' : 'out'}
             .defaultAccountId=${this.firstCategoryAccountId()}
-            @rows-change=${(e: CustomEvent<{ rows: readonly ScheduleSplitRow[] }>) => {
+            @rows-change=${(e: CustomEvent<{ rows: readonly EditableSplitRow[] }>) => {
               this.counterSplits = e.detail.rows.map((r) => ({
                 id: r.id,
                 accountId: r.accountId,
@@ -691,7 +690,7 @@ export class TeScheduleEditorDialog extends TeDialogBase {
               Template Splits · Net on Primary Account:
               <strong class="te-num">${formatMoney(netPrimary, ccySpec, sf)}</strong>
             </span>
-          </te-schedule-splits-editor>
+          </te-splits-editor>
 
           ${
             this.formError

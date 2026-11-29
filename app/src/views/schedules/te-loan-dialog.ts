@@ -335,16 +335,6 @@ export class TeLoanDialog extends LitElement {
     this.recomputePeriodicPayment(true);
   }
 
-  private handleAddEscrowSplit(): void {
-    const firstCat = Object.values(this.ledgerState.accounts).find(
-      (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed,
-    );
-    this.additionalSplits = [
-      ...this.additionalSplits,
-      { accountId: firstCat?.id ?? '', amountInput: '', memo: '' },
-    ];
-  }
-
   private handleSubmit(ev: Event): void {
     ev.preventDefault();
     this.formError = '';
@@ -878,90 +868,42 @@ export class TeLoanDialog extends LitElement {
                           `
                     }
 
-                    <div class="section-box">
-                      <div class="section-head">
-                        <span>Escrow & Additional Recurring Fees</span>
-                        <button
-                          type="button"
-                          class="te-btn te-btn-sm"
-                          data-testid="loan-add-escrow-btn"
-                          @click=${this.handleAddEscrowSplit}
-                        >
-                          + Add Escrow / Fee
-                        </button>
-                      </div>
-                      ${
-                        this.additionalSplits.length === 0
-                          ? html`<div class="hint-note">
-                              Optional: bundle property tax, insurance, or PMI splits into each
-                              scheduled loan payment.
-                            </div>`
-                          : this.additionalSplits.map(
-                              (row, idx) => html`
-                                <div class="sub-row">
-                                  <te-account-picker
-                                    .options=${buildAccountPickerOptions(this.ledgerState, {
-                                      mode: 'categories-and-transfers',
-                                      accounts: allOpenAccounts,
-                                      selectedAccountId: row.accountId,
-                                    })}
-                                    .value=${row.accountId}
-                                    ariaLabel="Escrow or fee category"
-                                    placeholder="Type to search category or account…"
-                                    @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                                      const next = [...this.additionalSplits];
-                                      next[idx] = {
-                                        ...next[idx],
-                                        accountId: e.detail.value,
-                                      };
-                                      this.additionalSplits = next;
-                                    }}
-                                  ></te-account-picker>
-                                  <input
-                                    class="te-input te-num"
-                                    placeholder="Amount"
-                                    aria-label="Escrow or fee amount"
-                                    .value=${row.amountInput}
-                                    @input=${(e: Event) => {
-                                      const next = [...this.additionalSplits];
-                                      next[idx] = {
-                                        ...next[idx],
-                                        amountInput: (e.currentTarget as HTMLInputElement).value,
-                                      };
-                                      this.additionalSplits = next;
-                                    }}
-                                  />
-                                  <input
-                                    class="te-input"
-                                    placeholder="Memo (e.g. Property Tax)"
-                                    aria-label="Escrow or fee memo"
-                                    .value=${row.memo}
-                                    @input=${(e: Event) => {
-                                      const next = [...this.additionalSplits];
-                                      next[idx] = {
-                                        ...next[idx],
-                                        memo: (e.currentTarget as HTMLInputElement).value,
-                                      };
-                                      this.additionalSplits = next;
-                                    }}
-                                  />
-                                  <button
-                                    type="button"
-                                    class="te-btn te-btn-sm"
-                                    aria-label="Remove escrow split"
-                                    @click=${() => {
-                                      this.additionalSplits = this.additionalSplits.filter(
-                                        (_, i) => i !== idx,
-                                      );
-                                    }}
-                                  >
-                                    ×
-                                  </button>
-                                </div>
-                              `,
-                            )
-                      }
-                    </div>
+                    <te-splits-editor
+                      .rows=${this.additionalSplits.map((r) => ({
+                        accountId: r.accountId,
+                        amountInput: r.amountInput,
+                        direction: 'out' as const,
+                        memo: r.memo,
+                      }))}
+                      .options=${buildAccountPickerOptions(this.ledgerState, {
+                        mode: 'categories-and-transfers',
+                        accounts: allOpenAccounts,
+                      })}
+                      .showDirection=${false}
+                      .allowEmpty=${true}
+                      addButtonLabel="+ Add Escrow / Fee"
+                      addButtonTestId="loan-add-escrow-btn"
+                      memoPlaceholder="Memo (e.g. Property Tax)"
+                      emptyMessage="Optional: bundle property tax, insurance, or PMI splits into each scheduled loan payment."
+                      .defaultAccountId=${allOpenAccounts[0]?.id ?? ''}
+                      @rows-change=${(
+                        e: CustomEvent<{
+                          rows: readonly {
+                            accountId: string;
+                            amountInput: string;
+                            memo: string;
+                          }[];
+                        }>,
+                      ) => {
+                        this.additionalSplits = e.detail.rows.map((r) => ({
+                          accountId: r.accountId,
+                          amountInput: r.amountInput,
+                          memo: r.memo,
+                        }));
+                      }}
+                    >
+                      <span slot="header">Escrow & Additional Recurring Fees</span>
+                    </te-splits-editor>
 
                     ${
                       this.formError
