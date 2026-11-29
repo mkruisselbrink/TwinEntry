@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  checkLedgerConsistency,
   computeAccountBalances,
   formatDecimal,
   getUpcomingScheduleOccurrences,
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
+import { DEMO_REFERENCE_DATE } from './fixtures/demo-ledger.js';
 import {
   createHouseholdDemoLedger,
   decodeKmyBytes,
@@ -495,5 +497,13 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(reparsedKind.reports['R000001']?.kind).toBe('income-expense');
     expect(reparsedKind.reports['R000001']?.interval).toBe('year');
     expect(reparsedKind.reports['R000001']?.group).toBe('Income and Expenses');
+  });
+
+  it('passes checkLedgerConsistency with zero findings on the Household Demo Ledger', () => {
+    const demo = createHouseholdDemoLedger();
+    const report = checkLedgerConsistency(demo, { asOfDate: DEMO_REFERENCE_DATE });
+    expect(report.findings).toEqual([]);
+    expect(report.errorCount).toBe(0);
+    expect(report.warningCount).toBe(0);
   });
 });

@@ -397,3 +397,15 @@ export {
   type DraftAdditionalSplit,
   type LoanDialogSubmitParams,
 } from './loan-helpers.js';
+
+export {
+  buildConsistencyRepairCommand,
+  checkLedgerConsistency,
+  type CheckLedgerConsistencyOptions,
+  type ConsistencyCategory,
+  type ConsistencyCheckedCounts,
+  type ConsistencyFinding,
+  type ConsistencyNavigationTarget,
+  type ConsistencyReport,
+  type ConsistencySeverity,
+} from './consistency.js';
