@@ -8,7 +8,7 @@ export interface ServiceWorkerScopeLike {
   readonly clients?: { claim(): Promise<void> };
   skipWaiting?(): Promise<void> | void;
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
-  addEventListener(type: string, listener: (event: any) => void): void;
+  addEventListener(type: string, listener: (event: unknown) => void): void;
 }
 
 export interface ServiceWorkerRuntimeConfig {

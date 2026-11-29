@@ -49,6 +49,9 @@ export class TeDateInput extends LitElement {
   public required = false;
 
   @property({ type: String })
+  public min: IsoDate = '';
+
+  @property({ type: String })
   public testId = '';
 
   private commit(nextDate: IsoDate): void {
@@ -85,6 +88,7 @@ export class TeDateInput extends LitElement {
         type="date"
         class="te-input"
         aria-label=${this.ariaLabel}
+        min=${this.min || undefined}
         data-testid=${this.testId || undefined}
         .value=${this.value}
         ?disabled=${this.disabled}

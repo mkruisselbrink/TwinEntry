@@ -190,27 +190,6 @@ export class TeReconcileSetupDialog extends TeDialogBase {
     this.formError = '';
   }
 
-  private handleDateKeyDown(ev: KeyboardEvent): void {
-    if (!isValidIsoDate(this.statementDate)) return;
-    let nextDate = '';
-    if (ev.key === '+' || ev.key === '=') {
-      ev.preventDefault();
-      nextDate = addDaysIso(this.statementDate, 1);
-    } else if (ev.key === '-') {
-      ev.preventDefault();
-      nextDate = addDaysIso(this.statementDate, -1);
-    } else if (ev.key === 't' || ev.key === 'T') {
-      ev.preventDefault();
-      nextDate = this.referenceDate;
-    }
-    if (nextDate) {
-      this.statementDate = nextDate;
-      if (!this.endingTouchedByUser) {
-        this.prefillEndingForDate(nextDate);
-      }
-    }
-  }
-
   private handleSubmit(ev: Event): void {
     ev.preventDefault();
     this.formError = '';
@@ -439,31 +418,30 @@ export class TeReconcileSetupDialog extends TeDialogBase {
           </div>
 
           <div class="grid-2">
-            <label class="field">
+            <div class="field">
               <span class="field-head">
                 <span class="field-label">Statement Date</span>
                 <span class="field-hint">+ / − / T</span>
               </span>
-              <input
-                type="date"
-                class="te-input"
-                min=${
+              <te-date-input
+                ariaLabel="Statement date"
+                testId="reconcile-statement-date-input"
+                .min=${
                   this.account.lastReconciledDate
                     ? addDaysIso(this.account.lastReconciledDate, 1)
                     : ''
                 }
-                data-testid="reconcile-statement-date-input"
                 .value=${this.statementDate}
-                @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}
-                @input=${(e: Event) => {
-                  const nextDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.referenceDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  const nextDate = e.detail.date;
                   this.statementDate = nextDate;
                   if (!this.endingTouchedByUser) {
                     this.prefillEndingForDate(nextDate);
                   }
                 }}
-              />
-            </label>
+              ></te-date-input>
+            </div>
 
             <label class="field">
               <span class="field-label">Ending Statement Balance (${ccy})</span>

@@ -418,54 +418,50 @@ export class TePricesView extends LitElement {
 
         <section class="card">
           <form class="form-bar" @submit=${(e: Event) => this.handleAddPrice(e)}>
-            <label class="field-lbl">
+            <div class="field-lbl" style="min-width:210px">
               From Commodity / Security
-              <select
-                class="te-select"
-                data-testid="price-from-select"
+              <te-commodity-picker
+                ariaLabel="From commodity or security"
+                inputTestId="price-from-select"
+                .options=${allCommodities.map((c) => ({
+                  id: c.id,
+                  label: c.label,
+                  searchText: `${c.id} ${c.label}`.toLowerCase(),
+                }))}
                 .value=${this.fromId}
-                @change=${(e: Event) => {
-                  this.fromId = (e.currentTarget as HTMLSelectElement).value;
+                @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
+                  this.fromId = e.detail.commodityId;
                 }}
-              >
-                ${allCommodities.map(
-                  (c) =>
-                    html`<option value=${c.id} ?selected=${c.id === this.fromId}>
-                      ${c.label}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-commodity-picker>
+            </div>
 
-            <label class="field-lbl">
+            <div class="field-lbl" style="min-width:190px">
               To Currency
-              <select
-                class="te-select"
+              <te-commodity-picker
+                ariaLabel="To currency"
+                .options=${Object.values(this.ledgerState.currencies).map((c) => ({
+                  id: c.id,
+                  label: `${c.id} — ${c.name}`,
+                  searchText: `${c.id} ${c.name}`.toLowerCase(),
+                }))}
                 .value=${this.toId}
-                @change=${(e: Event) => {
-                  this.toId = (e.currentTarget as HTMLSelectElement).value;
+                @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
+                  this.toId = e.detail.commodityId;
                 }}
-              >
-                ${Object.values(this.ledgerState.currencies).map(
-                  (c) =>
-                    html`<option value=${c.id} ?selected=${c.id === this.toId}>
-                      ${c.id} — ${c.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-commodity-picker>
+            </div>
 
-            <label class="field-lbl">
+            <div class="field-lbl">
               Date
-              <input
-                type="date"
-                class="te-input"
+              <te-date-input
+                ariaLabel="Price date"
                 .value=${this.priceDate}
-                @input=${(e: Event) => {
-                  this.priceDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.referenceDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.priceDate = e.detail.date;
                 }}
-              />
-            </label>
+              ></te-date-input>
+            </div>
 
             <label class="field-lbl">
               Price / Exchange Rate

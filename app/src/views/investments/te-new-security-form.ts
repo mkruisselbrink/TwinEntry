@@ -143,20 +143,21 @@ export class TeNewSecurityForm extends LitElement {
               <option value="bond" ?selected=${this.secType === 'bond'}>Bond</option>
             </select>
           </label>
-          <label class="field-lbl">
+          <div class="field-lbl">
             Trading Currency
-            <select
-              class="te-select"
+            <te-commodity-picker
+              ariaLabel="Trading currency"
+              .options=${Object.entries(this.currencies).map(([cid, cur]) => ({
+                id: cid,
+                label: `${cid} — ${cur.name}`,
+                searchText: `${cid} ${cur.name}`.toLowerCase(),
+              }))}
               .value=${ccy}
-              @change=${(e: Event) => {
-                this.tradingCurrency = (e.currentTarget as HTMLSelectElement).value;
+              @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
+                this.tradingCurrency = e.detail.commodityId;
               }}
-            >
-              ${Object.keys(this.currencies).map(
-                (cid) => html`<option value=${cid} ?selected=${cid === ccy}>${cid}</option>`,
-              )}
-            </select>
-          </label>
+            ></te-commodity-picker>
+          </div>
           <button type="submit" class="te-btn te-btn-primary" data-testid="save-security-btn">
             Create Security
           </button>
