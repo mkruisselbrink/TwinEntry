@@ -95,6 +95,62 @@ describe('Payee <MATCH> rules normalization, evaluation & merge propagation', ()
 
     const memoHit = matchPayeeForImportedText(s, 'DEBIT CARD PURCHASE', 'ACH BALLARD MKT SEATTLE');
     expect(memoHit?.payee.id).toBe('P000004');
+
+    // Exact `rawPayee` name match takes precedence over `rawMemo` rule fallback so disabled payees are not hijacked
+    const unhijacked = matchPayeeForImportedText(
+      s,
+      'Disabled Vendor',
+      'Paid from Metro card reward',
+    );
+    expect(unhijacked?.payee.id).toBe('P000001');
+    expect(unhijacked?.matchedBy).toBe('exact-name');
+  });
+
+  it('matches padded rawPayee strings against ^...$ anchored keys, preserves case-sensitivity across disabled sources, and honors legacy usingMatchKey updates', () => {
+    let s = createEmptyLedgerState('USD', '2026-04-01');
+    s = applyLedgerCommand(s, {
+      type: 'upsert-payee',
+      payee: { id: 'P000001', name: 'Target Co', matchType: 'disabled' },
+    });
+    s = applyLedgerCommand(s, {
+      type: 'upsert-payee',
+      payee: { id: 'P000002', name: 'Disabled Peer', matchType: 'disabled' },
+    });
+    s = applyLedgerCommand(s, {
+      type: 'upsert-payee',
+      payee: {
+        id: 'P000003',
+        name: 'Strict Alias',
+        matchType: 'name-exact',
+        matchIgnoreCase: false,
+      },
+    });
+
+    s = applyLedgerCommand(s, {
+      type: 'merge-payees',
+      targetPayeeId: 'P000001',
+      sourcePayeeIds: ['P000002', 'P000003'],
+    });
+
+    // Disabled source P000002 must not force matchIgnoreCase=true when active source P000003 had matchIgnoreCase=false
+    expect(s.payees['P000001'].matchIgnoreCase).toBe(false);
+    // Whitespace-padded rawPayee still matches anchored `^Strict Alias$`
+    expect(matchPayeeForImportedText(s, '  Strict Alias  ')?.payee.id).toBe('P000001');
+    expect(
+      matchPayeeForImportedText(s, '  STRICT ALIAS  ', '', { allowExactNameFallback: false }),
+    ).toBeNull();
+
+    // Legacy usingMatchKey-only update overrides inherited matchType
+    s = applyLedgerCommand(s, {
+      type: 'upsert-payee',
+      payee: { id: 'P000004', name: 'Legacy Payee', matchType: 'name', matchIgnoreCase: true },
+    });
+    s = applyLedgerCommand(s, {
+      type: 'upsert-payee',
+      payee: { id: 'P000004', name: 'Legacy Payee', usingMatchKey: true, matchKeys: ['LGCY'] },
+    });
+    expect(s.payees['P000004'].matchType).toBe('keys');
+    expect(s.payees['P000004'].matchKeys).toEqual(['LGCY']);
   });
 
   it('gracefully handles malformed user regex keys, clears optional fields on mode switch, and merges rules on merge-payees', () => {

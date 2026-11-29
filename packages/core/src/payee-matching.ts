@@ -130,7 +130,12 @@ export function normalizePayeeUpsertFields(
 
   // Determine effective matchType giving `draft.matchType` priority over `existing.matchType`
   let effectiveSource: Partial<Payee> = mergedBase;
-  if (draft.matchType === undefined && draft.matchingEnabled !== undefined) {
+  if (
+    draft.matchType === undefined &&
+    (draft.matchingEnabled !== undefined ||
+      draft.usingMatchKey !== undefined ||
+      draft.matchKeys !== undefined)
+  ) {
     effectiveSource = { ...mergedBase, matchType: undefined };
   }
 
@@ -202,10 +207,13 @@ export function mergePayeeMatchRules(target: Payee, sources: readonly Payee[]): 
       : activePatternsForPayee(target);
 
   const combinedKeys = sanitizePayeeMatchKeys([...targetBasePatterns, ...sourcePatterns]);
+  const activeSourceCfgs = sources
+    .map((s) => resolvePayeeMatchConfig(s))
+    .filter((c) => c.matchType !== 'disabled');
   const ignoreCase =
     targetCfg.matchType !== 'disabled'
       ? targetCfg.matchIgnoreCase
-      : sources.some((s) => resolvePayeeMatchConfig(s).matchIgnoreCase);
+      : activeSourceCfgs.some((c) => c.matchIgnoreCase);
 
   return stripUndefinedProps<Payee>({
     ...target,
@@ -252,8 +260,15 @@ function findBestRuleMatchOnText(
 
     const patterns = activePatternsForPayee(payee);
     for (const pat of patterns) {
-      const targetStr = cfg.matchType === 'name-exact' ? trimmed : candidateText;
-      const len = evaluatePatternMatchLength(pat, targetStr, cfg.matchIgnoreCase);
+      const len =
+        cfg.matchType === 'name-exact'
+          ? evaluatePatternMatchLength(pat, trimmed, cfg.matchIgnoreCase)
+          : Math.max(
+              evaluatePatternMatchLength(pat, candidateText, cfg.matchIgnoreCase),
+              candidateText !== trimmed
+                ? evaluatePatternMatchLength(pat, trimmed, cfg.matchIgnoreCase)
+                : 0,
+            );
       if (len > 0 && (!bestHit || len >= bestHit.capturedLength)) {
         bestHit = {
           payee,
@@ -282,11 +297,6 @@ export function matchPayeeForImportedText(
   const payeeRuleHit = findBestRuleMatchOnText(sortedPayees, rawPayee, true);
   if (payeeRuleHit) return payeeRuleHit;
 
-  if (rawMemo.trim()) {
-    const memoRuleHit = findBestRuleMatchOnText(sortedPayees, rawMemo, false);
-    if (memoRuleHit) return memoRuleHit;
-  }
-
   if (options.allowExactNameFallback !== false && rawPayee.trim()) {
     const exact = findPayeeByName(state, rawPayee.trim());
     if (exact) {
@@ -296,6 +306,11 @@ export function matchPayeeForImportedText(
         capturedLength: exact.name.trim().length,
       };
     }
+  }
+
+  if (rawMemo.trim()) {
+    const memoRuleHit = findBestRuleMatchOnText(sortedPayees, rawMemo, false);
+    if (memoRuleHit) return memoRuleHit;
   }
 
   return null;
