@@ -265,6 +265,14 @@ export const teVirtualLedgerCss = css`
     border-bottom: 1px dashed var(--_te-border-strong);
   }
 
+  tbody tr.sched-due-row td.te-neg {
+    color: var(--_te-negative);
+  }
+
+  tbody tr.sched-due-row td.te-pos {
+    color: var(--_te-positive);
+  }
+
   tbody tr.sched-due-row.overdue td {
     background: color-mix(in srgb, var(--_te-negative-bg, #fee2e2) 28%, var(--_te-bg-subtle));
   }

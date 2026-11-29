@@ -973,19 +973,19 @@ export class TeLoanDialog extends LitElement {
           }
         </div>
 
-        <div class="modal-footer" style="margin-top:12px">
-          <button
-            type="button"
-            class="te-btn"
-            @click=${() => {
-              this.open = false;
-            }}
-          >
-            ${this.activeTab === 'amortization' ? 'Close' : 'Cancel'}
-          </button>
-          ${
-            this.activeTab === 'details'
-              ? html`
+        ${
+          this.activeTab === 'details'
+            ? html`
+                <div class="modal-footer" style="margin-top:12px">
+                  <button
+                    type="button"
+                    class="te-btn"
+                    @click=${() => {
+                      this.open = false;
+                    }}
+                  >
+                    Cancel
+                  </button>
                   <button
                     type="submit"
                     form="loan-dialog-form"
@@ -994,10 +994,10 @@ export class TeLoanDialog extends LitElement {
                   >
                     ${this.mode === 'create' ? 'Create Loan & Schedule' : 'Save Loan Changes'}
                   </button>
-                `
-              : nothing
-          }
-        </div>
+                </div>
+              `
+            : nothing
+        }
       </te-modal>
     `;
   }

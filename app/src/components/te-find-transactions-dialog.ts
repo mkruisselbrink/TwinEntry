@@ -241,9 +241,6 @@ export class TeFindTransactionsDialog extends LitElement {
             >
               Save as Report…
             </button>
-            <button type="button" class="te-btn te-btn-sm" @click=${() => this.close()}>
-              Close
-            </button>
           </div>
         </div>
 

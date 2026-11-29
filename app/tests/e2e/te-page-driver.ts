@@ -34,13 +34,6 @@ export class TwinEntryPageDriver {
     view: string = 'home',
     demoDate: string = '2026-04-15',
   ): Promise<void> {
-    await this.page.addInitScript(() => {
-      try {
-        window.localStorage.setItem('twin-entry:color-scheme', 'system');
-      } catch {
-        // Ignore storage restrictions
-      }
-    });
     const qs = view === 'home' ? `?demoDate=${demoDate}` : `?view=${view}&demoDate=${demoDate}`;
     await this.page.goto(`${baseUrl}/${qs}`);
     await this.waitForUiSettled();

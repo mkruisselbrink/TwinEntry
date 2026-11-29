@@ -102,7 +102,7 @@ async function main(): Promise<void> {
       });
       await context.addInitScript((theme: string) => {
         try {
-          window.localStorage.setItem('twin-entry:color-scheme', theme);
+          window.localStorage.setItem('te:color-scheme', theme);
         } catch {
           // Ignore storage restrictions
         }
