@@ -100,13 +100,13 @@ export function renderScheduledDueRow(
           ${item.isOverdue ? 'Overdue' : 'Due'}
         </span>
       </td>
-      <td class="col-payee" title=${item.name}>
-        <span class="sched-narrow-only sched-pill ${item.isOverdue ? 'overdue' : 'today'}">
-          ${item.isOverdue ? 'Overdue' : 'Due'}
-        </span>
+      <td class="col-payee" title="${item.name} (${statusLabel})">
         <strong>${item.name}</strong>
         ${item.payeeName && item.payeeName !== item.name ? html` · ${item.payeeName}` : nothing}
         ${item.overdueCount > 1 ? html` <span class="sched-pill">×${item.overdueCount}</span>` : nothing}
+      </td>
+      <td class="col-cat" title=${item.counterAccountLabel}>
+        <span class="sched-wide-only">${item.counterAccountLabel}</span>
         <span class="sched-narrow-only sched-inline-actions">
           <button
             type="button"
@@ -118,6 +118,21 @@ export function renderScheduledDueRow(
           >
             ${item.fixed ? 'Post' : 'Review…'}
           </button>
+          ${
+            item.fixed
+              ? html`<button
+                  type="button"
+                  class="sched-act-btn"
+                  title="Adjust date, accounts, or amounts before posting"
+                  @click=${(e: Event) => {
+                    e.stopPropagation();
+                    callbacks.onScheduledAction('enter-schedule-edit', item);
+                  }}
+                >
+                  Adj…
+                </button>`
+              : nothing
+          }
           <button
             type="button"
             class="sched-act-btn"
@@ -130,7 +145,6 @@ export function renderScheduledDueRow(
           </button>
         </span>
       </td>
-      <td class="col-cat" title=${item.counterAccountLabel}>${item.counterAccountLabel}</td>
       <td class="col-memo">
         <span class="sched-inline-actions">
           <button

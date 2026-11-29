@@ -354,16 +354,20 @@ export const teVirtualLedgerCss = css`
 
   @container (width < 760px) {
     .col-num,
-    .col-memo {
+    .col-memo,
+    .sched-wide-only {
       display: none;
     }
 
     .sched-narrow-only {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      margin-right: 4px;
-      margin-left: 4px;
+      gap: 3px;
+    }
+
+    tr.sched-due-row td.col-cat {
+      overflow: visible;
+      text-overflow: clip;
     }
   }
 `;

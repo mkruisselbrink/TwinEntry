@@ -107,6 +107,7 @@ export class TeReportsView extends LitElement {
   @state() private selectedYearStart: number | null = null;
   @state() private fiscalStartMonth = 1;
   @state() private fiscalMonthInitialized = false;
+  private rangeInitialized = false;
   @state() private startDate: IsoDate = '';
   @state() private endDate: IsoDate = '';
   @state() private intervalChoice: 'auto' | ReportInterval = 'auto';
@@ -166,8 +167,9 @@ export class TeReportsView extends LitElement {
     }
     if (
       this.referenceDate &&
-      (!this.endDate || (changed.has('referenceDate') && this.activePreset === 'ytd'))
+      (!this.rangeInitialized || (changed.has('referenceDate') && this.activePreset === 'ytd'))
     ) {
+      this.rangeInitialized = true;
       this.applyRange(
         resolveReportRangePreset(
           'ytd',
@@ -300,7 +302,17 @@ export class TeReportsView extends LitElement {
     forceNew = false,
   ): void {
     const saved = forceNew ? undefined : this.activeSavedReport;
-    const hasDynamicDateLock = Boolean(saved?.dateLock && saved.dateLock !== 'userdefined');
+    const presetToDateLock: Partial<Record<ReportRangePresetId, string>> = {
+      ytd: 'yeartodate',
+      'this-month': 'currentmonth',
+      'this-quarter': 'currentquarter',
+      'last-12m': 'last12months',
+      'all-time': 'alldates',
+    };
+    const resolvedDateLock =
+      saved?.dateLock ??
+      (this.activePreset !== 'custom' ? presetToDateLock[this.activePreset] : undefined);
+    const hasDynamicDateLock = Boolean(resolvedDateLock && resolvedDateLock !== 'userdefined');
     const initialFilter: TransactionFilterSpec =
       overrides?.filter ??
       (hasDynamicDateLock
@@ -314,7 +326,7 @@ export class TeReportsView extends LitElement {
       kind: overrides?.kind ?? saved?.kind ?? this.reportKind,
       group: saved?.group,
       favorite: overrides?.favorite ?? saved?.favorite ?? false,
-      dateLock: saved?.dateLock,
+      dateLock: resolvedDateLock,
       budgetId: saved?.budgetId,
       interval: saved?.interval ?? this.effectiveInterval(),
       groupBy: overrides?.groupBy ?? saved?.groupBy ?? this.groupBy,

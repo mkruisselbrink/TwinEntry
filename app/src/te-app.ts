@@ -361,6 +361,11 @@ export class TeApp extends LitElement {
 
   private handlePopState = (): void => {
     const parsed = parseUrlViewState(window.location.search);
+    if (parsed.view !== 'reports') {
+      this.reconciliationReportTarget = undefined;
+      this.budgetReportTarget = undefined;
+      this.pendingReportFilter = undefined;
+    }
     this.activeView = parsed.view;
     if (parsed.accountId) {
       this.updatePrefs({ activeAccountId: parsed.accountId });

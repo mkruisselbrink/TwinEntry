@@ -108,8 +108,8 @@ export class TeVirtualLedger extends LitElement {
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
         const rect = entries[0]?.contentRect;
-        const height = Math.round(rect?.height ?? vp.clientHeight);
-        const width = Math.round(rect?.width ?? vp.clientWidth);
+        const width = Math.round(rect?.width ?? this.clientWidth);
+        const height = Math.round(vp.clientHeight || rect?.height || 0);
         if (width > 0) {
           const narrow = width < 760;
           if (narrow !== this.isNarrow) {
@@ -123,7 +123,7 @@ export class TeVirtualLedger extends LitElement {
           }
         }
       });
-      this.resizeObserver.observe(vp);
+      this.resizeObserver.observe(this);
     }
   }
 

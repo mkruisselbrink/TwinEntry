@@ -284,7 +284,10 @@ export class TeEnterScheduleDialog extends TeDialogBase {
           ...sch,
           startDate: this.postDate,
           nextDueDate: baseNext.nextDueDate,
-          lastPaymentDate: this.postDate,
+          lastPaymentDate:
+            !sch.lastPaymentDate || this.postDate >= sch.lastPaymentDate
+              ? this.postDate
+              : sch.lastPaymentDate,
           finished: baseNext.finished,
           recordedDates,
           templateTransaction: {

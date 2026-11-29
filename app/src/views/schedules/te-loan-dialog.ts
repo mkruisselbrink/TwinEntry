@@ -243,6 +243,9 @@ export class TeLoanDialog extends LitElement {
       ? formatDecimal(absRational(loan!.periodicPayment!), 2)
       : '';
     this.manualPaymentOverride = hasValidPeriodicPayment;
+    if (!hasValidPeriodicPayment) {
+      this.recomputePeriodicPayment(true);
+    }
     this.interestCalculation = loan?.interestCalculation ?? 'payment-received';
     this.interestCategoryId =
       loan?.interestCategoryId ?? this.defaultInterestCategoryId(this.accountType);
