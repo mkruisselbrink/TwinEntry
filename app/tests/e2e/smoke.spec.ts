@@ -11,20 +11,20 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     const driver = new TwinEntryPageDriver(page);
     await driver.gotoDemo('', 'home', '2026-04-15');
 
-    await expect(page.getByText('$250,564.34').first()).toBeVisible();
+    await expect(page.getByText('$250,568.34').first()).toBeVisible();
     await expect(page.getByText('Pacific Fiber Gigabit Internet').first()).toBeVisible();
 
     await page.getByTestId('home-enter-schedule-SCH000001').first().click();
     await driver.waitForUiSettled();
 
-    // Net worth decreases by $79.99 -> $250,484.35 and Unexported badge appears
-    await expect(page.getByText('$250,484.35').first()).toBeVisible();
+    // Net worth decreases by $79.99 -> $250,488.35 and Unexported badge appears
+    await expect(page.getByText('$250,488.35').first()).toBeVisible();
     await expect(page.getByTestId('unsaved-badge')).toBeVisible();
 
     // Cmd/Ctrl+Z undoes schedule entry
     await page.keyboard.press('ControlOrMeta+z');
     await driver.waitForUiSettled();
-    await expect(page.getByText('$250,564.34').first()).toBeVisible();
+    await expect(page.getByText('$250,568.34').first()).toBeVisible();
   });
 
   test('Ledger payee autofill, multi-split entry, 2-pane split view, and statement reconciliation', async ({

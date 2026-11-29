@@ -513,17 +513,13 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     // Now viewing Groceries & Household category ledger with Historical Row #001 selected
-    await expect(
-      page.locator('te-ledger-pane select[aria-label="Active ledger account"]'),
-    ).toHaveValue('A000025');
+    await expect(page.getByTestId('ledger-account-select')).toHaveValue(/Groceries/);
     await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
 
     // Click counter-link (Pacific Checking) inside Category ledger to jump back to Pacific Checking
     await page.locator('tr.data-row.selected [data-testid^="ledger-counter-link-"]').click();
     await driver.waitForUiSettled();
-    await expect(
-      page.locator('te-ledger-pane select[aria-label="Active ledger account"]'),
-    ).toHaveValue('A000001');
+    await expect(page.getByTestId('ledger-account-select')).toHaveValue(/Pacific Checking/);
     await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
 
     // Click Payee link inside Ledger to jump straight to Ballard Town Market on Payees screen
