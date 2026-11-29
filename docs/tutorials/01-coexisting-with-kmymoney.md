@@ -19,9 +19,15 @@ The verifier decompresses the `.kmy` archive, validates every double-entry trans
 
 ---
 
-## 2. Opening & Saving `.kmy` Files in the Browser
+## 2. Welcome Screen, Opening & Saving `.kmy` Files in the Browser
 
-TwinEntry supports two local workflows depending on your browser:
+On first launch (with no active book), TwinEntry presents the **Welcome Screen** with three starting options:
+
+- **Open `.kmy` / `.xml` File…** — Open your existing KMyMoney book directly from disk.
+- **Create Blank Book** — Start a fresh double-entry book with standard KMyMoney root accounts.
+- **Explore Demo Book** — Load the built-in Household Demo Ledger to explore workflows safely (you can also open `?demo=1` directly).
+
+TwinEntry supports two local file workflows depending on your browser:
 
 | Browser                            | File Workflow                                       | How Saving Works                                                                                                                                                                                                  |
 | :--------------------------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -33,4 +39,5 @@ TwinEntry supports two local workflows depending on your browser:
 ## 3. Best Practices While Using Both Apps
 
 1. **Close or Save Before Switching:** Treat your `.kmy` file as single-writer at a time — save in KMyMoney before opening/reloading in TwinEntry, and press `Cmd/Ctrl+S` (or **Export `.kmy`**) in TwinEntry before reopening in KMyMoney.
-2. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files.
+2. **Resolving External Conflicts Safely:** If desktop KMyMoney modifies your `.kmy` file while you have unsaved edits in TwinEntry, pressing `Cmd/Ctrl+S` opens the **External File Conflict** dialog instead of silently overwriting your disk file. From there, you can **Merge Pending Changes** (replaying your queued commands onto the latest disk file), **Reload Disk Version** (discarding local unsaved edits), or **Overwrite Disk File**.
+3. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files.

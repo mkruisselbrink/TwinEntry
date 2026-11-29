@@ -29,6 +29,6 @@ graph LR
 ### Passthrough Guarantees
 
 1. **Dialect Preservation (`kmy-5.1-upper` vs. `kmy-5.2-lower`):** Tag casing, XML declaration, `<!DOCTYPE>`, and top-level section ordering are recorded on import and reproduced on export.
-2. **Untouched Sections:** Top-level XML blocks outside TwinEntry's v1 editing scope (`<BUDGETS>`, `<COSTCENTERS>`, `<ONLINEJOBS>`) are stored verbatim in `fileMeta.passthroughBlocks` and re-emitted in their original position.
+2. **Untouched Sections:** Top-level XML blocks outside TwinEntry's editing scope (`<COSTCENTERS>`, `<ONLINEJOBS>`, `<EQUITIES>`) are stored verbatim in `fileMeta.passthroughBlocks` and re-emitted in their original position, while `<BUDGETS>` and `<REPORTS>` are full lossless read/write codecs.
 3. **Entity Metadata (`kmyMeta`):** Attribute ordering (`rawAttrs`), `<KEYVALUEPAIRS>`, `<REPORT>` filter attributes, and extra child elements survive `import → edit → export` without loss.
 4. **Zero-Noise Identity:** Existing KMyMoney IDs (`A000001`, `T000000000000000001`) derive deterministic `kmy:<id>` internal identities without injecting extra `<PAIR>` tags into untouched entities; client-created offline UUIDs (`te-uuid`) are persisted only when needed.

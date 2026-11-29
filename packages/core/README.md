@@ -5,7 +5,7 @@ Zero-DOM double-entry accounting engine (`"lib": ["es2022"]`), exact `BigInt` ra
 ## Module Layout
 
 - `src/rational.ts` — Canonical `Rational` (`gcdBigInt`, `powRational`), European/US amount expression parser (`parseAmountExpression`), and `CurrencyFormatSpec`-aware `formatMoney`.
-- `src/calendar.ts` — Civil `YYYY-MM-DD` calendar math (`addDays`, `addMonthsClamped`, `resolveOccurrenceDates` across all KMyMoney schedule frequencies including `every-half-month` and `every-thirty-days`).
+- `src/calendar.ts` & `src/schedule-recurrence.ts` — Civil `YYYY-MM-DD` calendar math (`addDaysIso`, `addMonthsIso`, `advanceScheduleDate`, `adjustForWeekend`, and `getScheduleOccurrencesInRange` across all KMyMoney schedule frequencies including `every-half-month` and `every-thirty-days`).
 - `src/entities.ts`, `src/defaults.ts`, `src/lookup.ts`, `src/index-cache.ts` — Normalized `LedgerState` domain types and O(1) `WeakMap<LedgerState, LedgerIndex>` secondary indexes.
 - `src/prices.ts`, `src/balances.ts`, `src/register.ts`, `src/autofill.ts`, `src/transaction-draft.ts` — Historical `asOfDate`-bounded FX lookup (with explicit `unpricedAccountIds` tracking), running register balances, payee autofill, and split-metadata-preserving transaction draft builder.
 - `src/schedules.ts`, `src/loans.ts`, `src/investments.ts`, `src/reports.ts` — Overdue/upcoming schedule scanner, `BigInt` binary-search + `powRational` loan annuity solver, FIFO/average-cost investment holdings, and Net Worth / Income-Expense / Category / Tag reports.

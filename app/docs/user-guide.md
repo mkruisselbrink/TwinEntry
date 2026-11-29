@@ -21,7 +21,9 @@ theme: dark
 
 ---
 
-## 1. Top Workspace Bar & Navigation Rail
+## 1. Welcome Screen, Top Workspace Bar & Navigation Rail
+
+When you launch TwinEntry with no open book, the **Welcome Screen** lets you choose **Open `.kmy` / `.xml` File…**, **Create Blank Book**, or **Explore Demo Book** (you can also append `?demo=1` to the URL to jump straight into the Household Demo Ledger). When an external edit is detected on your local `.kmy` file on disk (for example, after saving in desktop KMyMoney), TwinEntry opens the **External File Conflict** dialog so you can **Merge Pending Changes**, **Reload Disk Version**, or **Overwrite Disk File**.
 
 | Control                    | Shortcut                                | Behavior                                                                                                                                                                                                                     |
 | :------------------------- | :-------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -53,18 +55,22 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 
 1. **Assets & Liabilities Summary** — Groups active asset and liability accounts side-by-side in native and base currencies.
 2. **Preferred Accounts** — Shows your starred (`★`) preferred accounts with institution, last reconciled date, cleared balance, and current balance.
-3. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Enter`** and **`Skip`** buttons.
+3. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Post`**, **`Adjust…`**, and **`Skip`** buttons.
 
 ### Ledgers
 
 - **Virtualized Register & Inline Due Schedules:** Smoothly scrolls tens of thousands of rows (defaulting to your most recent transactions) while keeping sticky column headers visible, with clickable **Payee** and **Category / Transfer** links to jump across registers. Overdue and due-today scheduled transactions touching the active account appear automatically in muted italic rows at the bottom of the register with projected running balances and inline **`Post`**, **`Adjust…`** / **`Review & Post…`**, and **`Skip`** actions.
-- **Search, Status, Statements & Upcoming Filters:** Filter by payee, category, memo, check number, reconciliation state, toggle **`All accounts`** for global search, toggle **`Statements`** to show inline reconciliation divider rows, or toggle **`Upcoming`** to preview upcoming scheduled occurrences touching the active account (with inline **`Enter`**, **`Edit…`**, and **`Skip`** actions). On `loan` / `asset-loan` registers, click **`Loan Details…`** to edit terms, record rate changes, or inspect the amortization schedule.
-- **Labeled Transaction Modal (`+ New Transaction` / `N` / Double-Click to Edit):** Click **`+ New Transaction`** (or press `N`) to open a labeled transaction dialog—or double-click / press `Enter` on any existing row to edit it with **`Save Changes`**, **`Cancel`** (`Esc`), and **`Delete Transaction`**. Use **`Save & New`** when entering multiple receipts in a row, `+`/`-`/`T` in **Date**, and arithmetic expressions such as `120.50 + 14.25` in amount fields.
+- **Search, Status, Statements & Upcoming Filters:** Filter by payee, category, memo, check number, reconciliation state, toggle **`All accounts`** for global search, toggle **`Statements`** to show inline reconciliation divider rows, or toggle **`Upcoming`** to preview upcoming scheduled occurrences touching the active account (with inline **`Post`**, **`Adjust…`**, and **`Skip`** actions). On `loan` / `asset-loan` registers, click **`Loan Details…`** to edit terms, record rate changes, or inspect the amortization schedule.
+- **Labeled Transaction Modal (`+ New` / `N` / Double-Click to Edit):** Click **`+ New`** (or press `N`) to open a labeled transaction dialog—or double-click / press `Enter` on any existing row to edit it with **`Save Changes`**, **`Cancel`** (`Esc`), and **`Delete Transaction`**. Searchable comboboxes for accounts, categories, payees, institutions, currencies, and tags support multi-token substring matching (and `+ Use new payee` for free-text payee creation). Use **`Save & New`** when entering multiple receipts in a row, `+`/`-`/`T` in **Date**, and arithmetic expressions such as `120.50 + 14.25` in amount fields.
 - **Splits & Multi-Currency FX:** Click **`Split Lines…`** inside the transaction dialog to expand multi-category rows with live unassigned remainder calculation, or select a foreign-currency account to open the two-way **`Converted Amount ↔ Exchange Rate`** panel.
 
 ### Accounts, Institutions, Categories, Payees & Tags
 
-- Star preferred accounts (`★`) for the Home Dashboard, create or edit amortized loans (`+ New Loan` / `Loan Details`), organize hierarchical income/expense categories, set per-payee default autofill categories, and merge duplicate payees in one click.
+- **Accounts:** Star preferred accounts (`★`) for the Home Dashboard, create or edit accounts and amortized loans (`+ New Loan` / `Loan Details`), inspect security symbols and rollup balances, and manage statement reconciliation history.
+- **Institutions:** Store bank/brokerage routing codes, manager contacts, and street addresses, and view every linked account.
+- **Categories:** Organize hierarchical Income and Expense category trees with rollup balances and inline drilldown into category registers.
+- **Payees:** Configure default autofill categories, matching keys, and notes per payee, or merge duplicate payees in one click.
+- **Tags:** Assign color-coded tags across splits and inspect all tagged transactions in one place.
 
 <!-- screenshot
 scene: accounts-hierarchy
@@ -75,7 +81,7 @@ theme: light
 
 ### Scheduled Transactions & Loans
 
-- **Full Schedule Editor & Entry Confirmation:** Click **`+ New Schedule`** or **`Edit`** on any recurring schedule to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed` vs. variable amounts, `autoEnter`, payee, memo, and multi-split templates. Fixed schedules post immediately on **`Enter`** (with an **`Edit…`** override); variable schedules open a confirmation dialog to adjust amounts (or add one-time **Extra Principal** on loan payments) before posting.
+- **Full Schedule Editor & Entry Confirmation:** Click **`+ New Schedule`** or **`Edit`** on any recurring schedule to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed` vs. variable amounts, `autoEnter`, payee, memo, and multi-split templates. Fixed schedules post immediately on **`Post`** (with an **`Adjust…`** override); variable schedules open a confirmation dialog to adjust amounts (or add one-time **Extra Principal** on loan payments) before posting.
 - **Safe Overdue `autoEnter` Banner:** TwinEntry never silently mutates a book on open; instead, if overdue `autoEnter` schedules exist, a top banner offers one-click batch entry (with full Undo).
 - **List & Calendar Views:** Switch between **`List`** and **`Calendar`** views to inspect monthly bill/deposit/loan schedules and daily net cash impact.
 - **Unified Loan Dialog & Amortization Calculator:** Accessible from **Accounts**, **Loan Ledgers**, and **Scheduled** (`+ New Loan` / `Edit Loan` / `Amortization`). Supports both Borrowing (`loan`) and Lending (`asset-loan`), fixed & variable interest rate history (`ir-YYYY-MM-DD`) with automatic P&I recalculation + manual override, recurring **Escrow / Additional Fees** splits, balloon (`final-payment`) solving, and an exact-`Rational` **Amortization & Payoff** tab with what-if extra principal savings.
@@ -83,7 +89,7 @@ theme: light
 ### Investments & Prices / FX
 
 - View portfolio market value, brokerage settlement cash, unrealized gain/loss, dividends, and per-lot **Open Tax Lots** (`FIFO` or `Average Cost` with `ST`/`LT` holding period and `Zero Basis` badges) alongside a single-screen **`Buy` / `Sell` / `Cash Dividend` / `Reinvest` / `Interest Income` / `Return of Capital` / `Yield` / `Add-Remove Shares` / `Stock Split`** form. When creating a new investment account, TwinEntry can automatically create and link a matching `<Name> (Brokerage)` settlement account.
-- Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, or opt-in public ECB FX rate lookup.
+- Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, opt-in public ECB FX rate lookup, or personal **Finnhub API** quote fetching (**`Finnhub API Key…`** + **`Update Quotes`**; your API key stays strictly in local browser storage).
 
 <!-- screenshot
 scene: prices-fx
@@ -108,4 +114,4 @@ theme: light
 
 - **Categorized Reports Hub:** Browse reports from the collapsible left catalog sidebar with instant search, grouped into **★ Favorites**, **Income & Expenses**, **Net Worth & Balances**, **Transactions & Audits**, **Budgets**, and **Investments**. Custom saved reports appear automatically inside their respective category alongside built-in reports, and starring any report pins it to **★ Favorites**.
 - **Built-in & Custom Saved Reports:** Analyze **Income & Expenses**, **Net Worth Over Time**, **Category Breakdown**, **Itemized Transactions** (grouped by Account, Category, Payee, Tag, Month, Reconcile State, or flat, with exact `Rational` subtotals and an automatic **Running Balance** column when grouped by Account or filtered to a single account), **Transactions by Payee**, **Transactions by Tag**, **Investment Performance**, **Capital Gains** (`FIFO` / `Average Cost`), **Budget vs. Actual**, and print-ready **Reconciliations** statement proofs.
-- **8-Dimension Filtering & KMyMoney `<REPORTS>` Persistence:** Click **`Configure…`** or **`Save As…`** on any report to filter by text/regex, date range, amount range, accounts, categories, payees, tags, reconcile state, and transaction type—and pin custom reports to **★ Favorites & Saved** (round-tripped losslessly in KMyMoney `<REPORTS>` XML). Export any table to **CSV**, print clean **PDF** reports, or click any chart bar or table row to jump straight to the underlying transactions in **Ledgers**.
+- **8-Dimension Filtering, Period Bar & KMyMoney `<REPORTS>` Persistence:** Use the **Report Period Bar** to switch between calendar or custom **Fiscal Year** start months, YTD, rolling windows, and custom date ranges, or switch categorical views between bar and **SVG Pie / Ring** charts. Click **`Configure…`** or **`Save As…`** on any report to filter by text/regex, date range, amount range, accounts, categories, payees, tags, reconcile state, and transaction type—and pin custom reports to **★ Favorites** (round-tripped losslessly in KMyMoney `<REPORTS>` XML). Export any table to **CSV**, print clean **PDF** reports, or click any chart slice/bar or table row to jump straight to the underlying transactions in **Ledgers**.

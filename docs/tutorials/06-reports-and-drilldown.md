@@ -47,8 +47,9 @@ theme: light
 
 1. Click **`Configure…`** (or **`Save As…`**) in the report header to open the **Configure Report** modal.
 2. On the **Filters (8 Dimensions)** tab, combine criteria across **Text, Date & Amount** (supports case-sensitive, regex, and _Does not contain_), **Accounts**, **Categories**, **Payees & Tags** (including _No payee_), and **State & Type** (`Not reconciled` / `Cleared` / `Reconciled` / `Frozen`; `Payments` / `Deposits` / `Transfers`; balanced vs. unbalanced).
-3. Switch to **Report Layout & Chart** to give the report a name, optional comment, grouping, detail level, chart preference, and **★ Pin to Favorites & Saved**.
-4. Click **Apply (Preview)** to test without saving, or **Save Report** / **Save As Copy…** to store it in `<REPORTS>`.
+3. Switch to **Report Layout & Chart** to give the report a name, optional comment, grouping, detail level, chart type (Bar, Line, Stacked, **Pie**, or **Ring**), linked budget (for Budget vs. Actual reports), and **★ Pin to Favorites**.
+4. Use the **Report Period Bar** above any time-series or categorical report to pick **Calendar Year** or custom **Fiscal Year** start months, YTD, or explicit date ranges.
+5. Click **Apply (Preview)** to test without saving, or **Save Report** / **Save As Copy…** to store it in `<REPORTS>`.
 
 <!-- screenshot
 scene: t06-report-configure
@@ -76,12 +77,26 @@ theme: light
 
 ## 5. Specialized Reports: Capital Gains & Budget vs. Actual
 
+### Realized Capital Gains (`FIFO` / `Average Cost`)
+
+1. Under **Investments** in the Reports Catalog, open **Capital Gains**.
+2. Toggle between **`FIFO`** (First-In, First-Out) and **`Average Cost`** lot-matching methods, and optionally narrow the table to a single investment account using the searchable account picker.
+3. Review each realized disposal's **Acquired** and **Sold** dates, **Term** (`ST` short-term vs. `LT` long-term holding period), **Proceeds**, **Cost Basis**, and **Realized Gain / (Loss)**, plus separate Short-Term and Long-Term summary totals at the top.
+4. Click **`Export CSV`** to download the lot-level capital gains schedule for tax preparation.
+
 <!-- screenshot
 scene: t06-capital-gains-report
 theme: light
 -->
 
 ![Capital Gains & Lot Cost Basis Report](./images/t06-capital-gains-report.png)
+
+### Budget vs. Actual Variance
+
+1. Under **Budgets** in the Reports Catalog, open **Budget vs. Actual**.
+2. Select which saved **Budget** to compare and choose the comparison window (**Selected Month**, **Year-to-Date**, or **Full Year**).
+3. Inspect each Income and Expense category's **Budgeted**, **Actual**, **Variance**, and **% Used** progress bar—categories exceeding their budget are highlighted immediately.
+4. Click any category row to drill down into the underlying transactions in **Ledgers**, or click **`Export CSV`** / **`Print / PDF`** to share the variance report.
 
 <!-- screenshot
 scene: t06-budget-vs-actual

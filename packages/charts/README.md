@@ -1,3 +1,3 @@
 # `@twinentry/charts`
 
-Interactive SVG and HiDPI Canvas2D financial visualization components (Net Worth stacked timeline, Income vs. Expense grouped bars, Category breakdown, and Portfolio performance) with click-to-drilldown callbacks.
+Interactive SVG and HTML financial visualization components (Net Worth stacked timeline, Income vs. Expense grouped bars, Category Pie/Ring & bar breakdown, and Portfolio performance) with hover tooltips and click-to-drilldown callbacks.

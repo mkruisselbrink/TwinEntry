@@ -14,7 +14,7 @@ graph TD
   CLI["tools/verify-kmy.ts — Local Node Round-Trip Verifier"]
   DOCS["docs/ — Architecture, Tutorials, Integrity Suite & Screenshot Generator"]
 
-  CHARTS["@twinentry/charts — SVG + HiDPI Canvas2D Financial Plots"]
+  CHARTS["@twinentry/charts — Interactive SVG & HTML Financial Charts"]
   UI["@twinentry/ui — Light/Dark Tokens, Virtualized Register & Overlays"]
 
   KMY["@twinentry/kmy — Lossless KMyMoney 5.x XML/Gzip Codec"]
@@ -51,4 +51,4 @@ graph TD
 | **`@twinentry/state`**  | [`packages/state`](../../packages/state/README.md)   | 60-step `ReactiveUndoStore` with `txKey` coalescing, strict-durability `IdbRepository`, `LedgerSessionStore` (`pendingCommands` offline mutation journal + conflict replay), and pluggable `StorageBackend` (`LocalFileHandleBackend`, `ManualFileBackend`, and future cloud/server backends).       |
 | **`@twinentry/pwa`**    | [`packages/pwa`](../../packages/pwa/README.md)       | `@twinentry/pwa/client` (`registerOfflineServiceWorker`, `observeWindowControlsOverlay`), `@twinentry/pwa/sw` (Network-First + offline precache fallback), and `@twinentry/pwa/vite` (`twinEntryPwaPlugin`).                                                                                         |
 | **`@twinentry/ui`**     | [`packages/ui`](../../packages/ui/README.md)         | Dual Light/Dark `light-dark()` CSS tokens, tabular numeric styles, `<te-modal>`, `<te-toast>`, virtualized register primitives, and Shadow-DOM-aware `dispatchKeyboardShortcut`.                                                                                                                     |
-| **`@twinentry/charts`** | [`packages/charts`](../../packages/charts/README.md) | Responsive SVG + HiDPI Canvas2D financial charts with hover readouts and click-to-drilldown events.                                                                                                                                                                                                  |
+| **`@twinentry/charts`** | [`packages/charts`](../../packages/charts/README.md) | Responsive SVG & HTML financial charts (line, grouped/stacked bar, pie/ring) with hover readouts and click-to-drilldown events.                                                                                                                                                                      |

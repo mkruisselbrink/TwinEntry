@@ -7,4 +7,5 @@ Hands-on workflows for moving between desktop KMyMoney and TwinEntry, managing d
 3. **[03. Reconciling Bank & Credit Card Statements](03-reconciling-statements.md)** — Matching cleared transactions to your monthly statement ending balance.
 4. **[04. Scheduled Bills & Amortized Loans](04-scheduled-bills-and-loans.md)** — Entering upcoming bills and setting up fixed-rate amortized loan schedules.
 5. **[05. Streamlined Investments & Multi-Currency Accounts](05-investments-and-multi-currency.md)** — Single-screen ETF/stock trades, dividend reinvestments, and two-way currency conversions.
-6. **[06. Interactive Reports & Ledger Drilldown](06-reports-and-drilldown.md)** — Exploring Net Worth, Income vs. Expense, and Category charts with 1-click transaction drilldown.
+6. **[06. Interactive Reports & Ledger Drilldown](06-reports-and-drilldown.md)** — Exploring Net Worth, Income vs. Expense, Category, Capital Gains, and Budget vs. Actual reports with 1-click transaction drilldown.
+7. **[07. Creating Annual & Fiscal-Year Budgets](07-budgets-and-forecasting.md)** — Seeding calendar or fiscal-year budgets from prior actuals, editing monthly/seasonal allocations, and tracking variance.
