@@ -286,7 +286,7 @@ export abstract class TeComboboxBase extends LitElement {
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.removeGlobalListeners();
+    this.closeDropdown();
   }
 
   private addGlobalListeners(): void {
@@ -332,9 +332,12 @@ export abstract class TeComboboxBase extends LitElement {
     }
   }
 
+  private userNavigatedList = false;
+
   protected openDropdown(): void {
     if (this.disabled || this.isOpen) return;
     this.isOpen = true;
+    this.userNavigatedList = false;
     this.query = this.allowFreeText ? this.closedDisplayValue : '';
     const idx = this.options.findIndex((o) => o.id === this.value);
     this.activeIndex = idx >= 0 ? idx : 0;
@@ -387,6 +390,7 @@ export abstract class TeComboboxBase extends LitElement {
     }
     this.query = text;
     this.activeIndex = 0;
+    this.userNavigatedList = false;
     if (this.allowFreeText) {
       this.onFreeTextChange(text);
     }
@@ -394,7 +398,7 @@ export abstract class TeComboboxBase extends LitElement {
   }
 
   protected handleKeyDown(ev: KeyboardEvent): void {
-    if (this.disabled) return;
+    if (this.disabled || ev.isComposing || ev.keyCode === 229) return;
     const list = this.filteredOptions;
 
     if (ev.key === 'ArrowDown') {
@@ -402,6 +406,7 @@ export abstract class TeComboboxBase extends LitElement {
       if (!this.isOpen) {
         this.openDropdown();
       } else if (list.length > 0) {
+        this.userNavigatedList = true;
         this.activeIndex = (this.activeIndex + 1) % list.length;
         void this.updateComplete.then(() => this.scrollActiveIntoView());
       }
@@ -410,16 +415,29 @@ export abstract class TeComboboxBase extends LitElement {
       if (!this.isOpen) {
         this.openDropdown();
       } else if (list.length > 0) {
+        this.userNavigatedList = true;
         this.activeIndex = (this.activeIndex - 1 + list.length) % list.length;
         void this.updateComplete.then(() => this.scrollActiveIntoView());
       }
     } else if (ev.key === 'Enter' && this.isOpen) {
       ev.preventDefault();
-      const target = list[this.activeIndex];
-      if (target) {
-        this.onCommitOption(target);
+      if (this.allowFreeText && !this.userNavigatedList) {
+        const trimmed = this.query.trim().toLowerCase();
+        const exact = trimmed
+          ? this.options.find((o) => o.label.toLowerCase() === trimmed)
+          : undefined;
+        if (exact) {
+          this.onCommitOption(exact);
+        } else {
+          this.closeDropdown();
+        }
       } else {
-        this.closeDropdown();
+        const target = list[this.activeIndex];
+        if (target) {
+          this.onCommitOption(target);
+        } else {
+          this.closeDropdown();
+        }
       }
     } else if (ev.key === 'Escape' && this.isOpen) {
       ev.preventDefault();
@@ -505,6 +523,7 @@ export abstract class TeComboboxBase extends LitElement {
           role="listbox"
           popover="manual"
           aria-label=${this.ariaLabel}
+          @mousedown=${(e: MouseEvent) => e.preventDefault()}
         >
           ${
             list.length === 0 && (!this.allowFreeText || !trimmedQuery)
@@ -528,6 +547,7 @@ export abstract class TeComboboxBase extends LitElement {
                       data-testid="${this.optionTestIdPrefix}${opt.id}"
                       title=${opt.label}
                       @mouseenter=${() => {
+                        this.userNavigatedList = true;
                         this.activeIndex = idx;
                       }}
                       @mousedown=${(e: MouseEvent) => {

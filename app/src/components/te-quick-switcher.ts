@@ -119,6 +119,7 @@ export class TeQuickSwitcher extends LitElement {
         .open=${this.open}
         modalTitle="Jump to Account or Category"
         dialogTestId="quick-switch-modal"
+        closedBy="any"
         @close-modal=${() =>
           this.dispatchEvent(
             new CustomEvent('close-quick-switch', { bubbles: true, composed: true }),

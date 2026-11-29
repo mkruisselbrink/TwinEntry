@@ -28,9 +28,9 @@ export const teLoanDialogCss = css`
   }
 
   .tab-btn[aria-selected='true'] {
-    background: var(--_te-accent);
-    border-color: var(--_te-accent);
-    color: #fff;
+    background: var(--_te-accent-strong);
+    border-color: var(--_te-accent-strong);
+    color: var(--_te-accent-fg);
   }
 
   .section-box {

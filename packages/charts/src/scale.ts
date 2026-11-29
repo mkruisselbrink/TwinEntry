@@ -83,6 +83,9 @@ export function formatCompactAxisTick(tv: number): string {
     const k = tv / 1_000;
     return `${Math.abs(k) < 10 && !Number.isInteger(k) ? k.toFixed(1) : k.toFixed(0)}k`;
   }
+  if (abs > 0 && abs < 10 && !Number.isInteger(tv)) {
+    return String(Number(tv.toFixed(2)));
+  }
   return tv.toFixed(0);
 }
 

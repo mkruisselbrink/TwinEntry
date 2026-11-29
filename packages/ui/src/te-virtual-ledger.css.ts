@@ -330,9 +330,9 @@ export const teVirtualLedgerCss = css`
   }
 
   .sched-act-btn.primary {
-    background: var(--_te-accent);
-    border-color: var(--_te-accent);
-    color: #fff;
+    background: var(--_te-accent-strong);
+    border-color: var(--_te-accent-strong);
+    color: var(--_te-accent-fg);
   }
 
   .sched-narrow-only {

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -15,6 +15,17 @@ export class TeToast extends LitElement {
         inset-block-end: 16px;
         inset-inline-end: 16px;
         z-index: 900;
+        pointer-events: none;
+      }
+
+      .toast-layer {
+        position: fixed;
+        inset: auto 16px 16px auto;
+        margin: 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        overflow: visible;
         pointer-events: none;
       }
 
@@ -46,11 +57,38 @@ export class TeToast extends LitElement {
   @property({ type: String })
   public tone: 'info' | 'error' = 'info';
 
+  protected updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    if (!changed.has('message')) return;
+    const layer = this.renderRoot.querySelector<HTMLElement>('.toast-layer');
+    if (!layer || typeof layer.showPopover !== 'function') return;
+    try {
+      if (this.message) {
+        if (!layer.matches(':popover-open')) layer.showPopover();
+      } else if (layer.matches(':popover-open')) {
+        layer.hidePopover();
+      }
+    } catch {
+      // Ignore popover state errors in non-supporting environments
+    }
+  }
+
   protected render() {
-    if (!this.message) return nothing;
     return html`
-      <div class="toast ${this.tone === 'error' ? 'error' : ''}" role="status" aria-live="polite">
-        <span>${this.message}</span>
+      <div class="toast-layer" popover="manual">
+        ${
+          this.message
+            ? html`
+                <div
+                  class="toast ${this.tone === 'error' ? 'error' : ''}"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <span>${this.message}</span>
+                </div>
+              `
+            : nothing
+        }
       </div>
     `;
   }

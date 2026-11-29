@@ -208,6 +208,7 @@ export class TeFindTransactionsDialog extends LitElement {
         maxWidth="920px"
         dialogTestId="find-transactions-modal"
         docRegion="find-transactions-modal"
+        closedBy="any"
         @close-modal=${() => this.close()}
       >
         <te-transaction-filter-panel

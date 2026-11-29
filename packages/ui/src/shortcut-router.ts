@@ -81,19 +81,21 @@ export function dispatchKeyboardShortcut(
   const alt = Boolean(ev.altKey);
   const shift = Boolean(ev.shiftKey);
 
+  const inModalDialog = isOpenModalDialogTarget(ev);
+
   if (mod && !alt && !shift && lower === 's' && config.onSave) {
     ev.preventDefault?.();
     config.onSave();
     return true;
   }
 
-  if (mod && !alt && !shift && lower === 'k' && config.onQuickSwitch) {
+  if (!inModalDialog && mod && !alt && !shift && lower === 'k' && config.onQuickSwitch) {
     ev.preventDefault?.();
     config.onQuickSwitch();
     return true;
   }
 
-  if (mod && !alt && shift && lower === 'f' && config.onFindTransactions) {
+  if (!inModalDialog && mod && !alt && shift && lower === 'f' && config.onFindTransactions) {
     ev.preventDefault?.();
     config.onFindTransactions();
     return true;
@@ -101,7 +103,7 @@ export function dispatchKeyboardShortcut(
 
   if (key === 'Escape') {
     // Yield Escape to native <dialog> cancel/close handling when a modal dialog is in the event path
-    if (isOpenModalDialogTarget(ev)) {
+    if (inModalDialog) {
       return false;
     }
     if (config.onEscape && config.onEscape() === true) {
@@ -113,7 +115,7 @@ export function dispatchKeyboardShortcut(
 
   const inInput = isEditableShortcutTarget(ev);
 
-  if (mod && !alt && !inInput) {
+  if (!inModalDialog && mod && !alt && !inInput) {
     if (lower === 'z' && shift && config.onRedo) {
       ev.preventDefault?.();
       config.onRedo();

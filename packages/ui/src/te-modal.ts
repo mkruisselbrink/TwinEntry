@@ -98,6 +98,9 @@ export class TeModal extends LitElement {
   @property({ type: String })
   public docRegion = '';
 
+  @property({ type: String })
+  public closedBy: 'any' | 'closerequest' | 'none' = 'closerequest';
+
   private readonly titleId = `te-modal-title-${++nextModalInstanceId}`;
   private pressedOutside = false;
 
@@ -114,6 +117,26 @@ export class TeModal extends LitElement {
     if (this.open) {
       if (!dialog.open && typeof dialog.showModal === 'function') {
         dialog.showModal();
+        // If showModal focused the header Close button because slotted content had no autofocus,
+        // move focus to the first focusable field inside the slotted body when available.
+        const closeBtn = this.renderRoot.querySelector<HTMLButtonElement>('.head button');
+        if (this.shadowRoot?.activeElement === closeBtn) {
+          const slot = this.renderRoot.querySelector<HTMLSlotElement>('slot');
+          const assigned = slot?.assignedElements({ flatten: true }) ?? [];
+          for (const el of assigned) {
+            const candidate = el.matches(
+              'input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+            )
+              ? (el as HTMLElement)
+              : el.querySelector<HTMLElement>(
+                  '[autofocus], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
+                );
+            if (candidate && typeof candidate.focus === 'function') {
+              candidate.focus();
+              break;
+            }
+          }
+        }
       }
     } else if (dialog.open && typeof dialog.close === 'function') {
       dialog.close();
@@ -121,7 +144,7 @@ export class TeModal extends LitElement {
   }
 
   private emitClose(): void {
-    this.dispatchEvent(new CustomEvent('close-modal', { bubbles: true, composed: true }));
+    this.dispatchEvent(new CustomEvent('close-modal', { bubbles: true, composed: false }));
   }
 
   private requestModalClose(): void {
@@ -142,6 +165,7 @@ export class TeModal extends LitElement {
   };
 
   private handlePointerDown = (ev: PointerEvent): void => {
+    if (this.closedBy !== 'any') return;
     if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
       return;
     }
@@ -150,6 +174,7 @@ export class TeModal extends LitElement {
   };
 
   private handlePointerUp = (ev: PointerEvent): void => {
+    if (this.closedBy !== 'any') return;
     if (typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype) {
       return;
     }
@@ -163,7 +188,7 @@ export class TeModal extends LitElement {
   protected render() {
     return html`
       <dialog
-        closedby="any"
+        closedby=${this.closedBy}
         aria-labelledby=${this.titleId}
         data-testid=${this.dialogTestId || nothing}
         data-doc-region=${this.docRegion || nothing}
