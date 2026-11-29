@@ -94,7 +94,7 @@ annotations:
     placement: bottom
   - badge: 3
     testid: tx-report-group
-    nth: 1
+    nth: 2
     subbox: [0.83, 0.03, 0.16, 0.22]
     label: Exact Rational group subtotal
     placement: left
@@ -225,8 +225,9 @@ annotations:
     placement: top
   - badge: 2
     testid: bva-export-csv
-    label: CSV
-    placement: left
+    label: Export CSV
+    placement: bottom
+    offset: [14, 12]
   - badge: 3
     target: "te-budget-vs-actual-report tr.total-row"
     nth: 1

@@ -386,6 +386,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
       '    testid: entry-amount-input',
       '    label: Enter amount',
       '    placement: top',
+      '    offset: [-40, 0]',
       '-->',
       '',
       '![Sample](./images/sample.png)',

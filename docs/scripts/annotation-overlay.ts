@@ -36,6 +36,7 @@ interface ResolvedAnnotationPayload {
   readonly label?: string;
   readonly placement: AnnotationPlacement;
   readonly tone: AnnotationTone;
+  readonly offset: readonly [number, number];
   readonly box: RectBox;
 }
 
@@ -160,6 +161,7 @@ async function resolveAnnotations(
       label: ann.label,
       placement: ann.placement ?? 'bottom',
       tone: ann.tone ?? 'accent',
+      offset: ann.offset ?? [0, 0],
       box: {
         x: x0,
         y: y0,
@@ -385,6 +387,8 @@ async function mountTopLayerAnnotations(
           px = x + width + gap;
           py = y + height / 2 - m.height / 2;
         }
+        px += item.offset[0];
+        py += item.offset[1];
 
         const padEdge = 6;
         px = Math.max(crop.x + padEdge, Math.min(crop.x + crop.width - m.width - padEdge, px));

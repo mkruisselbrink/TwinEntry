@@ -26,7 +26,7 @@ steps:
 annotations:
   - badge: 1
     testid: toggle-splits-btn
-    label: Toggle splits
+    label: Splits
     placement: left
   - badge: 2
     testid: split-unassigned-badge
@@ -36,7 +36,8 @@ annotations:
   - badge: 3
     testid: split-remainder-1
     label: Auto-fill $64.40 remainder
-    placement: left
+    placement: bottom
+    offset: [-420, 12]
     tone: ok
 -->
 

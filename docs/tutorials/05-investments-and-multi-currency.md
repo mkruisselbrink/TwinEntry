@@ -9,12 +9,14 @@ theme: light
 annotations:
   - badge: 1
     testid: inv-tab-lots
-    label: Inspect Open Tax Lots
-    placement: bottom
+    label: Open Tax Lots
+    placement: left
+    offset: [-100, 16]
   - badge: 2
     testid: new-investment-tx-btn
     label: Record trade
     placement: bottom
+    offset: [24, 34]
   - badge: 3
     testid: inv-holding-trade-btn
     nth: 1

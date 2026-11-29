@@ -68,6 +68,8 @@ export interface ScreenshotAnnotationSpec {
   readonly nth?: number;
   /** Optional normalized `[x, y, width, height]` (`0..1`) sub-box inside the target element. */
   readonly subbox?: readonly [number, number, number, number];
+  /** Optional `[dx, dy]` pixel nudge applied to the callout pill (leader line connects automatically). */
+  readonly offset?: readonly [number, number];
   readonly label?: string;
   readonly placement?: AnnotationPlacement;
   readonly tone?: AnnotationTone;
@@ -135,6 +137,7 @@ const ALLOWED_ANNOTATION_KEYS = new Set<string>([
   'target',
   'nth',
   'subbox',
+  'offset',
   'label',
   'placement',
   'tone',
@@ -308,6 +311,17 @@ function validateAnnotations(raw: unknown, ctx: string): readonly ScreenshotAnno
       }
       subbox = [obj.subbox[0], obj.subbox[1], obj.subbox[2], obj.subbox[3]];
     }
+    let offset: readonly [number, number] | undefined;
+    if (obj.offset !== undefined) {
+      if (
+        !Array.isArray(obj.offset) ||
+        obj.offset.length !== 2 ||
+        !obj.offset.every((n) => typeof n === 'number' && Number.isFinite(n))
+      ) {
+        throw new Error(`${itemCtx}: "offset" must be [dx, dy] finite numbers`);
+      }
+      offset = [obj.offset[0], obj.offset[1]];
+    }
     const label =
       obj.label !== undefined ? parseNonEmptyString(obj.label, 'label', itemCtx) : undefined;
     if (obj.placement !== undefined && !VALID_PLACEMENTS.has(String(obj.placement))) {
@@ -329,6 +343,7 @@ function validateAnnotations(raw: unknown, ctx: string): readonly ScreenshotAnno
       target,
       nth: parseOptionalNth(obj.nth, itemCtx),
       subbox,
+      offset,
       label,
       placement: obj.placement as AnnotationPlacement | undefined,
       tone: obj.tone as AnnotationTone | undefined,
