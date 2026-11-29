@@ -228,7 +228,7 @@ export class TeCapitalGainsReport extends LitElement {
           </button>
 
           <te-account-picker
-            style="min-width:210px"
+            style="width:220px;flex:0 0 220px"
             ariaLabel="Filter by investment account"
             .options=${[
               {

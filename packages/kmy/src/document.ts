@@ -495,7 +495,7 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
   for (const [sec, node] of standardSections) {
     if (emittedStandard.has(sec)) continue;
     if (!presentSet || presentSet.has(sec) || isNonEmptySection(sec)) {
-      rootChildren.push(node);
+      rootChildren.push(maybeStripCount(node));
       emittedStandard.add(sec);
     }
   }

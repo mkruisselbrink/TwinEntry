@@ -240,8 +240,11 @@ export class TeInvestmentsView extends LitElement {
     const invAccounts = Object.values(this.ledgerState.accounts).filter(
       (a) => a.type === 'investment' && !a.closed,
     );
-    if (!this.selectedInvestmentAccountId && invAccounts[0]) {
-      this.selectedInvestmentAccountId = invAccounts[0].id;
+    if (
+      !this.selectedInvestmentAccountId ||
+      !this.ledgerState.accounts[this.selectedInvestmentAccountId]
+    ) {
+      this.selectedInvestmentAccountId = invAccounts[0]?.id ?? '';
     }
   }
 
@@ -251,12 +254,6 @@ export class TeInvestmentsView extends LitElement {
     const invAccounts = Object.values(this.ledgerState.accounts).filter(
       (a) => a.type === 'investment' && !a.closed,
     );
-    if (
-      this.selectedInvestmentAccountId &&
-      !this.ledgerState.accounts[this.selectedInvestmentAccountId]
-    ) {
-      this.selectedInvestmentAccountId = '';
-    }
     const activeInv = this.ledgerState.accounts[this.selectedInvestmentAccountId];
     const holdings = computeInvestmentHoldings(
       this.ledgerState,

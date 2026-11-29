@@ -92,10 +92,25 @@ export function computeRemainingLoanTermMonths(
   return Math.max(1, fullTerm - elapsedMonths);
 }
 
+function resolveActiveRateDate(
+  history: Readonly<Record<IsoDate, Rational>>,
+  referenceDate?: IsoDate,
+): IsoDate {
+  const sorted = Object.keys(history).sort();
+  if (!referenceDate) return sorted[sorted.length - 1];
+  let active = sorted[0];
+  for (const d of sorted) {
+    if (d <= referenceDate) active = d;
+    else break;
+  }
+  return active;
+}
+
 export function addLoanRateHistoryEntry(
   history: Readonly<Record<IsoDate, Rational>>,
   newRateDate: IsoDate,
   newRateInput: string,
+  referenceDate?: IsoDate,
 ):
   | {
       readonly ok: true;
@@ -114,26 +129,27 @@ export function addLoanRateHistoryEntry(
     ...history,
     [newRateDate]: absRational(parsedRate),
   };
-  const latestDate = Object.keys(nextHistory).sort().at(-1)!;
+  const activeDate = resolveActiveRateDate(nextHistory, referenceDate);
   return {
     ok: true,
     nextHistory,
-    latestRateDisplay: formatLoanRatePercent(nextHistory[latestDate]),
+    latestRateDisplay: formatLoanRatePercent(nextHistory[activeDate]),
   };
 }
 
 export function removeLoanRateHistoryEntry(
   history: Readonly<Record<IsoDate, Rational>>,
   dateKey: IsoDate,
+  referenceDate?: IsoDate,
 ): { readonly nextHistory: Record<IsoDate, Rational>; readonly latestRateDisplay: string } | null {
   const keys = Object.keys(history);
   if (keys.length <= 1) return null;
   const nextHistory: Record<IsoDate, Rational> = { ...history };
   delete nextHistory[dateKey];
-  const latestDate = Object.keys(nextHistory).sort().at(-1)!;
+  const activeDate = resolveActiveRateDate(nextHistory, referenceDate);
   return {
     nextHistory,
-    latestRateDisplay: formatLoanRatePercent(nextHistory[latestDate]),
+    latestRateDisplay: formatLoanRatePercent(nextHistory[activeDate]),
   };
 }
 

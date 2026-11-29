@@ -321,5 +321,14 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     expect(reparsed52.budgets['B000001']?.allocations['A000002']?.periods['2026-01-01']).toEqual(
       rational(250, 1),
     );
+
+    // Adding a newly populated section (first <tags>) to a 5.2 count-less file must stay count-less
+    const withNewTag = applyLedgerCommand(reparsed52, {
+      type: 'upsert-tag',
+      tag: { name: 'Reimbursable', closed: false },
+    });
+    const serialized52WithTag = serializeLedgerToKmyXml(withNewTag);
+    expect(serialized52WithTag).toContain('<tags>');
+    expect(serialized52WithTag).not.toMatch(/\bcount=/);
   });
 });

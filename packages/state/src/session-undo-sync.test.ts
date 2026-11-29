@@ -448,4 +448,52 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     expect(session.canUndo).toBe(false);
     expect(session.undo()).toBe(false);
   });
+
+  it('orders child stock account deletion before parent investment account when undoing past markSynced()', () => {
+    const session = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
+      repository: new InMemorySnapshotRepository(),
+    });
+    const inv = session.dispatch({
+      type: 'upsert-account',
+      account: {
+        name: 'Brokerage Portfolio',
+        type: 'investment',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    const invId = inv.createdIds.accountId!;
+    const stock = session.dispatch({
+      type: 'upsert-account',
+      account: {
+        name: 'VTI',
+        type: 'stock',
+        parentId: invId,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    const stockId = stock.createdIds.accountId!;
+    const syncedSnapshot = session.state;
+    session.markSynced({ etag: 'rev-inv' });
+
+    // Undo both child stock and parent investment past sync boundary
+    expect(session.undo()).toBe(true);
+    expect(session.undo()).toBe(true);
+    const deleteIds = (session.pendingCommands[0]?.actions ?? [])
+      .filter((a) => a.type === 'delete-account')
+      .map((a) => a.accountId);
+    expect(deleteIds).toEqual([stockId, invId]);
+
+    // Replaying onto remote copy with both accounts must succeed without child-account error
+    const replay = session.replayPendingOntoRemote(syncedSnapshot, { etag: 'rev-inv-2' });
+    expect(replay.appliedCount).toBe(1);
+    expect(session.state.accounts[stockId]).toBeUndefined();
+    expect(session.state.accounts[invId]).toBeUndefined();
+  });
 });

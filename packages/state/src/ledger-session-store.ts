@@ -254,14 +254,25 @@ export function computeStateDeltaCommand(
   const removedAccounts = Object.values(fromState.accounts).filter(
     (acct) => !isStandardRootAccountId(acct.id) && !toState.accounts[acct.id],
   );
-  // Delete deepest children first, and within the same depth delete referencing
-  // accounts (`investment`, `loan`, `asset-loan`) before linked brokerage/category accounts.
+  // Delete deepest children first (true ancestor depth in fromState.accounts), and within
+  // the same depth delete referencing accounts (`investment`, `loan`, `asset-loan`) before
+  // linked brokerage/category accounts.
+  const accountTreeDepth = (id: string): number => {
+    let depth = 0;
+    let cur = fromState.accounts[id]?.parentId;
+    const seen = new Set<string>([id]);
+    while (cur && !seen.has(cur)) {
+      seen.add(cur);
+      depth++;
+      cur = fromState.accounts[cur]?.parentId;
+    }
+    return depth;
+  };
   const orderedRemovals = sortAccountsParentFirst(removedAccounts)
     .reverse()
     .sort((a, b) => {
-      const aDepth = a.parentId && fromState.accounts[a.parentId] ? 1 : 0;
-      const bDepth = b.parentId && fromState.accounts[b.parentId] ? 1 : 0;
-      if (aDepth !== bDepth) return 0; // preserve parent-first reverse depth order
+      const depthDiff = accountTreeDepth(b.id) - accountTreeDepth(a.id);
+      if (depthDiff !== 0) return depthDiff;
       const aRef = a.type === 'investment' || a.type === 'loan' || a.type === 'asset-loan' ? 0 : 1;
       const bRef = b.type === 'investment' || b.type === 'loan' || b.type === 'asset-loan' ? 0 : 1;
       return aRef - bRef;

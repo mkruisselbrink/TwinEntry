@@ -312,7 +312,12 @@ export class TeLoanDialog extends LitElement {
   }
 
   private handleAddRateChange(): void {
-    const res = addLoanRateHistoryEntry(this.rateHistory, this.newRateDate, this.newRateInput);
+    const res = addLoanRateHistoryEntry(
+      this.rateHistory,
+      this.newRateDate,
+      this.newRateInput,
+      this.defaultDate,
+    );
     if (!res.ok) {
       this.formError = res.error;
       return;
@@ -327,7 +332,7 @@ export class TeLoanDialog extends LitElement {
   }
 
   private handleRemoveRateDate(dateKey: IsoDate): void {
-    const res = removeLoanRateHistoryEntry(this.rateHistory, dateKey);
+    const res = removeLoanRateHistoryEntry(this.rateHistory, dateKey, this.defaultDate);
     if (!res) return;
     this.rateHistory = res.nextHistory;
     this.rateInput = res.latestRateDisplay;
