@@ -35,6 +35,27 @@ describe('@twinentry/core report CSV builders & formula injection protection', (
     });
     expect(summaryCsv).toContain('Period,Start,End,Income,Expenses,Net Savings');
 
+    const pivotCsv = exportSummaryReportCsv({
+      state,
+      kind: 'income-expense',
+      startDate: '2026-01-01',
+      endDate: '2026-04-30',
+      interval: 'month',
+      fiscalStartMonth: 1,
+      tableLayout: 'pivot',
+    });
+    expect(pivotCsv).toContain('Category,2026-01,2026-02,2026-03,2026-04,Total');
+
+    const acctBalCsv = exportSummaryReportCsv({
+      state,
+      kind: 'account-balances',
+      startDate: '2026-01-01',
+      endDate: '2026-04-30',
+      interval: 'none',
+      fiscalStartMonth: 1,
+    });
+    expect(acctBalCsv).toContain('Account Type,Account');
+
     const bRes = normalizeAndApplyLedgerCommand(state, {
       type: 'upsert-budget',
       budget: {

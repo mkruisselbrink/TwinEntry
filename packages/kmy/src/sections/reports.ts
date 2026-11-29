@@ -2,255 +2,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Lossless KMyMoney XML codec for `<REPORTS>` and `<REPORT>` filter child elements,
- * plus legacy cached-report hydration (`hydrateSavedReportConfig`).
+ * Lossless KMyMoney XML codec for `<REPORTS>`, including `pivottable` and `querytable`
+ * layout/totals/unused/day-column attributes and legacy cached-report hydration.
  */
 
 import {
-  formatRational,
   parseNumericIdSuffix,
-  type AccountType,
-  type IsoDate,
+  type AccountBalanceGroupBy,
   type KmyXmlDialect,
   type RawXmlChild,
   type RawXmlElement,
-  type ReconcileState,
   type SavedReportConfig,
-  type TransactionFilterSpec,
-  type TransactionTypeFilter,
-  type TransactionValidityFilter,
 } from '@twinentry/core';
-import {
-  findRawAttrValue,
-  formatPreservingRational,
-  mergeRawAttrs,
-  normalizeIsoPrefix,
-  parseStrictRationalAttr,
-  tTag,
-} from './../attrs.js';
+import { findRawAttrValue, mergeRawAttrs, tTag } from './../attrs.js';
 import { buildSectionElement } from './../section-helpers.js';
 import { childElements, getAttr } from './../xml-ast.js';
 import {
-  FILTER_TO_KMY_TYPE,
-  FLAG_TO_KMY_STATE,
-  KMY_ACCOUNT_GROUP_TO_TYPE,
-  KMY_STATE_TO_FLAG,
-  KMY_TYPE_TO_FILTER,
   REPORT_FILTER_CHILD_TAGS,
-  TYPE_TO_KMY_ACCOUNT_GROUP,
   defaultGroupForReportKind,
   defaultXmlIdentityForReportKind,
   formatReportChartType,
   formatReportDetailLevel,
   formatReportInterval,
+  isDayBasedReportInterval,
   parseReportChartType,
   parseReportDetailLevel,
   parseReportGroupBy,
   parseReportInterval,
   parseReportKind,
 } from './report-enums.js';
+import { parseReportFilter, serializeReportFilterChildren } from './report-filter-xml.js';
 
-function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefined {
-  let dateFrom: IsoDate | undefined;
-  let dateTo: IsoDate | undefined;
-  const accountIds: string[] = [];
-  const accountGroups: AccountType[] = [];
-  const categoryIds: string[] = [];
-  const payeeIds: string[] = [];
-  let includeNoPayee = false;
-  const tagIds: string[] = [];
-  let text: string | undefined;
-  let textInvert: boolean | undefined;
-  let textCaseSensitive: boolean | undefined;
-  let textRegex: boolean | undefined;
-  let minAmount: TransactionFilterSpec['minAmount'];
-  let maxAmount: TransactionFilterSpec['maxAmount'];
-  const reconcileStates: ReconcileState[] = [];
-  const transactionTypes: TransactionTypeFilter[] = [];
-  let validity: TransactionValidityFilter | undefined;
-
-  const incTransfersAttr = getAttr(rEl, 'includestransfers');
-  const includeTransfers =
-    incTransfersAttr === '0' || incTransfersAttr === 'false'
-      ? false
-      : incTransfersAttr === '1' || incTransfersAttr === 'true'
-        ? true
-        : undefined;
-
-  for (const child of rEl.children) {
-    if (child.kind !== 'element') continue;
-    const tag = child.tag.toUpperCase();
-    if (tag === 'DATES') {
-      const f = getAttr(child, 'from');
-      const t = getAttr(child, 'to');
-      if (f) dateFrom = normalizeIsoPrefix(f);
-      if (t) dateTo = normalizeIsoPrefix(t);
-    } else if (tag === 'ACCOUNT') {
-      const id = getAttr(child, 'id');
-      if (id) accountIds.push(id);
-    } else if (tag === 'ACCOUNTGROUP') {
-      const grp = (getAttr(child, 'group') ?? '').toLowerCase();
-      if (grp in KMY_ACCOUNT_GROUP_TO_TYPE) {
-        accountGroups.push(KMY_ACCOUNT_GROUP_TO_TYPE[grp]);
-      }
-    } else if (tag === 'CATEGORY') {
-      const id = getAttr(child, 'id');
-      if (id) categoryIds.push(id);
-    } else if (tag === 'PAYEE') {
-      const id = getAttr(child, 'id');
-      if (id) payeeIds.push(id);
-      else includeNoPayee = true;
-    } else if (tag === 'TAG') {
-      const id = getAttr(child, 'id');
-      if (id) tagIds.push(id);
-    } else if (tag === 'TEXT') {
-      const p = getAttr(child, 'pattern');
-      if (p) text = p;
-      if (getAttr(child, 'inverttext') === '1') textInvert = true;
-      const cs = getAttr(child, 'casesensitive') ?? getAttr(child, 'casesens');
-      if (cs === '1') textCaseSensitive = true;
-      const rx = getAttr(child, 'regex') ?? getAttr(child, 'treatasregexp');
-      if (rx === '1') textRegex = true;
-    } else if (tag === 'AMOUNT') {
-      const f = getAttr(child, 'from');
-      const t = getAttr(child, 'to');
-      if (f) minAmount = parseStrictRationalAttr(f, 'REPORT/AMOUNT/@from');
-      if (t) maxAmount = parseStrictRationalAttr(t, 'REPORT/AMOUNT/@to');
-    } else if (tag === 'STATE') {
-      const st = (getAttr(child, 'state') ?? '').toLowerCase();
-      if (st in KMY_STATE_TO_FLAG) reconcileStates.push(KMY_STATE_TO_FLAG[st]);
-    } else if (tag === 'TYPE') {
-      const tp = (getAttr(child, 'type') ?? '').toLowerCase();
-      if (tp in KMY_TYPE_TO_FILTER) {
-        transactionTypes.push(KMY_TYPE_TO_FILTER[tp]);
-      }
-    } else if (tag === 'VALIDITY') {
-      const v = (getAttr(child, 'validity') ?? '').toLowerCase();
-      if (v === 'valid') validity = 'valid';
-      else if (v === 'invalid') validity = 'unbalanced';
-    }
-  }
-
-  const filter: TransactionFilterSpec = {
-    ...(dateFrom ? { dateFrom } : {}),
-    ...(dateTo ? { dateTo } : {}),
-    ...(accountIds.length > 0 ? { accountIds } : {}),
-    ...(accountGroups.length > 0 ? { accountGroups } : {}),
-    ...(categoryIds.length > 0 ? { categoryIds } : {}),
-    ...(payeeIds.length > 0 ? { payeeIds } : {}),
-    ...(includeNoPayee ? { includeNoPayee: true } : {}),
-    ...(tagIds.length > 0 ? { tagIds } : {}),
-    ...(text ? { text } : {}),
-    ...(textInvert ? { textInvert } : {}),
-    ...(textCaseSensitive ? { textCaseSensitive } : {}),
-    ...(textRegex ? { textRegex } : {}),
-    ...(minAmount ? { minAmount } : {}),
-    ...(maxAmount ? { maxAmount } : {}),
-    ...(reconcileStates.length > 0 ? { reconcileStates } : {}),
-    ...(transactionTypes.length > 0 ? { transactionTypes } : {}),
-    ...(validity ? { validity } : {}),
-    ...(includeTransfers !== undefined ? { includeTransfers } : {}),
-  };
-  return Object.keys(filter).length > 0 ? filter : undefined;
-}
-
-function emptyTag(
-  tagName: string,
-  attrs: [string, string][],
-  dialect: KmyXmlDialect,
-): RawXmlElement {
-  return {
-    kind: 'element',
-    tag: tTag(tagName, dialect),
-    attrs,
-    children: [],
-    selfClosing: true,
-  };
-}
-
-function serializeReportFilterChildren(
-  filter: TransactionFilterSpec | undefined,
-  dialect: KmyXmlDialect,
-  rawKvp?: Readonly<Record<string, string>>,
-): RawXmlElement[] {
-  if (!filter) return [];
-  const children: RawXmlElement[] = [];
-
-  if (filter.text || filter.textInvert) {
-    const csAttr = rawKvp?.['__raw_text_cs_attr'] ?? 'casesensitive';
-    const rxAttr = rawKvp?.['__raw_text_rx_attr'] ?? 'regex';
-    const attrs: [string, string][] = [['pattern', filter.text ?? '']];
-    if (filter.textCaseSensitive !== undefined) {
-      attrs.push([csAttr, filter.textCaseSensitive ? '1' : '0']);
-    }
-    if (filter.textRegex !== undefined) {
-      attrs.push([rxAttr, filter.textRegex ? '1' : '0']);
-    }
-    if (filter.textInvert) attrs.push(['inverttext', '1']);
-    children.push(emptyTag('TEXT', attrs, dialect));
-  }
-  for (const tp of filter.transactionTypes ?? []) {
-    children.push(emptyTag('TYPE', [['type', FILTER_TO_KMY_TYPE[tp]]], dialect));
-  }
-  for (const st of filter.reconcileStates ?? []) {
-    children.push(emptyTag('STATE', [['state', FLAG_TO_KMY_STATE[st]]], dialect));
-  }
-  if (filter.validity && filter.validity !== 'any') {
-    children.push(
-      emptyTag(
-        'VALIDITY',
-        [['validity', filter.validity === 'valid' ? 'valid' : 'invalid']],
-        dialect,
-      ),
-    );
-  }
-  if (filter.minAmount || filter.maxAmount) {
-    const attrs: [string, string][] = [];
-    if (filter.minAmount) {
-      const rawFrom = rawKvp?.['__raw_amount_from'];
-      attrs.push([
-        'from',
-        rawFrom
-          ? formatPreservingRational(filter.minAmount, [['from', rawFrom]], 'from')
-          : formatRational(filter.minAmount),
-      ]);
-    }
-    if (filter.maxAmount) {
-      const rawTo = rawKvp?.['__raw_amount_to'];
-      attrs.push([
-        'to',
-        rawTo
-          ? formatPreservingRational(filter.maxAmount, [['to', rawTo]], 'to')
-          : formatRational(filter.maxAmount),
-      ]);
-    }
-    children.push(emptyTag('AMOUNT', attrs, dialect));
-  }
-  for (const id of filter.payeeIds ?? []) {
-    children.push(emptyTag('PAYEE', [['id', id]], dialect));
-  }
-  if (filter.includeNoPayee) {
-    children.push(emptyTag('PAYEE', [], dialect));
-  }
-  for (const id of filter.tagIds ?? []) {
-    children.push(emptyTag('TAG', [['id', id]], dialect));
-  }
-  for (const grp of filter.accountGroups ?? []) {
-    children.push(emptyTag('ACCOUNTGROUP', [['group', TYPE_TO_KMY_ACCOUNT_GROUP[grp]]], dialect));
-  }
-  for (const id of filter.accountIds ?? []) {
-    children.push(emptyTag('ACCOUNT', [['id', id]], dialect));
-  }
-  for (const id of filter.categoryIds ?? []) {
-    children.push(emptyTag('CATEGORY', [['id', id]], dialect));
-  }
-  if (filter.dateFrom || filter.dateTo) {
-    const attrs: [string, string][] = [];
-    if (filter.dateFrom) attrs.push(['from', filter.dateFrom]);
-    if (filter.dateTo) attrs.push(['to', filter.dateTo]);
-    children.push(emptyTag('DATES', attrs, dialect));
-  }
-  return children;
+function parseOptionalBool(val: string | undefined): boolean | undefined {
+  if (val === '1' || val === 'true') return true;
+  if (val === '0' || val === 'false') return false;
+  return undefined;
 }
 
 export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): SavedReportConfig {
@@ -260,7 +46,10 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
   const rowTypeAttr = getAttr(rEl, 'rowtype') ?? '';
   const chartTypeAttr = getAttr(rEl, 'charttype') ?? '';
   const columnTypeAttr = getAttr(rEl, 'columntype') ?? getAttr(rEl, 'columns') ?? '';
+  const columnsAreDaysAttr = getAttr(rEl, 'columnsaredays');
+  const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
   const investmentsOnly = getAttr(rEl, 'investments') === '1';
+
   const kind = parseReportKind(
     groupAttr,
     typeAttr,
@@ -268,16 +57,29 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     chartTypeAttr,
     columnTypeAttr,
     investmentsOnly,
+    chartByDefaultAttr,
   );
   const filter = parseReportFilter(rEl);
-  const favAttr = getAttr(rEl, 'favorite');
+  const favAttr = parseOptionalBool(getAttr(rEl, 'favorite'));
   const dateLockAttr = getAttr(rEl, 'datelock');
   const budgetAttr = getAttr(rEl, 'budget');
-  const hideTransactions = getAttr(rEl, 'hidetransactions') === '1';
-  const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
-  const convertCurrencyAttr = getAttr(rEl, 'convertcurrency');
-  const parsedDetail =
-    parseReportDetailLevel(getAttr(rEl, 'detail')) ?? (hideTransactions ? 'groups' : undefined);
+  const hideTransactions = parseOptionalBool(getAttr(rEl, 'hidetransactions'));
+  const showChart = parseOptionalBool(chartByDefaultAttr);
+  const convertCurrency = parseOptionalBool(getAttr(rEl, 'convertcurrency'));
+  const showRowTotals = parseOptionalBool(getAttr(rEl, 'showrowtotals'));
+  const showColumnTotals = parseOptionalBool(getAttr(rEl, 'showcolumntotals'));
+  const includeUnused = parseOptionalBool(getAttr(rEl, 'includeunused'));
+  const skipZero = parseOptionalBool(getAttr(rEl, 'skipZero') ?? getAttr(rEl, 'skipzero'));
+  const negateExpenses = parseOptionalBool(getAttr(rEl, 'negexpenses'));
+  const parsedDetail = parseReportDetailLevel(getAttr(rEl, 'detail'));
+
+  const accountBalanceGroupBy: AccountBalanceGroupBy | undefined =
+    kind === 'account-balances'
+      ? rowTypeAttr.toLowerCase() === 'institution'
+        ? 'institution'
+        : 'type'
+      : undefined;
+
   const extraChildren = rEl.children.filter(
     (c): c is RawXmlElement =>
       c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase()),
@@ -311,26 +113,29 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     name: getAttr(rEl, 'name') ?? id,
     kind,
     group: groupAttr || undefined,
-    interval: parseReportInterval(columnTypeAttr),
+    interval: parseReportInterval(columnTypeAttr, columnsAreDaysAttr),
     ...(dateLockAttr ? { dateLock: dateLockAttr } : {}),
     ...(budgetAttr ? { budgetId: budgetAttr } : {}),
     startDate: filter?.dateFrom,
     endDate: filter?.dateTo,
     comment: getAttr(rEl, 'comment'),
-    ...(favAttr !== undefined ? { favorite: favAttr === '1' || favAttr === 'true' } : {}),
+    ...(favAttr !== undefined ? { favorite: favAttr } : {}),
     ...(kind === 'transactions' && parseReportGroupBy(rowTypeAttr)
       ? { groupBy: parseReportGroupBy(rowTypeAttr) }
       : {}),
+    ...(accountBalanceGroupBy ? { accountBalanceGroupBy } : {}),
+    ...(hideTransactions !== undefined ? { hideTransactions } : {}),
     ...(parseReportChartType(chartTypeAttr)
       ? { chartType: parseReportChartType(chartTypeAttr) }
       : {}),
-    ...(chartByDefaultAttr !== undefined
-      ? { showChart: chartByDefaultAttr === '1' || chartByDefaultAttr === 'true' }
-      : {}),
+    ...(showChart !== undefined ? { showChart } : {}),
     ...(parsedDetail ? { detailLevel: parsedDetail } : {}),
-    ...(convertCurrencyAttr !== undefined
-      ? { convertCurrency: convertCurrencyAttr === '1' || convertCurrencyAttr === 'true' }
-      : {}),
+    ...(convertCurrency !== undefined ? { convertCurrency } : {}),
+    ...(showRowTotals !== undefined ? { showRowTotals } : {}),
+    ...(showColumnTotals !== undefined ? { showColumnTotals } : {}),
+    ...(includeUnused !== undefined ? { includeUnused } : {}),
+    ...(skipZero !== undefined ? { skipZero } : {}),
+    ...(negateExpenses !== undefined ? { negateExpenses } : {}),
     ...(filter ? { filter } : {}),
     kmyMeta: {
       rawAttrs: rEl.attrs,
@@ -410,6 +215,7 @@ export function serializeReportsSection(
           findRawAttrValue(raw, 'charttype') ?? '',
           findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '',
           findRawAttrValue(raw, 'investments') === '1',
+          findRawAttrValue(raw, 'chartbydefault'),
         );
         const updates: [string, string | undefined][] = [
           ['id', rep.id],
@@ -427,11 +233,21 @@ export function serializeReportsSection(
         }
 
         if (origKind !== rep.kind) {
-          const identity = defaultXmlIdentityForReportKind(rep.kind, rep.groupBy, rep.interval);
+          const identity = defaultXmlIdentityForReportKind(
+            rep.kind,
+            rep.groupBy,
+            rep.interval,
+            rep.accountBalanceGroupBy,
+          );
           updates.push(['type', identity.type]);
           updates.push(['rowtype', identity.rowtype]);
           updates.push(['investments', identity.investments]);
           if (identity.columntype) updates.push(['columntype', identity.columntype]);
+          if (identity.columnsaredays) {
+            updates.push(['columnsaredays', identity.columnsaredays]);
+          } else if (findRawAttrValue(raw, 'columnsaredays') !== undefined) {
+            updates.push(['columnsaredays', '0']);
+          }
           updates.push(['group', defaultGroupForReportKind(rep.kind)]);
         } else {
           if (rep.kind === 'transactions' && rep.groupBy) {
@@ -440,8 +256,15 @@ export function serializeReportsSection(
               updates.push(['rowtype', rep.groupBy]);
             }
           }
+          if (rep.kind === 'account-balances' && rep.accountBalanceGroupBy) {
+            const desiredRowType =
+              rep.accountBalanceGroupBy === 'institution' ? 'institution' : 'accounttype';
+            if ((findRawAttrValue(raw, 'rowtype') ?? '').toLowerCase() !== desiredRowType) {
+              updates.push(['rowtype', desiredRowType]);
+            }
+          }
           const origColType = findRawAttrValue(raw, 'columntype');
-          const desiredColType = formatReportInterval(rep.interval);
+          const origColsAreDays = findRawAttrValue(raw, 'columnsaredays');
           const isTimeSeriesKind =
             rep.kind === 'income-expense' ||
             rep.kind === 'net-worth' ||
@@ -451,17 +274,24 @@ export function serializeReportsSection(
             isTimeSeriesKind &&
             ((origColType === undefined && rep.interval !== 'month') ||
               (origColType !== undefined &&
-                origColType.toLowerCase() !== 'none' &&
-                parseReportInterval(origColType) !== rep.interval))
+                parseReportInterval(origColType, origColsAreDays) !== rep.interval))
           ) {
-            updates.push(['columntype', desiredColType]);
+            updates.push(['columntype', formatReportInterval(rep.interval)]);
+            if (isDayBasedReportInterval(rep.interval)) {
+              updates.push(['columnsaredays', '1']);
+            } else if (origColsAreDays !== undefined) {
+              updates.push(['columnsaredays', '0']);
+            }
           }
         }
 
-        updates.push([
-          'detail',
-          rep.detailLevel ? formatReportDetailLevel(rep.detailLevel) : undefined,
-        ]);
+        const origDetail = findRawAttrValue(raw, 'detail');
+        if (rep.detailLevel) {
+          updates.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
+        } else if (parseReportDetailLevel(origDetail) !== undefined) {
+          updates.push(['detail', undefined]);
+        }
+
         updates.push([
           'charttype',
           rep.chartType ? formatReportChartType(rep.chartType) : undefined,
@@ -472,6 +302,25 @@ export function serializeReportsSection(
         if (rep.convertCurrency !== undefined) {
           updates.push(['convertcurrency', rep.convertCurrency ? '1' : '0']);
         }
+        if (rep.hideTransactions !== undefined) {
+          updates.push(['hidetransactions', rep.hideTransactions ? '1' : '0']);
+        }
+        if (rep.showRowTotals !== undefined) {
+          updates.push(['showrowtotals', rep.showRowTotals ? '1' : '0']);
+        }
+        if (rep.showColumnTotals !== undefined) {
+          updates.push(['showcolumntotals', rep.showColumnTotals ? '1' : '0']);
+        }
+        if (rep.includeUnused !== undefined) {
+          updates.push(['includeunused', rep.includeUnused ? '1' : '0']);
+        }
+        if (rep.skipZero !== undefined) {
+          const rawSkipAttr = raw.some(([k]) => k === 'skipzero') ? 'skipzero' : 'skipZero';
+          updates.push([rawSkipAttr, rep.skipZero ? '1' : '0']);
+        }
+        if (rep.negateExpenses !== undefined) {
+          updates.push(['negexpenses', rep.negateExpenses ? '1' : '0']);
+        }
         return {
           kind: 'element',
           tag: tTag('REPORT', dialect),
@@ -481,7 +330,12 @@ export function serializeReportsSection(
         };
       }
 
-      const identity = defaultXmlIdentityForReportKind(rep.kind, rep.groupBy, rep.interval);
+      const identity = defaultXmlIdentityForReportKind(
+        rep.kind,
+        rep.groupBy,
+        rep.interval,
+        rep.accountBalanceGroupBy,
+      );
       const attrs: [string, string][] = [
         ['id', rep.id],
         ['name', rep.name],
@@ -491,6 +345,7 @@ export function serializeReportsSection(
         ['comment', rep.comment ?? ''],
       ];
       if (identity.columntype) attrs.push(['columntype', identity.columntype]);
+      if (identity.columnsaredays) attrs.push(['columnsaredays', identity.columnsaredays]);
       if (identity.investments) attrs.push(['investments', identity.investments]);
       if (rep.favorite !== undefined) attrs.push(['favorite', rep.favorite ? '1' : '0']);
       if (rep.dateLock) attrs.push(['datelock', rep.dateLock]);
@@ -505,6 +360,24 @@ export function serializeReportsSection(
       }
       if (rep.convertCurrency !== undefined) {
         attrs.push(['convertcurrency', rep.convertCurrency ? '1' : '0']);
+      }
+      if (rep.hideTransactions !== undefined) {
+        attrs.push(['hidetransactions', rep.hideTransactions ? '1' : '0']);
+      }
+      if (rep.showRowTotals !== undefined) {
+        attrs.push(['showrowtotals', rep.showRowTotals ? '1' : '0']);
+      }
+      if (rep.showColumnTotals !== undefined) {
+        attrs.push(['showcolumntotals', rep.showColumnTotals ? '1' : '0']);
+      }
+      if (rep.includeUnused !== undefined) {
+        attrs.push(['includeunused', rep.includeUnused ? '1' : '0']);
+      }
+      if (rep.skipZero !== undefined) {
+        attrs.push(['skipZero', rep.skipZero ? '1' : '0']);
+      }
+      if (rep.negateExpenses !== undefined) {
+        attrs.push(['negexpenses', rep.negateExpenses ? '1' : '0']);
       }
 
       return {

@@ -7,11 +7,27 @@
  * formatting with `{ groupThousands: false }` and commodity-appropriate decimals.
  */
 
+import {
+  computeAccountBalancesReport,
+  exportAccountBalancesReportCsv,
+} from './account-balances-report.js';
 import type { BudgetVsActualReport, BudgetVsActualRow } from './budgets.js';
 import type { IsoDate } from './calendar.js';
-import type { LedgerState, ReportInterval, ReportKind, TransactionFilterSpec } from './entities.js';
+import type {
+  AccountBalanceGroupBy,
+  LedgerState,
+  ReportDetailLevel,
+  ReportInterval,
+  ReportKind,
+  TransactionFilterSpec,
+} from './entities.js';
 import type { InvestmentLotsReport } from './investment-lots.js';
 import { decimalsForCommodity } from './lookup.js';
+import {
+  computeIncomeExpensePivot,
+  computeNetWorthPivot,
+  type PivotReportGrid,
+} from './pivot-reports.js';
 import {
   decimalsForSmallestFraction,
   formatDecimal,
@@ -35,6 +51,63 @@ export function escapeCsvCell(raw: string): string {
   return safe;
 }
 
+export function exportPivotReportCsv(state: LedgerState, grid: PivotReportGrid): string {
+  const baseDec = decimalsForCommodity(state, grid.baseCurrencyId);
+  const firstHeader = grid.mode === 'net-worth' ? 'Account' : 'Category';
+  const headers = [
+    firstHeader,
+    ...grid.columns.map((c) => c.label),
+    ...(grid.showRowTotals ? ['Total'] : []),
+  ];
+  const lines: string[] = [headers.map(escapeCsvCell).join(',')];
+  const colCount = grid.columns.length;
+
+  const fmtCell = (val: Rational | null, dec: number): string =>
+    val === null ? '' : formatDecimal(val, dec, { groupThousands: false });
+
+  for (const sec of grid.sections) {
+    const secDec =
+      sec.commodityId === '__mixed__' ? baseDec : decimalsForCommodity(state, sec.commodityId);
+    if (grid.detailLevel !== 'groups' && grid.detailLevel !== 'total') {
+      lines.push(
+        [
+          escapeCsvCell(sec.title),
+          ...Array.from({ length: colCount + (grid.showRowTotals ? 1 : 0) }, () => ''),
+        ].join(','),
+      );
+      for (const row of sec.rows) {
+        const rowDec = decimalsForCommodity(state, row.commodityId);
+        const indented = `${'  '.repeat(row.depth)}${row.label}`;
+        const cells = [
+          escapeCsvCell(indented),
+          ...row.cells.map((c) => fmtCell(c, rowDec)),
+          ...(grid.showRowTotals ? [fmtCell(row.rowTotal, rowDec)] : []),
+        ];
+        lines.push(cells.join(','));
+      }
+    }
+    if (grid.detailLevel !== 'total') {
+      const totCells = [
+        escapeCsvCell(sec.totalLabel),
+        ...sec.sectionTotals.map((c) => fmtCell(c, secDec)),
+        ...(grid.showRowTotals ? [fmtCell(sec.sectionRowTotal, secDec)] : []),
+      ];
+      lines.push(totCells.join(','));
+    }
+  }
+
+  if (grid.showColumnTotals && (grid.sections.length !== 1 || grid.detailLevel === 'total')) {
+    const grandCells = [
+      escapeCsvCell(grid.grandTotalLabel),
+      ...grid.grandTotals.map((c) => fmtCell(c, baseDec)),
+      ...(grid.showRowTotals ? [fmtCell(grid.grandRowTotal, baseDec)] : []),
+    ];
+    lines.push(grandCells.join(','));
+  }
+
+  return `${lines.join('\n')}\n`;
+}
+
 export function exportSummaryReportCsv(params: {
   readonly state: LedgerState;
   readonly kind: ReportKind;
@@ -43,8 +116,56 @@ export function exportSummaryReportCsv(params: {
   readonly interval: ReportInterval;
   readonly fiscalStartMonth: number;
   readonly filter?: TransactionFilterSpec;
+  readonly tableLayout?: 'pivot' | 'timeline';
+  readonly detailLevel?: ReportDetailLevel;
+  readonly showRowTotals?: boolean;
+  readonly showColumnTotals?: boolean;
+  readonly includeUnused?: boolean;
+  readonly negateExpenses?: boolean;
+  readonly convertCurrency?: boolean;
+  readonly accountBalanceGroupBy?: AccountBalanceGroupBy;
+  readonly skipZero?: boolean;
 }): string | null {
   const { state, kind, startDate, endDate, interval, fiscalStartMonth, filter } = params;
+  if (kind === 'account-balances') {
+    const rep = computeAccountBalancesReport(state, endDate, {
+      groupBy: params.accountBalanceGroupBy,
+      convertCurrency: params.convertCurrency,
+      includeUnused: params.includeUnused,
+      skipZero: params.skipZero,
+      showColumnTotals: params.showColumnTotals,
+      filter,
+    });
+    return exportAccountBalancesReportCsv(state, rep);
+  }
+  if (params.tableLayout === 'pivot' && kind === 'income-expense') {
+    const grid = computeIncomeExpensePivot(state, startDate, endDate, {
+      interval,
+      fiscalStartMonth,
+      detailLevel: params.detailLevel,
+      showRowTotals: params.showRowTotals,
+      showColumnTotals: params.showColumnTotals,
+      includeUnused: params.includeUnused,
+      negateExpenses: params.negateExpenses,
+      convertCurrency: params.convertCurrency,
+      filter,
+    });
+    return exportPivotReportCsv(state, grid);
+  }
+  if (params.tableLayout === 'pivot' && kind === 'net-worth') {
+    const grid = computeNetWorthPivot(state, startDate, endDate, {
+      interval,
+      fiscalStartMonth,
+      detailLevel: params.detailLevel,
+      showRowTotals: params.showRowTotals,
+      showColumnTotals: params.showColumnTotals,
+      includeUnused: params.includeUnused,
+      convertCurrency: params.convertCurrency,
+      filter,
+    });
+    return exportPivotReportCsv(state, grid);
+  }
+
   const dec = decimalsForCommodity(state, state.fileMeta.baseCurrencyId);
   const fmtNum = (r: Rational) => formatDecimal(r, dec, { groupThousands: false });
   const lines: string[] = [];

@@ -408,6 +408,81 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(rep.dateLock).toBe('today');
   });
 
+  it('parses and byte-identically round-trips KMyMoney R000019, R000018, R000001, and R000008 report definitions', () => {
+    const fourKmyReports = `<REPORTS count="4">
+  <REPORT chartlinewidth="2" group="Income and Expenses" id="R000019" skipZero="0" investments="0" dataRangeEnd="10" includestransfers="0" mixedtime="0" dataRangeStart="1" chartdatalabels="1" favorite="0" datelock="userdefined" convertcurrency="1" charttype="line" chartsvgridlines="1" chartchgridlines="1" columntype="years" detail="all" dataMinorTick="0" includesforecast="0" chartpalette="application" dataMajorTick="1" includesmovingaverage="0" includesactuals="0" logYaxis="0" negexpenses="0" includesaverageprice="0" name="Income and Expenses By Year (Recent)" yLabelsPrecision="2" chartbydefault="0" includeschedules="0" type="pivottable 1.15" datalock="automatic" showrowtotals="1" includeunused="0" comment="Custom Report" showcolumntotals="1" includesprice="0" rowtype="expenseincome" columnsaredays="0">
+   <ACCOUNTGROUP group="expense"/>
+   <ACCOUNTGROUP group="income"/>
+   <DATES from="2019-01-01" to="2026-12-31"/>
+  </REPORT>
+  <REPORT chartlinewidth="2" group="Net Worth" id="R000018" skipZero="0" investments="0" dataRangeEnd="0" includestransfers="0" mixedtime="0" dataRangeStart="0" chartdatalabels="1" favorite="0" datelock="userdefined" convertcurrency="1" charttype="line" chartsvgridlines="1" chartchgridlines="1" columntype="years" detail="top" dataMinorTick="0" includesforecast="0" chartpalette="application" dataMajorTick="0" includesmovingaverage="0" includesactuals="0" logYaxis="0" negexpenses="0" includesaverageprice="0" name="Net Worth By Year (Customized)" yLabelsPrecision="2" chartbydefault="0" includeschedules="0" type="pivottable 1.15" datalock="automatic" showrowtotals="0" includeunused="0" comment="Custom Report" showcolumntotals="1" includesprice="0" rowtype="assetliability" columnsaredays="0">
+   <ACCOUNTGROUP group="asset"/>
+   <ACCOUNTGROUP group="liability"/>
+   <DATES from="2011-01-01"/>
+  </REPORT>
+  <REPORT convertcurrency="1" detail="none" hidetransactions="0" showcolumntotals="1" type="querytable 1.15" group="Net Worth" investments="0" id="R000001" rowtype="accounttype" querycolumns="" includestransfers="0" tax="0" name="Account Balances by Type (Customized)" skipZero="0" datelock="yeartodate" favorite="0" loans="0" comment="Custom Report"/>
+  <REPORT chartlinewidth="2" group="Net Worth" id="R000008" skipZero="0" investments="0" dataRangeEnd="0" includestransfers="0" mixedtime="0" dataRangeStart="0" chartdatalabels="0" favorite="0" datelock="last6months" convertcurrency="1" charttype="line" chartsvgridlines="1" chartchgridlines="1" columntype="months" detail="all" dataMinorTick="0" includesforecast="0" chartpalette="application" dataMajorTick="0" includesmovingaverage="0" includesactuals="0" logYaxis="0" negexpenses="0" includesaverageprice="0" name="Main Accounts" yLabelsPrecision="2" chartbydefault="1" includeschedules="0" type="pivottable 1.15" datalock="automatic" showrowtotals="0" includeunused="0" comment="Custom Report" showcolumntotals="1" includesprice="0" rowtype="assetliability" columnsaredays="1">
+   <ACCOUNTGROUP group="asset"/>
+   <ACCOUNTGROUP group="liability"/>
+   <ACCOUNT id="A000076"/>
+   <ACCOUNT id="A000001"/>
+   <ACCOUNT id="A000074"/>
+   <ACCOUNT id="A000071"/>
+  </REPORT>
+ </REPORTS>`;
+
+    const xmlInput = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">',
+    ).replace(
+      ` <REPORTS count="1">\n  <REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>\n </REPORTS>`,
+      fourKmyReports,
+    );
+
+    const parsed = parseKmyXmlString(xmlInput);
+
+    const r19 = parsed.reports['R000019'];
+    expect(r19.kind).toBe('income-expense');
+    expect(r19.interval).toBe('year');
+    expect(r19.detailLevel).toBe('all');
+    expect(r19.showChart).toBe(false);
+    expect(r19.chartType).toBe('line');
+    expect(r19.showRowTotals).toBe(true);
+    expect(r19.showColumnTotals).toBe(true);
+    expect(r19.includeUnused).toBe(false);
+    expect(r19.negateExpenses).toBe(false);
+
+    const r18 = parsed.reports['R000018'];
+    expect(r18.kind).toBe('net-worth');
+    expect(r18.interval).toBe('year');
+    expect(r18.detailLevel).toBe('top-level');
+    expect(r18.showRowTotals).toBe(false);
+    expect(r18.showColumnTotals).toBe(true);
+    expect(r18.startDate).toBe('2011-01-01');
+    expect(r18.endDate).toBeUndefined();
+
+    const r01 = parsed.reports['R000001'];
+    expect(r01.kind).toBe('account-balances');
+    expect(r01.accountBalanceGroupBy).toBe('type');
+    expect(r01.detailLevel).toBeUndefined();
+    expect(r01.hideTransactions).toBe(false);
+    expect(r01.dateLock).toBe('yeartodate');
+
+    const r08 = parsed.reports['R000008'];
+    expect(r08.kind).toBe('net-worth');
+    expect(r08.interval).toBe('day');
+    expect(r08.detailLevel).toBe('all');
+    expect(r08.showChart).toBe(true);
+    expect(r08.chartType).toBe('line');
+    expect(r08.dateLock).toBe('last6months');
+    expect(r08.filter?.accountIds).toEqual(['A000076', 'A000001', 'A000074', 'A000071']);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(parseXmlDocument(xmlInput).root, parseXmlDocument(reserialized).root),
+    ).toEqual([]);
+  });
+
   it('normalizes ISO-8859-1 XML declarations to UTF-8 on save so non-ASCII characters never mojibake', async () => {
     const latin1Xml = SAMPLE_KMY_51_XML.replace(
       'encoding="utf-8"',
@@ -424,10 +499,11 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(reloaded.xmlText).toContain('encoding="utf-8"');
   });
 
-  it('round-trips all 10 ReportKind variants and preserves interval, budgetId, and includeTransfers', () => {
+  it('round-trips all 11 ReportKind variants and preserves interval, budgetId, and includeTransfers', () => {
     const base = parseKmyXmlString(SAMPLE_KMY_51_XML);
     const kinds = [
       'net-worth',
+      'account-balances',
       'income-expense',
       'category-breakdown',
       'payee-summary',

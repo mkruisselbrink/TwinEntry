@@ -22,6 +22,7 @@ interface BuiltinReportItem {
 export const BUILTIN_REPORT_LABELS: Readonly<Record<ReportKind, string>> = {
   'income-expense': 'Income & Expenses',
   'net-worth': 'Net Worth Over Time',
+  'account-balances': 'Account Balances',
   'category-breakdown': 'Category Breakdown',
   'payee-summary': 'Transactions by Payee',
   'tag-summary': 'Transactions by Tag',

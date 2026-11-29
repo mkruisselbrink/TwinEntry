@@ -365,6 +365,7 @@ export interface Budget {
 
 export type ReportKind =
   | 'net-worth'
+  | 'account-balances'
   | 'income-expense'
   | 'category-breakdown'
   | 'payee-summary'
@@ -375,7 +376,9 @@ export type ReportKind =
   | 'budget-vs-actual'
   | 'reconciliation';
 
-export type ReportInterval = 'month' | 'quarter' | 'year';
+export type ReportInterval = 'none' | 'day' | 'week' | 'month' | 'bimonth' | 'quarter' | 'year';
+
+export type AccountBalanceGroupBy = 'type' | 'institution';
 
 export type TransactionReportGroupBy =
   'account' | 'category' | 'payee' | 'tag' | 'month' | 'reconcile-state' | 'none';
@@ -426,10 +429,17 @@ export interface SavedReportConfig {
   readonly endDate?: IsoDate;
   readonly interval: ReportInterval;
   readonly groupBy?: TransactionReportGroupBy;
+  readonly accountBalanceGroupBy?: AccountBalanceGroupBy;
+  readonly hideTransactions?: boolean;
   readonly chartType?: ReportChartType;
   readonly showChart?: boolean;
   readonly detailLevel?: ReportDetailLevel;
   readonly convertCurrency?: boolean;
+  readonly showRowTotals?: boolean;
+  readonly showColumnTotals?: boolean;
+  readonly includeUnused?: boolean;
+  readonly skipZero?: boolean;
+  readonly negateExpenses?: boolean;
   readonly accountIds?: readonly string[];
   readonly categoryIds?: readonly string[];
   readonly filter?: TransactionFilterSpec;

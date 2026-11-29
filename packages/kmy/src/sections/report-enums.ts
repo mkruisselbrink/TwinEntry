@@ -7,6 +7,7 @@
  */
 
 import type {
+  AccountBalanceGroupBy,
   AccountType,
   ReconcileState,
   ReportChartType,
@@ -105,17 +106,20 @@ export function parseReportKind(
   chartTypeAttr: string,
   columnTypeAttr: string,
   investmentsOnly: boolean,
+  chartByDefaultAttr?: string,
 ): ReportKind {
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
   const r = rowTypeAttr.toLowerCase();
   const ch = chartTypeAttr.toLowerCase();
   const col = columnTypeAttr.toLowerCase();
+  const chartOff = chartByDefaultAttr === '0' || chartByDefaultAttr === 'false';
 
   if (t.startsWith('querytable')) {
     if (r === 'performancetopaccount' || r === 'performancetype') return 'investment-worth';
     if (r === 'capitaltopaccount' || r === 'capitaltype') return 'capital-gains';
     if (r === 'accountreconcile') return 'reconciliation';
+    if (r === 'accounttype' || r === 'institution') return 'account-balances';
     return 'transactions';
   }
   if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
@@ -123,7 +127,7 @@ export function parseReportKind(
   if (r === 'assetliability' || g.includes('net worth')) return 'net-worth';
   if (r === 'payee' || g.includes('payee')) return 'payee-summary';
   if (r === 'tag' || g.includes('tag')) return 'tag-summary';
-  if (ch === 'pie' || ch === 'ring' || (r === 'expenseincome' && col === 'none')) {
+  if (((ch === 'pie' || ch === 'ring') && !chartOff) || (r === 'expenseincome' && col === 'none')) {
     return 'category-breakdown';
   }
   if (g.includes('transaction') || g.includes('tax')) return 'transactions';
@@ -133,6 +137,14 @@ export function parseReportKind(
 
 export function formatReportInterval(interval: ReportInterval): string {
   switch (interval) {
+    case 'none':
+      return 'none';
+    case 'day':
+      return 'months';
+    case 'week':
+      return 'weeks';
+    case 'bimonth':
+      return 'bimonths';
     case 'quarter':
       return 'quarters';
     case 'year':
@@ -142,19 +154,34 @@ export function formatReportInterval(interval: ReportInterval): string {
   }
 }
 
+export function isDayBasedReportInterval(interval: ReportInterval): boolean {
+  return interval === 'day' || interval === 'week';
+}
+
 export function defaultXmlIdentityForReportKind(
   kind: ReportKind,
   groupBy: TransactionReportGroupBy | undefined,
   interval: ReportInterval,
+  accountBalanceGroupBy?: AccountBalanceGroupBy,
 ): {
   readonly type: string;
   readonly rowtype: string;
   readonly columntype?: string;
+  readonly columnsaredays?: string;
   readonly investments?: string;
 } {
+  const colFields = {
+    columntype: formatReportInterval(interval),
+    ...(isDayBasedReportInterval(interval) ? { columnsaredays: '1' } : {}),
+  };
   switch (kind) {
     case 'transactions':
       return { type: 'querytable 1.15', rowtype: groupBy ?? 'account' };
+    case 'account-balances':
+      return {
+        type: 'querytable 1.15',
+        rowtype: accountBalanceGroupBy === 'institution' ? 'institution' : 'accounttype',
+      };
     case 'capital-gains':
       return { type: 'querytable 1.15', rowtype: 'capitaltopaccount', investments: '1' };
     case 'reconciliation':
@@ -163,20 +190,20 @@ export function defaultXmlIdentityForReportKind(
       return {
         type: 'pivottable 1.16',
         rowtype: 'assetliability',
-        columntype: formatReportInterval(interval),
+        ...colFields,
         investments: '1',
       };
     case 'budget-vs-actual':
       return {
         type: 'pivottable 1.16',
         rowtype: 'budgetactual',
-        columntype: formatReportInterval(interval),
+        ...colFields,
       };
     case 'net-worth':
       return {
         type: 'pivottable 1.16',
         rowtype: 'assetliability',
-        columntype: formatReportInterval(interval),
+        ...colFields,
       };
     case 'category-breakdown':
       return {
@@ -200,7 +227,7 @@ export function defaultXmlIdentityForReportKind(
       return {
         type: 'pivottable 1.16',
         rowtype: 'expenseincome',
-        columntype: formatReportInterval(interval),
+        ...colFields,
       };
   }
 }
@@ -208,6 +235,7 @@ export function defaultXmlIdentityForReportKind(
 export function defaultGroupForReportKind(kind: ReportKind): string {
   switch (kind) {
     case 'net-worth':
+    case 'account-balances':
       return 'Net Worth';
     case 'income-expense':
     case 'category-breakdown':
@@ -294,13 +322,39 @@ export function formatReportDetailLevel(val: ReportDetailLevel): string {
   return val;
 }
 
-export function parseReportInterval(columns: string | undefined): ReportInterval {
-  switch ((columns ?? '').toLowerCase()) {
+export function parseReportInterval(
+  columns: string | undefined,
+  columnsAreDays?: string,
+): ReportInterval {
+  const c = (columns ?? '').toLowerCase();
+  const isDays = columnsAreDays === '1' || columnsAreDays === 'true';
+  if (isDays) {
+    if (c === 'weeks' || c === 'week' || c === '7') return 'week';
+    if (c === 'none' || c === '0') return 'none';
+    return 'day';
+  }
+  switch (c) {
+    case 'none':
+    case '0':
+      return 'none';
+    case 'days':
+    case 'day':
+      return 'day';
+    case 'weeks':
+    case 'week':
+    case '7':
+      return 'week';
+    case 'bimonths':
+    case 'bimonth':
+    case '2':
+      return 'bimonth';
     case 'quarters':
     case 'quarter':
+    case '3':
       return 'quarter';
     case 'years':
     case 'year':
+    case '12':
       return 'year';
     default:
       return 'month';

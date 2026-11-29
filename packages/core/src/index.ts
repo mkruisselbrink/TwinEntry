@@ -64,6 +64,7 @@ export {
   isPaymentAccountType,
   isStandardRootAccountId,
   type Account,
+  type AccountBalanceGroupBy,
   type AccountGroup,
   type AccountType,
   type Budget,
@@ -357,9 +358,36 @@ export {
 } from './commands/types.js';
 
 export {
+  PIVOT_AUTO_MAX_COLUMNS,
+  computeIncomeExpensePivot,
+  computeNetWorthPivot,
+  extractPivotChartSeries,
+  resolveEffectivePivotLayout,
+  type ExtractedPivotSeries,
+  type PivotColumn,
+  type PivotReportGrid,
+  type PivotReportOptions,
+  type PivotRow,
+  type PivotRowKind,
+  type PivotSection,
+  type PivotSectionKey,
+  type PivotTableLayoutMode,
+} from './pivot-reports.js';
+
+export {
+  computeAccountBalancesReport,
+  exportAccountBalancesReportCsv,
+  type AccountBalanceReportGroup,
+  type AccountBalanceReportRow,
+  type AccountBalancesReport,
+  type ComputeAccountBalancesReportOptions,
+} from './account-balances-report.js';
+
+export {
   escapeCsvCell,
   exportBudgetVsActualCsv,
   exportCapitalGainsCsv,
+  exportPivotReportCsv,
   exportSummaryReportCsv,
 } from './report-csv.js';
 

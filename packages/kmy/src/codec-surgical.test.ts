@@ -225,6 +225,7 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     const allKinds: readonly ReportKind[] = [
       'income-expense',
       'net-worth',
+      'account-balances',
       'category-breakdown',
       'transactions',
       'payee-summary',
