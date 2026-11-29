@@ -17,6 +17,7 @@ TwinEntry already implements a complete local-first personal finance core with z
 - **Budgets:** Native `<BUDGETS>` XML codec, top-level **Budgets** workspace (Monthly, Yearly, Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals), and **Budget vs. Actual** reporting.
 - **Master-Detail Reports Hub & Global Search:** Categorized `<te-reports-catalog>` (`★ Favorites` + 5 groups, 10 built-in reports), lossless `<REPORTS>` XML codec + **Report Configure** modal (Line/Bar/Stacked-Bar/Pie/Ring charts, dynamic `dateLock`), shared 8-dimension `TransactionFilterSpec`, **Itemized Transactions** report, and **Global Find Transactions (`Ctrl+Shift+F`)**.
 - **Book Consistency Audit & Local Durability Signals (M1):** Pure `checkLedgerConsistency` + `buildConsistencyRepairCommand` engine (`@twinentry/core`), **`Check Book Consistency`** modal (`<te-consistency-check-dialog>`), startup `navigator.storage.persist()`, and explicit `<te-topbar>` book durability status badges (`Saved to disk`, `Exported`, `Synced`, `Local only`, `Demo`, `Unsaved`, `Unexported`).
+- **Payee `<MATCH>` Rules & Core Bank Import/Export (M2):** Lossless KMyMoney `<PAYEE>` `usingmatchkey` / `matchignorecase` / `matchkey` codec (`@twinentry/kmy`), `matchPayeeForImportedText` engine + `<te-payee-matching-editor>` (`<te-payees-view>`), zero-dependency client-side **OFX / QFX** (SGML v1 & XML v2) and configurable **CSV** statement importers (`<te-statement-import-dialog>`, saved per-account CSV profiles, `Split.bankId` deduplication, ±4-day / check-number `· → C` matching, opposite-sign transfer linking), and **Account Register CSV Export**.
 
 ---
 
@@ -38,7 +39,7 @@ TwinEntry already implements a complete local-first personal finance core with z
 flowchart TD
   subgraph PhaseA["Phase A: Shared Cutover & Ledger Bookkeeping"]
     M1["M1: Consistency Check & Persistence Guard (Done)"]
-    M2["M2: Payee Match Rules + OFX/QFX & CSV Import/Export"]
+    M2["M2: Payee Match Rules + OFX/QFX & CSV Import/Export (Done)"]
     M3["M3: Bulk Ledger Tools + Audit-Safe Voiding + Deposit Slips"]
     M1 --> M2 --> M3
   end
@@ -85,14 +86,13 @@ Everything in Phase A directly serves **both** personal KMyMoney daily-driver cu
   - `requestPersistentBrowserStorage` (`navigator.storage.persist()`) + `computeBookDurabilityStatus` in `@twinentry/state`, wired into `FilePersistenceController` and `<te-topbar>` (`Saved to disk`, `Exported`, `Synced`, `Local only`, `Demo`, `Unsaved`, `Unexported`).
 - **Refs:** [KMyMoney §3.4](./kmymoney-feature-parity.md#34-scalable-reports-hub-saved-reports-shared-filter-engine-forecast--consistency-check), [myPTEZ §3.9](./myptez-feature-parity.md#39-durability-backup--data-loss-prevention).
 
-#### M2. Payee `<MATCH>` Rules & Core Bank Import/Export (OFX/QFX + CSV)
+#### M2. Payee `<MATCH>` Rules & Core Bank Import/Export (OFX/QFX + CSV) (Completed)
 
-- **Scope:**
-  - Extend `Payee` and `@twinentry/kmy` to expose KMyMoney's `usingmatchkey` and `matchignorecase` attributes alongside existing `matchingEnabled` and `matchKeys`, add pure `matchPayeeForImportedText` evaluation in `@twinentry/core`, and add matching-rule editing in `<te-payees-view>`.
-  - Zero-dependency client-side **OFX / QFX** (SGML v1 & XML v2) and configurable **CSV** importers (with saved per-account column mapping profiles), implementing `Split.bankId` deduplication, ±4-day / check-number uncleared split matching (`·` → `C`), Payee `<MATCH>` + `defaultAccountId` categorization, and opposite-sign transfer detection.
-  - Client-side **Account Register CSV Export** over any filtered register view.
-- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports-remaining), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
-- **Why now:** Statement import is the #1 practical blocker to replacing desktop KMyMoney week-to-week and reconciling monthly PTA bank statements. Scoping M2 strictly to **OFX/QFX + CSV** keeps the milestone focused while covering 95%+ of modern banks.
+- **Shipped:**
+  - Extended `Payee` (`matchType`, `usingMatchKey`, `matchIgnoreCase`, `matchKeys`) and `@twinentry/kmy` (`packages/kmy/src/sections/entities.ts`) for lossless KMyMoney 5.x `<PAYEE>` `matchingenabled` / `usingmatchkey` / `matchignorecase` / `matchkey` round-tripping, pure `matchPayeeForImportedText` evaluation (`packages/core/src/payee-matching.ts`), and `<te-payee-matching-editor>` with live bank-description testing in `<te-payees-view>`.
+  - Zero-dependency client-side **OFX / QFX** (SGML v1 & XML v2) and configurable **CSV** importers (`packages/core/src/statement-import/`) + `<te-statement-import-dialog>` (with privacy-safe per-account CSV profiles in `localStorage`), implementing `Split.bankId` deduplication, ±4-day / check-number uncleared split matching (`·` → `C`), Payee `<MATCH>` + `defaultAccountId` categorization, opposite-sign transfer linking, and single-step atomic `batch` Undo/Redo.
+  - Client-side **Account Register CSV Export** (`exportAccountRegisterCsv` in `packages/core/src/register-csv.ts` + `Export CSV` toolbar action in `<te-ledger-pane>`) over any filtered register view.
+- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
 
 #### M3. Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips
 
@@ -126,7 +126,7 @@ Completes every remaining personal desktop KMyMoney workflow and adds zero-serve
   - Toggleable/reorderable `<te-home-view>` widgets: **★ Favorite Reports**, **Current-Month Budget & Overruns**, **Current-Month Cash Flow Summary**, and **Account / Net Worth Forecast Summary**.
   - **Settings / Preferences Dialog:** Default register sort, hide-reconciled preference, schedule preview days, holiday weekend-shift calendar, custom online quote endpoints, Link Matching memo URL templates, and optional Category VAT auto-splitting.
   - **Secondary Import/Export Formats** (follow-up to M2): **QIF Import & Export**, **GnuCash XML Import**, and **Account Hierarchy Templates** import/export.
-- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports-remaining), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining).
+- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining).
 - **Why now:** Home widgets project Saved Reports, Budgets, and M4's Forecast—building them here requires zero throwaway stubs and marks **100% personal KMyMoney 5.x parity**.
 
 #### M6. Multi-Device Cloud File `StorageBackend` (Google Drive / WebDAV) & Milestone Snapshots
@@ -198,8 +198,8 @@ Initiated only after Stage-1 `.kmy` workflows across Phases A–C are complete a
 | Milestone | Status   | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                          |
 | :-------- | :------- | :------ | :------------ | :------------------ | :---------------------------------------------------------------------------------- |
 | **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge               |
-| **M2**    | **Next** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export             |
-| **M3**    | Planned  | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Manual Match, Audit-Safe Voiding, Deposit Slips, Balance Limits   |
+| **M2**    | **Done** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export             |
+| **M3**    | **Next** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Manual Match, Audit-Safe Voiding, Deposit Slips, Balance Limits   |
 | **M4**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast + Tax, Balance Sheet, Holdings/IRR & Info reports          |
 | **M5**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | Home widgets, Preferences, QIF/GnuCash/Account Templates (**100% KMyMoney parity**) |
 | **M6**    | Planned  | Phase B | Shared        | Primary (lossless)  | Google Drive / WebDAV `StorageBackend` + automatic milestone backups                |
