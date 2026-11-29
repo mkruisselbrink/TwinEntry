@@ -81,6 +81,7 @@ export {
   type LoanInterestCalculation,
   type LoanMetadata,
   type Payee,
+  type PayeeMatchType,
   type PriceEntry,
   type RawXmlChild,
   type RawXmlComment,
@@ -211,6 +212,18 @@ export {
 } from './reconciliation-report.js';
 
 export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
+
+export {
+  escapePayeeMatchRegExp,
+  matchPayeeForImportedText,
+  mergePayeeMatchRules,
+  normalizePayeeUpsertFields,
+  resolvePayeeMatchConfig,
+  sanitizePayeeMatchKeys,
+  type MatchPayeeOptions,
+  type PayeeMatchHit,
+  type ResolvedPayeeMatchConfig,
+} from './payee-matching.js';
 
 export {
   adjustForWeekend,

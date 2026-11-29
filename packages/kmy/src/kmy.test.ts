@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  applyLedgerCommand,
   checkLedgerConsistency,
   computeAccountBalances,
   formatDecimal,
   getUpcomingScheduleOccurrences,
+  matchPayeeForImportedText,
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import { DEMO_REFERENCE_DATE } from './fixtures/demo-ledger.js';
@@ -505,5 +507,81 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(report.findings).toEqual([]);
     expect(report.errorCount).toBe(0);
     expect(report.warningCount).toBe(0);
+  });
+
+  it('round-trips KMyMoney <PAYEE> match attributes (usingmatchkey, matchignorecase, ^$, single-key semicolon, and 4.8 legacy semicolons)', () => {
+    const kmyWithPayeeVariants = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">',
+    ).replace(
+      `<PAYEES count="1">
+  <PAYEE id="P000001" name="Corner &amp; Bakery" reference="" email="" matchingenabled="1" matchkey="CORNER BAKERY">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>
+ </PAYEES>`,
+      `<PAYEES count="5">
+  <PAYEE id="P000001" name="Disabled Co" reference="" email="" matchingenabled="0">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>
+  <PAYEE id="P000002" name="Partial Name Co" reference="" email="" matchingenabled="1" usingmatchkey="0" matchignorecase="1" matchkey="">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>
+  <PAYEE id="P000003" name="Exact Name Co" reference="" email="" matchingenabled="1" usingmatchkey="0" matchignorecase="0" matchkey="^$">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>
+  <PAYEE id="P000004" name="Legacy 4.8 Keys" reference="" email="" matchingenabled="1" usingmatchkey="1" matchignorecase="1" matchkey="LEGACY ONE;LEGACY TWO">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>
+  <PAYEE id="P000005" name="Single Semicolon Key" reference="" email="" matchingenabled="1" usingmatchkey="1" matchignorecase="1" matchkey="STORE; #42&#10;">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>
+ </PAYEES>`,
+    );
+
+    const parsed = parseKmyXmlString(kmyWithPayeeVariants);
+    expect(parsed.payees['P000001']?.matchType).toBe('disabled');
+    expect(parsed.payees['P000002']?.matchType).toBe('name');
+    expect(parsed.payees['P000002']?.matchIgnoreCase).toBe(true);
+    expect(parsed.payees['P000003']?.matchType).toBe('name-exact');
+    expect(parsed.payees['P000003']?.matchIgnoreCase).toBe(false);
+    expect(parsed.payees['P000004']?.matchType).toBe('keys');
+    expect(parsed.payees['P000004']?.matchKeys).toEqual(['LEGACY ONE', 'LEGACY TWO']);
+    expect(parsed.payees['P000005']?.matchKeys).toEqual(['STORE; #42']);
+
+    // Untouched round-trip preserves exact AST attributes (including legacy 4.8 semicolon string)
+    const untouchedOut = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(
+        parseXmlDocument(kmyWithPayeeVariants).root,
+        parseXmlDocument(untouchedOut).root,
+      ),
+    ).toEqual([]);
+
+    // Editing a payee emits KMyMoney 5.x canonical attributes and round-trips single-key semicolons safely
+    let edited = applyLedgerCommand(parsed, {
+      type: 'upsert-payee',
+      payee: {
+        ...parsed.payees['P000001'],
+        matchType: 'keys',
+        matchIgnoreCase: true,
+        matchKeys: ['ACME; INC'],
+      },
+    });
+    edited = applyLedgerCommand(edited, {
+      type: 'upsert-payee',
+      payee: {
+        ...edited.payees['P000002'],
+        matchType: 'name-exact',
+        matchIgnoreCase: false,
+      },
+    });
+
+    const editedXml = serializeLedgerToKmyXml(edited);
+    const reparsed = parseKmyXmlString(editedXml);
+    expect(reparsed.payees['P000001']?.matchType).toBe('keys');
+    expect(reparsed.payees['P000001']?.matchKeys).toEqual(['ACME; INC']);
+    expect(matchPayeeForImportedText(reparsed, 'POS ACME; INC SEATTLE')?.payee.id).toBe('P000001');
+    expect(reparsed.payees['P000002']?.matchType).toBe('name-exact');
+    expect(reparsed.payees['P000002']?.matchIgnoreCase).toBe(false);
   });
 });

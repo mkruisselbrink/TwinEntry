@@ -12,7 +12,6 @@ import {
   type Budget,
   type Institution,
   type LedgerState,
-  type Payee,
   type SavedReportConfig,
   type ScheduledTransaction,
   type SecurityDef,
@@ -22,6 +21,7 @@ import {
 import { buildInvestmentTrade } from '../investments.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
+import { normalizePayeeUpsertFields } from '../payee-matching.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
 import { allocateEntityId, normalizeSplits, stripUndefinedProps } from './helpers.js';
 import { normalizeCreateAmortizedLoan, normalizeUpdateAmortizedLoan } from './normalize-loans.js';
@@ -181,12 +181,12 @@ export function normalizeAndApplyLedgerCommand(
           cmd.payee.id,
           cmd.payee.uuid,
         );
-        const resolved = stripUndefinedProps<Payee>({
-          ...alloc.existing,
-          ...cmd.payee,
-          id: alloc.id,
-          uuid: cmd.payee.uuid ?? alloc.existing?.uuid ?? nextUuid(),
-        });
+        const resolved = normalizePayeeUpsertFields(
+          cmd.payee,
+          alloc.existing,
+          alloc.id,
+          cmd.payee.uuid ?? alloc.existing?.uuid ?? nextUuid(),
+        );
         pushAndApply({ type: 'upsert-payee', payee: resolved, isInsert: alloc.isInsert });
         createdIds = { ...createdIds, payeeId: resolved.id };
         return;

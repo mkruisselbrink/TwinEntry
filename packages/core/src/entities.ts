@@ -221,6 +221,8 @@ export interface Account {
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
+export type PayeeMatchType = 'disabled' | 'name' | 'name-exact' | 'keys';
+
 export interface Payee {
   readonly id: string;
   readonly uuid: string;
@@ -230,7 +232,10 @@ export interface Payee {
   readonly notes?: string;
   readonly defaultAccountId?: string;
   readonly matchingEnabled?: boolean;
+  readonly usingMatchKey?: boolean;
+  readonly matchIgnoreCase?: boolean;
   readonly matchKeys?: readonly string[];
+  readonly matchType?: PayeeMatchType;
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 

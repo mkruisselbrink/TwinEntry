@@ -318,14 +318,34 @@ export function createHouseholdDemoLedger(): LedgerState {
     s = apply(s, { type: 'upsert-account', account: acct });
   }
 
-  // Payees
+  // Payees (with KMyMoney <PAYEE> matching rules on common merchants)
   const payees = [
-    { id: 'P000001', name: 'Northwind Engineering', defaultAccountId: 'A000020' },
-    { id: 'P000002', name: 'Ballard Town Market', defaultAccountId: 'A000025' },
+    {
+      id: 'P000001',
+      name: 'Northwind Engineering',
+      defaultAccountId: 'A000020',
+      matchType: 'name' as const,
+      matchIgnoreCase: true,
+    },
+    {
+      id: 'P000002',
+      name: 'Ballard Town Market',
+      defaultAccountId: 'A000025',
+      matchType: 'keys' as const,
+      matchIgnoreCase: true,
+      matchKeys: ['BALLARD MKT', 'BALLARD TOWN MARKET'],
+    },
     { id: 'P000003', name: 'Cascade Home Mortgage', defaultAccountId: 'A000023' },
     { id: 'P000004', name: 'Pacific Fiber Networks', defaultAccountId: 'A000024' },
     { id: 'P000005', name: 'Metro City Light & Gas', defaultAccountId: 'A000024' },
-    { id: 'P000006', name: 'Fremont Roasters Cafe', defaultAccountId: 'A000026' },
+    {
+      id: 'P000006',
+      name: 'Fremont Roasters Cafe',
+      defaultAccountId: 'A000026',
+      matchType: 'keys' as const,
+      matchIgnoreCase: true,
+      matchKeys: ['FREMONT ROASTERS', 'SQ \\*FREMONT ROASTERS'],
+    },
     { id: 'P000007', name: 'SNCF Voyageurs', defaultAccountId: 'A000027' },
     { id: 'P000008', name: 'Northwest Co-op Wholesale', defaultAccountId: 'A000025' },
     { id: 'P000009', name: 'Vanguard Distribution', defaultAccountId: 'A000021' },

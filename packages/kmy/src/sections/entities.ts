@@ -7,9 +7,12 @@
 
 import {
   parseNumericIdSuffix,
+  resolvePayeeMatchConfig,
+  sanitizePayeeMatchKeys,
   type Institution,
   type KmyXmlDialect,
   type Payee,
+  type PayeeMatchType,
   type RawXmlChild,
   type RawXmlElement,
   type Tag,
@@ -139,6 +142,58 @@ export function serializeInstitutionsSection(
   );
 }
 
+function parseRawPayeeMatchFields(rawAttrs: ReadonlyArray<readonly [string, string]> | undefined): {
+  readonly matchingEnabled: boolean;
+  readonly usingMatchKey?: boolean;
+  readonly matchIgnoreCase?: boolean;
+  readonly matchKeys?: readonly string[];
+  readonly matchType: PayeeMatchType;
+} {
+  const enabledAttr = findRawAttrValue(rawAttrs, 'matchingenabled');
+  const matchingEnabled = Boolean(enabledAttr && enabledAttr !== '0');
+  if (!matchingEnabled) {
+    return {
+      matchingEnabled: false,
+      matchType: 'disabled',
+    };
+  }
+
+  const usingAttr = findRawAttrValue(rawAttrs, 'usingmatchkey');
+  const ignoreAttr = findRawAttrValue(rawAttrs, 'matchignorecase');
+  const matchKeyAttr = findRawAttrValue(rawAttrs, 'matchkey');
+
+  const usingMatchKey =
+    usingAttr !== undefined
+      ? usingAttr !== '0' && usingAttr !== ''
+      : Boolean(matchKeyAttr && matchKeyAttr !== '^$' && /\S/.test(matchKeyAttr));
+  const matchIgnoreCase =
+    ignoreAttr !== undefined ? ignoreAttr !== '0' && ignoreAttr !== '' : false;
+
+  if (usingMatchKey) {
+    const rawParts = matchKeyAttr
+      ? matchKeyAttr.includes('\n')
+        ? matchKeyAttr.split('\n')
+        : matchKeyAttr.split(';')
+      : [];
+    const cleaned = sanitizePayeeMatchKeys(rawParts);
+    return {
+      matchingEnabled: true,
+      usingMatchKey: true,
+      matchIgnoreCase,
+      matchKeys: cleaned.length > 0 ? cleaned : undefined,
+      matchType: 'keys',
+    };
+  }
+
+  const isExact = matchKeyAttr === '^$';
+  return {
+    matchingEnabled: true,
+    usingMatchKey: false,
+    matchIgnoreCase,
+    matchType: isExact ? 'name-exact' : 'name',
+  };
+}
+
 export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
   readonly payees: Record<string, Payee>;
   readonly maxPayee: number;
@@ -152,7 +207,7 @@ export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
     if (!id) continue;
     maxPayee = Math.max(maxPayee, parseNumericIdSuffix(id));
     const { kvp: pKvp, kmyMeta } = parseEntityMeta(pEl);
-    const matchKeyAttr = getAttr(pEl, 'matchkey');
+    const matchFields = parseRawPayeeMatchFields(pEl.attrs);
     payees[id] = {
       id,
       uuid: deriveUuid(id, pKvp),
@@ -161,13 +216,7 @@ export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
       reference: getAttr(pEl, 'reference') || undefined,
       notes: getAttr(pEl, 'notes') || undefined,
       defaultAccountId: getAttr(pEl, 'defaultaccountid') || undefined,
-      matchingEnabled: getAttr(pEl, 'matchingenabled') === '1',
-      matchKeys: matchKeyAttr
-        ? matchKeyAttr
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : undefined,
+      ...matchFields,
       kmyMeta,
     };
   }
@@ -204,18 +253,45 @@ export function serializePayeesSection(
       appendEntityMetaChildren(children, pKvp, undefined, dialect);
 
       const rawAttrs = p.kmyMeta?.rawAttrs;
-      const origMatchKey = findRawAttrValue(rawAttrs, 'matchkey');
-      const serializedMatchKey =
-        p.matchKeys && p.matchKeys.length > 0
-          ? origMatchKey !== undefined &&
-            origMatchKey
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean)
-              .join('\n') === p.matchKeys.join('\n')
-            ? origMatchKey
-            : p.matchKeys.join('\n')
-          : undefined;
+      const currentCfg = resolvePayeeMatchConfig(p);
+      const origCfg = rawAttrs ? resolvePayeeMatchConfig(parseRawPayeeMatchFields(rawAttrs)) : null;
+      const matchUnchanged =
+        Boolean(origCfg) &&
+        origCfg!.matchType === currentCfg.matchType &&
+        origCfg!.matchIgnoreCase === currentCfg.matchIgnoreCase &&
+        origCfg!.matchKeys.length === currentCfg.matchKeys.length &&
+        origCfg!.matchKeys.every((k, i) => k === currentCfg.matchKeys[i]);
+
+      let matchingEnabledAttr: string;
+      let usingMatchKeyAttr: string | undefined;
+      let matchIgnoreCaseAttr: string | undefined;
+      let matchKeyAttr: string | undefined;
+
+      if (matchUnchanged && rawAttrs) {
+        matchingEnabledAttr =
+          findRawAttrValue(rawAttrs, 'matchingenabled') ??
+          (currentCfg.matchType !== 'disabled' ? '1' : '0');
+        usingMatchKeyAttr = findRawAttrValue(rawAttrs, 'usingmatchkey');
+        matchIgnoreCaseAttr = findRawAttrValue(rawAttrs, 'matchignorecase');
+        matchKeyAttr = findRawAttrValue(rawAttrs, 'matchkey');
+      } else if (currentCfg.matchType === 'disabled') {
+        matchingEnabledAttr = '0';
+        usingMatchKeyAttr = undefined;
+        matchIgnoreCaseAttr = undefined;
+        matchKeyAttr = undefined;
+      } else {
+        matchingEnabledAttr = '1';
+        usingMatchKeyAttr = currentCfg.matchType === 'keys' ? '1' : '0';
+        matchIgnoreCaseAttr = currentCfg.matchIgnoreCase ? '1' : '0';
+        matchKeyAttr =
+          currentCfg.matchType === 'keys'
+            ? currentCfg.matchKeys.length === 1
+              ? `${currentCfg.matchKeys[0]}\n`
+              : currentCfg.matchKeys.join('\n')
+            : currentCfg.matchType === 'name-exact'
+              ? '^$'
+              : '';
+      }
 
       return {
         kind: 'element',
@@ -227,12 +303,14 @@ export function serializePayeesSection(
             ['name', p.name],
             ['reference', p.reference ?? ''],
             ['email', p.email ?? ''],
-            ['matchingenabled', p.matchingEnabled ? '1' : '0'],
+            ['matchingenabled', matchingEnabledAttr],
+            ['usingmatchkey', usingMatchKeyAttr],
+            ['matchignorecase', matchIgnoreCaseAttr],
+            ['matchkey', matchKeyAttr],
             ['defaultaccountid', p.defaultAccountId],
-            ['matchkey', serializedMatchKey],
             ['notes', p.notes],
           ],
-          new Set(['defaultaccountid', 'matchkey', 'notes']),
+          new Set(['defaultaccountid', 'usingmatchkey', 'matchignorecase', 'matchkey', 'notes']),
         ),
         children,
       };

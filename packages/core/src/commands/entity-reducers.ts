@@ -12,13 +12,15 @@ import {
   type Account,
   type EntityIdCounters,
   type LedgerState,
-  type PriceEntry,
+  type Payee,
   type SavedReportConfig,
   type ScheduledTransaction,
   type Transaction,
 } from '../entities.js';
 import { hasAccountParentCycle } from '../lookup.js';
+import { mergePayeeMatchRules } from '../payee-matching.js';
 import { advanceCounterIfInserted, stripUndefinedProps } from './helpers.js';
+import { applyMarketOrBudgetAtomicCommand } from './market-budget-reducers.js';
 import type { ResolvedAtomicCommand } from './types.js';
 
 function resolveReplaySafeEntityId<
@@ -77,16 +79,6 @@ function updateCounter(
     ...state.fileMeta,
     nextCounters: { ...state.fileMeta.nextCounters, [key]: nextVal },
   };
-}
-
-function sortPricesCanonically(prices: readonly PriceEntry[]): PriceEntry[] {
-  return [...prices].sort((a, b) =>
-    a.fromId !== b.fromId
-      ? a.fromId.localeCompare(b.fromId)
-      : a.toId !== b.toId
-        ? a.toId.localeCompare(b.toId)
-        : a.date.localeCompare(b.date),
-  );
 }
 
 export function applyEntityAtomicCommand(
@@ -322,11 +314,18 @@ export function applyEntityAtomicCommand(
 
     case 'merge-payees': {
       const { targetPayeeId, sourcePayeeIds } = command;
-      if (!state.payees[targetPayeeId]) return state;
+      const targetPayee = state.payees[targetPayeeId];
+      if (!targetPayee) return state;
       const sourceSet = new Set(sourcePayeeIds.filter((id) => id !== targetPayeeId));
       if (sourceSet.size === 0) return state;
 
-      const nextPayees = { ...state.payees };
+      const sourceEntities = Array.from(sourceSet)
+        .map((id) => state.payees[id])
+        .filter((p): p is Payee => Boolean(p));
+      const nextPayees: Record<string, Payee> = {
+        ...state.payees,
+        [targetPayeeId]: mergePayeeMatchRules(targetPayee, sourceEntities),
+      };
       for (const srcId of sourceSet) {
         delete nextPayees[srcId];
       }
@@ -454,143 +453,12 @@ export function applyEntityAtomicCommand(
       };
     }
 
-    case 'upsert-currency': {
-      const existing = state.currencies[command.currency.id];
-      const merged =
-        existing && command.currency.kmyMeta === undefined && existing.kmyMeta !== undefined
-          ? { ...command.currency, kmyMeta: existing.kmyMeta }
-          : command.currency;
-      return {
-        ...state,
-        currencies: {
-          ...state.currencies,
-          [merged.id]: merged,
-        },
-      };
-    }
-
-    case 'upsert-security': {
-      const { entity: sec, nextCounter } = resolveReplaySafeEntityId(
-        state.securities,
-        command.security,
-        command.isInsert,
-        state.fileMeta.nextCounters.security,
-        'E',
-      );
-      return {
-        ...state,
-        fileMeta: updateCounter(state, 'security', nextCounter),
-        securities: { ...state.securities, [sec.id]: sec },
-      };
-    }
-
-    case 'delete-security': {
-      if (!state.securities[command.securityId]) return state;
-      const inUse = Object.values(state.accounts).some((a) => a.currencyId === command.securityId);
-      if (inUse) {
-        throw new Error('Cannot delete a security referenced by an existing account.');
-      }
-      const nextSecurities = { ...state.securities };
-      delete nextSecurities[command.securityId];
-      return {
-        ...state,
-        securities: nextSecurities,
-        prices: state.prices.filter(
-          (p) => p.fromId !== command.securityId && p.toId !== command.securityId,
-        ),
-      };
-    }
-
-    case 'upsert-price': {
-      const p = command.price;
-      const filtered = state.prices.filter(
-        (item) => !(item.fromId === p.fromId && item.toId === p.toId && item.date === p.date),
-      );
-      return {
-        ...state,
-        prices: sortPricesCanonically([...filtered, p]),
-      };
-    }
-
-    case 'import-prices': {
-      if (command.prices.length === 0) return state;
-      const byKey = new Map<string, PriceEntry>();
-      for (const p of state.prices) {
-        byKey.set(`${p.fromId}\u0000${p.toId}\u0000${p.date}`, p);
-      }
-      for (const p of command.prices) {
-        byKey.set(`${p.fromId}\u0000${p.toId}\u0000${p.date}`, p);
-      }
-      return {
-        ...state,
-        prices: sortPricesCanonically(Array.from(byKey.values())),
-      };
-    }
-
-    case 'delete-price': {
-      const nextPrices = state.prices.filter(
-        (p) => !(p.fromId === command.fromId && p.toId === command.toId && p.date === command.date),
-      );
-      return nextPrices.length === state.prices.length ? state : { ...state, prices: nextPrices };
-    }
-
-    case 'upsert-report': {
-      const { entity: rep, nextCounter } = resolveReplaySafeEntityId(
-        state.reports,
-        command.report,
-        command.isInsert,
-        state.fileMeta.nextCounters.report,
-        'R',
-      );
-      return {
-        ...state,
-        fileMeta: updateCounter(state, 'report', nextCounter),
-        reports: { ...state.reports, [rep.id]: rep },
-      };
-    }
-
-    case 'delete-report': {
-      if (!state.reports[command.reportId]) return state;
-      const nextReports = { ...state.reports };
-      delete nextReports[command.reportId];
-      return { ...state, reports: nextReports };
-    }
-
-    case 'upsert-budget': {
-      const { entity: bud, nextCounter } = resolveReplaySafeEntityId(
-        state.budgets,
-        command.budget,
-        command.isInsert,
-        state.fileMeta.nextCounters.budget,
-        'B',
-      );
-      return {
-        ...state,
-        fileMeta: updateCounter(state, 'budget', nextCounter),
-        budgets: { ...state.budgets, [bud.id]: bud },
-      };
-    }
-
-    case 'delete-budget': {
-      if (!state.budgets[command.budgetId]) return state;
-      const nextBudgets = { ...state.budgets };
-      delete nextBudgets[command.budgetId];
-      let reportsChanged = false;
-      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
-      for (const [rId, rep] of Object.entries(state.reports)) {
-        if (rep.budgetId === command.budgetId) {
-          reportsChanged = true;
-          nextReports[rId] = stripUndefinedProps({ ...rep, budgetId: undefined });
-        }
-      }
-      return {
-        ...state,
-        budgets: nextBudgets,
-        reports: reportsChanged ? nextReports : state.reports,
-      };
-    }
-
     default:
-      return null;
+      return applyMarketOrBudgetAtomicCommand(
+        state,
+        command,
+        resolveReplaySafeEntityId,
+        updateCounter,
+      );
   }
 }
