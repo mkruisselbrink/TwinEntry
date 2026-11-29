@@ -413,4 +413,64 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(rep.chartType).toBe('pie');
     expect(rep.dateLock).toBe('today');
   });
+
+  it('normalizes ISO-8859-1 XML declarations to UTF-8 on save so non-ASCII characters never mojibake', async () => {
+    const latin1Xml = SAMPLE_KMY_51_XML.replace(
+      'encoding="utf-8"',
+      'encoding="ISO-8859-1"'
+    ).replace('Corner &amp; Bakery', 'Café &amp; Bakery');
+    const latin1Bytes = Uint8Array.from(latin1Xml, (ch) => ch.charCodeAt(0));
+
+    const decoded = await decodeKmyBytes(latin1Bytes);
+    expect(decoded.state.payees['P000001']?.name).toBe('Café & Bakery');
+
+    const savedBytes = await encodeKmyBytes(decoded.state, { compress: false });
+    const reloaded = await decodeKmyBytes(savedBytes);
+    expect(reloaded.state.payees['P000001']?.name).toBe('Café & Bakery');
+    expect(reloaded.xmlText).toContain('encoding="utf-8"');
+  });
+
+  it('round-trips all 10 ReportKind variants and preserves interval, budgetId, and includeTransfers', () => {
+    const base = parseKmyXmlString(SAMPLE_KMY_51_XML);
+    const kinds = [
+      'net-worth',
+      'income-expense',
+      'category-breakdown',
+      'payee-summary',
+      'tag-summary',
+      'transactions',
+      'investment-worth',
+      'capital-gains',
+      'budget-vs-actual',
+      'reconciliation',
+    ] as const;
+
+    const reports: Record<string, (typeof base.reports)[string]> = {};
+    kinds.forEach((kind, idx) => {
+      const id = `R${String(idx + 1).padStart(6, '0')}`;
+      reports[id] = {
+        id,
+        uuid: `uuid-${id}`,
+        name: `Test ${kind}`,
+        kind,
+        interval: kind === 'income-expense' ? 'quarter' : 'month',
+        budgetId: kind === 'budget-vs-actual' ? 'B000001' : undefined,
+        groupBy: kind === 'transactions' ? 'payee' : undefined,
+        filter: kind === 'transactions' ? { includeTransfers: false } : undefined,
+      };
+    });
+
+    const xml = serializeLedgerToKmyXml({ ...base, reports });
+    const reparsed = parseKmyXmlString(xml);
+    for (const [id, orig] of Object.entries(reports)) {
+      const got = reparsed.reports[id];
+      expect(got?.kind).toBe(orig.kind);
+      if (orig.kind === 'income-expense') expect(got?.interval).toBe('quarter');
+      if (orig.kind === 'budget-vs-actual') expect(got?.budgetId).toBe('B000001');
+      if (orig.kind === 'transactions') {
+        expect(got?.groupBy).toBe('payee');
+        expect(got?.filter?.includeTransfers).toBe(false);
+      }
+    }
+  });
 });

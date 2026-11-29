@@ -37,8 +37,10 @@ import {
   REPORT_FILTER_CHILD_TAGS,
   TYPE_TO_KMY_ACCOUNT_GROUP,
   defaultGroupForReportKind,
+  defaultXmlIdentityForReportKind,
   formatReportChartType,
   formatReportDetailLevel,
+  formatReportInterval,
   parseReportChartType,
   parseReportDetailLevel,
   parseReportGroupBy,
@@ -296,7 +298,7 @@ export function parseReportElement(
 
 /**
  * Re-parses a legacy cached `SavedReportConfig` whose raw `<REPORT>` element was stored
- * verbatim in `kmyMeta.extraChildren[0]`, or re-derives `kind` from `rawAttrs`.
+ * verbatim in `kmyMeta.extraChildren[0]` before filter/datelock parsing was added.
  */
 export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportConfig {
   const legacyRaw = rep.kmyMeta?.extraChildren?.find(
@@ -311,20 +313,6 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
       comment: rep.comment ?? parsed.comment,
       favorite: rep.favorite ?? parsed.favorite,
     };
-  }
-  if (rep.kmyMeta?.rawAttrs && rep.kmyMeta.rawAttrs.length > 0) {
-    const raw = rep.kmyMeta.rawAttrs;
-    const inferredKind = parseReportKind(
-      findRawAttrValue(raw, 'group') ?? rep.group ?? '',
-      findRawAttrValue(raw, 'type') ?? '',
-      findRawAttrValue(raw, 'rowtype') ?? '',
-      findRawAttrValue(raw, 'charttype') ?? '',
-      findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '',
-      findRawAttrValue(raw, 'investments') === '1'
-    );
-    if (inferredKind !== rep.kind) {
-      return { ...rep, kind: inferredKind };
-    }
   }
   return rep;
 }
@@ -345,6 +333,15 @@ export function parseReportsSection(
   return { reports, maxReport };
 }
 
+const REPORT_REMOVABLE_ATTRS = new Set([
+  'datelock',
+  'budget',
+  'detail',
+  'charttype',
+  'includestransfers',
+  'investments',
+]);
+
 export function serializeReportsSection(
   reports: Readonly<Record<string, SavedReportConfig>>,
   dialect: KmyXmlDialect
@@ -355,7 +352,7 @@ export function serializeReportsSection(
     tag: tTag('REPORTS', dialect),
     attrs: [['count', String(repIds.length)]],
     children: repIds.map((id) => {
-      const rep = reports[id];
+      const rep = hydrateSavedReportConfig(reports[id]);
       const filterChildren = serializeReportFilterChildren(rep.filter, dialect);
       const extraChildren = (rep.kmyMeta?.extraChildren ?? []).filter(
         (c) => c.tag.toUpperCase() !== 'REPORT'
@@ -363,22 +360,65 @@ export function serializeReportsSection(
       const children: RawXmlChild[] = [...filterChildren, ...extraChildren];
 
       if (rep.kmyMeta?.rawAttrs && rep.kmyMeta.rawAttrs.length > 0) {
-        const updates: [string, string][] = [
+        const raw = rep.kmyMeta.rawAttrs;
+        const origKind = parseReportKind(
+          findRawAttrValue(raw, 'group') ?? '',
+          findRawAttrValue(raw, 'type') ?? '',
+          findRawAttrValue(raw, 'rowtype') ?? '',
+          findRawAttrValue(raw, 'charttype') ?? '',
+          findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '',
+          findRawAttrValue(raw, 'investments') === '1'
+        );
+        const updates: [string, string | undefined][] = [
           ['id', rep.id],
           ['name', rep.name],
         ];
         if (rep.group !== undefined) updates.push(['group', rep.group]);
         if (rep.comment !== undefined) updates.push(['comment', rep.comment]);
         if (rep.favorite !== undefined) updates.push(['favorite', rep.favorite ? '1' : '0']);
-        if (rep.dateLock) updates.push(['datelock', rep.dateLock]);
-        if (rep.kind === 'transactions' && rep.groupBy) {
-          const origRowType = findRawAttrValue(rep.kmyMeta.rawAttrs, 'rowtype');
-          if (!origRowType || parseReportGroupBy(origRowType) !== rep.groupBy) {
-            updates.push(['rowtype', rep.groupBy]);
+        updates.push(['datelock', rep.dateLock]);
+        updates.push(['budget', rep.budgetId]);
+        if (rep.filter?.includeTransfers !== undefined) {
+          updates.push(['includestransfers', rep.filter.includeTransfers ? '1' : '0']);
+        } else if (findRawAttrValue(raw, 'includestransfers') !== undefined) {
+          updates.push(['includestransfers', undefined]);
+        }
+
+        if (origKind !== rep.kind) {
+          const identity = defaultXmlIdentityForReportKind(rep.kind, rep.groupBy, rep.interval);
+          updates.push(['type', identity.type]);
+          updates.push(['rowtype', identity.rowtype]);
+          updates.push(['investments', identity.investments]);
+          if (identity.columntype) updates.push(['columntype', identity.columntype]);
+          if (rep.group === undefined) {
+            updates.push(['group', defaultGroupForReportKind(rep.kind)]);
+          }
+        } else {
+          if (rep.kind === 'transactions' && rep.groupBy) {
+            const origRowType = findRawAttrValue(raw, 'rowtype');
+            if (!origRowType || parseReportGroupBy(origRowType) !== rep.groupBy) {
+              updates.push(['rowtype', rep.groupBy]);
+            }
+          }
+          const origColType = findRawAttrValue(raw, 'columntype');
+          const desiredColType = formatReportInterval(rep.interval);
+          if (
+            origColType !== undefined &&
+            origColType.toLowerCase() !== 'none' &&
+            parseReportInterval(origColType) !== rep.interval
+          ) {
+            updates.push(['columntype', desiredColType]);
           }
         }
-        if (rep.detailLevel) updates.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
-        if (rep.chartType) updates.push(['charttype', formatReportChartType(rep.chartType)]);
+
+        updates.push([
+          'detail',
+          rep.detailLevel ? formatReportDetailLevel(rep.detailLevel) : undefined,
+        ]);
+        updates.push([
+          'charttype',
+          rep.chartType ? formatReportChartType(rep.chartType) : undefined,
+        ]);
         if (rep.showChart !== undefined) {
           updates.push(['chartbydefault', rep.showChart ? '1' : '0']);
         }
@@ -388,22 +428,29 @@ export function serializeReportsSection(
         return {
           kind: 'element',
           tag: tTag('REPORT', dialect),
-          attrs: mergeRawAttrs(rep.kmyMeta.rawAttrs, updates),
+          attrs: mergeRawAttrs(raw, updates, REPORT_REMOVABLE_ATTRS),
           children,
           selfClosing: children.length === 0,
         };
       }
 
+      const identity = defaultXmlIdentityForReportKind(rep.kind, rep.groupBy, rep.interval);
       const attrs: [string, string][] = [
         ['id', rep.id],
         ['name', rep.name],
         ['group', rep.group ?? defaultGroupForReportKind(rep.kind)],
-        ['type', rep.kind === 'transactions' ? 'querytable' : 'pivottable'],
+        ['type', identity.type],
+        ['rowtype', identity.rowtype],
         ['comment', rep.comment ?? ''],
       ];
+      if (identity.columntype) attrs.push(['columntype', identity.columntype]);
+      if (identity.investments) attrs.push(['investments', identity.investments]);
       if (rep.favorite !== undefined) attrs.push(['favorite', rep.favorite ? '1' : '0']);
       if (rep.dateLock) attrs.push(['datelock', rep.dateLock]);
-      if (rep.kind === 'transactions' && rep.groupBy) attrs.push(['rowtype', rep.groupBy]);
+      if (rep.budgetId) attrs.push(['budget', rep.budgetId]);
+      if (rep.filter?.includeTransfers !== undefined) {
+        attrs.push(['includestransfers', rep.filter.includeTransfers ? '1' : '0']);
+      }
       if (rep.detailLevel) attrs.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
       if (rep.chartType) attrs.push(['charttype', formatReportChartType(rep.chartType)]);
       if (rep.showChart !== undefined) {

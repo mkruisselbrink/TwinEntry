@@ -121,14 +121,88 @@ export function parseReportKind(
   if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
   if (investmentsOnly || g.includes('investment')) return 'investment-worth';
   if (r === 'assetliability' || g.includes('net worth')) return 'net-worth';
+  if (r === 'payee' || g.includes('payee')) return 'payee-summary';
+  if (r === 'tag' || g.includes('tag')) return 'tag-summary';
   if (ch === 'pie' || ch === 'ring' || (r === 'expenseincome' && col === 'none')) {
     return 'category-breakdown';
   }
   if (g.includes('transaction') || g.includes('tax')) return 'transactions';
   if (g.includes('category')) return 'category-breakdown';
-  if (g.includes('payee')) return 'payee-summary';
-  if (g.includes('tag')) return 'tag-summary';
   return 'income-expense';
+}
+
+export function formatReportInterval(interval: ReportInterval): string {
+  switch (interval) {
+    case 'quarter':
+      return 'quarters';
+    case 'year':
+      return 'years';
+    default:
+      return 'months';
+  }
+}
+
+export function defaultXmlIdentityForReportKind(
+  kind: ReportKind,
+  groupBy: TransactionReportGroupBy | undefined,
+  interval: ReportInterval
+): {
+  readonly type: string;
+  readonly rowtype: string;
+  readonly columntype?: string;
+  readonly investments?: string;
+} {
+  switch (kind) {
+    case 'transactions':
+      return { type: 'querytable 1.15', rowtype: groupBy ?? 'account' };
+    case 'capital-gains':
+      return { type: 'querytable 1.15', rowtype: 'capitaltopaccount', investments: '1' };
+    case 'reconciliation':
+      return { type: 'querytable 1.15', rowtype: 'accountreconcile' };
+    case 'investment-worth':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'assetliability',
+        columntype: formatReportInterval(interval),
+        investments: '1',
+      };
+    case 'budget-vs-actual':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'budgetactual',
+        columntype: formatReportInterval(interval),
+      };
+    case 'net-worth':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'assetliability',
+        columntype: formatReportInterval(interval),
+      };
+    case 'category-breakdown':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'expenseincome',
+        columntype: 'none',
+      };
+    case 'payee-summary':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'payee',
+        columntype: 'none',
+      };
+    case 'tag-summary':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'tag',
+        columntype: 'none',
+      };
+    case 'income-expense':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'expenseincome',
+        columntype: formatReportInterval(interval),
+      };
+  }
 }
 
 export function defaultGroupForReportKind(kind: ReportKind): string {

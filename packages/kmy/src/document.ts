@@ -379,8 +379,12 @@ function buildUpdatedUserNode(
 export function serializeLedgerToKmyXml(state: LedgerState): string {
   const dialect = state.fileMeta.xmlDialect;
   const hints = state.fileMeta.codecHints;
-  const xmlDeclaration =
+  const rawDeclaration =
     hints?.xmlDeclaration ?? '<?xml version="1.0" encoding="utf-8"?>';
+  // Always normalize encoding to utf-8 since serializeLedgerToKmyXml / encodeKmyBytes emit UTF-8 bytes
+  const xmlDeclaration = /\bencoding\s*=\s*['"][^'"]*['"]/i.test(rawDeclaration)
+    ? rawDeclaration.replace(/\bencoding\s*=\s*(['"])[^'"]*\1/i, 'encoding=$1utf-8$1')
+    : rawDeclaration;
 
   const rootKvp = {
     ...(state.fileMeta.kmyMeta?.kvp ?? {}),

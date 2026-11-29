@@ -567,13 +567,15 @@ export class LedgerSessionStore {
       (cmd) => !result.failedCommands.some((f) => f.command === cmd)
     );
 
+    // Reset undo floor to the merged remote state so Undo can never revert past
+    // external desktop KMyMoney edits and synthesize delete commands against them.
     this.history.replace(
       {
         state: result.state,
         syncEpoch: this.syncEpoch,
         pendingCommands: survivingPending,
       },
-      true
+      false
     );
     this.emitMeta();
     return result;
