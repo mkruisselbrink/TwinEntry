@@ -302,7 +302,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
     await page.getByTestId('confirm-accept-btn').click();
     await driver.waitForUiSettled();
-    await page.getByTestId('reconciliations-close-btn').click();
+    await page.getByTestId('reconciliations-modal').getByRole('button', { name: 'Close' }).click();
     await driver.waitForUiSettled();
     await expect(updatedSavingsRow.locator('button.rec-pill')).toHaveText('C');
   });

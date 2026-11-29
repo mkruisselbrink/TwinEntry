@@ -356,12 +356,11 @@ export class TeReconciliationsDialog extends TeDialogBase {
                   </div>
                 `
           }
-
-          <div class="modal-footer">
-            <div class="footer-group">
-              ${
-                latestEntry
-                  ? html`
+          ${
+            latestEntry
+              ? html`
+                  <div class="modal-footer">
+                    <div class="footer-group">
                       <button
                         type="button"
                         class="te-btn te-btn-danger"
@@ -371,21 +370,11 @@ export class TeReconciliationsDialog extends TeDialogBase {
                         Delete
                         Latest${latestEntry.statementDate ? ` (${latestEntry.statementDate})` : ''}
                       </button>
-                    `
-                  : nothing
-              }
-            </div>
-            <div class="footer-group">
-              <button
-                type="button"
-                class="te-btn"
-                data-testid="reconciliations-close-btn"
-                @click=${() => this.closeModal()}
-              >
-                Close
-              </button>
-            </div>
-          </div>
+                    </div>
+                  </div>
+                `
+              : nothing
+          }
         </div>
       </te-modal>
     `;

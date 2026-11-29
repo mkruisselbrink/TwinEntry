@@ -733,6 +733,32 @@ export function createHouseholdDemoLedger(): LedgerState {
       ],
     },
   });
+  s = apply(s, {
+    type: 'upsert-transaction',
+    transaction: {
+      postDate: '2026-04-08',
+      commodity: 'USD',
+      memo: 'Trim 20 VXUS @ $65.00 (rebalance)',
+      splits: [
+        {
+          accountId: 'A000004',
+          tagIds: [],
+          reconcileState: 'cleared',
+          value: rational(1300, 1),
+          shares: rational(1300, 1),
+        },
+        {
+          accountId: 'A000007',
+          action: 'buy-shares',
+          tagIds: [],
+          reconcileState: 'cleared',
+          value: rational(-1300, 1),
+          shares: rational(-20, 1),
+          price: rational(65, 1),
+        },
+      ],
+    },
+  });
 
   // Multi-currency funding & EUR rail ticket
   s = apply(s, {
