@@ -18,7 +18,9 @@ import {
   currencySpecForCommodity,
   formatDecimal,
   formatMoney,
+  mulRational,
   parseIsoDateParts,
+  rational,
   type BudgetPeriodSelection,
   type BudgetVsActualReport,
   type BudgetVsActualRow,
@@ -327,7 +329,9 @@ export class TeBudgetVsActualReport extends LitElement {
           formatDecimal(r.periodVariance, 2, { groupThousands: false }),
           formatDecimal(r.ytdActual, 2, { groupThousands: false }),
           formatDecimal(r.annualBudget, 2, { groupThousands: false }),
-          r.percentUsed !== null ? `${Math.round(r.percentUsed * 100)}%` : '',
+          r.percentUsed !== null
+            ? `${formatDecimal(mulRational(r.percentUsed, rational(100, 1)), 0, { groupThousands: false })}%`
+            : '',
           status,
         ].join(','),
       );
@@ -433,7 +437,11 @@ export class TeBudgetVsActualReport extends LitElement {
                   <td class="te-num">${formatMoney(r.ytdActual, spec)}</td>
                   <td class="te-num">${formatMoney(r.annualBudget, spec)}</td>
                   <td class="te-num ${r.isOverBudget ? 'te-neg' : ''}">
-                    ${r.percentUsed !== null ? `${Math.round(r.percentUsed * 100)}%` : '—'}
+                    ${
+                      r.percentUsed !== null
+                        ? `${formatDecimal(mulRational(r.percentUsed, rational(100, 1)), 0)}%`
+                        : '—'
+                    }
                   </td>
                 </tr>
               `,

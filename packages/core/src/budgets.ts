@@ -39,7 +39,6 @@ import {
   negRational,
   quantizeRational,
   rational,
-  rationalToApproxNumber,
   subRational,
   type Rational,
 } from './rational.js';
@@ -165,7 +164,7 @@ export interface BudgetVsActualRow {
   readonly ytdActual: Rational;
   readonly ytdVariance: Rational;
   /** `periodActual / periodBudget` (0..∞), or `null` when `periodBudget` is 0. */
-  readonly percentUsed: number | null;
+  readonly percentUsed: Rational | null;
   readonly isOverBudget: boolean;
   readonly isUnbudgeted: boolean;
 }
@@ -428,7 +427,7 @@ export function computeBudgetVsActual(
 
     const percentUsed = isZeroRational(periodBudget)
       ? null
-      : rationalToApproxNumber(divRational(periodActual, periodBudget));
+      : divRational(periodActual, periodBudget);
 
     const isOverBudget =
       group === 'expense' &&

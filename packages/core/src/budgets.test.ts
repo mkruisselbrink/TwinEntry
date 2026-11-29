@@ -12,6 +12,7 @@ import {
   cloneBudgetForNewPeriod,
   computeBudgetVsActual,
   createEmptyLedgerState,
+  eqRational,
   monthlyBudgetAmountForAllocation,
   normalizeAndApplyLedgerCommand,
   rational,
@@ -271,7 +272,8 @@ describe('budgets engine & commands', () => {
     const febGroc = feb.expenseRows.find((r) => r.accountId === fx.groceriesId)!;
     expect(febGroc.isOverBudget).toBe(true);
     expect(febGroc.periodVariance).toEqual(rational(-100n, 1n));
-    expect(febGroc.percentUsed).toBeCloseTo(1.2, 5);
+    expect(febGroc.percentUsed).not.toBeNull();
+    expect(eqRational(febGroc.percentUsed!, rational(6, 5))).toBe(true);
 
     // Net variance identity: incomeVariance + expenseVariance === netVariance
     expect(feb.netTotals.periodVariance).toEqual(

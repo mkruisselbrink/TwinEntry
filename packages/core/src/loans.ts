@@ -36,7 +36,7 @@ import {
   sumRationals,
   type Rational,
 } from './rational.js';
-import { advanceScheduleDate } from './schedules.js';
+import { advanceScheduleDate } from './schedule-recurrence.js';
 
 /**
  * KMyMoney's `MyMoneyMoney::autoCalc` sentinel is `INT64_MIN / 100`

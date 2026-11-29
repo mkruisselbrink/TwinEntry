@@ -101,7 +101,7 @@ describe('@twinentry/pwa Service Worker runtime, content digest & update lifecyc
     const cacheStorage = createMemoryCacheStorage();
     await cacheStorage.open('te-precache-v1-stale');
 
-    const listeners = new Map<string, (event: any) => void>();
+    const listeners = new Map<string, (event: unknown) => void>();
     let skipWaitingCount = 0;
     let claimCount = 0;
     let networkOnline = true;
@@ -124,7 +124,7 @@ describe('@twinentry/pwa Service Worker runtime, content digest & update lifecyc
         }
         return new Response(`live:${req.url}`, { status: 200 });
       },
-      addEventListener(type: string, cb: (event: any) => void) {
+      addEventListener(type: string, cb: (event: unknown) => void) {
         listeners.set(type, cb);
       },
     };

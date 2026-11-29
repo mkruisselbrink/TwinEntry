@@ -17,7 +17,12 @@ import {
   type Payee,
 } from './entities.js';
 import { getLedgerIndex } from './index-cache.js';
-import type { CurrencyFormatSpec } from './rational.js';
+import {
+  decimalsForSmallestFraction,
+  formatMoney,
+  type CurrencyFormatSpec,
+  type Rational,
+} from './rational.js';
 
 export function smallestFractionForCommodity(state: LedgerState, commodityId: string): number {
   const ccy = state.currencies[commodityId];
@@ -25,6 +30,20 @@ export function smallestFractionForCommodity(state: LedgerState, commodityId: st
   const sec = state.securities[commodityId];
   if (sec) return sec.smallestAccountFraction;
   return commodityId === 'JPY' ? 1 : 100;
+}
+
+export function decimalsForCommodity(state: LedgerState, commodityId: string): number {
+  return decimalsForSmallestFraction(smallestFractionForCommodity(state, commodityId));
+}
+
+export function formatCommodityMoney(
+  state: LedgerState,
+  commodityId: string,
+  amount: Rational,
+): string {
+  const spec = currencySpecForCommodity(state, commodityId);
+  const sf = smallestFractionForCommodity(state, commodityId);
+  return formatMoney(amount, spec, sf);
 }
 
 export function currencySpecForCommodity(
