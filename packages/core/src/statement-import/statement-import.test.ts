@@ -19,6 +19,7 @@ import {
   parseBankCsvStatement,
   parseOfxStatement,
   parseRational,
+  parseStatementAmount,
   rational,
   type LedgerState,
 } from '../index.js';
@@ -553,5 +554,102 @@ describe('KMyMoney-style Statement Matcher, Batch Builder & Register CSV Export'
     ).toBe(true);
     expect(multiCsv).toContain('Euro Checking,2026-04-12');
     expect(multiCsv).toContain('Checking,2026-04-13');
+  });
+
+  it('guards DR/CR & prose amounts, headerless/Payment-Type CSVs, malformed OFX codepoints, missing FX rates, transfer false-positives, and fallback payee defaultAccountId', () => {
+    // 1. Amount parser: contiguous DR/CR, ISO currency codes, Rs., and rejecting merchant prose
+    expect(eqRational(parseStatementAmount('50.00DR')!, rational(-50, 1))).toBe(true);
+    expect(eqRational(parseStatementAmount('50.00CR')!, rational(50, 1))).toBe(true);
+    expect(eqRational(parseStatementAmount('100,000 IDR')!, rational(100000, 1))).toBe(true);
+    expect(eqRational(parseStatementAmount('Rs. 500')!, rational(500, 1))).toBe(true);
+    expect(parseStatementAmount('POS BALLARD MKT #04')).toBeNull();
+    expect(parseStatementAmount('Apt 4/2')).toBeNull();
+
+    // Headerless CSV picks `-64.25` as signedAmountColumn rather than `#04` in merchant prose
+    const headerless = inferCsvImportProfile('2026-04-05,POS BALLARD MKT #04,-64.25\n');
+    expect(headerless.profile.signedAmountColumn).toBe(2);
+    expect(headerless.profile.payeeColumn).toBe(1);
+
+    // `"Payment Type"` + `"Amount (USD)"` stays single signed column (`amountMode === 'signed'`)
+    const paymentTypeCsv = inferCsvImportProfile(
+      'Date,Payment Type,Merchant,Amount (USD)\n2026-04-05,Debit Card,Cafe,-12.50\n',
+    );
+    expect(paymentTypeCsv.profile.amountMode).toBe('signed');
+    expect(paymentTypeCsv.profile.signedAmountColumn).toBe(3);
+
+    // 2. Malformed/surrogate OFX numeric entities do not throw RangeError
+    const badEntityOfx = `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260405<TRNAMT>-5.00<FITID>FIT-SURR<NAME>Shop &#x110000; &#xD800;</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+    expect(parseOfxStatement(badEntityOfx).candidates[0].rawPayee).toBe('Shop &#x110000; &#xD800;');
+
+    // 3. Missing FX rate blocks command instead of fabricating 1:1
+    let state = createImportFixture();
+    // 2026-03-15 is BEFORE the 2026-04-01 EUR->USD price quote
+    const earlyEurCsv = parseBankCsvStatement(
+      'Date,Payee,Amount\n2026-03-15,Cafe Paris,-25.00\n',
+      inferCsvImportProfile('Date,Payee,Amount\n2026-03-15,Cafe Paris,-25.00\n').profile,
+    );
+    const missingFxPlan = evaluateStatementImport(state, {
+      targetAccountId: 'A000003',
+      candidates: earlyEurCsv.candidates,
+      defaultExpenseCategoryId: 'A000010',
+    });
+    const missingFxBuilt = buildStatementImportBatchCommand(state, missingFxPlan);
+    expect(missingFxBuilt.command).toBeNull();
+    expect(missingFxBuilt.missingFxRowIndices).toEqual([0]);
+
+    // 4. Hand-entered peer expense (no bankId) is NOT overwritten by link-transfer, and fallback category does NOT stamp Payee.defaultAccountId
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000090',
+        postDate: '2026-04-10',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-80, 1),
+            shares: rational(-80, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000012',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(80, 1),
+            shares: rational(80, 1),
+          },
+        ],
+      },
+    });
+    const depositCsv = parseBankCsvStatement(
+      'Date,Payee,Amount\n2026-04-11,Client Rebate,80.00\n',
+      inferCsvImportProfile('Date,Payee,Amount\n2026-04-11,Client Rebate,80.00\n').profile,
+    );
+    const depPlan = evaluateStatementImport(state, {
+      targetAccountId: 'A000001',
+      candidates: depositCsv.candidates,
+      defaultIncomeCategoryId: 'A000020',
+    });
+    expect(depPlan.rows[0].disposition).toBe('new');
+    // Overriding a non-transfer row to `link-transfer` degrades safely to `new`
+    const forcedPlan = evaluateStatementImport(state, {
+      targetAccountId: 'A000001',
+      candidates: depositCsv.candidates,
+      defaultIncomeCategoryId: 'A000020',
+      overrides: new Map([[0, { disposition: 'link-transfer' }]]),
+    });
+    expect(forcedPlan.rows[0].disposition).toBe('new');
+    const depBuilt = buildStatementImportBatchCommand(state, forcedPlan);
+    const afterDep = applyLedgerCommand(state, depBuilt.command!);
+    const createdRebatePayee = Object.values(afterDep.payees).find(
+      (p) => p.name === 'Client Rebate',
+    );
+    expect(createdRebatePayee).toBeDefined();
+    expect(createdRebatePayee?.defaultAccountId).toBeUndefined();
   });
 });

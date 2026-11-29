@@ -69,6 +69,8 @@ export interface StatementImportRowOverride {
   readonly newPayeeName?: string;
 }
 
+export type CounterAccountSource = 'override' | 'csv-hint' | 'payee' | 'fallback';
+
 export interface EvaluatedImportRow {
   readonly candidate: ImportedStatementCandidate;
   readonly disposition: StatementMatchDisposition;
@@ -81,6 +83,7 @@ export interface EvaluatedImportRow {
   readonly newPayeeName?: string;
   readonly payeeMatchKind: 'match-rule' | 'exact-name' | 'new-payee' | 'none';
   readonly counterAccountId: string;
+  readonly counterAccountSource: CounterAccountSource;
 }
 
 export interface StatementImportPlan {
@@ -141,29 +144,47 @@ export function parseStatementAmount(raw: string): Rational | null {
     negative = true;
     s = s.slice(1, -1).trim();
   }
-  if (/\bDR$/i.test(s)) {
+
+  // Handle trailing DR/CR (both `"50.00 DR"` and `"50.00DR"`) without matching 3-letter ISO codes like IDR/SCR
+  if (/(?<![A-Za-z])DR$/i.test(s)) {
     negative = true;
-    s = s.replace(/\bDR$/i, '').trim();
-  } else if (/\bCR$/i.test(s)) {
-    s = s.replace(/\bCR$/i, '').trim();
+    s = s.replace(/(?<![A-Za-z])DR$/i, '').trim();
+  } else if (/(?<![A-Za-z])CR$/i.test(s)) {
+    s = s.replace(/(?<![A-Za-z])CR$/i, '').trim();
   }
 
-  // Strip currency symbols and spaces while keeping digits, signs, `,`, `.`, and `/`
-  s = s.replace(/[^\d+\-.,/]/g, '');
+  if (s.startsWith('-')) {
+    negative = !negative;
+    s = s.slice(1).trim();
+  } else if (s.startsWith('+')) {
+    s = s.slice(1).trim();
+  }
+
+  // Strip only leading/trailing currency symbols, 3-letter ISO codes, or common prefixes (`Rs.`, `kr.`, `Fr.`, `CA$`, etc.)
+  s = s
+    .replace(/^(?:[A-Z]{1,3}\$|\p{Sc}|(?:Rs|kr|Fr)\.?|[A-Z]{3}(?=[\s\d+\-(]))\s*/u, '')
+    .replace(/\s*(?:\p{Sc}|(?:Rs|kr|Fr)\.?|(?<=[\d\s])[A-Z]{3})$/u, '')
+    .trim();
   if (!s) return null;
 
   if (s.endsWith('-') && !s.startsWith('-')) {
     negative = !negative;
-    s = s.slice(0, -1);
+    s = s.slice(0, -1).trim();
   }
   if (s.startsWith('-')) {
     negative = !negative;
-    s = s.slice(1);
+    s = s.slice(1).trim();
   } else if (s.startsWith('+')) {
-    s = s.slice(1);
+    s = s.slice(1).trim();
   }
 
-  const parsed = tryParseRational(s);
+  // Reject prose, `#`, `/`, or embedded letters; allow digits with `.`, `,`, spaces, or `'` thousands separators
+  if (!/^(?:\d[\d.,\s']*|\.\d+)$/.test(s) || !/\d/.test(s)) {
+    return null;
+  }
+
+  const normalizedSpaces = s.replace(/[\s']/g, '');
+  const parsed = tryParseRational(normalizedSpaces);
   if (!parsed) return null;
   return negative && parsed.num > 0n ? negRational(parsed) : parsed;
 }

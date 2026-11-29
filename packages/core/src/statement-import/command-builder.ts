@@ -9,6 +9,7 @@
  */
 
 import type { LedgerCommandInput } from '../commands/types.js';
+import { formatKmyId } from '../defaults.js';
 import {
   isCategoryAccountType,
   isStandardRootAccountId,
@@ -20,6 +21,7 @@ import { smallestFractionForCommodity } from '../lookup.js';
 import { escapePayeeMatchRegExp } from '../payee-matching.js';
 import { findExchangeRate } from '../prices.js';
 import {
+  ZERO_RATIONAL,
   absRational,
   divRational,
   mulRational,
@@ -36,6 +38,22 @@ export interface BuildStatementImportCommandResult {
   readonly linkedTransferCount: number;
   readonly createdPayeeCount: number;
   readonly unmappedRowIndices: readonly number[];
+  readonly missingFxRowIndices: readonly number[];
+}
+
+export function isValidImportCounterAccount(
+  state: LedgerState,
+  accountId: string | undefined,
+  targetAccountId: string,
+): boolean {
+  if (!accountId || accountId === targetAccountId || isStandardRootAccountId(accountId)) {
+    return false;
+  }
+  const acct = state.accounts[accountId];
+  if (!acct || acct.closed || acct.type === 'investment' || acct.type === 'stock') {
+    return false;
+  }
+  return true;
 }
 
 function buildCounterSplitSharesAndPrice(
@@ -44,20 +62,23 @@ function buildCounterSplitSharesAndPrice(
   counterAcct: Account,
   counterValue: Rational,
   postDate: string,
-): { readonly shares: Rational; readonly price?: Rational } {
+):
+  | { readonly ok: true; readonly shares: Rational; readonly price?: Rational }
+  | { readonly ok: false } {
   if (counterAcct.currencyId === txCommodityId || counterValue.num === 0n) {
-    return { shares: counterValue };
+    return { ok: true, shares: counterValue };
   }
   const rate = findExchangeRate(state, txCommodityId, counterAcct.currencyId, postDate);
   if (!rate || rate.num === 0n) {
-    return { shares: counterValue };
+    return { ok: false };
   }
   const sf = smallestFractionForCommodity(state, counterAcct.currencyId);
   const convertedShares = quantizeRational(mulRational(counterValue, rate), sf);
   if (convertedShares.num === 0n) {
-    return { shares: counterValue };
+    return { ok: true, shares: ZERO_RATIONAL };
   }
   return {
+    ok: true,
     shares: convertedShares,
     price: divRational(absRational(counterValue), absRational(convertedShares)),
   };
@@ -76,19 +97,37 @@ export function buildStatementImportBatchCommand(
       linkedTransferCount: 0,
       createdPayeeCount: 0,
       unmappedRowIndices: [],
+      missingFxRowIndices: [],
     };
   }
 
+  const targetSf = smallestFractionForCommodity(state, targetAcct.currencyId);
   const unmappedRowIndices: number[] = [];
+  const missingFxRowIndices: number[] = [];
+
   for (const r of plan.rows) {
     if (r.disposition === 'new') {
-      const counter = state.accounts[r.counterAccountId];
-      if (!counter || counter.id === targetAcct.id || isStandardRootAccountId(counter.id)) {
+      if (!isValidImportCounterAccount(state, r.counterAccountId, targetAcct.id)) {
         unmappedRowIndices.push(r.candidate.index);
+        continue;
+      }
+      const counterAcct = state.accounts[r.counterAccountId]!;
+      const quantizedAmt = quantizeRational(r.candidate.amount, targetSf);
+      if (counterAcct.currencyId !== targetAcct.currencyId && quantizedAmt.num !== 0n) {
+        const fx = findExchangeRate(
+          state,
+          targetAcct.currencyId,
+          counterAcct.currencyId,
+          r.candidate.postDate,
+        );
+        if (!fx || fx.num === 0n) {
+          missingFxRowIndices.push(r.candidate.index);
+        }
       }
     }
   }
-  if (unmappedRowIndices.length > 0) {
+
+  if (unmappedRowIndices.length > 0 || missingFxRowIndices.length > 0) {
     return {
       command: null,
       newTransactionCount: 0,
@@ -96,12 +135,15 @@ export function buildStatementImportBatchCommand(
       linkedTransferCount: 0,
       createdPayeeCount: 0,
       unmappedRowIndices,
+      missingFxRowIndices,
     };
   }
 
   const commands: LedgerCommandInput[] = [];
-  const createdPayeeLowerNames = new Set<string>();
-  const newPayeeDefaultCategory = new Map<string, string>();
+  const allocatedPayeeIdByLowerName = new Map<string, string>();
+  const newPayeeExplicitDefaultCategory = new Map<string, string>();
+  let nextPayeeCounter = Math.max(1, state.fileMeta.nextCounters.payee);
+  const allocatedPayeeIds = new Set<string>();
 
   const rowNeedsNewPayee = (r: EvaluatedImportRow): boolean => {
     if (r.payeeId || !r.newPayeeName) return false;
@@ -117,10 +159,15 @@ export function buildStatementImportBatchCommand(
   for (const r of plan.rows) {
     if (!rowNeedsNewPayee(r) || !r.newPayeeName) continue;
     const key = r.newPayeeName.toLowerCase();
-    if (!newPayeeDefaultCategory.has(key) && r.disposition === 'new') {
+    // Only stamp `defaultAccountId` on auto-created payees when explicitly chosen via override or CSV hint
+    if (
+      !newPayeeExplicitDefaultCategory.has(key) &&
+      r.disposition === 'new' &&
+      (r.counterAccountSource === 'override' || r.counterAccountSource === 'csv-hint')
+    ) {
       const counter = state.accounts[r.counterAccountId];
       if (counter && isCategoryAccountType(counter.type)) {
-        newPayeeDefaultCategory.set(key, counter.id);
+        newPayeeExplicitDefaultCategory.set(key, counter.id);
       }
     }
   }
@@ -128,16 +175,29 @@ export function buildStatementImportBatchCommand(
   for (const r of plan.rows) {
     if (!rowNeedsNewPayee(r) || !r.newPayeeName) continue;
     const lower = r.newPayeeName.toLowerCase();
-    const alreadyExists = Object.values(state.payees).some(
+    const existingPayee = Object.values(state.payees).find(
       (p) => p.name.trim().toLowerCase() === lower,
     );
-    if (!alreadyExists && !createdPayeeLowerNames.has(lower)) {
-      createdPayeeLowerNames.add(lower);
+    if (existingPayee) {
+      allocatedPayeeIdByLowerName.set(lower, existingPayee.id);
+      continue;
+    }
+    if (!allocatedPayeeIdByLowerName.has(lower)) {
+      while (
+        state.payees[formatKmyId('P', nextPayeeCounter)] ||
+        allocatedPayeeIds.has(formatKmyId('P', nextPayeeCounter))
+      ) {
+        nextPayeeCounter++;
+      }
+      const allocatedId = formatKmyId('P', nextPayeeCounter++);
+      allocatedPayeeIds.add(allocatedId);
+      allocatedPayeeIdByLowerName.set(lower, allocatedId);
       commands.push({
         type: 'upsert-payee',
         payee: {
+          id: allocatedId,
           name: r.newPayeeName,
-          defaultAccountId: newPayeeDefaultCategory.get(lower),
+          defaultAccountId: newPayeeExplicitDefaultCategory.get(lower),
           matchType: 'keys',
           matchIgnoreCase: true,
           matchKeys: [`^${escapePayeeMatchRegExp(r.newPayeeName)}$`],
@@ -156,12 +216,15 @@ export function buildStatementImportBatchCommand(
     const cand = r.candidate;
     if (r.disposition === 'duplicate' || r.disposition === 'skip') continue;
 
+    const effectivePayeeId =
+      r.payeeId ??
+      (r.newPayeeName ? allocatedPayeeIdByLowerName.get(r.newPayeeName.toLowerCase()) : undefined);
+
     if (r.disposition === 'match-existing' && r.matchedTransactionId && r.matchedSplitId) {
       const baseTx =
         updatedTxSnapshots.get(r.matchedTransactionId) ??
         state.transactions[r.matchedTransactionId];
       if (!baseTx) continue;
-      const targetSp = baseTx.splits.find((s) => s.id === r.matchedSplitId);
 
       const updatedTx: Transaction = {
         ...baseTx,
@@ -172,7 +235,7 @@ export function buildStatementImportBatchCommand(
             ...sp,
             reconcileState: 'cleared',
             bankId: cand.bankId,
-            payeeId: sp.payeeId || r.payeeId || undefined,
+            payeeId: sp.payeeId || effectivePayeeId || undefined,
             number: sp.number || cand.number || undefined,
             memo: sp.memo || cand.rawMemo || undefined,
           };
@@ -181,7 +244,6 @@ export function buildStatementImportBatchCommand(
       updatedTxSnapshots.set(baseTx.id, updatedTx);
       const cmd: LedgerCommandInput = {
         type: 'upsert-transaction',
-        newPayeeName: !targetSp?.payeeId && !r.payeeId ? r.newPayeeName : undefined,
         transaction: updatedTx,
       };
       const prevIdx = txCmdIndexById.get(baseTx.id);
@@ -204,11 +266,12 @@ export function buildStatementImportBatchCommand(
       const peerSplit = baseTx.splits.find((s) => s.id !== r.matchedSplitId);
       if (!peerSplit) continue;
 
+      const quantizedAmt = quantizeRational(cand.amount, targetSf);
       const crossCommodityPrice =
         baseTx.commodity !== targetAcct.currencyId &&
-        cand.amount.num !== 0n &&
+        quantizedAmt.num !== 0n &&
         peerSplit.value.num !== 0n
-          ? divRational(absRational(peerSplit.value), absRational(cand.amount))
+          ? divRational(absRational(peerSplit.value), absRational(quantizedAmt))
           : undefined;
 
       const updatedTx: Transaction = {
@@ -225,7 +288,7 @@ export function buildStatementImportBatchCommand(
             action: 'transfer',
             memo: sp.memo || cand.rawMemo || undefined,
             value: negRational(peerSplit.value),
-            shares: cand.amount,
+            shares: quantizedAmt,
             price: crossCommodityPrice,
           };
         }),
@@ -249,20 +312,22 @@ export function buildStatementImportBatchCommand(
     if (r.disposition === 'new') {
       const counterAcct = state.accounts[r.counterAccountId];
       if (!counterAcct) continue;
-      const counterValue = negRational(cand.amount);
-      const { shares: counterShares, price: counterPrice } = buildCounterSplitSharesAndPrice(
+      const quantizedAmt = quantizeRational(cand.amount, targetSf);
+      const counterValue = negRational(quantizedAmt);
+      const converted = buildCounterSplitSharesAndPrice(
         state,
         targetAcct.currencyId,
         counterAcct,
         counterValue,
         cand.postDate,
       );
+      if (!converted.ok) continue;
+
       const isTransfer = !isCategoryAccountType(counterAcct.type);
       const memoText = cand.rawMemo || undefined;
 
       commands.push({
         type: 'upsert-transaction',
-        newPayeeName: !r.payeeId ? r.newPayeeName : undefined,
         transaction: {
           postDate: cand.postDate,
           commodity: targetAcct.currencyId,
@@ -270,11 +335,11 @@ export function buildStatementImportBatchCommand(
           splits: [
             {
               accountId: targetAcct.id,
-              payeeId: r.payeeId,
+              payeeId: effectivePayeeId,
               tagIds: [],
               reconcileState: 'cleared',
-              value: cand.amount,
-              shares: cand.amount,
+              value: quantizedAmt,
+              shares: quantizedAmt,
               number: cand.number || undefined,
               action: isTransfer ? 'transfer' : cand.action,
               bankId: cand.bankId,
@@ -282,12 +347,12 @@ export function buildStatementImportBatchCommand(
             },
             {
               accountId: counterAcct.id,
-              payeeId: r.payeeId,
+              payeeId: effectivePayeeId,
               tagIds: [],
               reconcileState: 'not-reconciled',
               value: counterValue,
-              shares: counterShares,
-              price: counterPrice,
+              shares: converted.shares,
+              price: converted.price,
               action: isTransfer ? 'transfer' : undefined,
               memo: memoText,
             },
@@ -306,6 +371,7 @@ export function buildStatementImportBatchCommand(
       linkedTransferCount: 0,
       createdPayeeCount: 0,
       unmappedRowIndices: [],
+      missingFxRowIndices: [],
     };
   }
 
@@ -322,7 +388,8 @@ export function buildStatementImportBatchCommand(
     newTransactionCount,
     matchedExistingCount,
     linkedTransferCount,
-    createdPayeeCount: createdPayeeLowerNames.size,
+    createdPayeeCount: allocatedPayeeIds.size,
     unmappedRowIndices: [],
+    missingFxRowIndices: [],
   };
 }

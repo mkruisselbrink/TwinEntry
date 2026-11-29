@@ -370,6 +370,7 @@ export {
   fnv1aHex,
   normalizeCheckNumber,
   parseStatementAmount,
+  type CounterAccountSource,
   type CsvAmountMode,
   type CsvDateFormat,
   type CsvDelimiter,
@@ -396,6 +397,7 @@ export {
 export {
   buildStatementImportBatchCommand,
   evaluateStatementImport,
+  isValidImportCounterAccount,
   type BuildStatementImportCommandResult,
   type EvaluateStatementImportOptions,
 } from './statement-import/matcher.js';

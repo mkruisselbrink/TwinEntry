@@ -25,16 +25,20 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   nbsp: ' ',
 };
 
+function isValidUnicodeCodePoint(code: number): boolean {
+  return Number.isInteger(code) && code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff);
+}
+
 function decodeOfxEntities(raw: string): string {
   if (!raw.includes('&')) return raw;
   return raw.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, body: string) => {
     if (body.startsWith('#x') || body.startsWith('#X')) {
       const code = Number.parseInt(body.slice(2), 16);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
+      return isValidUnicodeCodePoint(code) ? String.fromCodePoint(code) : full;
     }
     if (body.startsWith('#')) {
       const code = Number.parseInt(body.slice(1), 10);
-      return Number.isFinite(code) && code > 0 ? String.fromCodePoint(code) : full;
+      return isValidUnicodeCodePoint(code) ? String.fromCodePoint(code) : full;
     }
     return NAMED_ENTITIES[body.toLowerCase()] ?? full;
   });

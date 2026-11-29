@@ -20,11 +20,12 @@ import {
   type Transaction,
 } from '../entities.js';
 import { getLedgerIndex } from '../index-cache.js';
-import { formatAccountPath } from '../lookup.js';
+import { formatAccountPath, smallestFractionForCommodity } from '../lookup.js';
 import { matchPayeeForImportedText } from '../payee-matching.js';
-import { eqRational, negRational } from '../rational.js';
+import { eqRational, negRational, quantizeRational } from '../rational.js';
 import {
   normalizeCheckNumber,
+  type CounterAccountSource,
   type EvaluatedImportRow,
   type ImportedStatementCandidate,
   type StatementImportPlan,
@@ -34,8 +35,10 @@ import {
 
 export {
   buildStatementImportBatchCommand,
+  isValidImportCounterAccount,
   type BuildStatementImportCommandResult,
 } from './command-builder.js';
+import { isValidImportCounterAccount } from './command-builder.js';
 
 export interface EvaluateStatementImportOptions {
   readonly targetAccountId: string;
@@ -47,14 +50,21 @@ export interface EvaluateStatementImportOptions {
   readonly overrides?: ReadonlyMap<number, StatementImportRowOverride>;
 }
 
-function findFirstOpenCategoryId(state: LedgerState, type: 'expense' | 'income'): string {
+function findFirstOpenCategoryId(
+  state: LedgerState,
+  type: 'expense' | 'income',
+  preferredCurrencyId?: string,
+): string {
   const candidates = Object.values(state.accounts)
     .filter((a) => !isStandardRootAccountId(a.id) && !a.closed && a.type === type)
-    .sort((a, b) =>
-      formatAccountPath(state.accounts, a.id).localeCompare(
+    .sort((a, b) => {
+      const aSameCcy = preferredCurrencyId && a.currencyId === preferredCurrencyId ? 0 : 1;
+      const bSameCcy = preferredCurrencyId && b.currencyId === preferredCurrencyId ? 0 : 1;
+      if (aSameCcy !== bSameCcy) return aSameCcy - bSameCcy;
+      return formatAccountPath(state.accounts, a.id).localeCompare(
         formatAccountPath(state.accounts, b.id),
-      ),
-    );
+      );
+    });
   return candidates[0]?.id ?? '';
 }
 
@@ -69,13 +79,8 @@ function resolveAccountFromCategoryHint(
     /^(?:expense|income|asset|liability|equity)\s*:\s*/i,
     '',
   );
-  const openAccounts = Object.values(state.accounts).filter(
-    (a) =>
-      !isStandardRootAccountId(a.id) &&
-      a.id !== targetAccountId &&
-      !a.closed &&
-      a.type !== 'investment' &&
-      a.type !== 'stock',
+  const openAccounts = Object.values(state.accounts).filter((a) =>
+    isValidImportCounterAccount(state, a.id, targetAccountId),
   );
   const byPath = openAccounts.find((a) => {
     const p = formatAccountPath(state.accounts, a.id).toLowerCase();
@@ -99,6 +104,7 @@ function findBestExistingSplitMatch(
   state: LedgerState,
   targetAccountId: string,
   cand: ImportedStatementCandidate,
+  quantizedCandAmount: ImportedStatementCandidate['amount'],
   matchedPayeeId: string | undefined,
   matchDayWindow: number,
   claimedSplitKeys: ReadonlySet<string>,
@@ -113,7 +119,7 @@ function findBestExistingSplitMatch(
     if (claimedSplitKeys.has(splitKey)) continue;
     if (sp.reconcileState !== 'not-reconciled') continue;
     if (sp.bankId) continue;
-    if (!eqRational(sp.shares, cand.amount)) continue;
+    if (!eqRational(sp.shares, quantizedCandAmount)) continue;
 
     const normSpNum = normalizeCheckNumber(sp.number);
     if (normSpNum && normCandNum && normSpNum !== normCandNum) {
@@ -144,16 +150,29 @@ interface TransferCandidateMatch {
   readonly otherAccount: Account;
   readonly otherSplit: Split;
   readonly placeholderSplit: Split;
-  readonly dayDiff: number;
+  readonly score: number;
 }
 
 function findOppositeSignTransferCandidate(
   state: LedgerState,
   targetAcct: Account,
   cand: ImportedStatementCandidate,
+  quantizedCandAmount: ImportedStatementCandidate['amount'],
+  candCounterAccountId: string,
+  candCounterSource: CounterAccountSource,
   matchDayWindow: number,
   claimedTransferTxIds: ReadonlySet<string>,
 ): TransferCandidateMatch | null {
+  // If `cand` explicitly matched an Income/Expense category via Payee rule or CSV hint, do NOT overwrite another account's tx
+  const candCounterAcct = state.accounts[candCounterAccountId];
+  if (
+    (candCounterSource === 'payee' || candCounterSource === 'csv-hint') &&
+    candCounterAcct &&
+    isCategoryAccountType(candCounterAcct.type)
+  ) {
+    return null;
+  }
+
   const index = getLedgerIndex(state);
   const peerAccounts = Object.values(state.accounts)
     .filter(
@@ -168,7 +187,8 @@ function findOppositeSignTransferCandidate(
     )
     .sort((a, b) => a.id.localeCompare(b.id));
 
-  const expectedPeerShares = negRational(cand.amount);
+  const expectedPeerShares = negRational(quantizedCandAmount);
+  const normCandNum = normalizeCheckNumber(cand.number);
   let best: TransferCandidateMatch | null = null;
 
   for (const peerAcct of peerAccounts) {
@@ -177,10 +197,15 @@ function findOppositeSignTransferCandidate(
       if (claimedTransferTxIds.has(tx.id)) continue;
       if (tx.splits.length !== 2) continue;
       if (tx.splits.some((s) => s.accountId === targetAcct.id)) continue;
+      // Only link previously imported peer legs (`bankId` present), never unrelated hand-entered expenses
+      if (!peerSplit.bankId && !tx.bankId) continue;
       if (peerSplit.reconcileState === 'reconciled' || peerSplit.reconcileState === 'frozen') {
         continue;
       }
       if (!eqRational(peerSplit.shares, expectedPeerShares)) continue;
+
+      const normPeerNum = normalizeCheckNumber(peerSplit.number);
+      if (normPeerNum && normCandNum && normPeerNum !== normCandNum) continue;
 
       const dayDiff = Math.abs(daysBetweenIso(tx.postDate, cand.postDate));
       if (dayDiff > matchDayWindow) continue;
@@ -193,13 +218,24 @@ function findOppositeSignTransferCandidate(
       const otherSplitAcct = state.accounts[otherSplit.accountId];
       if (!otherSplitAcct || !isCategoryAccountType(otherSplitAcct.type)) continue;
 
-      if (!best || dayDiff < best.dayDiff) {
+      // Skip if the peer leg's payee explicitly assigns `otherSplit.accountId` as its merchant category
+      const peerPayeeId = peerSplit.payeeId || otherSplit.payeeId;
+      const peerPayee = peerPayeeId ? state.payees[peerPayeeId] : undefined;
+      if (peerPayee?.defaultAccountId === otherSplit.accountId) {
+        continue;
+      }
+
+      let score = 100 - dayDiff;
+      if (candCounterAccountId === peerAcct.id) {
+        score += 200;
+      }
+      if (!best || score > best.score) {
         best = {
           transaction: tx,
           otherAccount: peerAcct,
           otherSplit: peerSplit,
           placeholderSplit: otherSplit,
-          dayDiff,
+          score,
         };
       }
     }
@@ -215,11 +251,14 @@ export function evaluateStatementImport(
   const { targetAccountId, candidates, overrides } = options;
   const matchDayWindow = options.matchDayWindow ?? 4;
   const targetAcct = state.accounts[targetAccountId];
+  const targetSf = targetAcct ? smallestFractionForCommodity(state, targetAcct.currencyId) : 100;
 
   const fallbackExpenseId =
-    options.defaultExpenseCategoryId ?? findFirstOpenCategoryId(state, 'expense');
+    options.defaultExpenseCategoryId ??
+    findFirstOpenCategoryId(state, 'expense', targetAcct?.currencyId);
   const fallbackIncomeId =
-    options.defaultIncomeCategoryId ?? findFirstOpenCategoryId(state, 'income');
+    options.defaultIncomeCategoryId ??
+    findFirstOpenCategoryId(state, 'income', targetAcct?.currencyId);
 
   const existingBankIds = new Set<string>();
   for (const { transaction: tx, split: sp } of getLedgerIndex(state).accountEntries.get(
@@ -241,6 +280,7 @@ export function evaluateStatementImport(
   let skippedCount = 0;
 
   for (const cand of candidates) {
+    const quantizedCandAmount = quantizeRational(cand.amount, targetSf);
     const ov = overrides?.get(cand.index);
     const isDuplicateBankId =
       Boolean(cand.bankId) &&
@@ -266,101 +306,125 @@ export function evaluateStatementImport(
         ? 'new-payee'
         : 'none';
 
-    let counterAccountId = ov?.counterAccountId ?? '';
+    let counterAccountId = '';
+    let counterAccountSource: CounterAccountSource = 'fallback';
+
+    if (
+      ov?.counterAccountId &&
+      isValidImportCounterAccount(state, ov.counterAccountId, targetAccountId)
+    ) {
+      counterAccountId = ov.counterAccountId;
+      counterAccountSource = 'override';
+    }
     if (!counterAccountId) {
-      counterAccountId = resolveAccountFromCategoryHint(
-        state,
-        cand.rawCategoryHint,
-        targetAccountId,
-      );
+      const hintId = resolveAccountFromCategoryHint(state, cand.rawCategoryHint, targetAccountId);
+      if (hintId) {
+        counterAccountId = hintId;
+        counterAccountSource = 'csv-hint';
+      }
     }
     if (!counterAccountId && resolvedPayeeId) {
       const pObj = state.payees[resolvedPayeeId];
       if (
         pObj?.defaultAccountId &&
-        pObj.defaultAccountId !== targetAccountId &&
-        state.accounts[pObj.defaultAccountId]
+        isValidImportCounterAccount(state, pObj.defaultAccountId, targetAccountId)
       ) {
         counterAccountId = pObj.defaultAccountId;
+        counterAccountSource = 'payee';
       } else {
         const tmpl = findPayeeAutofillTemplate(state, resolvedPayeeId, targetAccountId);
         if (
           tmpl?.defaultCategoryOrAccountId &&
-          tmpl.defaultCategoryOrAccountId !== targetAccountId &&
-          state.accounts[tmpl.defaultCategoryOrAccountId] &&
-          !state.accounts[tmpl.defaultCategoryOrAccountId].closed
+          isValidImportCounterAccount(state, tmpl.defaultCategoryOrAccountId, targetAccountId)
         ) {
           counterAccountId = tmpl.defaultCategoryOrAccountId;
+          counterAccountSource = 'payee';
         }
       }
     }
     if (!counterAccountId) {
-      counterAccountId = cand.amount.num < 0n ? fallbackExpenseId : fallbackIncomeId;
+      counterAccountId = quantizedCandAmount.num < 0n ? fallbackExpenseId : fallbackIncomeId;
+      counterAccountSource = 'fallback';
     }
 
+    const existingHit = !isDuplicateBankId
+      ? findBestExistingSplitMatch(
+          state,
+          targetAccountId,
+          cand,
+          quantizedCandAmount,
+          resolvedPayeeId,
+          matchDayWindow,
+          claimedSplitKeys,
+        )
+      : null;
+
+    const transferHit =
+      !isDuplicateBankId && targetAcct
+        ? findOppositeSignTransferCandidate(
+            state,
+            targetAcct,
+            cand,
+            quantizedCandAmount,
+            counterAccountId,
+            counterAccountSource,
+            matchDayWindow,
+            claimedTransferTxIds,
+          )
+        : null;
+
     let defaultDisposition: Exclude<StatementMatchDisposition, 'skip'> = 'new';
+    if (isDuplicateBankId) {
+      defaultDisposition = 'duplicate';
+    } else if (existingHit) {
+      defaultDisposition = 'match-existing';
+    } else if (transferHit) {
+      defaultDisposition = 'link-transfer';
+    }
+
+    let disposition: StatementMatchDisposition = ov?.disposition ?? defaultDisposition;
+    if (disposition === 'match-existing' && !existingHit) {
+      disposition = 'new';
+    } else if (disposition === 'link-transfer' && !transferHit) {
+      disposition = 'new';
+    }
+
     let matchedTransactionId: string | undefined;
     let matchedSplitId: string | undefined;
     let matchedTransferAccountId: string | undefined;
     let matchedSummary: string | undefined;
 
-    if (isDuplicateBankId) {
-      defaultDisposition = 'duplicate';
-      matchedSummary = `Already imported (bankId ${cand.bankId})`;
-    } else {
-      const existingHit = findBestExistingSplitMatch(
-        state,
-        targetAccountId,
-        cand,
-        resolvedPayeeId,
-        matchDayWindow,
-        claimedSplitKeys,
-      );
-      if (existingHit) {
-        defaultDisposition = 'match-existing';
-        matchedTransactionId = existingHit.transaction.id;
-        matchedSplitId = existingHit.split.id;
-        const pLabel = existingHit.split.payeeId
-          ? state.payees[existingHit.split.payeeId]?.name
-          : undefined;
-        matchedSummary = `${existingHit.transaction.postDate}${pLabel ? ` · ${pLabel}` : ''}${existingHit.split.number ? ` #${existingHit.split.number}` : ''}`;
-      } else if (targetAcct) {
-        const transferHit = findOppositeSignTransferCandidate(
-          state,
-          targetAcct,
-          cand,
-          matchDayWindow,
-          claimedTransferTxIds,
-        );
-        if (transferHit) {
-          defaultDisposition = 'link-transfer';
-          matchedTransactionId = transferHit.transaction.id;
-          matchedSplitId = transferHit.placeholderSplit.id;
-          matchedTransferAccountId = transferHit.otherAccount.id;
-          matchedSummary = `Transfer ↔ ${transferHit.otherAccount.name} (${transferHit.transaction.postDate})`;
-        }
-      }
-    }
-
-    let disposition: StatementMatchDisposition = ov?.disposition ?? defaultDisposition;
-    if (
-      (disposition === 'match-existing' || disposition === 'link-transfer') &&
-      (!matchedTransactionId || !matchedSplitId)
-    ) {
-      disposition = 'new';
-    }
-
-    if (disposition === 'match-existing' && matchedTransactionId && matchedSplitId) {
+    if (disposition === 'match-existing' && existingHit) {
+      matchedTransactionId = existingHit.transaction.id;
+      matchedSplitId = existingHit.split.id;
+      const pLabel = existingHit.split.payeeId
+        ? state.payees[existingHit.split.payeeId]?.name
+        : undefined;
+      matchedSummary = `${existingHit.transaction.postDate}${pLabel ? ` · ${pLabel}` : ''}${existingHit.split.number ? ` #${existingHit.split.number}` : ''}`;
       claimedSplitKeys.add(`${matchedTransactionId}:${matchedSplitId}`);
       matchedExistingCount++;
-    } else if (disposition === 'link-transfer' && matchedTransactionId) {
+    } else if (disposition === 'link-transfer' && transferHit) {
+      matchedTransactionId = transferHit.transaction.id;
+      matchedSplitId = transferHit.placeholderSplit.id;
+      matchedTransferAccountId = transferHit.otherAccount.id;
+      matchedSummary = `Transfer ↔ ${transferHit.otherAccount.name} (${transferHit.transaction.postDate})`;
       claimedTransferTxIds.add(matchedTransactionId);
       linkedTransferCount++;
     } else if (disposition === 'duplicate') {
+      matchedSummary = isDuplicateBankId
+        ? `Already imported (bankId ${cand.bankId})`
+        : existingHit
+          ? `${existingHit.transaction.postDate}`
+          : undefined;
       duplicateCount++;
     } else if (disposition === 'skip') {
       skippedCount++;
     } else {
+      if (existingHit) {
+        matchedSummary = `Unmatched from ${existingHit.transaction.postDate}`;
+      } else if (transferHit) {
+        matchedSummary = `Unlinked from ${transferHit.otherAccount.name}`;
+      }
       newCount++;
     }
 
@@ -376,6 +440,7 @@ export function evaluateStatementImport(
       newPayeeName: resolvedNewPayeeName,
       payeeMatchKind,
       counterAccountId,
+      counterAccountSource,
     });
   }
 

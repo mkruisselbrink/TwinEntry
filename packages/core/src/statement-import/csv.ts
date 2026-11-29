@@ -300,26 +300,30 @@ export function inferCsvImportProfile(
     categoryColumn,
   ]);
 
-  const signedAmountColumn = findCol(/^(?:amount|amt|transaction\s*amount|net\s*amount|value)$/, [
-    dateColumn,
-    payeeColumn,
-    memoColumn,
-    numberColumn,
-  ]);
-  const outflowColumn = findCol(
+  const signedAmountColumn = findCol(
+    /^(?:amount|amt|transaction\s*amount|net\s*amount|value)(?:\s*\([^)]*\))?$/,
+    [dateColumn, payeeColumn, memoColumn, numberColumn],
+  );
+  const nonAmountDescriptorRx = /\b(?:type|method|status|card|mode|indicator|account|number|id)\b/;
+  const findAmountSplitCol = (rx: RegExp, exclude: readonly number[]): number => {
+    if (!hasHeader) return -1;
+    return headers.findIndex((h, i) => {
+      const lower = h.toLowerCase();
+      return !exclude.includes(i) && !nonAmountDescriptorRx.test(lower) && rx.test(lower);
+    });
+  };
+  const rawOutflowCol = findAmountSplitCol(
     /\bdebit(?:s)?\b|\bwithdrawal(?:s)?\b|\boutflow\b|\bpayment(?:s)?\b|\bcharge(?:s)?\b/,
     [dateColumn, payeeColumn, memoColumn, numberColumn, signedAmountColumn],
   );
-  const inflowColumn = findCol(/\bcredit(?:s)?\b|\bdeposit(?:s)?\b|\binflow\b|\breceipt(?:s)?\b/, [
-    dateColumn,
-    payeeColumn,
-    memoColumn,
-    numberColumn,
-    signedAmountColumn,
-    outflowColumn,
-  ]);
+  const rawInflowCol = findAmountSplitCol(
+    /\bcredit(?:s)?\b|\bdeposit(?:s)?\b|\binflow\b|\breceipt(?:s)?\b/,
+    [dateColumn, payeeColumn, memoColumn, numberColumn, signedAmountColumn, rawOutflowCol],
+  );
 
-  const useSplitAmounts = signedAmountColumn < 0 && (outflowColumn >= 0 || inflowColumn >= 0);
+  const useSplitAmounts = signedAmountColumn < 0 && rawOutflowCol >= 0 && rawInflowCol >= 0;
+  const outflowColumn = useSplitAmounts ? rawOutflowCol : -1;
+  const inflowColumn = useSplitAmounts ? rawInflowCol : -1;
   let fallbackSignedCol = signedAmountColumn;
   if (!useSplitAmounts && fallbackSignedCol < 0) {
     fallbackSignedCol = findCol(/\bamount\b/, [dateColumn]);
