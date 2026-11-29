@@ -118,7 +118,13 @@ test.describe('Payee <MATCH> Rules, OFX/QFX + CSV Statement Import & Register CS
     await expect(page.getByTestId('import-row-2')).toContainText('Rule → Pacific Fiber Networks');
     await expect(page.getByTestId('import-row-3')).toContainText('+ New: GREENWOOD HARDWARE CO');
 
-    // Assign Home Supplies (A000028) to the new merchant row
+    // Assign Home Supplies (A000028) to the new merchant row; also verify <select> live() sync when rowOverrides reset
+    await page.getByTestId('import-disposition-3').selectOption('skip');
+    await expect(page.getByTestId('import-disposition-3')).toHaveValue('skip');
+    await page.getByTestId('import-match-window-input').fill('5');
+    await page.getByTestId('import-match-window-input').dispatchEvent('change');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('import-disposition-3')).toHaveValue('new');
     await driver.pickAccount('import-counter-account-3', 'A000028', 'home supplies');
 
     await page.getByTestId('confirm-statement-import-btn').click();
@@ -207,6 +213,12 @@ test.describe('Payee <MATCH> Rules, OFX/QFX + CSV Statement Import & Register CS
     await driver.waitForUiSettled();
     await expect(page.getByTestId('saved-csv-profile-badge')).toBeVisible();
     await expect(page.getByTestId('import-duplicate-count')).toHaveText('2 duplicates skipped');
+    // Verify changing a <select> and clicking Auto-Detect Columns visually resets <select>.value via live()
+    await page.getByTestId('csv-date-format-select').selectOption('MM/DD/YYYY');
+    await expect(page.getByTestId('csv-date-format-select')).toHaveValue('MM/DD/YYYY');
+    await page.getByTestId('reset-csv-profile-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('csv-date-format-select')).toHaveValue('DD.MM.YYYY');
     await page.keyboard.press('Escape');
     await driver.waitForUiSettled();
 

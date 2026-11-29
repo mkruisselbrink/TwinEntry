@@ -91,9 +91,9 @@ export const teStatementImportDialogCss = css`
     margin-block-start: 10px;
     padding: 8px 12px;
     border-radius: var(--_te-radius-sm);
-    border: 1px solid var(--_te-danger);
-    background: var(--_te-bg-subtle);
-    color: var(--_te-danger);
+    border: 1px solid var(--_te-negative);
+    background: var(--_te-negative-bg);
+    color: var(--_te-negative);
     font-size: 12px;
   }
 

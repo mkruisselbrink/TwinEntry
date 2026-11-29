@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CSV_PROFILES_STORAGE_KEY,
   clearSavedCsvImportProfile,
+  isCsvProfileCompatibleWithColumnCount,
   loadSavedCsvImportProfile,
   saveCsvImportProfile,
 } from './csv-import-profiles.js';
@@ -73,5 +74,15 @@ describe('Per-account CSV import profile persistence', () => {
 
     clearSavedCsvImportProfile('A000003', mockStorage);
     expect(loadSavedCsvImportProfile('A000003', mockStorage)).toBeNull();
+
+    // Column-count compatibility checks optional columns and inflow/outflow requirements
+    expect(isCsvProfileCompatibleWithColumnCount(profileA, 7)).toBe(true);
+    expect(isCsvProfileCompatibleWithColumnCount(profileA, 4)).toBe(false); // bankIdColumn=6 > maxCol=3
+    expect(
+      isCsvProfileCompatibleWithColumnCount(
+        { ...profileA, amountMode: 'inflow-outflow', inflowColumn: -1, outflowColumn: -1 },
+        7,
+      ),
+    ).toBe(false);
   });
 });

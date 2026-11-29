@@ -19,6 +19,7 @@ import '@twinentry/ui';
 import { teDataTableCss, teSurfaceCss, teTokensCss, type AccountPickerOption } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { teStatementImportDialogCss } from './te-statement-import-dialog.css.js';
 
 export interface RowOverrideChangeDetail {
@@ -78,6 +79,17 @@ export class TeStatementImportPreviewTable extends LitElement {
     `;
   }
 
+  protected updated(): void {
+    for (const sel of this.renderRoot.querySelectorAll<HTMLSelectElement>(
+      'select[data-expected-value]',
+    )) {
+      const expected = sel.dataset.expectedValue;
+      if (expected !== undefined && sel.value !== expected) {
+        sel.value = expected;
+      }
+    }
+  }
+
   protected render() {
     if (!this.ledgerState) return nothing;
     const ccySpec = currencySpecForCommodity(this.ledgerState, this.targetCurrencyId);
@@ -118,6 +130,8 @@ export class TeStatementImportPreviewTable extends LitElement {
                       class="te-select"
                       aria-label="Import action for row ${idx + 1}"
                       data-testid="import-disposition-${idx}"
+                      data-expected-value=${r.disposition}
+                      .value=${live(r.disposition)}
                       @change=${(e: Event) =>
                         this.emitOverride(idx, {
                           disposition: (e.currentTarget as HTMLSelectElement)

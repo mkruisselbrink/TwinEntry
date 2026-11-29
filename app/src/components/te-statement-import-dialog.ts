@@ -35,6 +35,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
 import {
   clearSavedCsvImportProfile,
+  isCsvProfileCompatibleWithColumnCount,
   loadSavedCsvImportProfile,
   saveCsvImportProfile,
 } from '../state/csv-import-profiles.js';
@@ -177,14 +178,7 @@ export class TeStatementImportDialog extends LitElement {
     const saved = !forcedDelimiter ? loadSavedCsvImportProfile(accountId) : null;
     if (saved) {
       const preview = inferCsvImportProfile(text, saved.delimiter);
-      const maxCol = preview.headers.length - 1;
-      const fitsColumns =
-        maxCol >= 0 &&
-        saved.dateColumn <= maxCol &&
-        (saved.amountMode === 'signed'
-          ? saved.signedAmountColumn <= maxCol
-          : saved.inflowColumn <= maxCol && saved.outflowColumn <= maxCol);
-      if (fitsColumns) {
+      if (isCsvProfileCompatibleWithColumnCount(saved, preview.headers.length)) {
         this.csvHeaders = preview.headers;
         this.csvProfile = saved;
         this.hasSavedProfile = true;
@@ -329,6 +323,7 @@ export class TeStatementImportDialog extends LitElement {
               @change=${(e: Event) => {
                 const n = Number.parseInt((e.currentTarget as HTMLInputElement).value, 10);
                 this.matchDayWindow = Number.isFinite(n) && n >= 0 ? n : 4;
+                this.rowOverrides = new Map();
               }}
             />
           </div>

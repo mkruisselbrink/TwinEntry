@@ -113,6 +113,35 @@ export function saveCsvImportProfile(
   }
 }
 
+export function isCsvProfileCompatibleWithColumnCount(
+  profile: CsvImportProfile,
+  columnCount: number,
+): boolean {
+  const maxCol = columnCount - 1;
+  if (maxCol < 0) return false;
+  if (profile.dateColumn < 0 || profile.dateColumn > maxCol) return false;
+
+  const optionalCols = [
+    profile.payeeColumn,
+    profile.memoColumn,
+    profile.numberColumn,
+    profile.categoryColumn,
+    profile.bankIdColumn,
+  ];
+  if (optionalCols.some((c) => c < -1 || c > maxCol)) return false;
+
+  if (profile.amountMode === 'signed') {
+    return profile.signedAmountColumn >= 0 && profile.signedAmountColumn <= maxCol;
+  }
+  return (
+    (profile.inflowColumn >= 0 || profile.outflowColumn >= 0) &&
+    profile.inflowColumn >= -1 &&
+    profile.inflowColumn <= maxCol &&
+    profile.outflowColumn >= -1 &&
+    profile.outflowColumn <= maxCol
+  );
+}
+
 export function clearSavedCsvImportProfile(
   accountId: string,
   storage: CsvProfileStorage | undefined = defaultStorage(),

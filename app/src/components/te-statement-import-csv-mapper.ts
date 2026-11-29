@@ -10,6 +10,7 @@ import type { CsvAmountMode, CsvDateFormat, CsvDelimiter, CsvImportProfile } fro
 import { teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 
 @customElement('te-statement-import-csv-mapper')
 export class TeStatementImportCsvMapper extends LitElement {
@@ -107,6 +108,7 @@ export class TeStatementImportCsvMapper extends LitElement {
     allowNone: boolean,
     onSelect: (col: number) => void,
   ) {
+    const strVal = String(selectedCol);
     return html`
       <div class="field">
         <label for=${id}>${label}</label>
@@ -114,6 +116,8 @@ export class TeStatementImportCsvMapper extends LitElement {
           id=${id}
           class="te-select"
           data-testid=${id}
+          data-expected-value=${strVal}
+          .value=${live(strVal)}
           @change=${(e: Event) =>
             onSelect(Number.parseInt((e.currentTarget as HTMLSelectElement).value, 10))}
         >
@@ -132,6 +136,17 @@ export class TeStatementImportCsvMapper extends LitElement {
         </select>
       </div>
     `;
+  }
+
+  protected updated(): void {
+    for (const sel of this.renderRoot.querySelectorAll<HTMLSelectElement>(
+      'select[data-expected-value]',
+    )) {
+      const expected = sel.dataset.expectedValue;
+      if (expected !== undefined && sel.value !== expected) {
+        sel.value = expected;
+      }
+    }
   }
 
   protected render() {
@@ -174,6 +189,8 @@ export class TeStatementImportCsvMapper extends LitElement {
               id="csv-delimiter-select"
               class="te-select"
               data-testid="csv-delimiter-select"
+              data-expected-value=${p.delimiter}
+              .value=${live(p.delimiter)}
               @change=${(e: Event) => {
                 const nextDelim = (e.currentTarget as HTMLSelectElement).value as CsvDelimiter;
                 this.dispatchEvent(
@@ -197,6 +214,8 @@ export class TeStatementImportCsvMapper extends LitElement {
               id="csv-date-format-select"
               class="te-select"
               data-testid="csv-date-format-select"
+              data-expected-value=${p.dateFormat}
+              .value=${live(p.dateFormat)}
               @change=${(e: Event) =>
                 this.emitPatch({
                   dateFormat: (e.currentTarget as HTMLSelectElement).value as CsvDateFormat,
@@ -241,6 +260,8 @@ export class TeStatementImportCsvMapper extends LitElement {
               id="csv-amount-mode-select"
               class="te-select"
               data-testid="csv-amount-mode-select"
+              data-expected-value=${p.amountMode}
+              .value=${live(p.amountMode)}
               @change=${(e: Event) =>
                 this.emitPatch({
                   amountMode: (e.currentTarget as HTMLSelectElement).value as CsvAmountMode,
