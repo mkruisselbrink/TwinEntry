@@ -93,6 +93,8 @@ export class TeTransactionEntryForm extends LitElement {
   @state()
   private entryTagId = '';
 
+  private preservedExtraTagIds: string[] = [];
+
   @state()
   private entryMemo = '';
 
@@ -145,6 +147,7 @@ export class TeTransactionEntryForm extends LitElement {
     this.entryPayeeName = '';
     this.entryCounterAccountId = '';
     this.entryTagId = '';
+    this.preservedExtraTagIds = [];
     this.entryMemo = '';
     this.entryDirection = 'decrease';
     this.directionTouchedByUser = false;
@@ -195,6 +198,10 @@ export class TeTransactionEntryForm extends LitElement {
     this.entryPayeeName = hydrated.entryPayeeName;
     this.entryCounterAccountId = hydrated.entryCounterAccountId;
     this.entryTagId = hydrated.entryTagId;
+    const rawPrimary = this.ledgerState.transactions[hydrated.editingTransactionId]?.splits.find(
+      (s) => s.accountId === this.account.id,
+    );
+    this.preservedExtraTagIds = rawPrimary ? rawPrimary.tagIds.slice(1) : [];
     this.entryMemo = hydrated.entryMemo;
     this.entryDirection = hydrated.entryDirection;
     this.directionTouchedByUser = false;
@@ -492,7 +499,9 @@ export class TeTransactionEntryForm extends LitElement {
         postDate: this.entryDate,
         number: this.entryNumber,
         payeeId: existingPayee?.id,
-        tagIds: this.entryTagId ? [this.entryTagId] : [],
+        tagIds: Array.from(
+          new Set([...(this.entryTagId ? [this.entryTagId] : []), ...this.preservedExtraTagIds]),
+        ),
         memo: this.entryMemo,
         primarySignedAmount: signedPrimary,
         counterSplits: counterRes.counterSplits,

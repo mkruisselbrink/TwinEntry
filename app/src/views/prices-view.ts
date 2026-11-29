@@ -125,7 +125,7 @@ export class TePricesView extends LitElement {
   public referenceDate: IsoDate = '';
 
   @state()
-  private fromId = 'EUR';
+  private fromId = '';
 
   @state()
   private toId = '';
@@ -159,8 +159,25 @@ export class TePricesView extends LitElement {
     if (!this.priceDate && this.referenceDate) {
       this.priceDate = this.referenceDate;
     }
-    if (!this.toId && this.ledgerState) {
-      this.toId = this.ledgerState.fileMeta.baseCurrencyId;
+    if (this.ledgerState) {
+      const baseCcy = this.ledgerState.fileMeta.baseCurrencyId;
+      if (
+        !this.toId ||
+        (!this.ledgerState.currencies[this.toId] && !this.ledgerState.securities[this.toId])
+      ) {
+        this.toId = baseCcy;
+      }
+      const hasFrom =
+        this.fromId &&
+        (Boolean(this.ledgerState.currencies[this.fromId]) ||
+          Boolean(this.ledgerState.securities[this.fromId]));
+      if (!hasFrom) {
+        const candidate =
+          Object.keys(this.ledgerState.currencies).find((id) => id !== baseCcy) ??
+          Object.keys(this.ledgerState.securities)[0] ??
+          baseCcy;
+        this.fromId = candidate;
+      }
     }
   }
 

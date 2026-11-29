@@ -153,6 +153,9 @@ export class TeReportsView extends LitElement {
         filter: this.effectiveTransactionFilter(),
       });
     }
+    if (this.activeSavedReportId && !this.ledgerState?.reports?.[this.activeSavedReportId]) {
+      this.activeSavedReportId = null;
+    }
     if (!this.fiscalMonthInitialized && this.ledgerState) {
       this.fiscalStartMonth = readInitialFiscalMonth(this.ledgerState);
       this.fiscalMonthInitialized = true;

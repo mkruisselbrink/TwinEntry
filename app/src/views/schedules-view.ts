@@ -276,6 +276,7 @@ export class TeSchedulesView extends LitElement {
                     enterTestIdPrefix="sched-enter-"
                     emptyMessage="No scheduled occurrences due in the next 60 days."
                     @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {
+                      e.stopPropagation();
                       emitLedgerCommand(this, {
                         type: 'skip-schedule-occurrence',
                         scheduleId: e.detail.scheduleId,

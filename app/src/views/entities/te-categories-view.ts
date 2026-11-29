@@ -52,6 +52,9 @@ export class TeCategoriesView extends LitElement {
     this.collapsedCategoryIds = next;
   }
 
+  @state()
+  private showClosed = false;
+
   protected render() {
     if (!this.ledgerState) return nothing;
 
@@ -62,13 +65,13 @@ export class TeCategoriesView extends LitElement {
     const treeRows = buildAccountHierarchyRows(this.ledgerState, {
       rootIds: categoryRoots,
       includeRootNodes: true,
-      includeClosed: false,
+      includeClosed: this.showClosed,
       collapsedIds: this.collapsedCategoryIds,
     });
     const allCollapsibleCatIds = buildAccountHierarchyRows(this.ledgerState, {
       rootIds: categoryRoots,
       includeRootNodes: true,
-      includeClosed: false,
+      includeClosed: this.showClosed,
     })
       .filter((n) => n.hasVisibleChildren)
       .map((n) => n.account.id);
@@ -78,6 +81,19 @@ export class TeCategoriesView extends LitElement {
         <div class="head-row">
           <h1 class="head-title">Income & Expense Categories</h1>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <label
+              style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--_te-text-muted);cursor:pointer"
+            >
+              <input
+                type="checkbox"
+                data-testid="categories-show-closed"
+                .checked=${this.showClosed}
+                @change=${(e: Event) => {
+                  this.showClosed = (e.currentTarget as HTMLInputElement).checked;
+                }}
+              />
+              Show closed
+            </label>
             <button
               type="button"
               class="te-btn te-btn-sm"

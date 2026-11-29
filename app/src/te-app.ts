@@ -375,10 +375,14 @@ export class TeApp extends LitElement {
   private handleGlobalKeyDown = (ev: KeyboardEvent): void => {
     dispatchKeyboardShortcut(ev, {
       onSave: () => {
-        void this.persistence.saveOrExportBook();
+        if (this.hasActiveBook) {
+          void this.persistence.saveOrExportBook();
+        }
       },
       onQuickSwitch: () => {
-        this.quickSwitchOpen = !this.quickSwitchOpen;
+        if (this.hasActiveBook) {
+          this.quickSwitchOpen = !this.quickSwitchOpen;
+        }
       },
       onFindTransactions: () => {
         if (this.hasActiveBook) {
@@ -386,12 +390,12 @@ export class TeApp extends LitElement {
         }
       },
       onUndo: () => {
-        if (this.persistence.sessionStore.undo()) {
+        if (this.hasActiveBook && this.persistence.sessionStore.undo()) {
           this.showToast('Undid last change');
         }
       },
       onRedo: () => {
-        if (this.persistence.sessionStore.redo()) {
+        if (this.hasActiveBook && this.persistence.sessionStore.redo()) {
           this.showToast('Redid change');
         }
       },
@@ -404,7 +408,7 @@ export class TeApp extends LitElement {
       },
       bindings: {
         n: () => {
-          if (this.activeView === 'ledgers') {
+          if (this.hasActiveBook && this.activeView === 'ledgers') {
             this.renderRoot
               .querySelector<TeLedgerPane>('te-ledger-pane')
               ?.openNewTransactionModal();

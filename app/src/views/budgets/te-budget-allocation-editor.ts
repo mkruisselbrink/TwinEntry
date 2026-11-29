@@ -17,6 +17,7 @@ import {
   formatDecimal,
   formatMoney,
   mulRational,
+  parseAmountExpression,
   parseIsoDateParts,
   rational,
   tryParseRational,
@@ -214,9 +215,11 @@ export class TeBudgetAllocationEditor extends LitElement {
   @state() private singleAmountText = '';
   @state() private monthTexts: Record<IsoDate, string> = {};
   @state() private dirty = false;
+  @state() private errorMessage = '';
 
   protected willUpdate(changed: PropertyValues): void {
     if (changed.has('budget') || changed.has('account')) {
+      this.errorMessage = '';
       this.syncDraftFromProps();
     }
   }
@@ -297,18 +300,34 @@ export class TeBudgetAllocationEditor extends LitElement {
     return total;
   }
 
+  private parseBudgetInput(raw: string): Rational | null {
+    const cleaned = raw.trim().replace(/^[$€£¥]\s*/, '');
+    if (!cleaned) return ZERO_RATIONAL;
+    return parseAmountExpression(cleaned) ?? tryParseRational(cleaned);
+  }
+
   private handleSave(ev: Event): void {
     ev.preventDefault();
+    this.errorMessage = '';
     if (!this.budget || !this.account) return;
     const months = budgetMonthStarts(this.budget.startDate);
     const periods: Record<IsoDate, Rational> = {};
 
     if (this.level === 'monthly' || this.level === 'yearly') {
-      const parsed = tryParseRational(this.singleAmountText.trim() || '0') ?? ZERO_RATIONAL;
+      const parsed = this.parseBudgetInput(this.singleAmountText);
+      if (!parsed) {
+        this.errorMessage = `Invalid budget amount: "${this.singleAmountText}".`;
+        return;
+      }
       periods[months[0]] = parsed;
     } else {
       for (const m of months) {
-        const parsed = tryParseRational((this.monthTexts[m] ?? '').trim() || '0') ?? ZERO_RATIONAL;
+        const raw = this.monthTexts[m] ?? '';
+        const parsed = this.parseBudgetInput(raw);
+        if (!parsed) {
+          this.errorMessage = `Invalid amount for ${this.formatMonthLabel(m)}: "${raw}".`;
+          return;
+        }
         periods[m] = parsed;
       }
     }
@@ -504,6 +523,16 @@ export class TeBudgetAllocationEditor extends LitElement {
                     )}
                   </div>
                 `
+        }
+        ${
+          this.errorMessage
+            ? html`<div
+                role="alert"
+                style="color:var(--_te-negative);font-size:12px;font-weight:600"
+              >
+                ${this.errorMessage}
+              </div>`
+            : nothing
         }
 
         <div class="actions">

@@ -103,6 +103,8 @@ export class TeInvestmentTransactionDialog extends LitElement {
   @state()
   private tradeTagId = '';
 
+  private preservedExtraTagIds: string[] = [];
+
   @state()
   private tradeMemo = '';
 
@@ -149,6 +151,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     this.tradeDividendCashInput = '';
     this.tradeNumber = '';
     this.tradeTagId = '';
+    this.preservedExtraTagIds = [];
     this.tradeMemo = '';
     this.formError = '';
     this.open = true;
@@ -205,6 +208,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
       : '';
     this.tradeNumber = parsed.number;
     this.tradeTagId = parsed.tagIds[0] ?? '';
+    this.preservedExtraTagIds = parsed.tagIds.slice(1);
     this.tradeMemo = parsed.memo;
     this.formError = '';
     this.open = true;
@@ -298,7 +302,9 @@ export class TeInvestmentTransactionDialog extends LitElement {
       feeAmount,
       dividendCashAmount,
       number: this.tradeNumber,
-      tagIds: this.tradeTagId ? [this.tradeTagId] : [],
+      tagIds: Array.from(
+        new Set([...(this.tradeTagId ? [this.tradeTagId] : []), ...this.preservedExtraTagIds]),
+      ),
       memo: this.tradeMemo,
     };
 
