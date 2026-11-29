@@ -9,12 +9,13 @@
  */
 
 import {
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   quantizeRational,
   type Account,
+  type DraftSplitRow,
   type LedgerState,
   type Rational,
+  type SplitFlowDirection,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
@@ -22,18 +23,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 
-export type SplitFlowDirection = 'out' | 'in';
-
-export interface DraftSplitRow {
-  readonly key: string;
-  readonly splitId?: string;
-  readonly accountId: string;
-  readonly memo: string;
-  readonly direction: SplitFlowDirection;
-  readonly directionTouched?: boolean;
-  readonly amountInput: string;
-  readonly fxTargetSharesInput: string;
-}
+export type { DraftSplitRow, SplitFlowDirection };
 
 @customElement('te-split-editor')
 export class TeSplitEditor extends LitElement {
@@ -171,7 +161,6 @@ export class TeSplitEditor extends LitElement {
 
   protected render() {
     if (!this.ledgerState) return nothing;
-    const ccySpec = currencySpecForCommodity(this.ledgerState, this.primaryCurrencyId);
     const isBalanced = quantizeRational(this.unassigned, this.smallestFraction).num === 0n;
 
     return html`
@@ -180,7 +169,8 @@ export class TeSplitEditor extends LitElement {
           <strong>Split Lines (in ${this.primaryCurrencyId})</strong>
           <div style="display:flex;align-items:center;gap:8px">
             <span class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}">
-              Unassigned: ${formatMoney(this.unassigned, ccySpec, this.smallestFraction)}
+              Unassigned:
+              ${formatCommodityMoney(this.ledgerState, this.primaryCurrencyId, this.unassigned)}
             </span>
             <button
               type="button"

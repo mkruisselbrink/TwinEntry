@@ -11,10 +11,8 @@ import {
   STANDARD_ACCOUNT_IDS,
   buildAccountHierarchyRows,
   computeAccountBalances,
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   isStandardRootAccountId,
-  smallestFractionForCommodity,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
@@ -59,8 +57,7 @@ export class TeCategoriesView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
-    const baseSpec = currencySpecForCommodity(this.ledgerState, summary.baseCurrencyId);
-    const baseSf = smallestFractionForCommodity(this.ledgerState, summary.baseCurrencyId);
+    const baseCcy = summary.baseCurrencyId;
     const categoryRoots = [STANDARD_ACCOUNT_IDS.expense, STANDARD_ACCOUNT_IDS.income];
     const treeRows = buildAccountHierarchyRows(this.ledgerState, {
       rootIds: categoryRoots,
@@ -162,7 +159,9 @@ export class TeCategoriesView extends LitElement {
                       <td><span class="te-badge">${cat.type}</span></td>
                       <td class="te-num">—</td>
                       <td class="te-num">—</td>
-                      <td class="te-num">${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}</td>
+                      <td class="te-num">
+                        ${formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)}
+                      </td>
                       <td></td>
                     </tr>
                   `;
@@ -203,9 +202,11 @@ export class TeCategoriesView extends LitElement {
                     </td>
                     <td><span class="te-badge">${cat.type}</span></td>
                     <td class="te-num">${bal.transactionCount}</td>
-                    <td class="te-num">${formatMoney(bal.baseTotal, baseSpec, baseSf)}</td>
+                    <td class="te-num">
+                      ${formatCommodityMoney(this.ledgerState, baseCcy, bal.baseTotal)}
+                    </td>
                     <td class="te-num" style="font-weight:600">
-                      ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
+                      ${formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)}
                     </td>
                     <td class="te-num" style="white-space:nowrap">
                       <button

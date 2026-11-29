@@ -351,6 +351,25 @@ export {
 } from './report-csv.js';
 
 export {
+  buildCounterSplitsFromDraftForm,
+  computeDraftSplitUnassigned,
+  directionLabelsForAccount,
+  hydrateTransactionDraft,
+  inferredDirectionForCounterAccount,
+  parseSignedPrimaryAmount,
+  parseSignedSplitCounterValue,
+  type AccountDirectionLabels,
+  type DraftSplitRow,
+  type HydratedTransactionDraft,
+  type PrimaryFlowDirection,
+  type SplitFlowDirection,
+} from './transaction-entry-helpers.js';
+export {
+  hasChildAccounts,
+  validateAccountDialogDraft,
+  type AccountDialogDraft,
+} from './account-helpers.js';
+export {
   computeFilteredRegisterRows,
   type RegisterQueryOptions,
   type RegisterStatusFilter,

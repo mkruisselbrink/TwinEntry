@@ -11,12 +11,10 @@ import {
   STANDARD_ACCOUNT_IDS,
   buildAccountHierarchyRows,
   computeAccountBalances,
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   isCategoryAccountType,
   isNegativeRational,
   isStandardRootAccountId,
-  smallestFractionForCommodity,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
@@ -74,8 +72,7 @@ export class TeAccountsView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
-    const baseSpec = currencySpecForCommodity(this.ledgerState, summary.baseCurrencyId);
-    const baseSf = smallestFractionForCommodity(this.ledgerState, summary.baseCurrencyId);
+    const baseCcy = summary.baseCurrencyId;
     const accountRoots = [
       STANDARD_ACCOUNT_IDS.asset,
       STANDARD_ACCOUNT_IDS.liability,
@@ -191,15 +188,13 @@ export class TeAccountsView extends LitElement {
                       <td class="te-num">—</td>
                       <td class="te-num">—</td>
                       <td class="te-num ${isNegativeRational(bal.rollupBaseTotal) ? 'te-neg' : ''}">
-                        ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
+                        ${formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)}
                       </td>
                       <td></td>
                     </tr>
                   `;
                 }
 
-                const ccySpec = currencySpecForCommodity(this.ledgerState, a.currencyId);
-                const sf = smallestFractionForCommodity(this.ledgerState, a.currencyId);
                 const instName = a.institutionId
                   ? (this.ledgerState.institutions[a.institutionId]?.name ?? '')
                   : '';
@@ -261,7 +256,7 @@ export class TeAccountsView extends LitElement {
                     <td>${this.ledgerState.securities[a.currencyId]?.symbol || a.currencyId}</td>
                     <td class="te-num">${bal.transactionCount}</td>
                     <td class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}">
-                      ${formatMoney(bal.nativeTotal, ccySpec, sf)}
+                      ${formatCommodityMoney(this.ledgerState, a.currencyId, bal.nativeTotal)}
                     </td>
                     <td
                       class="te-num ${isNegativeRational(bal.rollupBaseTotal) ? 'te-neg' : ''}"
@@ -270,7 +265,7 @@ export class TeAccountsView extends LitElement {
                       ${
                         bal.unpriced && !node.hasVisibleChildren
                           ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                          : formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)
+                          : formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)
                       }
                     </td>
                     <td class="te-num" style="white-space:nowrap">
