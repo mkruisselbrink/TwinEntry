@@ -20,11 +20,12 @@ import {
 } from '@twinentry/core';
 import '@twinentry/ui';
 import {
+  TeDialogBase,
   buildCommodityPickerOptions,
   buildInstitutionPickerOptions,
   teTokensCss,
 } from '@twinentry/ui';
-import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import { html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
@@ -49,7 +50,7 @@ const ACCOUNT_TYPE_OPTIONS: ReadonlyArray<readonly [AccountType, string]> = [
 ];
 
 @customElement('te-account-dialog')
-export class TeAccountDialog extends LitElement {
+export class TeAccountDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss];
 
   @property({ attribute: false })
@@ -57,9 +58,6 @@ export class TeAccountDialog extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
-
-  @state()
-  private open = false;
 
   @state()
   private editingAccountId: string | null = null;
@@ -102,9 +100,6 @@ export class TeAccountDialog extends LitElement {
 
   @state()
   private createMatchingBrokerage = true;
-
-  @state()
-  private formError = '';
 
   protected willUpdate(changed: PropertyValues): void {
     if (!this.currencyId && this.ledgerState && changed.has('ledgerState')) {

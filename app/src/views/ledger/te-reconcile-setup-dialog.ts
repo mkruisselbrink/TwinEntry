@@ -33,8 +33,8 @@ import {
   type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { TeDialogBase, buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
@@ -45,7 +45,7 @@ export interface ReconcileSetupConfirmedDetail {
 }
 
 @customElement('te-reconcile-setup-dialog')
-export class TeReconcileSetupDialog extends LitElement {
+export class TeReconcileSetupDialog extends TeDialogBase {
   static styles = [
     teTokensCss,
     teModalFormCss,
@@ -92,9 +92,6 @@ export class TeReconcileSetupDialog extends LitElement {
   public referenceDate: IsoDate = '';
 
   @state()
-  private open = false;
-
-  @state()
   private statementDate: IsoDate = '';
 
   @state()
@@ -114,9 +111,6 @@ export class TeReconcileSetupDialog extends LitElement {
 
   @state()
   private chargeCategoryId = '';
-
-  @state()
-  private formError = '';
 
   private resolveDefaultInterestCategoryId(): string {
     const accounts = Object.values(this.ledgerState?.accounts ?? {});

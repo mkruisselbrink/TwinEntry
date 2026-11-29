@@ -7,8 +7,8 @@
  */
 
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html } from 'lit';
+import { TeDialogBase, teTokensCss } from '@twinentry/ui';
+import { css, html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { loadFinnhubApiKey, saveFinnhubApiKey } from '../state/quote-provider.js';
 import { teModalFormCss } from '../styles/modal-form.css.js';
@@ -19,7 +19,7 @@ export interface FinnhubKeySavedDetail {
 }
 
 @customElement('te-finnhub-settings-dialog')
-export class TeFinnhubSettingsDialog extends LitElement {
+export class TeFinnhubSettingsDialog extends TeDialogBase {
   static styles = [
     teTokensCss,
     teModalFormCss,
@@ -53,9 +53,6 @@ export class TeFinnhubSettingsDialog extends LitElement {
   ];
 
   @state()
-  private open = false;
-
-  @state()
   private apiKeyInput = '';
 
   @state()
@@ -69,18 +66,11 @@ export class TeFinnhubSettingsDialog extends LitElement {
     this.apiKeyInput = current;
     this.hadSavedKey = Boolean(current);
     this.revealKey = false;
-    this.open = true;
-    queueMicrotask(() => {
-      void this.updateComplete.then(() => {
-        this.renderRoot
-          .querySelector<HTMLInputElement>('[data-testid="finnhub-api-key-input"]')
-          ?.focus();
-      });
-    });
+    this.openWithFocus('[data-testid="finnhub-api-key-input"]');
   }
 
-  public closeModal(): void {
-    this.open = false;
+  public override closeModal(): void {
+    super.closeModal();
     this.revealKey = false;
   }
 

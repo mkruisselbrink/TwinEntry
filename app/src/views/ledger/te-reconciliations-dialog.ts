@@ -19,8 +19,8 @@ import {
   type ReconcileStatementFilterTarget,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { TeDialogBase, teDataTableCss, teTokensCss } from '@twinentry/ui';
+import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
@@ -31,9 +31,10 @@ export interface FilterReconciliationStatementDetail {
 }
 
 @customElement('te-reconciliations-dialog')
-export class TeReconciliationsDialog extends LitElement {
+export class TeReconciliationsDialog extends TeDialogBase {
   static styles = [
     teTokensCss,
+    teDataTableCss,
     teModalFormCss,
     css`
       .hint-box {
@@ -143,9 +144,6 @@ export class TeReconciliationsDialog extends LitElement {
   public account?: Account;
 
   @state()
-  private open = false;
-
-  @state()
   private targetAccountId = '';
 
   public openForAccount(accountId?: string): void {
@@ -154,11 +152,7 @@ export class TeReconciliationsDialog extends LitElement {
     } else if (this.account) {
       this.targetAccountId = this.account.id;
     }
-    this.open = true;
-  }
-
-  public closeModal(): void {
-    this.open = false;
+    this.openWithFocus();
   }
 
   private get resolvedAccount(): Account | undefined {

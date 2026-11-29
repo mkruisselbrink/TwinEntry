@@ -33,8 +33,13 @@ import {
   type WeekendOption,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, buildPayeePickerOptions, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import {
+  TeDialogBase,
+  buildAccountPickerOptions,
+  buildPayeePickerOptions,
+  teTokensCss,
+} from '@twinentry/ui';
+import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
@@ -69,7 +74,7 @@ const FREQUENCIES: ReadonlyArray<{ value: ScheduleFrequency; label: string }> = 
 ];
 
 @customElement('te-schedule-editor-dialog')
-export class TeScheduleEditorDialog extends LitElement {
+export class TeScheduleEditorDialog extends TeDialogBase {
   static styles = [
     teTokensCss,
     teModalFormCss,
@@ -133,9 +138,6 @@ export class TeScheduleEditorDialog extends LitElement {
   public referenceDate: IsoDate = '';
 
   @state()
-  private open = false;
-
-  @state()
   private editingId = '';
 
   @state()
@@ -182,9 +184,6 @@ export class TeScheduleEditorDialog extends LitElement {
 
   @state()
   private counterSplits: DraftCounterSplit[] = [];
-
-  @state()
-  private formError = '';
 
   private get defaultDate(): IsoDate {
     return this.referenceDate || todayIsoDate();

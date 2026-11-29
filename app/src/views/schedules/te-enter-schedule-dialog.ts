@@ -36,8 +36,8 @@ import {
   type SplitInput,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { TeDialogBase, buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
@@ -72,7 +72,7 @@ function snapshotCounterRows(rows: readonly EditableCounterRow[]): string {
 }
 
 @customElement('te-enter-schedule-dialog')
-export class TeEnterScheduleDialog extends LitElement {
+export class TeEnterScheduleDialog extends TeDialogBase {
   static styles = [
     teTokensCss,
     teModalFormCss,
@@ -145,7 +145,6 @@ export class TeEnterScheduleDialog extends LitElement {
   @property({ attribute: false })
   public ledgerState!: LedgerState;
 
-  @state() private open = false;
   @state() private scheduleId = '';
   @state() private rawDueDate: IsoDate = '';
   @state() private initialAdjustedDueDate: IsoDate = '';
@@ -161,7 +160,6 @@ export class TeEnterScheduleDialog extends LitElement {
   @state() private initialCounterSnapshot = '';
   @state() private updateScheduleTemplate = false;
   @state() private updateScheduleDates = false;
-  @state() private formError = '';
 
   public openForOccurrence(target: EnterScheduleDialogTarget): void {
     const sch = this.ledgerState?.schedules[target.scheduleId];

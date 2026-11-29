@@ -23,6 +23,7 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { teModalFormCss } from '../../styles/modal-form.css.js';
 
 export interface ReportConfigDraft {
   readonly id?: string;
@@ -47,6 +48,7 @@ export interface ReportConfigDraft {
 export class TeReportConfigDialog extends LitElement {
   static styles = [
     teTokensCss,
+    teModalFormCss,
     css`
       .section-tabs {
         display: flex;

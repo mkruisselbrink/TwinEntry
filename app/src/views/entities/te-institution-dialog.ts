@@ -8,21 +8,18 @@
 
 import type { Institution, LedgerState } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
-import { LitElement, html, nothing } from 'lit';
+import { TeDialogBase, teTokensCss } from '@twinentry/ui';
+import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 
 @customElement('te-institution-dialog')
-export class TeInstitutionDialog extends LitElement {
+export class TeInstitutionDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
-
-  @state()
-  private open = false;
 
   @state()
   private editingInstitutionId: string | null = null;
@@ -48,9 +45,6 @@ export class TeInstitutionDialog extends LitElement {
   @state()
   private telephone = '';
 
-  @state()
-  private formError = '';
-
   public openNew(): void {
     this.editingInstitutionId = null;
     this.name = '';
@@ -60,9 +54,7 @@ export class TeInstitutionDialog extends LitElement {
     this.city = '';
     this.postcode = '';
     this.telephone = '';
-    this.formError = '';
-    this.open = true;
-    this.focusName();
+    this.openWithFocus('[data-testid="inst-modal-name-input"]');
   }
 
   public openEdit(institutionId: string): void {
@@ -76,25 +68,12 @@ export class TeInstitutionDialog extends LitElement {
     this.city = inst.city ?? '';
     this.postcode = inst.postcode ?? '';
     this.telephone = inst.telephone ?? '';
-    this.formError = '';
-    this.open = true;
-    this.focusName();
+    this.openWithFocus('[data-testid="inst-modal-name-input"]');
   }
 
-  public closeModal(): void {
-    this.open = false;
+  public override closeModal(): void {
+    super.closeModal();
     this.editingInstitutionId = null;
-    this.formError = '';
-  }
-
-  private focusName(): void {
-    queueMicrotask(() => {
-      void this.updateComplete.then(() => {
-        this.renderRoot
-          .querySelector<HTMLInputElement>('[data-testid="inst-modal-name-input"]')
-          ?.focus();
-      });
-    });
   }
 
   private handleSubmit(ev: Event): void {
