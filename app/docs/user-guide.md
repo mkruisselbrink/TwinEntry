@@ -5,7 +5,8 @@
 > **Looking for hands-on workflows?** See the **[Step-by-Step Tutorial Series](../../docs/tutorials/README.md)** for KMyMoney coexistence, daily split entry, statement reconciliation, recurring bills & loans, investments, and drilldown reporting.
 
 <!-- screenshot
-scene: home-dashboard-light
+id: home-dashboard-light
+view: home
 theme: light
 pwaCopy: 01-home-dashboard.png
 -->
@@ -13,7 +14,8 @@ pwaCopy: 01-home-dashboard.png
 ![TwinEntry Home Dashboard (Light Theme)](./images/01-home-dashboard-light.png)
 
 <!-- screenshot
-scene: home-dashboard-dark
+id: home-dashboard-dark
+view: home
 theme: dark
 -->
 
@@ -40,8 +42,11 @@ When you launch TwinEntry with no open book, the **Welcome Screen** lets you cho
 | **`Theme`**                | —                                       | Cycles between **`system`** (follows OS preference), **`light`**, and **`dark`**.                                                                                                                                            |
 
 <!-- screenshot
-scene: ledger-split-pane
+id: ledger-split-pane
+view: ledgers
 theme: dark
+steps:
+  - click: split-pane-btn
 -->
 
 ![Side-by-Side 2-Pane Split Ledger](./images/03-ledger-split-pane.png)
@@ -74,14 +79,16 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 - **Tags:** Assign color-coded tags across splits and inspect all tagged transactions in one place.
 
 <!-- screenshot
-scene: accounts-hierarchy
+id: accounts-hierarchy
+view: accounts
 theme: light
 -->
 
 ![Accounts Hierarchy with Rollup Balances and Loan Details](./images/04-accounts-hierarchy.png)
 
 <!-- screenshot
-scene: payees-workspace
+id: payees-workspace
+view: payees
 theme: light
 -->
 
@@ -100,7 +107,8 @@ theme: light
 - Manage historical currency and security quotes via manual rational/decimal entry, CSV import, implied-ledger extraction, opt-in public ECB FX rate lookup, or personal **Finnhub API** quote fetching (**`Finnhub Key…`** + **`Fetch Security Quotes`**; your API key stays strictly in local browser storage).
 
 <!-- screenshot
-scene: prices-fx
+id: prices-fx
+view: prices
 theme: light
 -->
 
@@ -112,8 +120,11 @@ theme: light
 - Assign **Monthly Fixed**, **Yearly Total**, or **Month-by-Month** allocations per Income/Expense category with optional **Include Subaccounts** rollup (preventing double-counting when child categories carry their own allocations). All budgets round-trip losslessly with KMyMoney `<BUDGETS>` XML.
 
 <!-- screenshot
-scene: budgets-workspace
+id: budgets-workspace
+view: budgets
 theme: light
+steps:
+  - click: budget-cat-A000027
 -->
 
 ![Budgets Workspace with Category Tree and Allocation Editor](./images/06-budgets-workspace.png)

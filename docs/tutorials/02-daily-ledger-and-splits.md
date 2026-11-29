@@ -3,10 +3,41 @@
 TwinEntry's register gives your transaction history 100% of the screen while providing a labeled, keyboard-driven transaction modal on demand.
 
 <!-- screenshot
-scene: t02-inline-split-editor
+id: t02-inline-split-editor
+view: ledgers
 theme: light
 region: ledger-entry-bar
 padding: 10
+steps:
+  - click: new-transaction-btn
+  - fill: entry-payee-input
+    value: Northwest Co-op Wholesale
+  - fill: entry-amount-input
+    value: "248.60"
+  - click: toggle-splits-btn
+  - pickAccount: split-account-0
+    account: A000025
+    filter: grocer
+  - fill: split-amount-0
+    value: "184.20"
+  - pickAccount: split-account-1
+    account: A000028
+    filter: home
+annotations:
+  - badge: 1
+    testid: toggle-splits-btn
+    label: Toggle multi-category splits
+    placement: right
+  - badge: 2
+    testid: split-unassigned-badge
+    label: Live unassigned balance
+    placement: left
+    tone: warn
+  - badge: 3
+    testid: split-remainder-1
+    label: Auto-fill $64.40 remainder
+    placement: left
+    tone: ok
 -->
 
 ![Transaction Modal with Multi-Category Split Editor](./images/t02-inline-split-editor.png)

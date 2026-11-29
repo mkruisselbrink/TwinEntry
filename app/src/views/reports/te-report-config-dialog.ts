@@ -436,6 +436,7 @@ export class TeReportConfigDialog extends LitElement {
                     <label for="te-rcfg-chart">Chart Type</label>
                     <select
                       id="te-rcfg-chart"
+                      data-testid="report-cfg-chart"
                       class="te-input"
                       .value=${this.draft.chartType}
                       @change=${(e: Event) =>

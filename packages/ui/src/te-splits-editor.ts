@@ -443,6 +443,7 @@ export class TeSplitsEditor extends LitElement {
                               <button
                                 type="button"
                                 class="te-btn te-btn-sm"
+                                data-testid="split-remainder-${idx}"
                                 title="Assign remaining unassigned balance to this split"
                                 @click=${() => this.emitFillRemainder(idx)}
                               >

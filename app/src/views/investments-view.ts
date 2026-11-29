@@ -472,6 +472,7 @@ export class TeInvestmentsView extends LitElement {
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
+                        data-testid="inv-holding-trade-btn"
                         @click=${() =>
                           this.tradeDialog?.openNew({
                             investmentAccountId: this.selectedInvestmentAccountId,

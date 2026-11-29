@@ -3,8 +3,23 @@
 TwinEntry eliminates KMyMoney's multi-dialog friction when recording stock/ETF trades and cross-currency transfers while preserving 100% compatible `<SPLIT>` structures in `.kmy` files.
 
 <!-- screenshot
-scene: t05-investments-portfolio
+id: t05-investments-portfolio
+view: investments
 theme: light
+annotations:
+  - badge: 1
+    testid: inv-tab-lots
+    label: Inspect Open Tax Lots
+    placement: left
+  - badge: 2
+    testid: new-investment-tx-btn
+    label: Record trade or dividend
+    placement: bottom
+  - badge: 3
+    testid: inv-holding-trade-btn
+    nth: 0
+    label: 1-click Trade
+    placement: left
 -->
 
 ![Investments Portfolio & Holdings Summary](./images/t05-investments-portfolio.png)
@@ -21,15 +36,48 @@ theme: light
 4. Click **`Open Tax Lots`** at the top of **Investments** to inspect per-lot acquired date, shares, unit/total cost basis (`FIFO` or `Average Cost`, factoring in commissions, stock splits, and Return of Capital basis reductions), unrealized gain/loss, and Short-Term (`ST`) vs. Long-Term (`LT`) holding periods.
 
 <!-- screenshot
-scene: t05-investment-trade
+id: t05-investment-trade
+view: investments
 theme: light
+steps:
+  - click: inv-holding-trade-btn
+    nth: 0
+annotations:
+  - badge: 1
+    testid: inv-action-select
+    label: Buy, Sell, Dividend, Split, RoC
+    placement: top
+  - badge: 2
+    testid: inv-shares-input
+    label: Shares, price & fee
+    placement: left
+  - badge: 3
+    testid: inv-submit-btn
+    label: Syncs brokerage cash & price
+    placement: bottom
+    tone: ok
 -->
 
 ![Investment Transaction Modal with Linked Brokerage Settlement Account](./images/t05-investment-trade.png)
 
 <!-- screenshot
-scene: t05-open-tax-lots
+id: t05-open-tax-lots
+view: investments
 theme: light
+steps:
+  - click: inv-tab-lots
+annotations:
+  - badge: 1
+    testid: lots-method-fifo
+    label: Toggle FIFO vs. Average Cost
+    placement: left
+  - badge: 2
+    target: "[data-testid='investment-lots-panel'] tbody tr"
+    nth: 2
+    subbox: [0.36, 0.12, 0.11, 0.76]
+    label: ST / LT holding period
+    placement: bottom
+    tone: ok
 -->
 
 ![Open Tax Lots & Cost Basis Breakdown](./images/t05-open-tax-lots.png)
@@ -39,10 +87,32 @@ theme: light
 ## 2. Multi-Currency Transfers & Foreign Spending
 
 <!-- screenshot
-scene: t05-fx-converter
+id: t05-fx-converter
+view: ledgers
 theme: light
 region: ledger-entry-bar
 padding: 10
+steps:
+  - click: new-transaction-btn
+  - fill: entry-amount-input
+    value: "550.00"
+  - pickAccount: entry-category-select
+    account: A000003
+    filter: euro
+annotations:
+  - badge: 1
+    testid: fx-converted-amount-input
+    label: Two-way EUR target
+    placement: bottom
+  - badge: 2
+    testid: fx-rate-input
+    label: Rational exchange rate
+    placement: bottom
+  - badge: 3
+    testid: fx-save-rate-label
+    label: Save quote to Price Table
+    placement: top
+    tone: ok
 -->
 
 ![Two-Way Multi-Currency Conversion Bar](./images/t05-fx-converter.png)

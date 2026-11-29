@@ -3,17 +3,57 @@
 Monthly statement reconciliation verifies that your cleared ledger entries match your institution's official statement ending balance to the cent.
 
 <!-- screenshot
-scene: t03-reconcile-setup
+id: t03-reconcile-setup
+view: ledgers
 theme: light
+steps:
+  - click: start-reconcile-btn
+annotations:
+  - badge: 1
+    testid: reconcile-ending-input
+    label: Official statement ending balance
+    placement: right
+  - badge: 2
+    testid: reconcile-interest-amount-input
+    label: Optional statement interest or fee
+    placement: left
+  - badge: 3
+    testid: reconcile-setup-continue-btn
+    label: Enter register reconciliation mode
+    placement: bottom
+    tone: ok
 -->
 
 ![Statement Reconciliation Setup Modal](./images/t03-reconcile-setup.png)
 
 <!-- screenshot
-scene: t03-reconcile-banner
+id: t03-reconcile-banner
+view: ledgers
 theme: light
 region: reconcile-banner
-padding: 10
+padding:
+  top: 10
+  right: 12
+  bottom: 42
+  left: 12
+steps:
+  - click: start-reconcile-btn
+  - click: reconcile-setup-continue-btn
+annotations:
+  - badge: 1
+    testid: reconcile-difference-badge
+    label: Difference reaches $0.00
+    placement: bottom
+    tone: ok
+  - badge: 2
+    testid: edit-reconcile-setup-btn
+    label: Edit statement date or balance
+    placement: bottom
+  - badge: 3
+    testid: finish-reconcile-btn
+    label: Promote cleared splits to Reconciled (R)
+    placement: bottom
+    tone: ok
 -->
 
 ![Statement Reconciliation Banner](./images/t03-reconcile-banner.png)
@@ -41,8 +81,28 @@ padding: 10
 - **Reverting `R` → `C`:** If you need to redo a reconciliation, open **`History`** and click **`Delete Latest`** on the most recent statement — its **`R`** splits revert cleanly back to **Cleared (`C`)** so you can adjust and re-reconcile. Editing the date, account, or amount of an already-reconciled split (or deleting it) prompts for confirmation first so you never alter a past statement balance by accident.
 
 <!-- screenshot
-scene: t03-reconciliation-report
+id: t03-reconciliation-report
+view: reports
 theme: light
+steps:
+  - click: report-tab-reconciliation
+  - pickAccount: rec-report-account-select
+    account: A000001
+    filter: pacific
+annotations:
+  - badge: 1
+    testid: rec-report-statement-select
+    label: Choose reconciled statement
+    placement: bottom
+  - badge: 2
+    testid: rec-report-ending-bal
+    label: Statement match
+    placement: left
+    tone: ok
+  - badge: 3
+    testid: report-print-btn
+    label: Print or save statement PDF
+    placement: bottom
 -->
 
 ![Printable Account Reconciliation Statement Report](./images/t03-reconciliation-report.png)

@@ -3,9 +3,24 @@
 Every chart and table in the **Reports Hub** connects directly back to your underlying double-entry transactions, and every custom report you save persists losslessly inside your `.kmy` file's `<REPORTS>` section.
 
 <!-- screenshot
-scene: t06-reports-drilldown
+id: t06-reports-drilldown
+view: reports
 theme: dark
 pwaCopy: 02-investments-and-reports.png
+annotations:
+  - badge: 1
+    testid: reports-catalog
+    subbox: [0.02, 0.01, 0.96, 0.34]
+    label: Categorized Reports Catalog
+    placement: right
+  - badge: 2
+    testid: report-fy-month-select
+    label: Calendar or Fiscal Year start
+    placement: bottom
+  - badge: 3
+    testid: report-configure-btn
+    label: Configure, Save As & Export
+    placement: left
 -->
 
 ![Categorized Reports Hub — Income vs. Expenses](./images/t06-reports-drilldown.png)
@@ -26,8 +41,26 @@ pwaCopy: 02-investments-and-reports.png
 4. **Click-to-Drilldown:** Click any chart bar, line point, pie/ring slice, or table row to jump straight into **Ledgers** focused on those exact transactions.
 
 <!-- screenshot
-scene: t06-category-pie-chart
+id: t06-category-pie-chart
+view: reports
 theme: light
+steps:
+  - click: report-tab-category-breakdown
+  - click: report-configure-btn
+  - click: report-cfg-tab-layout
+  - select: report-cfg-chart
+    value: pie
+  - click: report-cfg-apply-btn
+annotations:
+  - badge: 1
+    target: te-financial-chart
+    subbox: [0.02, 0.15, 0.58, 0.80]
+    label: Click any slice to drill down
+    placement: right
+  - badge: 2
+    testid: report-cat-row-A000028
+    label: Click row to open register
+    placement: bottom
 -->
 
 ![Category Breakdown with Interactive Chart and Click-to-Drilldown](./images/t06-category-pie-chart.png)
@@ -42,8 +75,26 @@ theme: light
 4. Click any row to jump directly to that transaction in its account ledger, or click **CSV** to export the grouped report.
 
 <!-- screenshot
-scene: t06-itemized-transactions
+id: t06-itemized-transactions
+view: reports
 theme: light
+steps:
+  - click: report-tab-transactions
+annotations:
+  - badge: 1
+    testid: tx-report-group-by
+    label: Group by Account, Payee, Category…
+    placement: bottom
+  - badge: 2
+    testid: tx-report-running-bal-badge
+    label: Automatic Running Balance
+    placement: right
+    tone: ok
+  - badge: 3
+    testid: tx-report-row
+    nth: 9
+    label: Click any row to open ledger
+    placement: bottom
 -->
 
 ![Itemized Transactions Report Grouped by Account with Running Balance](./images/t06-itemized-transactions.png)
@@ -59,8 +110,28 @@ theme: light
 5. Click **Apply (Preview)** to test without saving, or **Save Report** / **Save As Copy…** to store it in `<REPORTS>`.
 
 <!-- screenshot
-scene: t06-report-configure
+id: t06-report-configure
+view: reports
 theme: light
+steps:
+  - click: report-tab-transactions
+  - click: report-configure-btn
+  - fill: filter-text-input
+    value: Ballard
+annotations:
+  - badge: 1
+    testid: report-cfg-tab-layout
+    label: Layout, chart & ★ favorite
+    placement: left
+  - badge: 2
+    testid: filter-text-input
+    label: 8-dimension filter criteria
+    placement: right
+  - badge: 3
+    testid: report-cfg-save-btn
+    label: Persist in .kmy <REPORTS>
+    placement: bottom
+    tone: ok
 -->
 
 ![Configure Report Modal with 8-Dimension Filter Panel](./images/t06-report-configure.png)
@@ -74,8 +145,28 @@ theme: light
 3. Click any matching row to jump straight to that transaction in its account register, or click **`Save as Report…`** to turn your ad-hoc search into a saved Itemized Transaction Report.
 
 <!-- screenshot
-scene: t06-find-transactions
+id: t06-find-transactions
+view: home
 theme: light
+steps:
+  - click: find-transactions-btn
+  - fill: filter-text-input
+    value: Ballard
+annotations:
+  - badge: 1
+    testid: filter-text-input
+    label: Search text, regex, dates & tags
+    placement: right
+  - badge: 2
+    testid: find-save-as-report-btn
+    label: Save search as custom report
+    placement: left
+  - badge: 3
+    testid: find-result-row
+    nth: 2
+    label: Click row to jump to ledger
+    placement: bottom
+    tone: ok
 -->
 
 ![Global Find Transactions Modal with Live Results](./images/t06-find-transactions.png)
@@ -92,8 +183,20 @@ theme: light
 4. Click **`Export CSV`** to download the lot-level capital gains schedule for tax preparation.
 
 <!-- screenshot
-scene: t06-capital-gains-report
+id: t06-capital-gains-report
+view: reports
 theme: light
+steps:
+  - click: report-tab-capital-gains
+annotations:
+  - badge: 1
+    testid: cg-method-fifo
+    label: FIFO vs. Average Cost basis
+    placement: top
+  - badge: 2
+    testid: cg-export-csv-btn
+    label: Export tax lot CSV schedule
+    placement: left
 -->
 
 ![Capital Gains & Lot Cost Basis Report](./images/t06-capital-gains-report.png)
@@ -106,8 +209,24 @@ theme: light
 4. Click any category row to drill down into the underlying transactions in **Ledgers**, or click **`Export CSV`** / **`Print / PDF`** to share the variance report.
 
 <!-- screenshot
-scene: t06-budget-vs-actual
+id: t06-budget-vs-actual
+view: reports
 theme: light
+steps:
+  - click: report-tab-budget-vs-actual
+annotations:
+  - badge: 1
+    testid: bva-budget-select
+    label: Saved budget
+    placement: top
+  - badge: 2
+    testid: bva-period-select
+    label: Month, YTD, or Full Year
+    placement: top
+  - badge: 3
+    testid: bva-export-csv
+    label: Export variance CSV
+    placement: bottom
 -->
 
 ![Budget vs. Actual Report](./images/t06-budget-vs-actual.png)

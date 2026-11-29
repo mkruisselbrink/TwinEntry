@@ -19,3 +19,8 @@ App-specific storage contracts, URL routing rules, component architecture, and E
   - `'te:color-scheme'` (`'light'` | `'dark'`; removed when `'system'`)
   - `'twin-entry:finnhub-api-key'` (optional user-supplied Finnhub API key for client-side quote updates; never written into `.kmy` exports)
 - **`IndexedDB` Database:** `'twin-entry-db'` (`version: 1`, stores: `'sessions'`, `'file-handles'`).
+
+## Declarative Documentation Screenshots (`docs/scripts/`)
+
+- Author documentation and tutorial screenshots declaratively inside `<!-- screenshot ... -->` YAML blocks directly above `![alt](./images/...)` in `app/docs/user-guide.md` and `docs/tutorials/*.md` (`id`, `book`, `view`, `account`, `theme`, `region`/`regions`, `padding`, `steps` (`<= 12` actions via `click`, `fill`, `select`, `pickAccount`, `press`), and optional Top-Layer `annotations` callouts).
+- Use `npm run docs:screenshots -- --only <id>` while iterating on an individual screenshot and `npm run docs:screenshots` for a clean full regeneration. Reserve `CUSTOM_SCREENSHOT_SETUPS` in `docs/scripts/screenshot-runner.ts` strictly for scenes requiring browser-API mocks.

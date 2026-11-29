@@ -168,6 +168,7 @@ export class TeNewBudgetDialog extends LitElement {
             <label class="field-label" for="nb-name">Budget Name</label>
             <input
               id="nb-name"
+              data-testid="new-budget-name-input"
               class="te-input"
               type="text"
               required
@@ -184,6 +185,7 @@ export class TeNewBudgetDialog extends LitElement {
               <label class="field-label" for="nb-month">Start Month (12-Month Period)</label>
               <select
                 id="nb-month"
+                data-testid="new-budget-month-select"
                 class="te-select"
                 .value=${String(this.startMonth)}
                 @change=${(e: Event) => {
@@ -197,6 +199,7 @@ export class TeNewBudgetDialog extends LitElement {
               <label class="field-label" for="nb-year">Start Year</label>
               <input
                 id="nb-year"
+                data-testid="new-budget-year-input"
                 class="te-input te-num"
                 type="number"
                 min="1990"
@@ -217,6 +220,7 @@ export class TeNewBudgetDialog extends LitElement {
             <label class="field-label" for="nb-mode">Initial Allocations</label>
             <select
               id="nb-mode"
+              data-testid="new-budget-mode-select"
               class="te-select"
               .value=${this.initMode}
               @change=${(e: Event) => {

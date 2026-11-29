@@ -125,6 +125,7 @@ export class TeInvestmentLotsPanel extends LitElement {
           <div class="method-pills">
             <button
               type="button"
+              data-testid="lots-method-fifo"
               class="te-btn te-btn-sm ${this.method === 'fifo' ? 'te-btn-primary' : ''}"
               @click=${() => {
                 this.method = 'fifo';
@@ -134,6 +135,7 @@ export class TeInvestmentLotsPanel extends LitElement {
             </button>
             <button
               type="button"
+              data-testid="lots-method-avg"
               class="te-btn te-btn-sm ${this.method === 'average-cost' ? 'te-btn-primary' : ''}"
               @click=${() => {
                 this.method = 'average-cost';

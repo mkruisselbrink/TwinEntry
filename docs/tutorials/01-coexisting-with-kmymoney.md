@@ -28,8 +28,22 @@ On first launch (with no active book), TwinEntry presents the **Welcome Screen**
 - **Explore Demo Book** — Load the built-in Household Demo Ledger to explore workflows safely (you can also open `?demo=1` directly).
 
 <!-- screenshot
-scene: welcome-screen
+id: welcome-screen
+book: welcome
 theme: light
+annotations:
+  - badge: 1
+    testid: welcome-open-kmy-btn
+    label: Open local .kmy or .xml book
+    placement: left
+  - badge: 2
+    testid: welcome-new-book-btn
+    label: Create blank double-entry book
+    placement: left
+  - badge: 3
+    testid: welcome-load-demo-btn
+    label: Explore Household Demo Ledger
+    placement: right
 -->
 
 ![TwinEntry Welcome Screen](./images/t01-welcome-screen.png)
@@ -52,8 +66,26 @@ At any time—for example, right after importing an older `.kmy` archive—click
 - Detects foreign-currency and security splits missing historical price quotes (offering 1-click **`Record implied price`**) as well as orphaned schedules and post-statement reconciled (`R`) splits.
 
 <!-- screenshot
-scene: t01-consistency-check
+id: t01-consistency-check
+view: home
 theme: light
+steps:
+  - click: check-consistency-btn
+annotations:
+  - badge: 1
+    testid: check-consistency-btn
+    label: Run consistency audit
+    placement: bottom
+  - badge: 2
+    testid: consistency-summary-bar
+    label: Audited accounts, splits & prices
+    placement: top
+    tone: ok
+  - badge: 3
+    testid: consistency-clean-state
+    label: Zero double-entry or reference issues
+    placement: bottom
+    tone: ok
 -->
 
 ![Check Book Consistency Dialog](./images/t01-consistency-check.png)

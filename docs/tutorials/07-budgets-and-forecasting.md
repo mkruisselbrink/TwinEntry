@@ -16,8 +16,25 @@ TwinEntry's **Budgets** workspace gives you full KMyMoney `<BUDGETS>` compatibil
 4. Click **Create Budget**.
 
 <!-- screenshot
-scene: t07-new-budget-dialog
+id: t07-new-budget-dialog
+view: budgets
 theme: light
+steps:
+  - click: new-budget-btn
+annotations:
+  - badge: 1
+    testid: new-budget-month-select
+    label: Calendar or fiscal start month
+    placement: left
+  - badge: 2
+    testid: new-budget-mode-select
+    label: Blank, copy, or seed from actuals
+    placement: left
+  - badge: 3
+    testid: new-budget-submit
+    label: Create 12-month budget
+    placement: bottom
+    tone: ok
 -->
 
 ![New Budget Dialog with Fiscal-Year Start and Actuals Seeding](./images/t07-new-budget-dialog.png)

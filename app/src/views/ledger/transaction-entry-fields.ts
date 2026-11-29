@@ -315,6 +315,7 @@ export function renderTransactionEntryFields(p: TransactionEntryFieldsParams): T
                 <span slot="header">Split Lines (in ${p.ccy})</span>
                 <span
                   slot="header-status"
+                  data-testid="split-unassigned-badge"
                   class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}"
                 >
                   Unassigned: ${formatCommodityMoney(p.ledgerState, p.ccy, p.unassigned)}

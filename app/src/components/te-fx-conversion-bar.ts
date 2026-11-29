@@ -71,6 +71,7 @@ export class TeFxConversionBar extends LitElement {
           <input
             type="text"
             class="te-input te-num"
+            data-testid="fx-converted-amount-input"
             .value=${this.targetAmountInput}
             @input=${(e: Event) =>
               this.dispatchEvent(
@@ -89,6 +90,7 @@ export class TeFxConversionBar extends LitElement {
           <input
             type="text"
             class="te-input te-num"
+            data-testid="fx-rate-input"
             .value=${this.rateInput}
             @input=${(e: Event) =>
               this.dispatchEvent(
@@ -100,9 +102,13 @@ export class TeFxConversionBar extends LitElement {
               )}
           />
         </label>
-        <label style="display:inline-flex;align-items:center;gap:6px;padding-bottom:6px">
+        <label
+          data-testid="fx-save-rate-label"
+          style="display:inline-flex;align-items:center;gap:6px;padding-bottom:6px"
+        >
           <input
             type="checkbox"
+            data-testid="fx-save-rate-checkbox"
             .checked=${this.saveToPriceTable}
             @change=${(e: Event) =>
               this.dispatchEvent(

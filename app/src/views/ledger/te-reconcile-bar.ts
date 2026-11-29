@@ -134,7 +134,10 @@ export class TeReconcileBar extends LitElement {
           </strong>
         </span>
 
-        <span class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}">
+        <span
+          class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}"
+          data-testid="reconcile-difference-badge"
+        >
           Difference: ${formatCommodityMoney(this.ledgerState, ccy, reconcileDiff)}
         </span>
 

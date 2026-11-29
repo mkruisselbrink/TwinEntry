@@ -14,8 +14,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ALL_REGISTERED_SCENE_IDS } from './scripts/scene-handlers.ts';
-import { parseAllMarkdownScreenshotSpecs } from './scripts/screenshot-spec.ts';
+import { REGISTERED_SETUP_IDS } from './scripts/screenshot-runner.ts';
+import {
+  MAX_SCREENSHOT_STEPS,
+  parseAllMarkdownScreenshotSpecs,
+  parseMarkdownScreenshotSpecsFromString,
+} from './scripts/screenshot-spec.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -236,11 +240,20 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
       const lines = fs.readFileSync(mdFile, 'utf8').split('\n');
       let inFence = false;
       let fenceLang = '';
+      let inHtmlComment = false;
       let expectedTableCols = -1;
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         const lineNo = i + 1;
+
+        if (inHtmlComment) {
+          if (line.includes('-->')) {
+            inHtmlComment = false;
+          }
+          continue;
+        }
+
         const fenceMatch = /^(?:`{3,}|~{3,})(.*)$/.exec(line.trim());
 
         if (fenceMatch) {
@@ -272,6 +285,14 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
                 `${relSource}:${lineNo}: Mermaid block contains HTML <br> tag in label`,
               );
             }
+          }
+          continue;
+        }
+
+        if (line.trim().startsWith('<!--')) {
+          expectedTableCols = -1;
+          if (!line.includes('-->')) {
+            inHtmlComment = true;
           }
           continue;
         }
@@ -312,16 +333,95 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
       if (inFence) {
         syntaxIssues.push(`${relSource}: unclosed fenced code block at EOF`);
       }
+      if (inHtmlComment) {
+        syntaxIssues.push(`${relSource}: unclosed HTML comment at EOF`);
+      }
     }
 
     expect(syntaxIssues).toEqual([]);
   });
 
-  it('validates 1-to-1 bijection between Markdown <!-- screenshot --> specs and registered scenes', () => {
+  it('validates all declarative Markdown <!-- screenshot --> YAML specs and tutorial callouts', () => {
     const specs = parseAllMarkdownScreenshotSpecs(REPO_ROOT);
-    expect(specs.length).toBeGreaterThanOrEqual(10);
-    const specScenes = new Set(specs.map((s) => s.scene));
-    expect(Array.from(specScenes).sort()).toEqual(Array.from(ALL_REGISTERED_SCENE_IDS).sort());
+    expect(specs.length).toBeGreaterThanOrEqual(30);
+
+    for (const spec of specs) {
+      expect(fs.existsSync(spec.outputAbsPath), `Missing image for ${spec.id}`).toBe(true);
+      expect(spec.steps.length).toBeLessThanOrEqual(MAX_SCREENSHOT_STEPS);
+      if (spec.setup) {
+        expect(REGISTERED_SETUP_IDS.has(spec.setup), `Unknown setup "${spec.setup}"`).toBe(true);
+      }
+      if (spec.sourceMarkdownPath.includes(`${path.sep}tutorials${path.sep}`)) {
+        expect(
+          spec.annotations.length,
+          `Tutorial screenshot "${spec.id}" should include callout annotations`,
+        ).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('masks fenced code blocks and enforces strict YAML screenshot schema constraints', () => {
+    const fakeMd = path.join(REPO_ROOT, 'docs/tutorials/99-test.md');
+    const fencedAndValid = [
+      '```yaml',
+      '<!-- screenshot',
+      'invalid_key: true',
+      '-->',
+      '```',
+      '',
+      '<!-- screenshot',
+      'id: sample-shot',
+      'view: ledgers',
+      'account: A000001',
+      'regions: [topbar, ledger-grid]',
+      'padding:',
+      '  top: 8',
+      '  bottom: 16',
+      'steps:',
+      '  - click: new-transaction-btn',
+      '  - fill: entry-amount-input',
+      '    value: "42.50"',
+      'annotations:',
+      '  - badge: 1',
+      '    testid: entry-amount-input',
+      '    label: Enter amount',
+      '    placement: top',
+      '-->',
+      '',
+      '![Sample](./images/sample.png)',
+    ].join('\n');
+
+    const parsed = parseMarkdownScreenshotSpecsFromString(fencedAndValid, fakeMd, REPO_ROOT);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0].id).toBe('sample-shot');
+    expect(parsed[0].regions).toEqual(['topbar', 'ledger-grid']);
+    expect(parsed[0].steps).toHaveLength(2);
+    expect(parsed[0].annotations).toHaveLength(1);
+
+    expect(() =>
+      parseMarkdownScreenshotSpecsFromString(
+        '<!-- screenshot\nid: bad\nunknownKey: 1\n-->\n![x](./x.png)',
+        fakeMd,
+        REPO_ROOT,
+      ),
+    ).toThrow(/unknown key "unknownKey"/);
+
+    expect(() =>
+      parseMarkdownScreenshotSpecsFromString(
+        '<!-- screenshot\nid: bad-acct\naccount: Pacific Checking\n-->\n![x](./x.png)',
+        fakeMd,
+        REPO_ROOT,
+      ),
+    ).toThrow(/opaque account ID/);
+
+    const thirteenSteps = Array.from({ length: 13 }, () => '  - click: btn').join('\n');
+    expect(() =>
+      parseMarkdownScreenshotSpecsFromString(
+        `<!-- screenshot\nid: too-many\nsteps:\n${thirteenSteps}\n-->\n![x](./x.png)`,
+        fakeMd,
+        REPO_ROOT,
+      ),
+    ).toThrow(/exceeds limit/);
   });
 
   it('validates PWA manifest screenshots[] paths and PNG dimensions', () => {

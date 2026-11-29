@@ -3,8 +3,24 @@
 If you manage your finances primarily through recurring bills, paychecks, and loan payments rather than bank file downloads, TwinEntry's scheduler keeps upcoming cash flow front-and-center.
 
 <!-- screenshot
-scene: t04-schedules-and-loans
+id: t04-schedules-and-loans
+view: scheduled
 theme: light
+annotations:
+  - badge: 1
+    testid: sched-enter-SCH000001
+    nth: 0
+    label: Post fixed bill in 1 click
+    placement: top
+  - badge: 2
+    testid: sched-enter-SCH000002
+    nth: 0
+    label: Review variable bill amount
+    placement: left
+  - badge: 3
+    testid: amortization-loan-btn-A000009
+    label: Loan payoff & amortization
+    placement: top
 -->
 
 ![Scheduled Transactions & Amortized Loans](./images/t04-schedules-and-loans.png)
@@ -22,29 +38,103 @@ theme: light
 - **Calendar View & Inline Ledger Rows:** Toggle **`List | Calendar`** in **Scheduled** for a monthly grid with daily net cash impact and click-to-enter/skip actions. In any account's **Ledger**, overdue and due-today scheduled transactions appear automatically as muted italic rows at the bottom of the register with projected balances and inline **`Post`**, **`Adjust…`** / **`Review & Post…`**, and **`Skip`** buttons (or check **`Upcoming`** in the Ledger toolbar to also preview future occurrences for the next 30 days).
 
 <!-- screenshot
-scene: t04-schedule-editor
+id: t04-schedule-editor
+view: scheduled
 theme: light
+steps:
+  - click: edit-schedule-btn-SCH000001
+annotations:
+  - badge: 1
+    testid: se-fixed-checkbox
+    label: Fixed vs. variable prompt
+    placement: left
+  - badge: 2
+    testid: se-autoenter-checkbox
+    label: Safe overdue banner opt-in
+    placement: left
+  - badge: 3
+    testid: se-save-btn
+    label: Save recurring template
+    placement: left
+    tone: ok
 -->
 
 ![Full In-Place Schedule Editor Modal](./images/t04-schedule-editor.png)
 
 <!-- screenshot
-scene: t04-enter-schedule
+id: t04-enter-schedule
+view: scheduled
 theme: light
+steps:
+  - click: sched-enter-SCH000002
+    nth: 0
+  - fill: es-post-date-input
+    value: "2026-04-20"
+  - fill: es-split-amount-0
+    value: "168.50"
+annotations:
+  - badge: 1
+    testid: es-post-date-input
+    label: Adjusted payment date
+    placement: top
+  - badge: 2
+    testid: es-split-amount-0
+    label: Exact variable bill amount
+    placement: top
+  - badge: 3
+    testid: es-update-schedule-box
+    label: Optional template & date sync
+    placement: bottom
+    tone: warn
 -->
 
 ![Enter Variable Schedule Confirmation Dialog](./images/t04-enter-schedule.png)
 
 <!-- screenshot
-scene: t04-ledger-inline-schedule
+id: t04-ledger-inline-schedule
+view: ledgers
 theme: light
+annotations:
+  - badge: 1
+    testid: toggle-upcoming-schedules-checkbox
+    label: Preview next 30d schedules
+    placement: bottom
+  - badge: 2
+    testid: ledger-sched-row-SCH000001
+    label: Overdue row with projected balance
+    placement: bottom
+    tone: warn
+  - badge: 3
+    testid: ledger-inline-post-SCH000001
+    label: Post, Adjust, or Skip inline
+    placement: top
+    tone: ok
 -->
 
 ![Overdue Scheduled Transaction Inline in Account Ledger](./images/t04-ledger-inline-schedule.png)
 
 <!-- screenshot
-scene: t04-schedule-calendar
+id: t04-schedule-calendar
+view: scheduled
 theme: light
+steps:
+  - click: sched-view-calendar-btn
+  - click: cal-occ-SCH000001-2026-04-13
+annotations:
+  - badge: 1
+    testid: sched-view-calendar-btn
+    label: Switch List / Calendar
+    placement: bottom
+  - badge: 2
+    testid: cal-occ-SCH000001-2026-04-13
+    label: Click occurrence chip
+    placement: right
+    tone: warn
+  - badge: 3
+    testid: cal-selected-detail
+    label: Post, Adjust, or Skip occurrence
+    placement: top
+    tone: ok
 -->
 
 ![Monthly Scheduled Transactions Calendar View](./images/t04-schedule-calendar.png)
@@ -60,15 +150,54 @@ theme: light
 5. **Amortization & Extra-Principal Payoff Calculator:** Switch to the **Amortization & Payoff** tab to inspect the full exact-`Rational` payment schedule and simulate adding extra monthly principal to see total interest and payments saved.
 
 <!-- screenshot
-scene: t04-loan-details
+id: t04-loan-details
+view: scheduled
 theme: light
+steps:
+  - click: open-loan-wizard-btn
+annotations:
+  - badge: 1
+    testid: loan-rate-input
+    label: Annual rate & term
+    placement: bottom
+  - badge: 2
+    testid: loan-payment-input
+    label: Solved exact Rational P&I
+    placement: left
+    tone: ok
+  - badge: 3
+    testid: create-loan-submit-btn
+    label: Create loan & schedule
+    placement: left
+    tone: ok
 -->
 
 ![Unified Loan Dialog — Loan Details Tab](./images/t04-loan-details.png)
 
 <!-- screenshot
-scene: t04-loan-amortization
+id: t04-loan-amortization
+view: scheduled
 theme: light
+steps:
+  - click: open-loan-wizard-btn
+  - click: loan-tab-amortization
+  - fill: loan-whatif-extra-input
+    value: "250"
+annotations:
+  - badge: 1
+    testid: loan-tab-amortization
+    label: Amortization & Payoff tab
+    placement: right
+  - badge: 2
+    testid: loan-whatif-extra-input
+    label: Extra monthly principal
+    placement: top
+  - badge: 3
+    testid: loan-payoff-savings
+    subbox: [0.01, 0.08, 0.44, 0.84]
+    label: Interest & payments saved
+    placement: right
+    tone: ok
 -->
 
 ![Unified Loan Dialog — Amortization & Extra-Principal Payoff Tab](./images/t04-loan-amortization.png)
