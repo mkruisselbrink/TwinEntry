@@ -13,6 +13,7 @@ import {
   formatMoney,
   queryFilteredTransactions,
   sumRationals,
+  todayIsoDate,
   type FilteredTransactionHit,
   type IsoDate,
   type LedgerState,
@@ -132,7 +133,7 @@ export class TeFindTransactionsDialog extends LitElement {
   public ledgerState!: LedgerState;
 
   @property({ type: String })
-  public referenceDate: IsoDate = new Date().toISOString().slice(0, 10);
+  public referenceDate: IsoDate = todayIsoDate();
 
   @state()
   private filter: TransactionFilterSpec = {};

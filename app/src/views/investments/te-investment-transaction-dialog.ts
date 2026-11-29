@@ -22,7 +22,6 @@ import {
   parseAmountExpression,
   parseInvestmentTransaction,
   smallestFractionForCommodity,
-  type AccountHierarchyNode,
   type InvestmentTradeAction,
   type InvestmentTradeSpec,
   type IsoDate,
@@ -364,16 +363,6 @@ export class TeInvestmentTransactionDialog extends LitElement {
       includeRootNodes: false,
       includeClosed: false,
       filterAccount: (a) => a.type !== 'stock' && a.type !== 'investment',
-    });
-    const incomeCategoryNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.income],
-      includeRootNodes: false,
-      includeClosed: false,
-    });
-    const expenseCategoryNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.expense],
-      includeRootNodes: false,
-      includeClosed: false,
     });
 
     const isBuySell = this.tradeAction === 'buy' || this.tradeAction === 'sell';

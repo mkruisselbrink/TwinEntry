@@ -121,6 +121,7 @@ interface FinnhubQuotePayload {
 
 function unixSecondsToIsoDate(unixSec: number | undefined, fallback: IsoDate): IsoDate {
   if (typeof unixSec === 'number' && Number.isFinite(unixSec) && unixSec > 86_400) {
+    // eslint-disable-next-line twinentry/no-utc-iso-date-slice -- Finnhub quote timestamp is UTC epoch
     const iso = new Date(unixSec * 1000).toISOString().slice(0, 10);
     if (isValidIsoDate(iso)) return iso;
   }

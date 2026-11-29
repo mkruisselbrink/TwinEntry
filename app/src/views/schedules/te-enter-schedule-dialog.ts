@@ -16,7 +16,6 @@ import {
   advanceScheduleDate,
   buildLoanPaymentSplits,
   compareIsoDates,
-  computeNextScheduleDueDate,
   currencySpecForCommodity,
   formatAccountPath,
   formatDecimal,

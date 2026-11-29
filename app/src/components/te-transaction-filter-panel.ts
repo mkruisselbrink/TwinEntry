@@ -17,6 +17,7 @@ import {
   parseRational,
   startOfMonthIso,
   startOfYearIso,
+  todayIsoDate,
   type IsoDate,
   type LedgerState,
   type Rational,
@@ -61,7 +62,7 @@ export class TeTransactionFilterPanel extends LitElement {
   public filter: TransactionFilterSpec = {};
 
   @property({ type: String })
-  public referenceDate: IsoDate = new Date().toISOString().slice(0, 10);
+  public referenceDate: IsoDate = todayIsoDate();
 
   @state() private activeTab: FilterTab = 'text-date';
   @state() private accountQuery = '';

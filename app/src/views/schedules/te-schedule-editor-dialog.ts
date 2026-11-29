@@ -14,7 +14,6 @@ import {
   ZERO_RATIONAL,
   absRational,
   currencySpecForCommodity,
-  formatAccountPath,
   formatDecimal,
   formatMoney,
   isCategoryAccountType,
@@ -439,9 +438,6 @@ export class TeScheduleEditorDialog extends LitElement {
       mode: 'categories-and-transfers',
       excludeAccountId: this.primaryAccountId,
     });
-    const payees = Object.values(this.ledgerState.payees).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
 
     const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
     const ccy = primaryAcct?.currencyId ?? this.ledgerState.fileMeta.baseCurrencyId;

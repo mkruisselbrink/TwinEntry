@@ -15,7 +15,6 @@ import {
   absRational,
   addDaysIso,
   addRational,
-  buildAccountHierarchyRows,
   computeAccountBalances,
   currencySpecForCommodity,
   decimalsForSmallestFraction,
@@ -406,17 +405,6 @@ export class TeReconcileSetupDialog extends LitElement {
     const projectedDiff = parsedEnding
       ? subRational(quantizeRational(parsedEnding, sf), projectedCleared)
       : null;
-
-    const incomeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.income],
-      includeRootNodes: false,
-      includeClosed: false,
-    });
-    const expenseNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.expense],
-      includeRootNodes: false,
-      includeClosed: false,
-    });
 
     return html`
       <te-modal

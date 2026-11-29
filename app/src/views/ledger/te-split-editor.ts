@@ -10,7 +10,6 @@
 
 import {
   currencySpecForCommodity,
-  formatAccountPath,
   formatMoney,
   quantizeRational,
   type Account,

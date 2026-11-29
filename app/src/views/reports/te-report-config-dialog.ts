@@ -7,16 +7,17 @@
  * for editing or saving `<REPORTS>` entries (`upsert-report`).
  */
 
-import type {
-  IsoDate,
-  LedgerState,
-  ReportChartType,
-  ReportDetailLevel,
-  ReportInterval,
-  ReportKind,
-  SavedReportConfig,
-  TransactionFilterSpec,
-  TransactionReportGroupBy,
+import {
+  todayIsoDate,
+  type IsoDate,
+  type LedgerState,
+  type ReportChartType,
+  type ReportDetailLevel,
+  type ReportInterval,
+  type ReportKind,
+  type SavedReportConfig,
+  type TransactionFilterSpec,
+  type TransactionReportGroupBy,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
@@ -144,7 +145,7 @@ export class TeReportConfigDialog extends LitElement {
   public ledgerState!: LedgerState;
 
   @property({ type: String })
-  public referenceDate: IsoDate = new Date().toISOString().slice(0, 10);
+  public referenceDate: IsoDate = todayIsoDate();
 
   @property({ attribute: false })
   public initialDraft?: ReportConfigDraft;

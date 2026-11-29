@@ -10,11 +10,9 @@
  */
 
 import {
-  STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
   absRational,
   addDaysIso,
-  buildAccountHierarchyRows,
   buildTransactionFromDraft,
   decimalsForSmallestFraction,
   detectReconciledSplitImpact,
@@ -540,23 +538,6 @@ export class TeTransactionEntryForm extends LitElement {
     const ccy = this.account.currencyId;
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
     const dirLabels = directionLabelsForAccount(this.account);
-
-    const categoryTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.expense, STANDARD_ACCOUNT_IDS.income],
-      includeRootNodes: false,
-      includeClosed: false,
-      filterAccount: (a) => a.id !== this.account.id,
-    });
-    const transferTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [
-        STANDARD_ACCOUNT_IDS.asset,
-        STANDARD_ACCOUNT_IDS.liability,
-        STANDARD_ACCOUNT_IDS.equity,
-      ],
-      includeRootNodes: false,
-      includeClosed: false,
-      filterAccount: (a) => a.id !== this.account.id,
-    });
 
     const selectableAccounts = Object.values(this.ledgerState.accounts).filter(
       (a) => !isStandardRootAccountId(a.id) && a.id !== this.account.id && !a.closed,

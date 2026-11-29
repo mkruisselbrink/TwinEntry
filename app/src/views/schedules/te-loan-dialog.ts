@@ -49,7 +49,6 @@ import {
   LOAN_FREQUENCIES,
   addLoanRateHistoryEntry,
   computeRemainingLoanTermMonths,
-  formatLoanRatePercent,
   removeLoanRateHistoryEntry,
   resolveDefaultLoanInterestCategoryId,
   resolveDefaultLoanPaymentAccountId,
@@ -438,9 +437,6 @@ export class TeLoanDialog extends LitElement {
       .sort((a, b) => a.name.localeCompare(b.name));
     const paymentAccounts = allOpenAccounts.filter(
       (a) => !isCategoryAccountType(a.type) && a.type !== 'loan' && a.type !== 'asset-loan',
-    );
-    const interestCategories = allOpenAccounts.filter((a) =>
-      this.accountType === 'asset-loan' ? a.type === 'income' : a.type === 'expense',
     );
     const institutions = Object.values(this.ledgerState.institutions).sort((a, b) =>
       a.name.localeCompare(b.name),
