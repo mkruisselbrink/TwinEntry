@@ -306,7 +306,7 @@ export class TeConsistencyCheckDialog extends LitElement {
             }
             ${
               report.errorCount > 0
-                ? html`<span class="te-badge te-badge-err" data-testid="consistency-error-count">
+                ? html`<span class="te-badge te-badge-danger" data-testid="consistency-error-count">
                     ${report.errorCount} ${report.errorCount === 1 ? 'error' : 'errors'}
                   </span>`
                 : nothing
@@ -410,7 +410,7 @@ export class TeConsistencyCheckDialog extends LitElement {
                             <td style="white-space:nowrap">
                               <span
                                 class="te-badge ${
-                                  f.severity === 'error' ? 'te-badge-err' : 'te-badge-warn'
+                                  f.severity === 'error' ? 'te-badge-danger' : 'te-badge-warn'
                                 }"
                               >
                                 ${f.severity === 'error' ? 'Error' : 'Warning'}

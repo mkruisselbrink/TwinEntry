@@ -91,16 +91,6 @@ export function computeBookDurabilityStatus(
     };
   }
 
-  if (params.isDemoSession) {
-    return {
-      kind: 'demo-memory',
-      label: 'Demo',
-      tone: 'neutral',
-      tooltip: 'In-memory demo book — click Save / Export .kmy to save a local copy',
-      isUnsavedBadge: false,
-    };
-  }
-
   if (params.backendKind === 'local-file-handle') {
     return {
       kind: 'saved-to-disk',
@@ -128,6 +118,16 @@ export function computeBookDurabilityStatus(
       tone: 'ok',
       tooltip:
         'Matches imported/exported .kmy file; future edits stay in browser storage until exported',
+      isUnsavedBadge: false,
+    };
+  }
+
+  if (params.isDemoSession) {
+    return {
+      kind: 'demo-memory',
+      label: 'Demo',
+      tone: 'neutral',
+      tooltip: 'In-memory demo book — click Save / Export .kmy to save a local copy',
       isUnsavedBadge: false,
     };
   }

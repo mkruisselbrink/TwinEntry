@@ -586,8 +586,11 @@ export class LedgerSessionStore {
     this.emitMeta();
   }
 
-  public markSynced(revision: StorageRevision | null): void {
+  public markSynced(revision: StorageRevision | null, bookName?: string): void {
     const currentState = this.state;
+    if (bookName !== undefined) {
+      this.currentBookName = bookName;
+    }
     this.baseRevision = revision;
     this.syncEpoch += 1;
     this.syncedStateRef = currentState;

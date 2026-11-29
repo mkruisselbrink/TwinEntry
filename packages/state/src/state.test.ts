@@ -327,6 +327,53 @@ describe('@twinentry/state undo coalescing, IDB persistence & optimistic conflic
       isUnsavedBadge: false,
     });
 
+    // Saving or exporting inside a demo session transitions out of 'Demo' to 'Saved to disk' / 'Exported'
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: true,
+        backendKind: 'local-file-handle',
+        supportsDirectSave: true,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: true,
+        storagePersistence: 'unsupported',
+      }),
+    ).toMatchObject({
+      kind: 'saved-to-disk',
+      label: 'Saved to disk',
+      tone: 'ok',
+      isUnsavedBadge: false,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: true,
+        backendKind: 'manual-file',
+        supportsDirectSave: false,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: true,
+        storagePersistence: 'unsupported',
+      }),
+    ).toMatchObject({
+      kind: 'exported-manual',
+      label: 'Exported',
+      tone: 'ok',
+      isUnsavedBadge: false,
+    });
+
+    // markSynced(rev, bookName) renames book while keeping Undo stack intact
+    const session = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
+      bookName: 'My Finances.kmy',
+    });
+    session.dispatch({
+      type: 'upsert-payee',
+      payee: { name: 'Undoable Payee' },
+    });
+    expect(session.canUndo).toBe(true);
+    session.markSynced({ etag: 'saved-1' }, 'Renamed.kmy');
+    expect(session.bookName).toBe('Renamed.kmy');
+    expect(session.hasUnsavedFileChanges).toBe(false);
+    expect(session.canUndo).toBe(true);
+
     expect(
       computeBookDurabilityStatus({
         isDemoSession: false,

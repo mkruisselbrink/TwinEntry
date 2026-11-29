@@ -43,7 +43,15 @@ test.describe('Check Book Consistency & Storage Durability Badges', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('durability-badge')).toHaveText('Local only');
 
-    // Upgrade to a direct-save FileSystemFileHandle -> 'Saved to disk' ok badge
+    // Make an edit before saving to disk so we can verify Undo survives showSaveFilePicker upgrade
+    await page.getByTestId('nav-payees').click();
+    await driver.waitForUiSettled();
+    await page.getByLabel('New payee name').fill('Pre-Save Payee');
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('unsaved-badge')).toHaveText('Unexported');
+
+    // Upgrade to a direct-save FileSystemFileHandle -> 'Saved to disk' ok badge while keeping Undo!
     await page.evaluate(() => {
       let savedContent = '';
       let mtime = 1700000000000;
@@ -89,6 +97,7 @@ test.describe('Check Book Consistency & Storage Durability Badges', () => {
     await page.getByTestId('save-kmy-btn').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('durability-badge')).toHaveText('Saved to disk');
+    await expect(page.getByRole('button', { name: 'Undo' })).toBeEnabled();
   });
 
   test('verifies healthy Demo Book, repairs dangling/missing-price warnings with Undo, and jumps to unbalanced transactions', async ({
@@ -162,6 +171,7 @@ test.describe('Check Book Consistency & Storage Durability Badges', () => {
       buffer: Buffer.from(brokenBytes),
     });
     await driver.waitForUiSettled();
+    await expect(page.getByTestId('durability-badge')).toHaveText('Exported');
 
     // Open Check Book Consistency from topbar
     await page.getByTestId('check-consistency-btn').click();

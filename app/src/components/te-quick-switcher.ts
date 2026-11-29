@@ -17,12 +17,19 @@ export class TeQuickSwitcher extends LitElement {
   static styles = [
     teTokensCss,
     css`
-      .quick-list {
+      .quick-actions {
         display: flex;
         flex-direction: column;
         gap: 4px;
         margin-top: 10px;
-        max-height: 320px;
+      }
+
+      .quick-list {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-top: 6px;
+        max-height: 280px;
         overflow-y: auto;
       }
 
@@ -139,7 +146,7 @@ export class TeQuickSwitcher extends LitElement {
             this.activeIndex = 0;
           }}
         />
-        <div class="quick-list" role="listbox" aria-label="Matching accounts">
+        <div class="quick-actions" role="group" aria-label="Quick actions">
           <button
             type="button"
             class="quick-item"
@@ -164,6 +171,8 @@ export class TeQuickSwitcher extends LitElement {
             <strong>Check Book Consistency…</strong>
             <span class="te-badge">Audit</span>
           </button>
+        </div>
+        <div class="quick-list" role="listbox" aria-label="Matching accounts">
           ${matches.map(
             (a, idx) => html`
               <button

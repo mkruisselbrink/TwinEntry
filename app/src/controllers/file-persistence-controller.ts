@@ -421,11 +421,7 @@ export class FilePersistenceController {
           return;
         }
         this.storageBackend = nextBackend;
-        this.sessionStore.loadBook(
-          this.sessionStore.state,
-          pickedHandle.name,
-          saveOutcome.revision,
-        );
+        this.sessionStore.markSynced(saveOutcome.revision, pickedHandle.name);
         if (!this.isDemoSession) {
           await this.sessionStore.savePersistedFileHandle(pickedHandle).catch(() => {});
           this.dirtyForIdb = true;
