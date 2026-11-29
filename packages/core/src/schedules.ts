@@ -245,11 +245,7 @@ export function computeNextScheduleDueDate(
 export function isScheduleFinished(sch: ScheduledTransaction): boolean {
   if (sch.finished) return true;
   if (sch.occurrence === 'once' && Boolean(sch.lastPaymentDate)) return true;
-  if (
-    sch.endDate &&
-    ((sch.lastPaymentDate !== undefined && sch.lastPaymentDate >= sch.endDate) ||
-      sch.nextDueDate > sch.endDate)
-  ) {
+  if (sch.endDate && sch.nextDueDate > sch.endDate) {
     return true;
   }
   return false;

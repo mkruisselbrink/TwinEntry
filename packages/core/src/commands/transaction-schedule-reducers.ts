@@ -345,7 +345,22 @@ export function applyTransactionOrScheduleAtomicCommand(
       if (!state.schedules[command.scheduleId]) return state;
       const nextSchedules = { ...state.schedules };
       delete nextSchedules[command.scheduleId];
-      return { ...state, schedules: nextSchedules };
+      let accountsChanged = false;
+      const nextAccounts = { ...state.accounts };
+      for (const [acctId, acct] of Object.entries(state.accounts)) {
+        if (acct.loan?.scheduleId === command.scheduleId) {
+          accountsChanged = true;
+          nextAccounts[acctId] = {
+            ...acct,
+            loan: stripUndefinedProps({ ...acct.loan, scheduleId: undefined }),
+          };
+        }
+      }
+      return {
+        ...state,
+        schedules: nextSchedules,
+        accounts: accountsChanged ? nextAccounts : state.accounts,
+      };
     }
 
     case 'enter-schedule-occurrence': {

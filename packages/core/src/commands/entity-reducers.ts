@@ -168,13 +168,35 @@ export function applyEntityAtomicCommand(
       for (const [rId, rep] of Object.entries(state.reports)) {
         const hasAcct = rep.accountIds?.includes(accountId) ?? false;
         const hasCat = rep.categoryIds?.includes(accountId) ?? false;
-        if (hasAcct || hasCat) {
+        const hasFilterAcct = rep.filter?.accountIds?.includes(accountId) ?? false;
+        const hasFilterCat = rep.filter?.categoryIds?.includes(accountId) ?? false;
+        if (hasAcct || hasCat || hasFilterAcct || hasFilterCat) {
           reportsChanged = true;
+          const nextFilter =
+            rep.filter && (hasFilterAcct || hasFilterCat)
+              ? stripUndefinedProps({
+                  ...rep.filter,
+                  accountIds: rep.filter.accountIds?.filter((id) => id !== accountId),
+                  categoryIds: rep.filter.categoryIds?.filter((id) => id !== accountId),
+                })
+              : rep.filter;
           nextReports[rId] = stripUndefinedProps({
             ...rep,
             accountIds: rep.accountIds?.filter((id) => id !== accountId),
             categoryIds: rep.categoryIds?.filter((id) => id !== accountId),
+            filter: nextFilter,
           });
+        }
+      }
+
+      let budgetsChanged = false;
+      const nextBudgets = { ...state.budgets };
+      for (const [bId, bud] of Object.entries(state.budgets)) {
+        if (bud.allocations[accountId]) {
+          budgetsChanged = true;
+          const nextAllocations = { ...bud.allocations };
+          delete nextAllocations[accountId];
+          nextBudgets[bId] = { ...bud, allocations: nextAllocations };
         }
       }
 
@@ -183,6 +205,7 @@ export function applyEntityAtomicCommand(
         accounts: nextAccounts,
         payees: payeesChanged ? nextPayees : state.payees,
         reports: reportsChanged ? nextReports : state.reports,
+        budgets: budgetsChanged ? nextBudgets : state.budgets,
       };
     }
 
@@ -273,11 +296,27 @@ export function applyEntityAtomicCommand(
             : { ...sch, templateTransaction: updatedTmpl };
       }
 
+      let reportsChanged = false;
+      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
+      for (const [rId, rep] of Object.entries(state.reports)) {
+        if (rep.filter?.payeeIds?.includes(payeeId)) {
+          reportsChanged = true;
+          nextReports[rId] = {
+            ...rep,
+            filter: {
+              ...rep.filter,
+              payeeIds: rep.filter.payeeIds.filter((id) => id !== payeeId),
+            },
+          };
+        }
+      }
+
       return {
         ...state,
         payees: nextPayees,
         transactions: nextTransactions,
         schedules: nextSchedules,
+        reports: reportsChanged ? nextReports : state.reports,
       };
     }
 
@@ -317,11 +356,30 @@ export function applyEntityAtomicCommand(
             : { ...sch, templateTransaction: updatedTmpl };
       }
 
+      let reportsChanged = false;
+      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
+      for (const [rId, rep] of Object.entries(state.reports)) {
+        if (rep.filter?.payeeIds?.some((id) => sourceSet.has(id))) {
+          reportsChanged = true;
+          const remapped = Array.from(
+            new Set(rep.filter.payeeIds.map((id) => (sourceSet.has(id) ? targetPayeeId : id))),
+          );
+          nextReports[rId] = {
+            ...rep,
+            filter: {
+              ...rep.filter,
+              payeeIds: remapped,
+            },
+          };
+        }
+      }
+
       return {
         ...state,
         payees: nextPayees,
         transactions: nextTransactions,
         schedules: nextSchedules,
+        reports: reportsChanged ? nextReports : state.reports,
       };
     }
 
@@ -372,11 +430,27 @@ export function applyEntityAtomicCommand(
             : { ...sch, templateTransaction: updatedTmpl };
       }
 
+      let reportsChanged = false;
+      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
+      for (const [rId, rep] of Object.entries(state.reports)) {
+        if (rep.filter?.tagIds?.includes(tagId)) {
+          reportsChanged = true;
+          nextReports[rId] = {
+            ...rep,
+            filter: {
+              ...rep.filter,
+              tagIds: rep.filter.tagIds.filter((id) => id !== tagId),
+            },
+          };
+        }
+      }
+
       return {
         ...state,
         tags: nextTags,
         transactions: nextTransactions,
         schedules: nextSchedules,
+        reports: reportsChanged ? nextReports : state.reports,
       };
     }
 
@@ -501,7 +575,19 @@ export function applyEntityAtomicCommand(
       if (!state.budgets[command.budgetId]) return state;
       const nextBudgets = { ...state.budgets };
       delete nextBudgets[command.budgetId];
-      return { ...state, budgets: nextBudgets };
+      let reportsChanged = false;
+      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
+      for (const [rId, rep] of Object.entries(state.reports)) {
+        if (rep.budgetId === command.budgetId) {
+          reportsChanged = true;
+          nextReports[rId] = stripUndefinedProps({ ...rep, budgetId: undefined });
+        }
+      }
+      return {
+        ...state,
+        budgets: nextBudgets,
+        reports: reportsChanged ? nextReports : state.reports,
+      };
     }
 
     default:

@@ -9,7 +9,13 @@
  * reduction, and zero-basis `add-shares` flagging.
  */
 
-import { compareIsoDates, daysBetweenIso, todayIsoDate, type IsoDate } from './calendar.js';
+import {
+  addMonthsIso,
+  compareIsoDates,
+  daysBetweenIso,
+  todayIsoDate,
+  type IsoDate,
+} from './calendar.js';
 import type { Account, LedgerState } from './entities.js';
 import { getLedgerIndex } from './index-cache.js';
 import { classifyExistingInvestmentSplits } from './investments-parse.js';
@@ -101,8 +107,10 @@ interface MutableLot {
   isZeroBasis: boolean;
 }
 
-function holdingTermForDays(days: number): CapitalGainTerm {
-  return days > 365 ? 'long-term' : 'short-term';
+function holdingTermForDates(acquiredDate: IsoDate, soldDate: IsoDate): CapitalGainTerm {
+  // IRS long-term threshold: strictly more than 1 calendar year (handles leap years accurately)
+  const anniversary = addMonthsIso(acquiredDate, 12);
+  return compareIsoDates(soldDate, anniversary) > 0 ? 'long-term' : 'short-term';
 }
 
 function classifyHoldingStockAccounts(state: LedgerState, investmentAccountId?: string): Account[] {
@@ -143,9 +151,13 @@ export function computeInvestmentLots(
       if (compareIsoDates(tx.postDate, asOfDate) > 0) break;
 
       const roles = classifyExistingInvestmentSplits(state, tx);
+      const toTrading = (amt: Rational): Rational =>
+        tx.commodity === tradingCurrency
+          ? amt
+          : convertCommodityAmount(state, amt, tx.commodity, tradingCurrency, tx.postDate);
       const feeAbs =
         roles.feeSplit && roles.feeSplit.value.num !== 0n
-          ? absRational(roles.feeSplit.value)
+          ? toTrading(absRational(roles.feeSplit.value))
           : ZERO_RATIONAL;
       const action = stockSplit.action ?? '';
 
@@ -224,7 +236,7 @@ export function computeInvestmentLots(
                 costBasis: ZERO_RATIONAL,
                 gainLoss: lotExcess,
                 holdingDays: days,
-                term: holdingTermForDays(days),
+                term: holdingTermForDates(lot.acquiredDate, tx.postDate),
                 eventKind: 'return-of-capital-excess',
                 isZeroBasis: false,
               });
@@ -284,7 +296,7 @@ export function computeInvestmentLots(
       // 5. Buy / Reinvest Dividend (positive shares)
       if (!isNegativeRational(stockSplit.shares) && stockSplit.shares.num > 0n) {
         const qty = absRational(stockSplit.shares);
-        const grossCost = absRational(stockSplit.value);
+        const grossCost = toTrading(absRational(stockSplit.value));
         const totalCost = addRational(grossCost, feeAbs);
         lots.push({
           lotId: `${stockAcct.id}-L${lotSeq++}`,
@@ -299,9 +311,8 @@ export function computeInvestmentLots(
       // 6. Sell Shares (negative shares)
       if (isNegativeRational(stockSplit.shares)) {
         const sharesToSell = absRational(stockSplit.shares);
-        const grossProceeds = absRational(stockSplit.value);
-        const netProceedsRaw = subRational(grossProceeds, feeAbs);
-        const netProceeds = netProceedsRaw.num < 0n ? ZERO_RATIONAL : netProceedsRaw;
+        const grossProceeds = toTrading(absRational(stockSplit.value));
+        const netProceeds = subRational(grossProceeds, feeAbs);
 
         const inDateRange =
           (!options.startDate || compareIsoDates(tx.postDate, options.startDate) >= 0) &&
@@ -343,7 +354,7 @@ export function computeInvestmentLots(
               costBasis: appliedBasis,
               gainLoss,
               holdingDays: days,
-              term: holdingTermForDays(days),
+              term: holdingTermForDates(head.acquiredDate, tx.postDate),
               eventKind: 'sale',
               isZeroBasis: head.isZeroBasis,
             });
@@ -356,6 +367,33 @@ export function computeInvestmentLots(
             head.costBasis = subRational(head.costBasis, fifoBasis);
           }
           remainingToSell = subRational(remainingToSell, takeShares);
+        }
+
+        // Handle oversold / unmatched shares without prior buy lots as zero-basis realized gains
+        if (remainingToSell.num > 0n && inDateRange) {
+          const unmatchedProceeds = mulRational(
+            netProceeds,
+            divRational(remainingToSell, sharesToSell),
+          );
+          realizedGains.push({
+            transactionId: tx.id,
+            stockAccountId: stockAcct.id,
+            investmentAccountId,
+            securityId: stockAcct.currencyId,
+            symbol,
+            securityName,
+            tradingCurrency,
+            acquiredDate: tx.postDate,
+            soldDate: tx.postDate,
+            sharesSold: remainingToSell,
+            proceeds: unmatchedProceeds,
+            costBasis: ZERO_RATIONAL,
+            gainLoss: unmatchedProceeds,
+            holdingDays: 0,
+            term: 'short-term',
+            eventKind: 'sale',
+            isZeroBasis: true,
+          });
         }
 
         // For Average Cost, rebalance remaining open lots' basis to remainingShares * avgUnitCost
@@ -392,7 +430,7 @@ export function computeInvestmentLots(
         marketValue,
         unrealizedGain,
         holdingDays,
-        term: holdingTermForDays(holdingDays),
+        term: holdingTermForDates(lot.acquiredDate, asOfDate),
         isZeroBasis: lot.isZeroBasis,
         unpriced: marketPrice === null,
       });

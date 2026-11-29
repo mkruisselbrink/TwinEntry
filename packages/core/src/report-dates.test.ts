@@ -50,8 +50,12 @@ describe('report-dates', () => {
     });
     expect(resolveKmyDateLock('currentFiscalYear', REF, 7, BOUNDS)).toMatchObject({
       startDate: '2025-07-01',
-      endDate: '2026-04-15',
-      preset: 'year',
+      endDate: '2026-06-30',
+    });
+    // yeartomonth in month 1 of fiscal year must not return an inverted range (startDate > endDate)
+    expect(resolveKmyDateLock('yeartomonth', '2026-07-15', 7, BOUNDS)).toMatchObject({
+      startDate: '2026-07-01',
+      endDate: '2026-07-15',
     });
     expect(resolveKmyDateLock('alldates', REF, 1, BOUNDS)).toMatchObject({
       startDate: '2022-03-10',

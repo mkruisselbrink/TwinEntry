@@ -5,7 +5,12 @@
  * Payee last-transaction autofill lookup backed by `LedgerIndex`.
  */
 
-import type { LedgerState, Split, Transaction } from './entities.js';
+import {
+  isCategoryAccountType,
+  type LedgerState,
+  type Split,
+  type Transaction,
+} from './entities.js';
 import { getLedgerIndex } from './index-cache.js';
 import { ONE_RATIONAL, divRational, type Rational } from './rational.js';
 
@@ -53,7 +58,12 @@ export function findPayeeAutofillTemplate(
       const withPayee = tx.splits.find((s) => s.payeeId === payeeId);
       if (withPayee) {
         matchedTx = tx;
-        primarySplit = withPayee;
+        // Prefer a non-category (payment) split as primarySplit so sign & suggested category aren't inverted
+        primarySplit =
+          tx.splits.find((s) => {
+            const acct = state.accounts[s.accountId];
+            return Boolean(acct && !isCategoryAccountType(acct.type));
+          }) ?? withPayee;
         break;
       }
     }

@@ -61,7 +61,7 @@ export function getLedgerDateBounds(state: LedgerState, fallbackDate: IsoDate): 
   }
   const earliestDate = sortedTransactions[0].postDate;
   const lastTxDate = sortedTransactions[sortedTransactions.length - 1].postDate;
-  const latestDate = compareIsoDates(earliestDate, fallbackDate) <= 0 ? fallbackDate : lastTxDate;
+  const latestDate = compareIsoDates(lastTxDate, fallbackDate) >= 0 ? lastTxDate : fallbackDate;
   return { earliestDate, latestDate };
 }
 
@@ -270,9 +270,21 @@ function iterateFilteredCategorySplits(
     activeFilter.accountGroups.some((g) => g === 'income' || g === 'expense')
       ? activeFilter.accountGroups.filter((g) => g === 'income' || g === 'expense')
       : null;
+  const payeeFilter =
+    activeFilter?.payeeIds && activeFilter.payeeIds.length > 0
+      ? new Set(activeFilter.payeeIds)
+      : null;
+  const tagFilter =
+    activeFilter?.tagIds && activeFilter.tagIds.length > 0 ? new Set(activeFilter.tagIds) : null;
 
   for (const tx of slice) {
     if (activeFilter && !matchesTransactionFilter(state, tx, activeFilter)) continue;
+    const txHasSplitLevelPayees = Boolean(
+      payeeFilter && tx.splits.some((s) => s.payeeId && payeeFilter.has(s.payeeId)),
+    );
+    const txHasSplitLevelTags = Boolean(
+      tagFilter && tx.splits.some((s) => s.tagIds.some((t) => tagFilter.has(t))),
+    );
     for (const split of tx.splits) {
       const account = state.accounts[split.accountId];
       if (!account) continue;
@@ -280,6 +292,23 @@ function iterateFilteredCategorySplits(
       if (group !== 'income' && group !== 'expense') continue;
       if (catFilter && !catFilter.has(account.id)) continue;
       if (catGroups && !catGroups.includes(group)) continue;
+      // Avoid leaking non-matching sibling splits of a multi-split tx when split-level payee/tag is present
+      if (
+        payeeFilter &&
+        txHasSplitLevelPayees &&
+        split.payeeId &&
+        !payeeFilter.has(split.payeeId)
+      ) {
+        continue;
+      }
+      if (
+        tagFilter &&
+        txHasSplitLevelTags &&
+        split.tagIds.length > 0 &&
+        !split.tagIds.some((t) => tagFilter.has(t))
+      ) {
+        continue;
+      }
 
       const baseValue = convertCommodityAmount(
         state,
@@ -625,8 +654,12 @@ export function computeInvestmentHoldings(
     );
     const unpriced = shares.num !== 0n && (foundPrice === null || mvBaseResult.unpriced);
 
-    const unrealizedGainTrading = subRational(marketValueTrading, netInvestedTrading);
-    const totalReturnTrading = addRational(unrealizedGainTrading, dividendsTrading);
+    const unrealizedGainTrading =
+      shares.num === 0n ? ZERO_RATIONAL : subRational(marketValueTrading, netInvestedTrading);
+    const totalReturnTrading = addRational(
+      subRational(marketValueTrading, netInvestedTrading),
+      dividendsTrading,
+    );
     const unrealizedGainBase = convertCommodityAmount(
       state,
       unrealizedGainTrading,

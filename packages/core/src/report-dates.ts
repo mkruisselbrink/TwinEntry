@@ -167,11 +167,14 @@ export function resolveKmyDateLock(
       const start = startOfMonthIso(referenceDate);
       return customRange(start, endOfMonthIso(start));
     }
-    case 'yeartomonth':
+    case 'yeartomonth': {
+      const fyStart = fiscalYearStartForDate(referenceDate, fiscalStartMonth);
+      const prevMonthEnd = endOfMonthIso(addMonthsIso(startOfMonthIso(referenceDate), -1, 1));
       return customRange(
-        fiscalYearStartForDate(referenceDate, fiscalStartMonth),
-        endOfMonthIso(addMonthsIso(startOfMonthIso(referenceDate), -1, 1)),
+        fyStart,
+        compareIsoDates(prevMonthEnd, fyStart) < 0 ? referenceDate : prevMonthEnd,
       );
+    }
     case 'currentquarter':
       return resolveReportRangePreset('this-quarter', referenceDate, fiscalStartMonth, bounds);
     case 'lastquarter': {
@@ -202,8 +205,9 @@ export function resolveKmyDateLock(
         : null;
     }
     case 'currentfiscalyear': {
-      const fy = parseIsoDateParts(fiscalYearStartForDate(referenceDate, fiscalStartMonth))?.year;
-      return fy ? resolveFiscalOrCalendarYearRange(fy, fiscalStartMonth, referenceDate) : null;
+      const fyStart = fiscalYearStartForDate(referenceDate, fiscalStartMonth);
+      const fyEnd = endOfMonthIso(addMonthsIso(fyStart, 11, 1));
+      return customRange(fyStart, fyEnd);
     }
     case 'lastfiscalyear': {
       const fy = parseIsoDateParts(fiscalYearStartForDate(referenceDate, fiscalStartMonth))?.year;
