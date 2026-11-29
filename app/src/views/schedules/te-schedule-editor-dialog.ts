@@ -568,9 +568,8 @@ export class TeScheduleEditorDialog extends TeDialogBase {
 
           <div class="grid-3">
             <div class="field">
-              <label class="field-label" for="se-start">Start Date</label>
+              <span class="field-label">Start Date</span>
               <te-date-input
-                id="se-start"
                 ariaLabel="Start Date"
                 ?required=${true}
                 .value=${this.startDate}
@@ -581,9 +580,8 @@ export class TeScheduleEditorDialog extends TeDialogBase {
               ></te-date-input>
             </div>
             <div class="field">
-              <label class="field-label" for="se-next">Next Due Date</label>
+              <span class="field-label">Next Due Date</span>
               <te-date-input
-                id="se-next"
                 ariaLabel="Next Due Date"
                 ?required=${true}
                 .value=${this.nextDueDate}
@@ -594,9 +592,8 @@ export class TeScheduleEditorDialog extends TeDialogBase {
               ></te-date-input>
             </div>
             <div class="field">
-              <label class="field-label" for="se-end">End Date (Optional)</label>
+              <span class="field-label">End Date (Optional)</span>
               <te-date-input
-                id="se-end"
                 ariaLabel="End Date"
                 .value=${this.endDate}
                 .referenceDate=${this.defaultDate}

@@ -191,12 +191,27 @@ export class TeTagPicker extends LitElement {
 
   private blurTimerId: ReturnType<typeof setTimeout> | null = null;
 
+  private readonly handleViewportChange = (): void => {
+    if (this.open) this.positionAndShowPopover();
+  };
+
+  private attachViewportListeners(): void {
+    window.addEventListener('scroll', this.handleViewportChange, true);
+    window.addEventListener('resize', this.handleViewportChange);
+  }
+
+  private detachViewportListeners(): void {
+    window.removeEventListener('scroll', this.handleViewportChange, true);
+    window.removeEventListener('resize', this.handleViewportChange);
+  }
+
   public override disconnectedCallback(): void {
     super.disconnectedCallback();
     if (this.blurTimerId !== null) {
       clearTimeout(this.blurTimerId);
       this.blurTimerId = null;
     }
+    this.detachViewportListeners();
     this.hideMenuPopover();
     this.open = false;
   }
@@ -209,11 +224,13 @@ export class TeTagPicker extends LitElement {
     }
     this.open = true;
     this.activeIdx = 0;
+    this.attachViewportListeners();
     void this.updateComplete.then(() => this.positionAndShowPopover());
   }
 
   private closeDropdown(): void {
     this.open = false;
+    this.detachViewportListeners();
     this.hideMenuPopover();
   }
 
@@ -295,10 +312,20 @@ export class TeTagPicker extends LitElement {
     this.emitSelection(next, opt);
     this.query = '';
     this.activeIdx = 0;
+    if (this.open) {
+      void this.updateComplete?.then(() => {
+        if (this.open) this.positionAndShowPopover();
+      });
+    }
   }
 
   private removeTag(id: string): void {
     this.emitSelection(this.selectedIds.filter((x) => x !== id));
+    if (this.open) {
+      void this.updateComplete?.then(() => {
+        if (this.open) this.positionAndShowPopover();
+      });
+    }
   }
 
   protected render() {
@@ -344,6 +371,9 @@ export class TeTagPicker extends LitElement {
           .value=${this.query}
           ?disabled=${this.disabled}
           @focus=${() => this.openDropdown()}
+          @click=${() => {
+            if (!this.open) this.openDropdown();
+          }}
           @blur=${() => {
             this.blurTimerId = setTimeout(() => {
               this.blurTimerId = null;
@@ -355,6 +385,7 @@ export class TeTagPicker extends LitElement {
             this.openDropdown();
           }}
           @keydown=${(e: KeyboardEvent) => {
+            if (e.isComposing) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!this.open) this.openDropdown();

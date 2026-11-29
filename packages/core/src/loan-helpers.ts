@@ -95,10 +95,11 @@ export function computeRemainingLoanTermMonths(
 function resolveActiveRateDate(
   history: Readonly<Record<IsoDate, Rational>>,
   referenceDate?: IsoDate,
-): IsoDate {
+): IsoDate | undefined {
   const sorted = Object.keys(history).sort();
+  if (sorted.length === 0) return undefined;
   if (!referenceDate) return sorted[sorted.length - 1];
-  let active = sorted[0];
+  let active: IsoDate | undefined;
   for (const d of sorted) {
     if (d <= referenceDate) active = d;
     else break;
@@ -115,7 +116,7 @@ export function addLoanRateHistoryEntry(
   | {
       readonly ok: true;
       readonly nextHistory: Record<IsoDate, Rational>;
-      readonly latestRateDisplay: string;
+      readonly latestRateDisplay?: string;
     }
   | { readonly ok: false; readonly error: string } {
   const parsedRate = parseAmountExpression(newRateInput);
@@ -133,7 +134,7 @@ export function addLoanRateHistoryEntry(
   return {
     ok: true,
     nextHistory,
-    latestRateDisplay: formatLoanRatePercent(nextHistory[activeDate]),
+    latestRateDisplay: activeDate ? formatLoanRatePercent(nextHistory[activeDate]) : undefined,
   };
 }
 
@@ -141,7 +142,7 @@ export function removeLoanRateHistoryEntry(
   history: Readonly<Record<IsoDate, Rational>>,
   dateKey: IsoDate,
   referenceDate?: IsoDate,
-): { readonly nextHistory: Record<IsoDate, Rational>; readonly latestRateDisplay: string } | null {
+): { readonly nextHistory: Record<IsoDate, Rational>; readonly latestRateDisplay?: string } | null {
   const keys = Object.keys(history);
   if (keys.length <= 1) return null;
   const nextHistory: Record<IsoDate, Rational> = { ...history };
@@ -149,7 +150,7 @@ export function removeLoanRateHistoryEntry(
   const activeDate = resolveActiveRateDate(nextHistory, referenceDate);
   return {
     nextHistory,
-    latestRateDisplay: formatLoanRatePercent(nextHistory[activeDate]),
+    latestRateDisplay: activeDate ? formatLoanRatePercent(nextHistory[activeDate]) : undefined,
   };
 }
 
@@ -262,18 +263,8 @@ export function validateAndBuildLoanCommand(
     return { ok: false, error: 'Periodic P&I payment must be positive.' };
   }
   const nextHistory: Record<IsoDate, Rational> = { ...p.rateHistory };
-  const sortedDates = Object.keys(nextHistory).sort();
-  if (sortedDates.length === 0) {
-    nextHistory[p.openingDate || p.defaultDate] = rate;
-  } else {
-    const refDate = p.defaultDate || p.openingDate;
-    let activeDate = sortedDates[0];
-    for (const d of sortedDates) {
-      if (d <= refDate) activeDate = d;
-      else break;
-    }
-    nextHistory[activeDate] = rate;
-  }
+  const activeDate = resolveActiveRateDate(nextHistory, p.defaultDate || p.openingDate);
+  nextHistory[activeDate ?? (p.openingDate || p.defaultDate)] = rate;
 
   return {
     ok: true,

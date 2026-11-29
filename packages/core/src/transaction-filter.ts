@@ -459,6 +459,7 @@ export function computeItemizedTransactionReport(
                 );
                 out.push({
                   ...baseHit,
+                  currencyId: tx.commodity,
                   counterAccountId: cs.accountId,
                   counterLabel: formatAccountPath(state.accounts, cs.accountId),
                   memo: cs.memo || baseHit.memo,

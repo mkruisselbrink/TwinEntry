@@ -107,19 +107,6 @@ export const teReportsViewCss = [
       padding: 0 2px;
     }
 
-    .card {
-      background: var(--_te-bg-surface);
-      border: 1px solid var(--_te-border);
-      border-radius: var(--_te-radius-md);
-      overflow: hidden;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-
     th {
       padding: 7px 12px;
       text-align: left;

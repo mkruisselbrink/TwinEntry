@@ -254,29 +254,37 @@ export function computeStateDeltaCommand(
   const removedAccounts = Object.values(fromState.accounts).filter(
     (acct) => !isStandardRootAccountId(acct.id) && !toState.accounts[acct.id],
   );
-  // Delete deepest children first (true ancestor depth in fromState.accounts), and within
-  // the same depth delete referencing accounts (`investment`, `loan`, `asset-loan`) before
-  // linked brokerage/category accounts.
-  const accountTreeDepth = (id: string): number => {
-    let depth = 0;
-    let cur = fromState.accounts[id]?.parentId;
-    const seen = new Set<string>([id]);
-    while (cur && !seen.has(cur)) {
-      seen.add(cur);
-      depth++;
-      cur = fromState.accounts[cur]?.parentId;
+  // Delete dependents before targets via post-order DFS over { parentId, brokerageAccountId,
+  // loan.interestCategoryId } so children and referencing accounts (investment/loan) always
+  // delete before their parent, brokerage, or interest-category accounts regardless of depth.
+  const removedById = new Map(removedAccounts.map((a) => [a.id, a]));
+  const dependents = new Map<string, string[]>();
+  for (const acct of removedAccounts) {
+    const refs = [acct.parentId, acct.brokerageAccountId, acct.loan?.interestCategoryId];
+    for (const ref of refs) {
+      if (!ref || ref === acct.id || !removedById.has(ref)) continue;
+      let list = dependents.get(ref);
+      if (!list) {
+        list = [];
+        dependents.set(ref, list);
+      }
+      list.push(acct.id);
     }
-    return depth;
+  }
+  const visited = new Set<string>();
+  const orderedRemovals: typeof removedAccounts = [];
+  const visitRemoval = (id: string): void => {
+    if (visited.has(id)) return;
+    visited.add(id);
+    for (const depId of dependents.get(id) ?? []) {
+      visitRemoval(depId);
+    }
+    const acct = removedById.get(id);
+    if (acct) orderedRemovals.push(acct);
   };
-  const orderedRemovals = sortAccountsParentFirst(removedAccounts)
-    .reverse()
-    .sort((a, b) => {
-      const depthDiff = accountTreeDepth(b.id) - accountTreeDepth(a.id);
-      if (depthDiff !== 0) return depthDiff;
-      const aRef = a.type === 'investment' || a.type === 'loan' || a.type === 'asset-loan' ? 0 : 1;
-      const bRef = b.type === 'investment' || b.type === 'loan' || b.type === 'asset-loan' ? 0 : 1;
-      return aRef - bRef;
-    });
+  for (const acct of sortAccountsParentFirst(removedAccounts).reverse()) {
+    visitRemoval(acct.id);
+  }
   for (const acct of orderedRemovals) {
     actions.push({ type: 'delete-account', accountId: acct.id });
   }

@@ -7,7 +7,7 @@
  */
 
 import { addDaysIso, isValidIsoDate, todayIsoDate, type IsoDate } from '@twinentry/core';
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -66,19 +66,23 @@ export class TeDateInput extends LitElement {
     this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
   }
 
+  private clampMin(candidate: IsoDate): IsoDate {
+    return this.min && isValidIsoDate(this.min) && candidate < this.min ? this.min : candidate;
+  }
+
   private handleKeydown(ev: KeyboardEvent): void {
     if (this.disabled || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.key === '+' || ev.key === '=') {
       ev.preventDefault();
       const base = isValidIsoDate(this.value) ? this.value : this.referenceDate || todayIsoDate();
-      this.commit(addDaysIso(base, 1));
+      this.commit(this.clampMin(addDaysIso(base, 1)));
     } else if (ev.key === '-') {
       ev.preventDefault();
       const base = isValidIsoDate(this.value) ? this.value : this.referenceDate || todayIsoDate();
-      this.commit(addDaysIso(base, -1));
+      this.commit(this.clampMin(addDaysIso(base, -1)));
     } else if (ev.key === 't' || ev.key === 'T') {
       ev.preventDefault();
-      this.commit(this.referenceDate || todayIsoDate());
+      this.commit(this.clampMin(this.referenceDate || todayIsoDate()));
     }
   }
 
@@ -88,8 +92,8 @@ export class TeDateInput extends LitElement {
         type="date"
         class="te-input"
         aria-label=${this.ariaLabel}
-        min=${this.min || undefined}
-        data-testid=${this.testId || undefined}
+        min=${this.min || nothing}
+        data-testid=${this.testId || nothing}
         .value=${this.value}
         ?disabled=${this.disabled}
         ?required=${this.required}

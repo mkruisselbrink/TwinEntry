@@ -341,6 +341,8 @@ export class TeApp extends LitElement {
     ev: CustomEvent<{ accountId: string; statementDate: IsoDate }>,
   ): void => {
     ev.stopPropagation();
+    this.budgetReportTarget = undefined;
+    this.pendingReportFilter = undefined;
     this.reconciliationReportTarget = {
       accountId: ev.detail.accountId,
       statementDate: ev.detail.statementDate,
@@ -641,6 +643,8 @@ export class TeApp extends LitElement {
         this.navigateTo('ledgers', accountId, false);
       },
       onOpenBudgetVsActual: (budgetId) => {
+        this.reconciliationReportTarget = undefined;
+        this.pendingReportFilter = undefined;
         this.budgetReportTarget = {
           budgetId,
           seq: ++this.budgetReportSeq,
@@ -812,6 +816,8 @@ export class TeApp extends LitElement {
           this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
         }}
         @save-filter-as-report=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) => {
+          this.reconciliationReportTarget = undefined;
+          this.budgetReportTarget = undefined;
           this.pendingReportFilter = {
             filter: e.detail.filter,
             seq: ++this.reportFilterSeq,

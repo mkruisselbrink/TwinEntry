@@ -328,7 +328,7 @@ export class TeLoanDialog extends LitElement {
     this.formError = '';
     this.rateHistory = res.nextHistory;
     this.interestRateType = 'variable';
-    this.rateInput = res.latestRateDisplay;
+    if (res.latestRateDisplay !== undefined) this.rateInput = res.latestRateDisplay;
     this.newRateInput = '';
     this.manualPaymentOverride = false;
     this.recomputePeriodicPayment(true);
@@ -338,7 +338,7 @@ export class TeLoanDialog extends LitElement {
     const res = removeLoanRateHistoryEntry(this.rateHistory, dateKey, this.defaultDate);
     if (!res) return;
     this.rateHistory = res.nextHistory;
-    this.rateInput = res.latestRateDisplay;
+    if (res.latestRateDisplay !== undefined) this.rateInput = res.latestRateDisplay;
     this.recomputePeriodicPayment(true);
   }
 

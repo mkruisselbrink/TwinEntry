@@ -304,14 +304,16 @@ export class TeReportsView extends LitElement {
     const saved = forceNew ? undefined : this.activeSavedReport;
     const presetToDateLock: Partial<Record<ReportRangePresetId, string>> = {
       ytd: 'yeartodate',
-      'this-month': 'currentmonth',
+      'this-month': 'monthtodate',
       'this-quarter': 'currentquarter',
       'last-12m': 'last12months',
       'all-time': 'alldates',
     };
     const resolvedDateLock =
       saved?.dateLock ??
-      (this.activePreset !== 'custom' ? presetToDateLock[this.activePreset] : undefined);
+      (this.activePreset !== 'custom'
+        ? presetToDateLock[this.activePreset]
+        : this.activeSavedReport?.dateLock);
     const hasDynamicDateLock = Boolean(resolvedDateLock && resolvedDateLock !== 'userdefined');
     const initialFilter: TransactionFilterSpec =
       overrides?.filter ??

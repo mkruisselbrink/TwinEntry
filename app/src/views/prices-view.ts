@@ -65,13 +65,6 @@ export class TePricesView extends LitElement {
         font-weight: 700;
       }
 
-      .card {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        overflow: hidden;
-      }
-
       .form-bar {
         display: flex;
         flex-wrap: wrap;
@@ -89,33 +82,6 @@ export class TePricesView extends LitElement {
         font-size: 11px;
         font-weight: 600;
         color: var(--_te-text-muted);
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 12px;
-      }
-
-      th {
-        padding: 7px 12px;
-        text-align: left;
-        color: var(--_te-text-muted);
-        border-bottom: 1px solid var(--_te-border-strong);
-        background: var(--_te-bg-subtle);
-      }
-
-      th.te-num {
-        text-align: right;
-      }
-
-      td {
-        padding: 7px 12px;
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      tr:last-child td {
-        border-bottom: none;
       }
     `,
   ];

@@ -148,7 +148,7 @@ export default tseslint.config(
       'docs/scripts/**/*.ts',
       'tools/**/*.ts',
       'scripts/**/*.{js,mjs}',
-      '*.config.{ts,js}',
+      '**/*.config.{ts,js}',
     ],
     rules: {
       'twinentry/spdx-header': 'error',
@@ -169,8 +169,9 @@ export default tseslint.config(
               message: '@twinentry/core must have zero @twinentry/* dependencies.',
             },
             {
-              group: ['**/app/**', '**/docs/**', '**/tools/**'],
-              message: 'Workspace packages must never import upward from app/, docs/, or tools/.',
+              group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+              message:
+                'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
             },
           ],
         },
@@ -190,8 +191,9 @@ export default tseslint.config(
               message: '@twinentry/kmy may only depend on @twinentry/core.',
             },
             {
-              group: ['**/app/**', '**/docs/**', '**/tools/**'],
-              message: 'Workspace packages must never import upward from app/, docs/, or tools/.',
+              group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+              message:
+                'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
             },
           ],
         },
@@ -211,8 +213,9 @@ export default tseslint.config(
               message: '@twinentry/state may only depend on @twinentry/core.',
             },
             {
-              group: ['**/app/**', '**/docs/**', '**/tools/**'],
-              message: 'Workspace packages must never import upward from app/, docs/, or tools/.',
+              group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+              message:
+                'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
             },
           ],
         },
@@ -232,8 +235,9 @@ export default tseslint.config(
               message: '@twinentry/pwa must have zero @twinentry/* dependencies.',
             },
             {
-              group: ['**/app/**', '**/docs/**', '**/tools/**'],
-              message: 'Workspace packages must never import upward from app/, docs/, or tools/.',
+              group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+              message:
+                'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
             },
           ],
         },
@@ -252,8 +256,9 @@ export default tseslint.config(
               message: '@twinentry/ui may only depend on lit and @twinentry/core.',
             },
             {
-              group: ['**/app/**', '**/docs/**', '**/tools/**'],
-              message: 'Workspace packages must never import upward from app/, docs/, or tools/.',
+              group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+              message:
+                'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
             },
           ],
         },
@@ -273,8 +278,9 @@ export default tseslint.config(
                 '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
             },
             {
-              group: ['**/app/**', '**/docs/**', '**/tools/**'],
-              message: 'Workspace packages must never import upward from app/, docs/, or tools/.',
+              group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+              message:
+                'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
             },
           ],
         },

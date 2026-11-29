@@ -68,9 +68,6 @@ export const teEntitiesSharedCss = [
     }
 
     .card {
-      background: var(--_te-bg-surface);
-      border: 1px solid var(--_te-border);
-      border-radius: var(--_te-radius-md);
       overflow-x: auto;
       overflow-y: hidden;
     }
@@ -85,31 +82,8 @@ export const teEntitiesSharedCss = [
       border-bottom: 1px solid var(--_te-border);
     }
 
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-    }
-
     th {
       padding: 8px 12px;
-      text-align: left;
-      color: var(--_te-text-muted);
-      border-bottom: 1px solid var(--_te-border-strong);
-      background: var(--_te-bg-subtle);
-    }
-
-    th.te-num {
-      text-align: right;
-    }
-
-    td {
-      padding: 7px 12px;
-      border-bottom: 1px solid var(--_te-border);
-    }
-
-    tr:last-child td {
-      border-bottom: none;
     }
 
     tr.selectable-row {

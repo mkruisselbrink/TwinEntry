@@ -335,11 +335,10 @@ export function renderLoanDetailsForm(p: LoanDetailsFormParams): TemplateResult 
           ></te-account-picker>
         </div>
         <div class="field">
-          <label class="field-label" for="loan-next-due">
+          <span class="field-label">
             ${p.mode === 'create' ? 'First Due Date' : 'Next Due Date'}
-          </label>
+          </span>
           <te-date-input
-            id="loan-next-due"
             ariaLabel=${p.mode === 'create' ? 'First Due Date' : 'Next Due Date'}
             .value=${p.firstDueDate}
             @date-change=${(e: CustomEvent<{ date: string }>) =>
@@ -353,9 +352,8 @@ export function renderLoanDetailsForm(p: LoanDetailsFormParams): TemplateResult 
           ? html`
               <div class="grid-2">
                 <div class="field">
-                  <label class="field-label" for="loan-open-date">Opening Date</label>
+                  <span class="field-label">Opening Date</span>
                   <te-date-input
-                    id="loan-open-date"
                     ariaLabel="Opening Date"
                     .value=${p.openingDate}
                     @date-change=${(e: CustomEvent<{ date: string }>) =>

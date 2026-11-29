@@ -492,14 +492,13 @@ export class TeEnterScheduleDialog extends TeDialogBase {
         <form id="enter-schedule-form" class="dlg-form" @submit=${this.handleSubmit}>
           <div class=${sch.type === 'loan-payment' ? 'grid-2' : 'grid-3'}>
             <div class="field">
-              <label class="field-label" for="es-post-date">Post Date</label>
+              <span class="field-label">Post Date</span>
               <te-date-input
-                id="es-post-date"
                 testId="es-post-date-input"
                 ariaLabel="Post Date"
                 ?required=${true}
                 .value=${this.postDate}
-                .referenceDate=${this.postDate}
+                .referenceDate=${this.initialAdjustedDueDate}
                 @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
                   this.postDate = e.detail.date;
                 }}

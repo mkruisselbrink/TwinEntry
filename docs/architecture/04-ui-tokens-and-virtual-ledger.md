@@ -16,7 +16,7 @@
 ## 2. Virtualized 50k-Row Register (`<te-virtual-ledger>`)
 
 - Uses fixed `31 px` row geometry with top/bottom spacer rows (`overscan = 18`) and `ResizeObserver` viewport tracking inside a keyboard-focusable `role="region"` scroll container (`tabindex="0"`) with sticky `<th scope="col">` column headers (`position: sticky; inset-block-start: 0`).
-- Keys row selection on composite `${transactionId}:${splitId}` so same-account transfers remain individually selectable, scrolls keyboard-navigated rows into view (`ArrowUp` / `ArrowDown`), cycles non-frozen reconcile states (`·` → `C` → `R`) via `Space` / `C`, renders locked KMyMoney `'frozen'` (`F`) splits distinctly, and adapts via `@container` width queries in **2-Pane Split View**.
+- Keys row selection on composite `${transactionId}:${splitId}` so same-account transfers remain individually selectable, scrolls keyboard-navigated rows into view (`ArrowUp` / `ArrowDown`), toggles non-reconciled splits between `·` ↔ `C` via `Space` / `C`, renders locked KMyMoney `'frozen'` (`F`) splits distinctly, and adapts via `@container` width queries in **2-Pane Split View**.
 
 ---
 

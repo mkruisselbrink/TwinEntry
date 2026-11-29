@@ -104,45 +104,8 @@ export class TeInvestmentsView extends LitElement {
         font-variant-numeric: tabular-nums;
       }
 
-      .card {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        overflow: hidden;
-      }
-
-      .card-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 14px;
-        background: var(--_te-bg-subtle);
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      .card-title {
-        margin: 0;
-        font-size: 13px;
-        font-weight: 700;
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 12px;
-      }
-
       th {
-        padding: 7px 12px;
-        text-align: left;
-        font-weight: 600;
-        color: var(--_te-text-muted);
-        border-bottom: 1px solid var(--_te-border-strong);
         background: var(--_te-bg-surface);
-      }
-
-      th.te-num {
-        text-align: right;
       }
 
       td {

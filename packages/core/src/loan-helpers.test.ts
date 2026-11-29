@@ -215,5 +215,44 @@ describe('loan-helpers', () => {
         '2028-01-01': rational(675, 100),
       });
     }
+
+    // Starting from empty rateHistory in create mode and adding a future ARM step preserves opening rate
+    const addedFuture = addLoanRateHistoryEntry({}, '2026-07-01', '5.25', '2026-04-15');
+    expect(addedFuture.ok).toBe(true);
+    if (addedFuture.ok) {
+      expect(addedFuture.latestRateDisplay).toBeUndefined();
+      const createFromEmpty = validateAndBuildLoanCommand({
+        mode: 'create',
+        editingAccountId: '',
+        accountType: 'loan',
+        loanName: 'New Future ARM',
+        institutionId: '',
+        borrower: '',
+        openingDate: '2026-01-01',
+        firstDueDate: '2026-02-01',
+        defaultDate: '2026-04-15',
+        principalInput: '300000',
+        rateInput: '6.00',
+        interestRateType: 'variable',
+        rateHistory: addedFuture.nextHistory,
+        termMonthsInput: '360',
+        finalPaymentInput: '',
+        periodicPaymentInput: '',
+        manualPaymentOverride: false,
+        frequency: 'monthly',
+        interestCalculation: 'payment-received',
+        paymentAccountId: 'A000001',
+        interestCategoryId: 'A000002',
+        disbursementAccountId: '',
+        additionalSplits: [],
+      });
+      expect(createFromEmpty.ok).toBe(true);
+      if (createFromEmpty.ok && createFromEmpty.command.type === 'create-amortized-loan') {
+        expect(createFromEmpty.command.spec.interestRateHistory).toEqual({
+          '2026-01-01': rational(6, 1),
+          '2026-07-01': rational(525, 100),
+        });
+      }
+    }
   });
 });

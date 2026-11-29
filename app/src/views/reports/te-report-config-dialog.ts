@@ -71,9 +71,9 @@ export class TeReportConfigDialog extends LitElement {
       }
 
       .section-tab.active {
-        background: var(--_te-accent);
-        border-color: var(--_te-accent);
-        color: #fff;
+        background: var(--_te-accent-strong);
+        border-color: var(--_te-accent-strong);
+        color: var(--_te-accent-fg);
       }
 
       .grid-2 {
@@ -306,7 +306,11 @@ export class TeReportConfigDialog extends LitElement {
                           (this.draft.chartType === 'pie' || this.draft.chartType === 'ring')
                             ? 'bar'
                             : this.draft.chartType;
-                        this.patchDraft({ kind: nextKind, chartType: nextChart });
+                        this.patchDraft({
+                          kind: nextKind,
+                          chartType: nextChart,
+                          ...(nextKind !== this.draft.kind ? { group: undefined } : {}),
+                        });
                       }}
                     >
                       <option value="transactions">Itemized Transactions</option>
