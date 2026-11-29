@@ -40,7 +40,7 @@ import {
   type ScheduleFrequency,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, buildPayeePickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
@@ -581,20 +581,15 @@ export class TeLoanDialog extends LitElement {
                         <span class="field-label">
                           ${this.accountType === 'asset-loan' ? 'Borrower' : 'Lender / Payee'}
                         </span>
-                        <te-payee-picker
+                        <te-payee-input
                           ariaLabel=${this.accountType === 'asset-loan' ? 'Borrower' : 'Lender or payee'}
                           placeholder="Optional"
-                          .allowNew=${true}
-                          .options=${Object.values(this.ledgerState.payees).map((p) => ({
-                            id: p.id,
-                            label: p.name,
-                            searchText: p.name.toLowerCase(),
-                          }))}
+                          .options=${buildPayeePickerOptions(this.ledgerState)}
                           .value=${this.borrower}
                           @payee-input=${(e: CustomEvent<{ name: string }>) => {
                             this.borrower = e.detail.name;
                           }}
-                        ></te-payee-picker>
+                        ></te-payee-input>
                       </div>
                     </div>
 

@@ -266,7 +266,6 @@ export class TePayeesView extends LitElement {
                             excludePayeeId: activePayee.id,
                           })}
                           .value=${this.mergeTargetPayeeId}
-                          .allowNew=${false}
                           ariaLabel="Merge target payee"
                           inputTestId="payee-merge-target-picker"
                           placeholder="Select target payee…"

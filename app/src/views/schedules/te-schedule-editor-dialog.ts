@@ -613,7 +613,6 @@ export class TeScheduleEditorDialog extends TeDialogBase {
               <te-payee-picker
                 .options=${buildPayeePickerOptions(this.ledgerState, { allowEmpty: true })}
                 .value=${this.payeeId}
-                .allowNew=${false}
                 placeholder="Search payee…"
                 ariaLabel="Payee"
                 @payee-pick=${(e: CustomEvent<{ payeeId: string }>) => {

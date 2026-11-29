@@ -39,7 +39,7 @@ import {
   buildPayeePickerOptions,
   buildTagPickerOptions,
   teTokensCss,
-  type TePayeePicker,
+  type TePayeeInput,
 } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -182,7 +182,7 @@ export class TeTransactionEntryForm extends LitElement {
   private focusPrimaryField(): void {
     queueMicrotask(() => {
       void this.updateComplete.then(() => {
-        this.renderRoot.querySelector<TePayeePicker>('te-payee-picker')?.focusInput();
+        this.renderRoot.querySelector<TePayeeInput>('te-payee-input')?.focusInput();
       });
     });
   }
@@ -604,10 +604,9 @@ export class TeTransactionEntryForm extends LitElement {
                     : nothing
                 }
               </span>
-              <te-payee-picker
+              <te-payee-input
                 .options=${buildPayeePickerOptions(this.ledgerState)}
                 .value=${this.entryPayeeName}
-                .allowNew=${true}
                 placeholder="Merchant, employer, or counterparty…"
                 ariaLabel="Payee"
                 inputTestId="entry-payee-input"
@@ -623,7 +622,7 @@ export class TeTransactionEntryForm extends LitElement {
                   }>,
                 ) =>
                   this.applyPayeeAutofill(e.detail.name, e.detail.payeeId, e.detail.relatedTarget)}
-              ></te-payee-picker>
+              ></te-payee-input>
             </div>
           </div>
 
