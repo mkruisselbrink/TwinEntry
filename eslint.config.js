@@ -7,6 +7,34 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 /**
+ * Shrink-only ceiling for pre-existing source modules above the 500-line cap (excluding blank
+ * lines and comments). New files must stay <= 500 lines; when modifying a ratcheted file for a
+ * new feature, extract a `.css.ts` or sub-domain module rather than raising its ceiling.
+ */
+const LEGACY_LARGE_MODULE_RATCHET = [
+  ['app/src/te-app.ts', 845],
+  ['app/src/views/reports-view.ts', 750],
+  ['app/src/views/schedules/te-schedule-editor-dialog.ts', 650],
+  ['app/src/views/schedules/te-enter-schedule-dialog.ts', 645],
+  ['packages/core/src/reports.ts', 645],
+  ['app/src/views/ledger-pane.ts', 645],
+  ['app/src/views/ledger/te-transaction-entry-form.ts', 635],
+  ['packages/state/src/ledger-session-store.ts', 615],
+  ['packages/core/src/transaction-filter.ts', 590],
+  ['app/src/views/budgets-view.ts', 570],
+  ['app/src/views/schedules/te-loan-dialog.ts', 560],
+  ['app/src/views/entities/te-account-dialog.ts', 550],
+  ['packages/core/src/commands/entity-reducers.ts', 545],
+  ['app/src/views/investments-view.ts', 545],
+  ['app/src/views/ledger/te-reconcile-setup-dialog.ts', 530],
+  ['app/src/views/home-view.ts', 520],
+  ['app/src/views/reports/te-report-config-dialog.ts', 515],
+  ['app/src/views/reports/te-reconciliation-report.ts', 515],
+  ['packages/core/src/budgets.ts', 515],
+  ['app/src/views/budgets/te-budget-allocation-editor.ts', 510],
+];
+
+/**
  * Custom lightweight plugin enforcing TwinEntry's AGENTS.md invariants:
  * - Compact GPL-3.0-or-later SPDX header on every source file
  * - Zero `:host-context()` in Shadow DOM styles
@@ -154,6 +182,21 @@ export default tseslint.config(
       'twinentry/spdx-header': 'error',
     },
   },
+
+  // Module size cap (AGENTS.md): <= 500 non-blank, non-comment lines on source modules
+  {
+    files: ['packages/*/src/**/*.{ts,js}', 'app/src/**/*.{ts,js}'],
+    ignores: ['**/*.test.ts', '**/*.d.ts', 'packages/kmy/src/fixtures/**'],
+    rules: {
+      'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
+    },
+  },
+  ...LEGACY_LARGE_MODULE_RATCHET.map(([file, max]) => ({
+    files: [file],
+    rules: {
+      'max-lines': ['error', { max, skipBlankLines: true, skipComments: true }],
+    },
+  })),
 
   // Strict Package Dependency DAG (AGENTS.md)
   {
