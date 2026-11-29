@@ -195,9 +195,13 @@ export function syncLoanIntoKvp(
   kvp['fixed-interest'] = loan.interestRateType === 'variable' ? 'no' : 'yes';
   if (loan.termMonths !== undefined) {
     kvp['term'] = String(loan.termMonths);
+  } else {
+    delete kvp['term'];
   }
   if (loan.compoundingFrequency !== undefined) {
     kvp['compounding'] = String(loan.compoundingFrequency);
+  } else {
+    delete kvp['compounding'];
   }
   if (loan.finalPayment && loan.finalPayment.num > 0n) {
     kvp['final-payment'] = formatPreservingRational(
@@ -206,19 +210,32 @@ export function syncLoanIntoKvp(
       'final-payment',
     );
   } else {
-    delete kvp['final-payment'];
+    // Preserve untouched KMyMoney Loan Wizard `final-payment="0/1"` sentinel when already zero
+    const existingFp = kvp['final-payment'];
+    const parsedFp = existingFp ? tryParseRational(existingFp) : null;
+    if (!parsedFp || parsedFp.num !== 0n) {
+      delete kvp['final-payment'];
+    }
   }
   if (loan.interestCalculation) {
     kvp['interest-calculation'] = loan.interestCalculation === 'payment-due' ? '1' : '0';
+  } else {
+    delete kvp['interest-calculation'];
   }
   if (loan.interestCategoryId) {
     kvp['interest-account'] = loan.interestCategoryId;
+  } else {
+    delete kvp['interest-account'];
   }
   if (loan.scheduleId) {
     kvp['schedule'] = loan.scheduleId;
+  } else {
+    delete kvp['schedule'];
   }
   if (loan.borrower) {
     kvp['payee'] = loan.borrower;
+  } else {
+    delete kvp['payee'];
   }
 
   const history = loan.interestRateHistory;

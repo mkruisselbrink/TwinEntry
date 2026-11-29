@@ -410,6 +410,23 @@ export function applyEntityAtomicCommand(
       };
     }
 
+    case 'delete-security': {
+      if (!state.securities[command.securityId]) return state;
+      const inUse = Object.values(state.accounts).some((a) => a.currencyId === command.securityId);
+      if (inUse) {
+        throw new Error('Cannot delete a security referenced by an existing account.');
+      }
+      const nextSecurities = { ...state.securities };
+      delete nextSecurities[command.securityId];
+      return {
+        ...state,
+        securities: nextSecurities,
+        prices: state.prices.filter(
+          (p) => p.fromId !== command.securityId && p.toId !== command.securityId,
+        ),
+      };
+    }
+
     case 'upsert-price': {
       const p = command.price;
       const filtered = state.prices.filter(

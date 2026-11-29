@@ -173,8 +173,8 @@ function serializeReportFilterChildren(
   if (!filter) return [];
   const children: RawXmlElement[] = [];
 
-  if (filter.text) {
-    const attrs: [string, string][] = [['pattern', filter.text]];
+  if (filter.text || filter.textInvert) {
+    const attrs: [string, string][] = [['pattern', filter.text ?? '']];
     if (filter.textCaseSensitive !== undefined) {
       attrs.push(['casesensitive', filter.textCaseSensitive ? '1' : '0']);
     }

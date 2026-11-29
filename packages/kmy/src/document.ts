@@ -183,6 +183,12 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
   if (fileInfoEl) fileExtraNodes.push(fileInfoEl);
   if (userEl) fileExtraNodes.push(userEl);
 
+  const anyStandardHasCount = Array.from(standardEls.values()).some(
+    (el) => getAttr(el, 'count') !== undefined,
+  );
+  const omitSectionCountAttrs =
+    dialect === 'kmy-5.2-lower' && standardEls.size > 0 && !anyStandardHasCount;
+
   const codecHints: FileCodecHints = {
     xmlDeclaration: doc.xmlDeclaration,
     hasDoctype: doc.doctype !== undefined,
@@ -190,6 +196,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
     topLevelOrder,
     presentStandardSections,
     creationDateMissing: creationEl ? !parsedCreated : true,
+    ...(omitSectionCountAttrs ? { omitSectionCountAttrs: true } : {}),
   };
 
   return {
@@ -453,12 +460,18 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
   const emittedStandard = new Set<string>();
   const emittedPassthroughIdx = new Set<number>();
 
+  const maybeStripCount = (el: RawXmlElement): RawXmlElement => {
+    if (!hints?.omitSectionCountAttrs) return el;
+    const filtered = el.attrs.filter(([k]) => k.toLowerCase() !== 'count');
+    return filtered.length === el.attrs.length ? el : { ...el, attrs: filtered };
+  };
+
   if (hints?.topLevelOrder && hints.topLevelOrder.length > 0) {
     for (const slot of hints.topLevelOrder) {
       if (slot.kind === 'standard') {
         const node = standardSections.get(slot.section);
         if (node && !emittedStandard.has(slot.section)) {
-          rootChildren.push(node);
+          rootChildren.push(maybeStripCount(node));
           emittedStandard.add(slot.section);
         }
       } else {
@@ -473,7 +486,7 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
     for (const sec of DEFAULT_SECTION_ORDER) {
       const node = standardSections.get(sec);
       if (node) {
-        rootChildren.push(node);
+        rootChildren.push(maybeStripCount(node));
         emittedStandard.add(sec);
       }
     }

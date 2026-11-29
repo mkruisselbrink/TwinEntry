@@ -254,8 +254,25 @@ export function computeStateDeltaCommand(
   const removedAccounts = Object.values(fromState.accounts).filter(
     (acct) => !isStandardRootAccountId(acct.id) && !toState.accounts[acct.id],
   );
-  for (const acct of sortAccountsParentFirst(removedAccounts).reverse()) {
+  // Delete deepest children first, and within the same depth delete referencing
+  // accounts (`investment`, `loan`, `asset-loan`) before linked brokerage/category accounts.
+  const orderedRemovals = sortAccountsParentFirst(removedAccounts)
+    .reverse()
+    .sort((a, b) => {
+      const aDepth = a.parentId && fromState.accounts[a.parentId] ? 1 : 0;
+      const bDepth = b.parentId && fromState.accounts[b.parentId] ? 1 : 0;
+      if (aDepth !== bDepth) return 0; // preserve parent-first reverse depth order
+      const aRef = a.type === 'investment' || a.type === 'loan' || a.type === 'asset-loan' ? 0 : 1;
+      const bRef = b.type === 'investment' || b.type === 'loan' || b.type === 'asset-loan' ? 0 : 1;
+      return aRef - bRef;
+    });
+  for (const acct of orderedRemovals) {
     actions.push({ type: 'delete-account', accountId: acct.id });
+  }
+  for (const id of Object.keys(fromState.securities)) {
+    if (!toState.securities[id]) {
+      actions.push({ type: 'delete-security', securityId: id });
+    }
   }
   for (const id of Object.keys(fromState.institutions)) {
     if (!toState.institutions[id]) {
@@ -311,7 +328,8 @@ function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
     !raw.prices ||
     !raw.transactions ||
     !raw.accounts ||
-    typeof counters?.budget !== 'number';
+    typeof counters?.budget !== 'number' ||
+    typeof counters?.report !== 'number';
 
   if (!needsMigration) return raw;
 
@@ -356,6 +374,11 @@ export class LedgerSessionStore {
   private syncedStateRef: LedgerState;
   private nextSeq = 1;
   private failedReplayList: FailedReplayCommand[] = [];
+  private cachedDelta?: {
+    readonly from: LedgerState;
+    readonly to: LedgerState;
+    readonly commands: readonly ResolvedLedgerCommand[];
+  };
 
   private readonly stateListeners = new Set<UndoStoreListener<LedgerState>>();
   private readonly metaListeners = new Set<() => void>();
@@ -421,8 +444,17 @@ export class LedgerSessionStore {
     if (entry.state === this.syncedStateRef) {
       return [];
     }
+    if (
+      this.cachedDelta &&
+      this.cachedDelta.from === this.syncedStateRef &&
+      this.cachedDelta.to === entry.state
+    ) {
+      return this.cachedDelta.commands;
+    }
     const delta = computeStateDeltaCommand(this.syncedStateRef, entry.state);
-    return delta ? [delta] : [];
+    const commands = delta ? [delta] : [];
+    this.cachedDelta = { from: this.syncedStateRef, to: entry.state, commands };
+    return commands;
   }
 
   public get failedReplayCommands(): readonly FailedReplayCommand[] {
@@ -541,6 +573,9 @@ export class LedgerSessionStore {
     this.syncEpoch += 1;
     this.syncedStateRef = currentState;
     this.failedReplayList = [];
+    this.cachedDelta = undefined;
+    // Seal any active txKey coalescing window so post-save edits never coalesce into pre-save history
+    this.history.endTransaction();
     // Keep undo/redo stack intact by NOT calling replace(); current entry's `state === syncedStateRef`
     // immediately yields `hasUnsavedFileChanges === false` and `pendingCommands === []`.
     this.emitMeta();

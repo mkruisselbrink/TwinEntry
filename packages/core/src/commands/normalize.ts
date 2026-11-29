@@ -234,6 +234,11 @@ export function normalizeAndApplyLedgerCommand(
         return;
       }
 
+      case 'delete-security': {
+        pushAndApply({ type: 'delete-security', securityId: cmd.securityId });
+        return;
+      }
+
       case 'upsert-transaction': {
         let autoPayeeId: string | undefined;
         const trimmedPayee = cmd.newPayeeName?.trim();

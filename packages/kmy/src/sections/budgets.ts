@@ -32,6 +32,8 @@ import {
 } from '@twinentry/core';
 import {
   extractIsoDatePrefix,
+  findRawAttrValue,
+  formatPreservingRational,
   mergeRawAttrs,
   preserveDateAttrIfEquivalent,
   tTag,
@@ -98,13 +100,16 @@ export function parseBudgetsSection(
       const level = parseBudgetLevel(getAttr(child, 'budgetlevel'));
       const includeSubaccounts = getAttr(child, 'budgetsubaccounts') === '1';
       const periods: Record<IsoDate, Rational> = {};
+      const periodRawMap: Record<string, string> = {};
 
       for (const pEl of childElements(child)) {
         if (pEl.tag.toUpperCase() !== 'PERIOD') continue;
         const pStart = extractIsoDatePrefix(getAttr(pEl, 'start'));
         if (!pStart) continue;
-        const amount = tryParseRational(getAttr(pEl, 'amount') ?? '0/1') ?? ZERO_RATIONAL;
+        const rawAmt = getAttr(pEl, 'amount') ?? '0/1';
+        const amount = tryParseRational(rawAmt) ?? ZERO_RATIONAL;
         periods[pStart] = amount;
+        periodRawMap[pStart] = rawAmt;
       }
 
       allocations[accountId] = {
@@ -112,6 +117,10 @@ export function parseBudgetsSection(
         level,
         includeSubaccounts,
         periods,
+        kmyMeta: {
+          rawAttrs: child.attrs,
+          ...(Object.keys(periodRawMap).length > 0 ? { kvp: periodRawMap } : {}),
+        },
       };
     }
 
@@ -147,29 +156,46 @@ export function serializeBudgetsSection(
       const rawAttrs = b.kmyMeta?.rawAttrs;
       const startAttr = preserveDateAttrIfEquivalent(b.startDate, rawAttrs, 'start') ?? b.startDate;
 
-      const accountIds = Object.keys(b.allocations).sort();
+      // Preserve insertion order of <ACCOUNT> children rather than sorting alphabetically
+      const accountIds = Object.keys(b.allocations);
       const children: RawXmlChild[] = accountIds.map((accountId) => {
         const alloc = b.allocations[accountId];
+        const allocRawAttrs = alloc.kmyMeta?.rawAttrs;
+        const rawPeriodMap = alloc.kmyMeta?.kvp;
         const periodStarts = Object.keys(alloc.periods).sort();
-        const periodChildren: RawXmlElement[] = periodStarts.map((pStart) => ({
-          kind: 'element',
-          tag: tTag('PERIOD', dialect),
-          attrs: [
-            ['amount', formatRational(alloc.periods[pStart])],
-            ['start', pStart],
-          ],
-          children: [],
-          selfClosing: true,
-        }));
+        const periodChildren: RawXmlElement[] = periodStarts.map((pStart) => {
+          const rawAmt = rawPeriodMap?.[pStart];
+          const formattedAmt = rawAmt
+            ? formatPreservingRational(alloc.periods[pStart], [['amount', rawAmt]], 'amount')
+            : formatRational(alloc.periods[pStart]);
+          return {
+            kind: 'element',
+            tag: tTag('PERIOD', dialect),
+            attrs: [
+              ['amount', formattedAmt],
+              ['start', pStart],
+            ],
+            children: [],
+            selfClosing: true,
+          };
+        });
+
+        const accountUpdates: [string, string | undefined][] = [
+          ['id', alloc.accountId],
+          ['budgetlevel', serializeBudgetLevel(alloc.level)],
+        ];
+        if (
+          alloc.includeSubaccounts ||
+          !allocRawAttrs ||
+          findRawAttrValue(allocRawAttrs, 'budgetsubaccounts') !== undefined
+        ) {
+          accountUpdates.push(['budgetsubaccounts', alloc.includeSubaccounts ? '1' : '0']);
+        }
 
         return {
           kind: 'element',
           tag: tTag('ACCOUNT', dialect),
-          attrs: [
-            ['id', alloc.accountId],
-            ['budgetlevel', serializeBudgetLevel(alloc.level)],
-            ['budgetsubaccounts', alloc.includeSubaccounts ? '1' : '0'],
-          ],
+          attrs: mergeRawAttrs(allocRawAttrs, accountUpdates),
           children: periodChildren,
           selfClosing: periodChildren.length === 0,
         };
@@ -179,15 +205,19 @@ export function serializeBudgetsSection(
         children.push(...b.kmyMeta.extraChildren);
       }
 
+      const budgetUpdates: [string, string | undefined][] = [
+        ['id', b.id],
+        ['name', b.name],
+        ['start', startAttr],
+      ];
+      if (!rawAttrs || findRawAttrValue(rawAttrs, 'version') !== undefined) {
+        budgetUpdates.push(['version', String(b.version ?? 2)]);
+      }
+
       return {
         kind: 'element',
         tag: tTag('BUDGET', dialect),
-        attrs: mergeRawAttrs(rawAttrs, [
-          ['id', b.id],
-          ['name', b.name],
-          ['start', startAttr],
-          ['version', String(b.version ?? 2)],
-        ]),
+        attrs: mergeRawAttrs(rawAttrs, budgetUpdates),
         children,
         selfClosing: children.length === 0,
       };

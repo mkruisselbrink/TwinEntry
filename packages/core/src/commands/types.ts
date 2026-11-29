@@ -130,6 +130,7 @@ export type LedgerCommandInput =
         readonly uuid?: string;
       };
     }
+  | { readonly type: 'delete-security'; readonly securityId: string }
   | { readonly type: 'upsert-price'; readonly price: PriceEntry }
   | { readonly type: 'import-prices'; readonly prices: readonly PriceEntry[] }
   | {
@@ -248,6 +249,7 @@ export type ResolvedAtomicCommand =
       readonly security: SecurityDef;
       readonly isInsert: boolean;
     }
+  | { readonly type: 'delete-security'; readonly securityId: string }
   | { readonly type: 'upsert-price'; readonly price: PriceEntry }
   | { readonly type: 'import-prices'; readonly prices: readonly PriceEntry[] }
   | {

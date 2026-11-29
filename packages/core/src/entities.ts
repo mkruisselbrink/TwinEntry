@@ -47,6 +47,7 @@ export interface FileCodecHints {
   readonly presentStandardSections?: readonly string[];
   readonly creationDateMissing?: boolean;
   readonly emptyTemplateEntryDate?: boolean;
+  readonly omitSectionCountAttrs?: boolean;
 }
 
 export interface KmyPassthroughMeta {
