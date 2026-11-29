@@ -19,13 +19,12 @@ export const teFinancialChartCss = css`
 
   .chart-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
-    height: 28px;
+    gap: 6px 12px;
+    min-height: 28px;
     margin-bottom: 6px;
-    overflow: hidden;
-    white-space: nowrap;
   }
 
   .chart-title {
@@ -35,8 +34,9 @@ export const teFinancialChartCss = css`
 
   .legend {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: 6px 12px;
     font-size: 11px;
     color: var(--_te-text-muted);
   }

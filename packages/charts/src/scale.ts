@@ -6,6 +6,16 @@
  * and X-axis label thinning helpers for `@twinentry/charts`.
  */
 
+export type CartesianChartStyle = 'bar' | 'stacked-bar' | 'line';
+
+export interface ChartSeries {
+  readonly key: string;
+  readonly label: string;
+  readonly values: readonly number[];
+  readonly formattedValues: readonly string[];
+  readonly color?: string;
+}
+
 export interface ChartDatum {
   readonly key: string;
   readonly label: string;

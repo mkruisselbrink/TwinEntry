@@ -8,7 +8,7 @@
 import { html, svg, type TemplateResult } from 'lit';
 import type { ChartDatum } from './scale.js';
 
-const PIE_PALETTE = [
+export const CHART_SERIES_PALETTE = [
   '#2563eb',
   '#10b981',
   '#f59e0b',
@@ -87,7 +87,7 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
     const start = angle;
     const end = angle + sweep;
     angle = end;
-    const color = PIE_PALETTE[idx % PIE_PALETTE.length];
+    const color = CHART_SERIES_PALETTE[idx % CHART_SERIES_PALETTE.length];
 
     let pathD: string;
     if (share >= 0.9999) {

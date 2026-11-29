@@ -6,6 +6,8 @@ export {
   computeNiceAxisBound,
   computeNiceAxisScale,
   selectAxisLabelIndices,
+  type CartesianChartStyle,
   type ChartDatum,
+  type ChartSeries,
   type NiceAxisScale,
 } from './te-financial-chart.js';

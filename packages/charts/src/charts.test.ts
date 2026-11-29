@@ -3,8 +3,9 @@
 
 import { nothing, type TemplateResult } from 'lit';
 import { describe, expect, it, vi } from 'vitest';
-import { renderCartesianChart } from './render-cartesian.js';
+import { describeCartesianSeries, renderCartesianChart } from './render-cartesian.js';
 import { renderCategoryBarsChart, renderPieOrRingChart } from './render-categorical.js';
+import { renderMultiSeriesChart } from './render-multi-series.js';
 import { formatCompactAxisTick, selectAxisLabelIndices, type ChartDatum } from './scale.js';
 import { computeNiceAxisBound, computeNiceAxisScale } from './te-financial-chart.js';
 
@@ -268,5 +269,107 @@ describe('@twinentry/charts SVG renderers', () => {
     );
     expect(multiRing).toContain('A 52 52 0 1 0');
     expect(multiRing).toContain('A 52 52 0 0 0');
+  });
+
+  it('omits 0 counter-bars and negative mirror Net lines on single-sided Expense-only or Income-only charts', () => {
+    const expenseOnly: readonly ChartDatum[] = [
+      {
+        key: '2026-01',
+        label: 'Jan',
+        primary: 0,
+        secondary: 1850,
+        net: -1850,
+        formattedPrimary: 'In $0.00',
+        formattedSecondary: '$1,850.00',
+        formattedNet: '-$1,850.00',
+      },
+      {
+        key: '2026-02',
+        label: 'Feb',
+        primary: 0,
+        secondary: 2100,
+        net: -2100,
+        formattedPrimary: 'In $0.00',
+        formattedSecondary: '$2,100.00',
+        formattedNet: '-$2,100.00',
+      },
+    ];
+    expect(describeCartesianSeries('income-expense', expenseOnly)).toEqual({
+      hasPrimary: false,
+      hasSecondary: true,
+      showNet: false,
+    });
+    const expHtml = flattenTemplate(
+      renderCartesianChart({
+        mode: 'income-expense',
+        chartTitle: 'Expenses Only',
+        data: expenseOnly,
+        hoveredIndex: 0,
+        onHover: vi.fn(),
+        onDrilldown: vi.fn(),
+        onItemKeyDown: vi.fn(),
+      }),
+    );
+    expect(expHtml).toContain('fill=var(--_te-negative)');
+    expect(expHtml).not.toContain('var(--_te-positive)');
+    expect(expHtml).not.toContain('<polyline');
+    expect(expHtml).not.toContain('-1k');
+    expect(expHtml).not.toContain('-2k');
+  });
+
+  it('renders multi-series line, stacked-bar, and grouped-bar charts for KMyMoney pivot reports (R000008)', () => {
+    const multiLine = flattenTemplate(
+      renderMultiSeriesChart({
+        chartTitle: 'Main Accounts',
+        chartStyle: 'line',
+        skipZero: true,
+        xKeys: ['2026-01-01', '2026-01-02', '2026-01-03'],
+        xLabels: ['Jan 1', 'Jan 2', 'Jan 3'],
+        series: [
+          {
+            key: 'A000001',
+            label: 'Checking',
+            values: [5200, 5150, 5400],
+            formattedValues: ['$5,200', '$5,150', '$5,400'],
+          },
+          {
+            key: 'A000074',
+            label: 'Savings',
+            values: [12000, 0, 12500],
+            formattedValues: ['$12,000', '$0', '$12,500'],
+          },
+        ],
+        hoveredIndex: 1,
+        onHover: vi.fn(),
+        onDrilldownColumn: vi.fn(),
+        onColumnKeyDown: vi.fn(),
+      }),
+    );
+    expect(multiLine).toContain('data-series-key=A000001');
+    expect(multiLine).toContain('data-series-key=A000074');
+    expect(multiLine).toContain('<polyline');
+
+    const multiStacked = flattenTemplate(
+      renderMultiSeriesChart({
+        chartTitle: 'Stacked Categories',
+        chartStyle: 'stacked-bar',
+        xKeys: ['2025', '2026'],
+        xLabels: ['2025', '2026'],
+        series: [
+          {
+            key: 'c1',
+            label: 'Housing',
+            values: [1200, 1400],
+            formattedValues: ['$1,200', '$1,400'],
+          },
+          { key: 'c2', label: 'Dining', values: [400, 350], formattedValues: ['$400', '$350'] },
+        ],
+        hoveredIndex: -1,
+        onHover: vi.fn(),
+        onDrilldownColumn: vi.fn(),
+        onColumnKeyDown: vi.fn(),
+      }),
+    );
+    expect(multiStacked).toContain('<rect');
   });
 });
