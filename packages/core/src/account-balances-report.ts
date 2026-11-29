@@ -13,12 +13,14 @@ import {
   accountGroupForType,
   isCategoryAccountType,
   isStandardRootAccountId,
+  type Account,
   type AccountBalanceGroupBy,
   type AccountType,
   type LedgerState,
   type TransactionFilterSpec,
 } from './entities.js';
 import { decimalsForCommodity, formatAccountPath } from './lookup.js';
+import { convertCommodityAmountWithStatus } from './prices.js';
 import { ZERO_RATIONAL, addRational, formatDecimal, type Rational } from './rational.js';
 import { matchesAccountGroupFilter } from './transaction-filter.js';
 
@@ -84,6 +86,7 @@ export interface AccountBalancesReport {
   readonly asOfDate: IsoDate;
   readonly groupBy: AccountBalanceGroupBy;
   readonly baseCurrencyId: string;
+  readonly grandTotalCommodityId: string;
   readonly convertCurrency: boolean;
   readonly showColumnTotals: boolean;
   readonly groups: readonly AccountBalanceReportGroup[];
@@ -128,56 +131,80 @@ export function computeAccountBalancesReport(
   const acctGroups =
     filter?.accountGroups && filter.accountGroups.length > 0 ? filter.accountGroups : null;
 
-  // Roll child stock accounts into their parent investment account unless the stock account itself
-  // was explicitly targeted while its parent investment account was not.
+  const parentHasExplicitStockFilter = new Set<string>();
+  if (acctFilter) {
+    for (const id of acctFilter) {
+      const a = state.accounts[id];
+      if (a?.type === 'stock' && a.parentId) parentHasExplicitStockFilter.add(a.parentId);
+    }
+  }
+
+  // Pre-partition child stock accounts that roll into a visible parent investment account
+  const rolledStocksByParent = new Map<string, Account[]>();
+  const rolledStockIds = new Set<string>();
+  for (const acct of Object.values(state.accounts)) {
+    if (acct.type !== 'stock' || !acct.parentId) continue;
+    const parent = state.accounts[acct.parentId];
+    if (!parent || parent.type !== 'investment') continue;
+    const parentIncluded =
+      (!acctFilter || acctFilter.has(parent.id)) &&
+      (!acctGroups || matchesAccountGroupFilter(parent.type, acctGroups));
+    if (!parentIncluded) continue;
+    if (acctFilter && parentHasExplicitStockFilter.has(parent.id) && !acctFilter.has(acct.id)) {
+      continue;
+    }
+    const list = rolledStocksByParent.get(parent.id) ?? [];
+    list.push(acct);
+    rolledStocksByParent.set(parent.id, list);
+    rolledStockIds.add(acct.id);
+  }
+
   const rows: AccountBalanceReportRow[] = [];
   let hasUnpricedValues = false;
 
   for (const acct of Object.values(state.accounts)) {
     if (isStandardRootAccountId(acct.id) || isCategoryAccountType(acct.type)) continue;
+    if (rolledStockIds.has(acct.id)) continue;
     const grp = accountGroupForType(acct.type);
     if (grp !== 'asset' && grp !== 'liability') continue;
-
-    if (
-      acct.type === 'stock' &&
-      acct.parentId &&
-      state.accounts[acct.parentId]?.type === 'investment' &&
-      (!acctFilter || acctFilter.has(acct.parentId) || !acctFilter.has(acct.id))
-    ) {
-      continue;
-    }
-
     if (acctFilter && !acctFilter.has(acct.id)) continue;
     if (acctGroups && !matchesAccountGroupFilter(acct.type, acctGroups)) continue;
 
     const bal = snap.byAccount[acct.id];
     if (!bal) continue;
 
-    const isInvestmentParent = acct.type === 'investment';
-    const baseBalance = isInvestmentParent ? bal.rollupBaseTotal : bal.baseTotal;
-    const nativeBalance = isInvestmentParent ? bal.rollupBaseTotal : bal.nativeTotal;
+    const rolledChildren = rolledStocksByParent.get(acct.id) ?? [];
+    let nativeBalance = bal.nativeTotal;
+    let baseBalance = bal.baseTotal;
+    let nativeUnpriced = false;
+    let baseUnpriced = bal.unpriced;
+    let childTxCount = 0;
+
+    for (const stockAcct of rolledChildren) {
+      const sBal = snap.byAccount[stockAcct.id];
+      if (!sBal) continue;
+      childTxCount += sBal.transactionCount;
+      const inParentCcy = convertCommodityAmountWithStatus(
+        state,
+        sBal.nativeTotal,
+        stockAcct.currencyId,
+        acct.currencyId,
+        asOfDate,
+      );
+      nativeBalance = addRational(nativeBalance, inParentCcy.value);
+      if (inParentCcy.unpriced) nativeUnpriced = true;
+      baseBalance = addRational(baseBalance, sBal.baseTotal);
+      if (sBal.unpriced) baseUnpriced = true;
+    }
+
     const effectiveVal = convertCurrency ? baseBalance : nativeBalance;
+    const totalTxCount = bal.transactionCount + childTxCount;
 
     if (acct.closed && effectiveVal.num === 0n) continue;
     if (skipZero && effectiveVal.num === 0n) continue;
-    if (
-      !includeUnused &&
-      effectiveVal.num === 0n &&
-      bal.transactionCount === 0 &&
-      !isInvestmentParent
-    ) {
-      continue;
-    }
-    if (!includeUnused && isInvestmentParent && effectiveVal.num === 0n) {
-      continue;
-    }
+    if (!includeUnused && effectiveVal.num === 0n && totalTxCount === 0) continue;
 
-    const childStockUnpriced =
-      isInvestmentParent &&
-      Object.values(state.accounts).some(
-        (c) => c.parentId === acct.id && Boolean(snap.byAccount[c.id]?.unpriced),
-      );
-    const unpriced = convertCurrency && (bal.unpriced || childStockUnpriced);
+    const unpriced = convertCurrency ? baseUnpriced : nativeUnpriced;
     if (unpriced) hasUnpricedValues = true;
 
     const instName = acct.institutionId
@@ -193,7 +220,7 @@ export function computeAccountBalancesReport(
       accountTypeLabel: ACCOUNT_TYPE_LABELS[acct.type],
       institutionId: acct.institutionId,
       institutionName: instName,
-      commodityId: isInvestmentParent ? baseId : acct.currencyId,
+      commodityId: acct.currencyId,
       nativeBalance,
       baseBalance,
       unpriced,
@@ -267,11 +294,14 @@ export function computeAccountBalancesReport(
   if (!convertCurrency && grandCcySet.size > 1) {
     grandMixed = true;
   }
+  const grandTotalCommodityId =
+    !convertCurrency && grandCcySet.size === 1 ? Array.from(grandCcySet)[0] : baseId;
 
   return {
     asOfDate,
     groupBy,
     baseCurrencyId: baseId,
+    grandTotalCommodityId,
     convertCurrency,
     showColumnTotals,
     groups,
@@ -322,6 +352,7 @@ export function exportAccountBalancesReportCsv(
     }
     if (grp.subtotalBase !== null) {
       const subDec = decimalsForCommodity(state, grp.commodityId);
+      const subFormatted = formatDecimal(grp.subtotalBase, subDec, { groupThousands: false });
       lines.push(
         [
           `Total ${grp.groupLabel}`,
@@ -329,8 +360,8 @@ export function exportAccountBalancesReportCsv(
           '',
           '',
           grp.commodityId,
-          '',
-          formatDecimal(grp.subtotalBase, subDec, { groupThousands: false }),
+          report.convertCurrency ? '' : subFormatted,
+          report.convertCurrency ? subFormatted : '',
         ]
           .map(escapeCell)
           .join(','),
@@ -339,15 +370,20 @@ export function exportAccountBalancesReportCsv(
   }
 
   if (report.showColumnTotals && report.grandTotalBase !== null) {
+    const grandCcy = report.grandTotalCommodityId;
+    const grandDec = decimalsForCommodity(state, grandCcy);
+    const grandFormatted = formatDecimal(report.grandTotalBase, grandDec, {
+      groupThousands: false,
+    });
     lines.push(
       [
         'Grand Total (Net Worth)',
         '',
         '',
         '',
-        report.baseCurrencyId,
-        '',
-        formatDecimal(report.grandTotalBase, baseDec, { groupThousands: false }),
+        grandCcy,
+        report.convertCurrency ? '' : grandFormatted,
+        report.convertCurrency ? grandFormatted : '',
       ]
         .map(escapeCell)
         .join(','),

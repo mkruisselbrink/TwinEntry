@@ -97,10 +97,11 @@ export function exportPivotReportCsv(state: LedgerState, grid: PivotReportGrid):
   }
 
   if (grid.showColumnTotals && (grid.sections.length !== 1 || grid.detailLevel === 'total')) {
+    const grandDec = decimalsForCommodity(state, grid.grandTotalCommodityId);
     const grandCells = [
       escapeCsvCell(grid.grandTotalLabel),
-      ...grid.grandTotals.map((c) => fmtCell(c, baseDec)),
-      ...(grid.showRowTotals ? [fmtCell(grid.grandRowTotal, baseDec)] : []),
+      ...grid.grandTotals.map((c) => fmtCell(c, grandDec)),
+      ...(grid.showRowTotals ? [fmtCell(grid.grandRowTotal, grandDec)] : []),
     ];
     lines.push(grandCells.join(','));
   }

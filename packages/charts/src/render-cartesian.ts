@@ -9,6 +9,7 @@
 
 import { html, nothing, svg, type TemplateResult } from 'lit';
 import {
+  buildPolylineSegments,
   computeNiceAxisScale,
   formatCompactAxisTick,
   selectAxisLabelIndices,
@@ -35,31 +36,6 @@ export function describeCartesianSeries(
     return { hasPrimary: true, hasSecondary: false, showNet: mode === 'net-worth' };
   }
   return { hasPrimary: true, hasSecondary: true, showNet: true };
-}
-
-function buildPolylineSegments(
-  coords: ReadonlyArray<{ readonly cx: number; readonly cy: number; readonly val: number }>,
-  skipZero: boolean,
-): string[] {
-  if (!skipZero) {
-    return coords.length > 0
-      ? [coords.map((pt) => `${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`).join(' ')]
-      : [];
-  }
-  const segments: string[] = [];
-  let cur: string[] = [];
-  for (const pt of coords) {
-    if (pt.val === 0) {
-      if (cur.length > 0) {
-        segments.push(cur.join(' '));
-        cur = [];
-      }
-    } else {
-      cur.push(`${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`);
-    }
-  }
-  if (cur.length > 0) segments.push(cur.join(' '));
-  return segments;
 }
 
 export interface CartesianRenderParams {
@@ -95,31 +71,34 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
   const sides = describeCartesianSeries(p.mode, p.data);
   const singleSecondaryOnly = !sides.hasPrimary && sides.hasSecondary;
   const singlePrimaryOnly = sides.hasPrimary && !sides.hasSecondary;
+  const drawNetLine = sides.showNet && !(singlePrimaryOnly && style === 'line');
 
-  const values: number[] = [0];
+  const secondaryPlotValue = (d: ChartDatum): number =>
+    p.mode === 'income-expense' ? Math.abs(d.secondary ?? 0) : (d.secondary ?? 0);
+
+  let rawMin = 0;
+  let rawMax = 0;
+  const trackBound = (v: number) => {
+    if (v < rawMin) rawMin = v;
+    if (v > rawMax) rawMax = v;
+  };
   for (const d of p.data) {
     if (singleSecondaryOnly) {
-      values.push(Math.abs(d.secondary ?? 0));
+      trackBound(secondaryPlotValue(d));
       continue;
     }
-    if (sides.hasPrimary) values.push(d.primary);
+    if (sides.hasPrimary) trackBound(d.primary);
     if (sides.hasSecondary && d.secondary !== undefined) {
       const secVal =
         p.mode === 'income-expense' && style === 'stacked-bar'
           ? -Math.abs(d.secondary)
-          : p.mode === 'income-expense'
-            ? Math.abs(d.secondary)
-            : d.secondary;
-      values.push(secVal);
+          : secondaryPlotValue(d);
+      trackBound(secVal);
     }
-    if (sides.showNet && d.net !== undefined) values.push(d.net);
+    if (drawNetLine && d.net !== undefined) trackBound(d.net);
   }
 
-  const {
-    yMin,
-    yMax,
-    ticks: gridTicks,
-  } = computeNiceAxisScale(Math.min(...values), Math.max(...values), 5);
+  const { yMin, yMax, ticks: gridTicks } = computeNiceAxisScale(rawMin, rawMax, 5);
   const ySpan = yMax - yMin || 1;
   const yToPx = (v: number) => padT + plotH - ((v - yMin) / ySpan) * plotH;
   const zeroY = yToPx(0);
@@ -135,31 +114,35 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
     val: d.primary,
   }));
   const secondaryCoords = p.data.map((d, i) => {
-    const val =
-      singleSecondaryOnly || p.mode === 'income-expense'
-        ? Math.abs(d.secondary ?? 0)
-        : (d.secondary ?? 0);
+    const val = secondaryPlotValue(d);
     return { cx: padL + slotW * (i + 0.5), cy: yToPx(val), val };
   });
   const trendCoords = p.data.map((d, i) => {
     const val = singleSecondaryOnly
-      ? Math.abs(d.secondary ?? 0)
+      ? secondaryPlotValue(d)
       : singlePrimaryOnly
         ? d.primary
         : (d.net ?? d.primary);
     return { cx: padL + slotW * (i + 0.5), cy: yToPx(val), val };
   });
 
-  const netSegments = sides.showNet ? buildPolylineSegments(trendCoords, skipZero) : [];
+  const netSegments = drawNetLine ? buildPolylineSegments(trendCoords, skipZero) : [];
   const netAreaPoints =
-    p.mode === 'net-worth' && sides.showNet && style !== 'line' && trendCoords.length >= 2
+    p.mode === 'net-worth' && drawNetLine && style !== 'line' && trendCoords.length >= 2
       ? `${trendCoords[0].cx.toFixed(1)},${zeroY.toFixed(1)} ${trendCoords
           .map((pt) => `${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`)
           .join(' ')} ${trendCoords[trendCoords.length - 1].cx.toFixed(1)},${zeroY.toFixed(1)}`
       : '';
 
+  const hasVisibleLine = drawNetLine || style === 'line';
+  const lineDotFill = singleSecondaryOnly
+    ? 'var(--_te-negative)'
+    : singlePrimaryOnly && !drawNetLine
+      ? 'var(--_te-positive)'
+      : 'var(--_te-accent-strong)';
+
   return html`
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label=${p.chartTitle || 'Financial chart'}>
+    <svg viewBox="0 0 ${W} ${H}" role="group" aria-label=${p.chartTitle || 'Financial chart'}>
       ${gridTicks.map((tv) => {
         const y = yToPx(tv);
         return svg`
@@ -219,11 +202,15 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
         }
 
         if (singleSecondaryOnly || (singlePrimaryOnly && p.mode === 'income-expense')) {
-          const val = singleSecondaryOnly ? Math.abs(d.secondary ?? 0) : d.primary;
+          const val = singleSecondaryOnly ? secondaryPlotValue(d) : d.primary;
           const barW = Math.min(28, Math.max(1.5, slotW * 0.56));
           const top = Math.min(zeroY, yToPx(val));
           const h = val !== 0 ? Math.max(1.5, Math.abs(zeroY - yToPx(val))) : 0;
-          const fill = singleSecondaryOnly ? 'var(--_te-negative)' : 'var(--_te-positive)';
+          const fill = singleSecondaryOnly
+            ? p.mode === 'net-worth'
+              ? 'color-mix(in srgb, var(--_te-negative) 55%, transparent)'
+              : 'var(--_te-negative)'
+            : 'var(--_te-positive)';
           return svg`
             <g
               class="hit-target"
@@ -290,7 +277,6 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
           `;
         }
 
-        // Stacked-bar (income above 0, -expense below 0) or net-worth (assets above 0, liabilities below 0)
         const barW = Math.min(26, Math.max(1.2, slotW * 0.56));
         const posTop = Math.min(zeroY, yToPx(d.primary));
         const posH = d.primary !== 0 ? Math.max(1.5, Math.abs(zeroY - yToPx(d.primary))) : 0;
@@ -371,22 +357,17 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
         `,
       )}
       ${
-        dotRadius > 0 && (sides.showNet || style === 'line')
+        dotRadius > 0 && hasVisibleLine
           ? p.data.map((d, i) => {
               const pt = singleSecondaryOnly ? secondaryCoords[i] : trendCoords[i];
               if (skipZero && pt.val === 0) return nothing;
-              const fill = singleSecondaryOnly
-                ? 'var(--_te-negative)'
-                : singlePrimaryOnly && style === 'line'
-                  ? 'var(--_te-positive)'
-                  : 'var(--_te-accent-strong)';
               return svg`
                 <circle
                   class="hit-target"
                   cx=${pt.cx}
                   cy=${pt.cy}
                   r=${dotRadius}
-                  fill=${fill}
+                  fill=${lineDotFill}
                   @mouseenter=${() => p.onHover(i)}
                   @click=${() => p.onDrilldown(d)}
                 />
@@ -396,26 +377,36 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
       }
       ${
         activeHoverIdx >= 0
-          ? svg`
-              <line
-                x1=${trendCoords[activeHoverIdx].cx}
-                x2=${trendCoords[activeHoverIdx].cx}
-                y1=${padT}
-                y2=${padT + plotH}
-                stroke="var(--_te-accent)"
-                stroke-dasharray="2 2"
-                style="pointer-events:none"
-              />
-              <circle
-                cx=${trendCoords[activeHoverIdx].cx}
-                cy=${(singleSecondaryOnly ? secondaryCoords : trendCoords)[activeHoverIdx].cy}
-                r="4.5"
-                fill=${singleSecondaryOnly ? 'var(--_te-negative)' : 'var(--_te-accent-strong)'}
-                stroke="var(--_te-bg-surface)"
-                stroke-width="1.5"
-                style="pointer-events:none"
-              />
-            `
+          ? (() => {
+              const hPt = (singleSecondaryOnly ? secondaryCoords : trendCoords)[activeHoverIdx];
+              const showHoverDot = hasVisibleLine && !(skipZero && hPt.val === 0);
+              return svg`
+                <line
+                  x1=${hPt.cx}
+                  x2=${hPt.cx}
+                  y1=${padT}
+                  y2=${padT + plotH}
+                  stroke="var(--_te-accent)"
+                  stroke-dasharray="2 2"
+                  style="pointer-events:none"
+                />
+                ${
+                  showHoverDot
+                    ? svg`
+                        <circle
+                          cx=${hPt.cx}
+                          cy=${hPt.cy}
+                          r="4.5"
+                          fill=${lineDotFill}
+                          stroke="var(--_te-bg-surface)"
+                          stroke-width="1.5"
+                          style="pointer-events:none"
+                        />
+                      `
+                    : nothing
+                }
+              `;
+            })()
           : nothing
       }
     </svg>

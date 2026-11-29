@@ -263,7 +263,8 @@ export function serializeReportsSection(
               updates.push(['rowtype', desiredRowType]);
             }
           }
-          const origColType = findRawAttrValue(raw, 'columntype');
+          const origColType =
+            findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns');
           const origColsAreDays = findRawAttrValue(raw, 'columnsaredays');
           const isTimeSeriesKind =
             rep.kind === 'income-expense' ||
@@ -272,9 +273,7 @@ export function serializeReportsSection(
             rep.kind === 'budget-vs-actual';
           if (
             isTimeSeriesKind &&
-            ((origColType === undefined && rep.interval !== 'month') ||
-              (origColType !== undefined &&
-                parseReportInterval(origColType, origColsAreDays) !== rep.interval))
+            parseReportInterval(origColType, origColsAreDays) !== rep.interval
           ) {
             updates.push(['columntype', formatReportInterval(rep.interval)]);
             if (isDayBasedReportInterval(rep.interval)) {

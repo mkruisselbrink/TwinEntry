@@ -81,6 +81,7 @@ export interface PivotReportOptions {
 export interface PivotReportGrid {
   readonly mode: 'income-expense' | 'net-worth';
   readonly baseCurrencyId: string;
+  readonly grandTotalCommodityId: string;
   readonly convertCurrency: boolean;
   readonly detailLevel: ReportDetailLevel;
   readonly showRowTotals: boolean;
@@ -179,6 +180,7 @@ export function buildPivotGroupSection(params: {
   readonly invertedInGrandTotal: boolean;
   readonly colCount: number;
   readonly directByAccount: ReadonlyMap<string, readonly Rational[]>;
+  readonly directCommodities?: ReadonlyMap<string, string>;
   readonly eligibleIds: ReadonlySet<string>;
   readonly unpricedIds: ReadonlySet<string>;
   readonly convertCurrency: boolean;
@@ -195,6 +197,7 @@ export function buildPivotGroupSection(params: {
     invertedInGrandTotal,
     colCount,
     directByAccount,
+    directCommodities,
     eligibleIds,
     unpricedIds,
     convertCurrency,
@@ -240,13 +243,15 @@ export function buildPivotGroupSection(params: {
     const selfUnusedVisible = includeUnused && eligible && !acct.closed && !isInvestmentWrapper;
     const visible = selfHasActivity || selfUnusedVisible || visibleChildren.length > 0;
 
-    const directCommodity = convertCurrency ? baseId : acct.currencyId;
+    const directCommodity = convertCurrency
+      ? baseId
+      : (directCommodities?.get(acct.id) ?? acct.currencyId);
     let subtreeCommodity = directCommodity;
     let mixed = false;
     if (!convertCurrency) {
       const ccySet = new Set<string>();
       if (selfHasActivity || (visibleChildren.length === 0 && eligible && !isInvestmentWrapper)) {
-        ccySet.add(acct.currencyId);
+        ccySet.add(directCommodity);
       }
       for (const ch of visibleChildren) {
         if (ch.subtreeCommodity === '__mixed__') mixed = true;
@@ -392,12 +397,15 @@ export function combinePivotGrandTotals(
   sections: readonly PivotSection[],
   colCount: number,
   convertCurrency: boolean,
+  baseId: string,
   showRowTotals: boolean,
 ): {
+  readonly grandTotalCommodityId: string;
   readonly grandTotals: ReadonlyArray<Rational | null>;
   readonly grandRowTotal: Rational | null;
 } {
   let mixed = false;
+  let grandTotalCommodityId = baseId;
   if (!convertCurrency && sections.length > 0) {
     const ccySet = new Set<string>();
     for (const s of sections) {
@@ -405,6 +413,7 @@ export function combinePivotGrandTotals(
       else ccySet.add(s.commodityId);
     }
     if (ccySet.size > 1) mixed = true;
+    else if (ccySet.size === 1) grandTotalCommodityId = Array.from(ccySet)[0];
   }
   const grandTotals: Array<Rational | null> = mixed
     ? Array.from({ length: colCount }, () => null)
@@ -418,6 +427,7 @@ export function combinePivotGrandTotals(
         return sum;
       });
   return {
+    grandTotalCommodityId,
     grandTotals,
     grandRowTotal: showRowTotals ? sumNullableRationals(grandTotals) : null,
   };
@@ -429,6 +439,7 @@ export function extractPivotChartSeries(
   maxSeries: number = 10,
 ): ExtractedPivotSeries[] {
   const baseCcy = grid.baseCurrencyId;
+  const grandCcy = grid.grandTotalCommodityId;
   const colCount = grid.columns.length;
   if (colCount === 0) return [];
 
@@ -437,10 +448,10 @@ export function extractPivotChartSeries(
       {
         key: '__grand_total__',
         label: grid.grandTotalLabel,
-        commodityId: baseCcy,
+        commodityId: grandCcy,
         values: grid.grandTotals.map((c) => rationalToApproxNumber(c ?? ZERO_RATIONAL)),
         formattedValues: grid.grandTotals.map((c) =>
-          c ? formatCommodityMoney(state, baseCcy, c) : '—',
+          c ? formatCommodityMoney(state, grandCcy, c) : '—',
         ),
       },
     ];
@@ -462,11 +473,13 @@ export function extractPivotChartSeries(
   }
 
   const candidates = grid.sections.flatMap((sec) =>
-    sec.rows.filter(
-      (r) =>
-        r.kind === 'item' ||
-        (r.kind === 'group-header' && r.cells.some((c) => c !== null && c.num !== 0n)),
-    ),
+    sec.rows
+      .filter(
+        (r) =>
+          r.kind === 'item' ||
+          (r.kind === 'group-header' && r.cells.some((c) => c !== null && c.num !== 0n)),
+      )
+      .map((row) => ({ row, inverted: sec.invertedInGrandTotal })),
   );
   if (candidates.length === 0) return [];
 
@@ -480,12 +493,12 @@ export function extractPivotChartSeries(
   });
 
   if (candidates.length <= maxSeries) {
-    return candidates.map(toSeries);
+    return candidates.map((c) => toSeries(c.row));
   }
 
-  const scored = candidates.map((row, idx) => {
+  const scored = candidates.map((item, idx) => {
     let mag = ZERO_RATIONAL;
-    for (const c of row.cells) {
+    for (const c of item.row.cells) {
       if (c) mag = addRational(mag, absRational(c));
     }
     return { idx, mag };
@@ -496,22 +509,31 @@ export function extractPivotChartSeries(
     return lhs !== rhs ? (lhs > rhs ? 1 : -1) : a.idx - b.idx;
   });
   const keepIndices = new Set(scored.slice(0, maxSeries - 1).map((s) => s.idx));
-  const kept = candidates.filter((_, idx) => keepIndices.has(idx)).map(toSeries);
+  const kept = candidates.filter((_, idx) => keepIndices.has(idx)).map((c) => toSeries(c.row));
   const dropped = candidates.filter((_, idx) => !keepIndices.has(idx));
+
+  const droppedCcys = new Set(dropped.map((d) => d.row.commodityId));
+  if (!grid.convertCurrency && droppedCcys.size > 1) {
+    return kept;
+  }
+  const otherCcy = droppedCcys.size === 1 ? Array.from(droppedCcys)[0] : baseCcy;
+  const spansBothSigns = dropped.some((d) => d.inverted) && dropped.some((d) => !d.inverted);
 
   const otherRationals = Array.from({ length: colCount }, (_, colIdx) => {
     let sum = ZERO_RATIONAL;
-    for (const r of dropped) {
-      if (r.cells[colIdx]) sum = addRational(sum, r.cells[colIdx]!);
+    for (const d of dropped) {
+      const cell = d.row.cells[colIdx];
+      if (!cell) continue;
+      sum = spansBothSigns && d.inverted ? subRational(sum, cell) : addRational(sum, cell);
     }
     return sum;
   });
   kept.push({
     key: '__other__',
     label: `Other (${dropped.length})`,
-    commodityId: baseCcy,
+    commodityId: otherCcy,
     values: otherRationals.map(rationalToApproxNumber),
-    formattedValues: otherRationals.map((c) => formatCommodityMoney(state, baseCcy, c)),
+    formattedValues: otherRationals.map((c) => formatCommodityMoney(state, otherCcy, c)),
   });
   return kept;
 }

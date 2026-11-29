@@ -85,6 +85,7 @@ export function buildPeriodBuckets(
   fiscalStartMonth: number = 1,
 ): PeriodBucket[] {
   const buckets: PeriodBucket[] = [];
+  if (!parseIsoDateParts(startDate) || !parseIsoDateParts(endDate)) return buckets;
   if (compareIsoDates(startDate, endDate) > 0) return buckets;
   if (interval === 'none') {
     const label = startDate === endDate ? startDate : `${startDate} – ${endDate}`;
@@ -93,7 +94,7 @@ export function buildPeriodBuckets(
   if (interval === 'day') {
     let cursor = startDate;
     let guard = 0;
-    while (compareIsoDates(cursor, endDate) <= 0 && guard++ < 4000) {
+    while (compareIsoDates(cursor, endDate) <= 0 && guard++ < 40_000) {
       buckets.push({ label: cursor, startDate: cursor, endDate: cursor });
       cursor = addDaysIso(cursor, 1);
     }
@@ -102,7 +103,7 @@ export function buildPeriodBuckets(
   if (interval === 'week') {
     let cursor = startDate;
     let guard = 0;
-    while (compareIsoDates(cursor, endDate) <= 0 && guard++ < 1200) {
+    while (compareIsoDates(cursor, endDate) <= 0 && guard++ < 6_000) {
       const rawEnd = addDaysIso(cursor, 6);
       const clippedEnd = compareIsoDates(rawEnd, endDate) > 0 ? endDate : rawEnd;
       buckets.push({ label: cursor, startDate: cursor, endDate: clippedEnd });

@@ -394,6 +394,8 @@ function buildMultiYearTestLedger(): LedgerState {
 
 describe('KMyMoney 2D Pivot Reports & Account Balances Engine', () => {
   it('supports expanded period bucket granularities (none, day, week, bimonth)', () => {
+    expect(buildPeriodBuckets('', '', 'none')).toEqual([]);
+    expect(buildPeriodBuckets('2026-01-01', 'invalid', 'month')).toEqual([]);
     expect(buildPeriodBuckets('2026-01-01', '2026-12-31', 'none')).toEqual([
       { label: '2026-01-01 – 2026-12-31', startDate: '2026-01-01', endDate: '2026-12-31' },
     ]);
@@ -498,6 +500,15 @@ describe('KMyMoney 2D Pivot Reports & Account Balances Engine', () => {
     const euroRow = nativeGrid.sections[0].rows.find((r) => r.label === 'Euro Vault')!;
     expect(euroRow.commodityId).toBe('EUR');
     expect(euroRow.cells.map((c) => formatDecimal(c!, 2))).toEqual(['1,000.00', '1,000.00']);
+    // Brokerage Portfolio values VTI in USD ($2,000 / $2,500) even when convertCurrency = false
+    const nativeBrokerage = nativeGrid.sections[0].rows.find(
+      (r) => r.label === 'Brokerage Portfolio',
+    )!;
+    expect(nativeBrokerage.commodityId).toBe('USD');
+    expect(nativeBrokerage.cells.map((c) => formatDecimal(c!, 2))).toEqual([
+      '2,000.00',
+      '2,500.00',
+    ]);
     expect(nativeGrid.sections[0].sectionTotals).toEqual([null, null]);
     expect(nativeGrid.grandTotals).toEqual([null, null]);
   });

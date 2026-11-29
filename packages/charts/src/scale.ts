@@ -120,3 +120,28 @@ export function selectAxisLabelIndices(
   indices.add(totalPoints - 1);
   return indices;
 }
+
+export function buildPolylineSegments(
+  coords: ReadonlyArray<{ readonly cx: number; readonly cy: number; readonly val: number }>,
+  skipZero: boolean,
+): string[] {
+  if (!skipZero) {
+    return coords.length > 0
+      ? [coords.map((pt) => `${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`).join(' ')]
+      : [];
+  }
+  const segments: string[] = [];
+  let cur: string[] = [];
+  for (const pt of coords) {
+    if (pt.val === 0) {
+      if (cur.length > 0) {
+        segments.push(cur.join(' '));
+        cur = [];
+      }
+    } else {
+      cur.push(`${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`);
+    }
+  }
+  if (cur.length > 0) segments.push(cur.join(' '));
+  return segments;
+}

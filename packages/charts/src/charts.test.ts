@@ -310,11 +310,36 @@ describe('@twinentry/charts SVG renderers', () => {
         onItemKeyDown: vi.fn(),
       }),
     );
+    expect(expHtml).toContain('role="group"');
     expect(expHtml).toContain('fill=var(--_te-negative)');
     expect(expHtml).not.toContain('var(--_te-positive)');
     expect(expHtml).not.toContain('<polyline');
     expect(expHtml).not.toContain('-1k');
     expect(expHtml).not.toContain('-2k');
+
+    // Liabilities-only net-worth keeps signed negative debt below 0 without flipping positive
+    const liabOnlyHtml = flattenTemplate(
+      renderCartesianChart({
+        mode: 'net-worth',
+        chartTitle: 'Liabilities Only',
+        data: [
+          {
+            key: '2026-01-31',
+            label: 'Jan',
+            primary: 0,
+            secondary: -5000,
+            formattedPrimary: '$0.00',
+            formattedSecondary: '-$5,000.00',
+          },
+        ],
+        hoveredIndex: -1,
+        onHover: vi.fn(),
+        onDrilldown: vi.fn(),
+        onItemKeyDown: vi.fn(),
+      }),
+    );
+    expect(liabOnlyHtml).toContain('-5k');
+    expect(liabOnlyHtml).not.toContain('var(--_te-positive)');
   });
 
   it('renders multi-series line, stacked-bar, and grouped-bar charts for KMyMoney pivot reports (R000008)', () => {

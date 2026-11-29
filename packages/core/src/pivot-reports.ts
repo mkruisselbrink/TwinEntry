@@ -29,7 +29,7 @@ import {
   type PivotRow,
   type PivotSection,
 } from './pivot-grid.js';
-import { convertCommodityAmount } from './prices.js';
+import { convertCommodityAmountWithStatus } from './prices.js';
 import { ZERO_RATIONAL, addRational, negRational, type Rational } from './rational.js';
 import { buildPeriodBuckets, type PeriodBucket } from './reports.js';
 import {
@@ -125,6 +125,7 @@ export function computeIncomeExpensePivot(
 
   const directByAccount = new Map<string, Rational[]>();
   const transferByAccount = new Map<string, Rational[]>();
+  const unpricedIds = new Set<string>();
   const ensureRow = (map: Map<string, Rational[]>, id: string): Rational[] => {
     let row = map.get(id);
     if (!row) {
@@ -170,11 +171,16 @@ export function computeIncomeExpensePivot(
       if (grp === 'income' || grp === 'expense') {
         if (catIds && !catIds.has(acct.id)) continue;
         if (catGroups && !catGroups.includes(grp)) continue;
-        const rawAmt = convertCurrency
-          ? convertCommodityAmount(state, split.value, tx.commodity, baseId, tx.postDate)
-          : split.shares;
+        const conv = convertCurrency
+          ? convertCommodityAmountWithStatus(state, split.value, tx.commodity, baseId, tx.postDate)
+          : { value: split.shares, unpriced: false };
+        if (conv.unpriced) unpricedIds.add(acct.id);
         const signed =
-          grp === 'income' ? negRational(rawAmt) : negateExpenses ? negRational(rawAmt) : rawAmt;
+          grp === 'income'
+            ? negRational(conv.value)
+            : negateExpenses
+              ? negRational(conv.value)
+              : conv.value;
         const row = ensureRow(directByAccount, acct.id);
         row[colIdx] = addRational(row[colIdx], signed);
       } else if (includeTransfers && (grp === 'asset' || grp === 'liability')) {
@@ -184,10 +190,11 @@ export function computeIncomeExpensePivot(
         });
         if (hasCatSplit) continue;
         if (acctIds && acctIds.has(acct.id)) continue;
-        const rawAmt = convertCurrency
-          ? convertCommodityAmount(state, split.value, tx.commodity, baseId, tx.postDate)
-          : split.shares;
-        const signed = acctIds ? negRational(rawAmt) : rawAmt;
+        const conv = convertCurrency
+          ? convertCommodityAmountWithStatus(state, split.value, tx.commodity, baseId, tx.postDate)
+          : { value: split.shares, unpriced: false };
+        if (conv.unpriced) unpricedIds.add(acct.id);
+        const signed = acctIds ? negRational(conv.value) : conv.value;
         const row = ensureRow(transferByAccount, acct.id);
         row[colIdx] = addRational(row[colIdx], signed);
       }
@@ -214,7 +221,7 @@ export function computeIncomeExpensePivot(
     colCount,
     directByAccount,
     eligibleIds: eligibleCatIds,
-    unpricedIds: new Set(),
+    unpricedIds,
     convertCurrency,
     detailLevel,
     showRowTotals,
@@ -232,7 +239,7 @@ export function computeIncomeExpensePivot(
     colCount,
     directByAccount,
     eligibleIds: eligibleCatIds,
-    unpricedIds: new Set(),
+    unpricedIds,
     convertCurrency,
     detailLevel,
     showRowTotals,
@@ -256,20 +263,25 @@ export function computeIncomeExpensePivot(
         commodityId: convertCurrency ? baseId : (state.accounts[acctId]?.currencyId ?? baseId),
         cells,
         rowTotal: showRowTotals ? sumNullableRationals(cells) : null,
+        ...(unpricedIds.has(acctId) ? { unpriced: true } : {}),
       }));
     if (xferRows.length > 0) {
-      const sectionTotals = Array.from({ length: colCount }, (_, idx) => {
-        let sum = ZERO_RATIONAL;
-        for (const r of xferRows)
-          sum = addRational(sum, r.cells[colIdxOrZero(idx)] ?? ZERO_RATIONAL);
-        return sum;
-      });
+      const xferCcys = new Set(xferRows.map((r) => r.commodityId));
+      const xferMixed = !convertCurrency && xferCcys.size > 1;
+      const xferCcy = xferCcys.size === 1 ? Array.from(xferCcys)[0] : baseId;
+      const sectionTotals: Array<Rational | null> = xferMixed
+        ? Array.from({ length: colCount }, () => null)
+        : Array.from({ length: colCount }, (_, idx) => {
+            let sum = ZERO_RATIONAL;
+            for (const r of xferRows) sum = addRational(sum, r.cells[idx] ?? ZERO_RATIONAL);
+            return sum;
+          });
       sections.push({
         key: 'transfer',
         title: 'Transfers',
         totalLabel: 'Total Transfers',
         invertedInGrandTotal: false,
-        commodityId: baseId,
+        commodityId: xferMixed ? '__mixed__' : xferCcy,
         rows: detailLevel === 'groups' || detailLevel === 'total' ? [] : xferRows,
         sectionTotals,
         sectionRowTotal: showRowTotals ? sumNullableRationals(sectionTotals) : null,
@@ -277,16 +289,18 @@ export function computeIncomeExpensePivot(
     }
   }
 
-  const { grandTotals, grandRowTotal } = combinePivotGrandTotals(
+  const { grandTotalCommodityId, grandTotals, grandRowTotal } = combinePivotGrandTotals(
     sections,
     colCount,
     convertCurrency,
+    baseId,
     showRowTotals,
   );
 
   return {
     mode: 'income-expense',
     baseCurrencyId: baseId,
+    grandTotalCommodityId,
     convertCurrency,
     detailLevel,
     showRowTotals,
@@ -297,12 +311,8 @@ export function computeIncomeExpensePivot(
     grandTotalLabel: 'Grand Total',
     grandTotals,
     grandRowTotal,
-    hasUnpricedValues: false,
+    hasUnpricedValues: unpricedIds.size > 0,
   };
-}
-
-function colIdxOrZero(idx: number): number {
-  return idx;
 }
 
 export function computeNetWorthPivot(
@@ -343,6 +353,7 @@ export function computeNetWorthPivot(
   }
 
   const eligibleIds = new Set<string>();
+  const directCommodities = new Map<string, string>();
   for (const acct of Object.values(state.accounts)) {
     if (isStandardRootAccountId(acct.id)) continue;
     const grp = accountGroupForType(acct.type);
@@ -357,18 +368,41 @@ export function computeNetWorthPivot(
     if (!matchesId) continue;
     if (acctGroups && !matchesAccountGroupFilter(acct.type, acctGroups)) continue;
     eligibleIds.add(acct.id);
+    if (!convertCurrency && acct.type === 'stock') {
+      const parentCcy = acct.parentId ? state.accounts[acct.parentId]?.currencyId : undefined;
+      const tradingCcy = state.securities[acct.currencyId]?.tradingCurrency;
+      directCommodities.set(acct.id, parentCcy ?? tradingCcy ?? baseId);
+    }
   }
 
   const directByAccount = new Map<string, Rational[]>();
   const unpricedIds = new Set<string>();
   for (let colIdx = 0; colIdx < colCount; colIdx++) {
-    const snap = computeAccountBalances(state, columns[colIdx].endDate);
+    const asOf = columns[colIdx].endDate;
+    const snap = computeAccountBalances(state, asOf);
     for (const id of eligibleIds) {
       const bal = snap.byAccount[id];
       if (!bal) continue;
       const acct = state.accounts[id]!;
       const grp = accountGroupForType(acct.type);
-      const raw = convertCurrency ? bal.baseTotal : bal.nativeTotal;
+      let raw: Rational;
+      if (convertCurrency) {
+        raw = bal.baseTotal;
+        if (bal.unpriced) unpricedIds.add(id);
+      } else if (acct.type === 'stock') {
+        const targetCcy = directCommodities.get(id) ?? baseId;
+        const conv = convertCommodityAmountWithStatus(
+          state,
+          bal.nativeTotal,
+          acct.currencyId,
+          targetCcy,
+          asOf,
+        );
+        raw = conv.value;
+        if (conv.unpriced) unpricedIds.add(id);
+      } else {
+        raw = bal.nativeTotal;
+      }
       const signed = grp === 'liability' ? negRational(raw) : raw;
       let row = directByAccount.get(id);
       if (!row) {
@@ -376,7 +410,6 @@ export function computeNetWorthPivot(
         directByAccount.set(id, row);
       }
       row[colIdx] = signed;
-      if (convertCurrency && bal.unpriced) unpricedIds.add(id);
     }
   }
 
@@ -390,6 +423,7 @@ export function computeNetWorthPivot(
     invertedInGrandTotal: false,
     colCount,
     directByAccount,
+    directCommodities,
     eligibleIds,
     unpricedIds,
     convertCurrency,
@@ -408,6 +442,7 @@ export function computeNetWorthPivot(
     invertedInGrandTotal: true,
     colCount,
     directByAccount,
+    directCommodities,
     eligibleIds,
     unpricedIds,
     convertCurrency,
@@ -417,16 +452,18 @@ export function computeNetWorthPivot(
   });
   if (liabilitySection) sections.push(liabilitySection);
 
-  const { grandTotals, grandRowTotal } = combinePivotGrandTotals(
+  const { grandTotalCommodityId, grandTotals, grandRowTotal } = combinePivotGrandTotals(
     sections,
     colCount,
     convertCurrency,
+    baseId,
     showRowTotals,
   );
 
   return {
     mode: 'net-worth',
     baseCurrencyId: baseId,
+    grandTotalCommodityId,
     convertCurrency,
     detailLevel,
     showRowTotals,

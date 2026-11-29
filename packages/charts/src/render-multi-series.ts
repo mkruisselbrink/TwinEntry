@@ -9,6 +9,7 @@
 import { html, nothing, svg, type TemplateResult } from 'lit';
 import { CHART_SERIES_PALETTE } from './render-categorical.js';
 import {
+  buildPolylineSegments,
   computeNiceAxisScale,
   formatCompactAxisTick,
   selectAxisLabelIndices,
@@ -33,31 +34,6 @@ function seriesColor(s: ChartSeries, idx: number): string {
   return s.color ?? CHART_SERIES_PALETTE[idx % CHART_SERIES_PALETTE.length];
 }
 
-function buildSegments(
-  coords: ReadonlyArray<{ readonly cx: number; readonly cy: number; readonly val: number }>,
-  skipZero: boolean,
-): string[] {
-  if (!skipZero) {
-    return coords.length > 0
-      ? [coords.map((pt) => `${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`).join(' ')]
-      : [];
-  }
-  const out: string[] = [];
-  let cur: string[] = [];
-  for (const pt of coords) {
-    if (pt.val === 0) {
-      if (cur.length > 0) {
-        out.push(cur.join(' '));
-        cur = [];
-      }
-    } else {
-      cur.push(`${pt.cx.toFixed(1)},${pt.cy.toFixed(1)}`);
-    }
-  }
-  if (cur.length > 0) out.push(cur.join(' '));
-  return out;
-}
-
 export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResult {
   const W = 760;
   const H = 228;
@@ -75,7 +51,12 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
     </div>`;
   }
 
-  const axisValues: number[] = [0];
+  let rawMin = 0;
+  let rawMax = 0;
+  const trackBound = (v: number) => {
+    if (v < rawMin) rawMin = v;
+    if (v > rawMax) rawMax = v;
+  };
   if (p.chartStyle === 'stacked-bar') {
     for (let c = 0; c < n; c++) {
       let posSum = 0;
@@ -85,21 +66,18 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
         if (v >= 0) posSum += v;
         else negSum += v;
       }
-      axisValues.push(posSum, negSum);
+      trackBound(posSum);
+      trackBound(negSum);
     }
   } else {
     for (const s of p.series) {
       for (let c = 0; c < n; c++) {
-        axisValues.push(s.values[c] ?? 0);
+        trackBound(s.values[c] ?? 0);
       }
     }
   }
 
-  const {
-    yMin,
-    yMax,
-    ticks: gridTicks,
-  } = computeNiceAxisScale(Math.min(...axisValues), Math.max(...axisValues), 5);
+  const { yMin, yMax, ticks: gridTicks } = computeNiceAxisScale(rawMin, rawMax, 5);
   const ySpan = yMax - yMin || 1;
   const yToPx = (v: number) => padT + plotH - ((v - yMin) / ySpan) * plotH;
   const zeroY = yToPx(0);
@@ -112,7 +90,7 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
   return html`
     <svg
       viewBox="0 0 ${W} ${H}"
-      role="img"
+      role="group"
       aria-label=${p.chartTitle || 'Multi-series financial chart'}
       data-testid="multi-series-svg"
     >
@@ -204,7 +182,7 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
                 const val = s.values[c] ?? 0;
                 return { cx: padL + slotW * (c + 0.5), cy: yToPx(val), val };
               });
-              const segs = buildSegments(coords, skipZero);
+              const segs = buildPolylineSegments(coords, skipZero);
               return svg`
                 <g data-series-key=${s.key} style="pointer-events:none">
                   ${segs.map(
