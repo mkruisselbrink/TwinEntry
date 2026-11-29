@@ -4,24 +4,27 @@
 /**
  * Master-Detail Categorized Reports Hub (`<te-reports-view>`) orchestrating
  * `<te-reports-catalog>`, `<te-report-period-bar>`, `<te-report-config-dialog>`,
- * `<te-transaction-report>`, and the summary/specialized report panels.
+ * `<te-transaction-report>`, `<te-account-balances-report>`, and the 2D Pivot /
+ * Timeline summary & specialized report panels.
  */
 
 import '@twinentry/charts';
 import {
+  buildPeriodBuckets,
   currencySpecForCommodity,
-  fiscalYearStartForDate,
   getAvailableFiscalYearStarts,
   getLedgerDateBounds,
-  isCategoryAccountType,
   isEmptyTransactionFilter,
   parseIsoDateParts,
   resolveAutoReportInterval,
+  resolveEffectivePivotLayout,
   resolveFiscalOrCalendarYearRange,
   resolveKmyDateLock,
   resolveReportRangePreset,
+  type AccountBalanceGroupBy,
   type IsoDate,
   type LedgerState,
+  type PivotTableLayoutMode,
   type ReportChartType,
   type ReportDetailLevel,
   type ReportInterval,
@@ -48,12 +51,24 @@ import {
   renderTagSummaryPanel,
   type ReportPanelContext,
 } from './reports/report-panels.js';
+import { renderReportsHeader, renderReportsPeriodBar } from './reports/reports-header.js';
+import {
+  buildReportConfigDraft,
+  buildUpsertReportCommand,
+  canExportReportCsv,
+  defaultShowRowTotalsForKind,
+  hasMeaningfulNonDateFilter,
+  isChartCapableReportKind,
+  normalizeSavedReportFilter,
+  persistFiscalMonth,
+  readInitialFiscalMonth,
+} from './reports/reports-view-helpers.js';
+import './reports/te-account-balances-report.js';
 import './reports/te-budget-vs-actual-report.js';
 import './reports/te-capital-gains-report.js';
 import './reports/te-reconciliation-report.js';
 import './reports/te-report-config-dialog.js';
 import type { ReportConfigDraft } from './reports/te-report-config-dialog.js';
-import './reports/te-report-period-bar.js';
 import './reports/te-reports-catalog.js';
 import { BUILTIN_REPORT_LABELS } from './reports/te-reports-catalog.js';
 import { teReportsViewCss } from './reports/te-reports-view.css.js';
@@ -76,20 +91,6 @@ export interface PendingReportFilterTarget {
   readonly seq: number;
 }
 
-const FISCAL_MONTH_STORAGE_KEY = 'te:fiscal-start-month';
-
-function readInitialFiscalMonth(state?: LedgerState): number {
-  const kvpMonth = Number(state?.fileMeta?.kmyMeta?.kvp?.['kmm-fiscal-year-month'] ?? '');
-  if (Number.isInteger(kvpMonth) && kvpMonth >= 1 && kvpMonth <= 12) return kvpMonth;
-  try {
-    const saved = Number(localStorage.getItem(FISCAL_MONTH_STORAGE_KEY) ?? '');
-    if (Number.isInteger(saved) && saved >= 1 && saved <= 12) return saved;
-  } catch {
-    // Ignore storage access errors
-  }
-  return 1;
-}
-
 @customElement('te-reports-view')
 export class TeReportsView extends LitElement {
   static styles = [teTokensCss, teReportsViewCss];
@@ -108,15 +109,25 @@ export class TeReportsView extends LitElement {
   @state() private fiscalStartMonth = 1;
   @state() private fiscalMonthInitialized = false;
   private rangeInitialized = false;
+  private openEndedStart = false;
+  private openEndedEnd = false;
   @state() private startDate: IsoDate = '';
   @state() private endDate: IsoDate = '';
   @state() private intervalChoice: 'auto' | ReportInterval = 'auto';
+  @state() private tableLayoutChoice: PivotTableLayoutMode = 'auto';
   @state() private activeFilter: TransactionFilterSpec = {};
   @state() private groupBy: TransactionReportGroupBy = 'account';
+  @state() private accountBalanceGroupBy: AccountBalanceGroupBy = 'type';
+  @state() private hideTransactions = false;
   @state() private detailLevel: ReportDetailLevel = 'all';
   @state() private chartType: ReportChartType = 'bar';
   @state() private showChart = true;
   @state() private convertCurrency = true;
+  @state() private showRowTotals = true;
+  @state() private showColumnTotals = true;
+  @state() private includeUnused = false;
+  @state() private skipZero = false;
+  @state() private negateExpenses = false;
   @state() private configDialogOpen = false;
   @state() private configDialogTab: 'layout' | 'filters' = 'layout';
   @state() private configDialogDraft?: ReportConfigDraft;
@@ -142,6 +153,8 @@ export class TeReportsView extends LitElement {
       this.activeSavedReportId = null;
       this.reportKind = 'transactions';
       this.activeFilter = { ...incoming };
+      this.openEndedStart = false;
+      this.openEndedEnd = false;
       if (incoming.dateFrom || incoming.dateTo) {
         this.activePreset = 'custom';
         this.selectedYearStart = null;
@@ -186,6 +199,8 @@ export class TeReportsView extends LitElement {
     this.endDate = range.endDate;
     this.activePreset = range.preset;
     this.selectedYearStart = range.selectedYearStart;
+    this.openEndedStart = false;
+    this.openEndedEnd = false;
   }
 
   private getHydratedSavedReports(): SavedReportConfig[] {
@@ -217,15 +232,31 @@ export class TeReportsView extends LitElement {
     );
   }
 
+  private effectiveTableLayout(): 'pivot' | 'timeline' {
+    const { startDate, endDate } = this.safeDateRange();
+    const colCount = buildPeriodBuckets(
+      startDate,
+      endDate,
+      this.effectiveInterval(),
+      this.fiscalStartMonth,
+    ).length;
+    return resolveEffectivePivotLayout({
+      mode: this.tableLayoutChoice,
+      columnCount: colCount,
+      isSavedReport: Boolean(this.activeSavedReportId),
+      detailLevel: this.detailLevel,
+    });
+  }
+
   private effectiveTransactionFilter(): TransactionFilterSpec {
     return {
       ...this.activeFilter,
-      dateFrom: this.startDate || this.activeFilter.dateFrom,
-      dateTo: this.endDate || this.activeFilter.dateTo,
+      dateFrom: this.openEndedStart ? undefined : this.startDate || this.activeFilter.dateFrom,
+      dateTo: this.openEndedEnd ? undefined : this.endDate || this.activeFilter.dateTo,
     };
   }
 
-  private hasNonDateFilters(): boolean {
+  private hasActiveNonDateFilter(): boolean {
     const { dateFrom: _df, dateTo: _dt, ...rest } = this.activeFilter;
     return !isEmptyTransactionFilter(rest);
   }
@@ -234,33 +265,21 @@ export class TeReportsView extends LitElement {
     this.activeSavedReportId = null;
     this.reportKind = kind;
     this.activeFilter = {};
-    this.chartType = kind === 'transactions' ? 'none' : 'bar';
-  }
-
-  private normalizeSavedFilter(rep: SavedReportConfig): TransactionFilterSpec {
-    const base: TransactionFilterSpec = { ...(rep.filter ?? {}) };
-    const rawIds = [
-      ...(base.accountIds ?? []),
-      ...(rep.accountIds ?? []),
-      ...(base.categoryIds ?? []),
-      ...(rep.categoryIds ?? []),
-    ];
-    if (rawIds.length === 0) return base;
-
-    const accounts = this.ledgerState?.accounts ?? {};
-    const acctIds = new Set<string>();
-    const catIds = new Set<string>();
-    for (const id of rawIds) {
-      const acct = accounts[id];
-      if (!acct) continue;
-      if (isCategoryAccountType(acct.type)) catIds.add(id);
-      else acctIds.add(id);
-    }
-    return {
-      ...base,
-      accountIds: acctIds.size > 0 ? Array.from(acctIds) : undefined,
-      categoryIds: catIds.size > 0 ? Array.from(catIds) : undefined,
-    };
+    this.intervalChoice = 'auto';
+    this.tableLayoutChoice = 'auto';
+    this.detailLevel = 'all';
+    this.hideTransactions = false;
+    this.accountBalanceGroupBy = 'type';
+    this.chartType = kind === 'transactions' || kind === 'account-balances' ? 'none' : 'bar';
+    this.showChart = isChartCapableReportKind(kind);
+    this.convertCurrency = true;
+    this.showRowTotals = defaultShowRowTotalsForKind(kind);
+    this.showColumnTotals = true;
+    this.includeUnused = false;
+    this.skipZero = false;
+    this.negateExpenses = false;
+    this.openEndedStart = false;
+    this.openEndedEnd = false;
   }
 
   private selectSavedReport(rep: SavedReportConfig): void {
@@ -268,12 +287,21 @@ export class TeReportsView extends LitElement {
     this.activeSavedReportId = hydrated.id;
     this.reportKind = hydrated.kind;
     this.intervalChoice = hydrated.interval ?? 'auto';
+    this.tableLayoutChoice = 'auto';
     this.groupBy = hydrated.groupBy ?? 'account';
-    this.detailLevel = hydrated.detailLevel ?? 'all';
-    this.chartType = hydrated.chartType ?? (hydrated.kind === 'transactions' ? 'none' : 'bar');
-    this.showChart = hydrated.showChart ?? hydrated.kind !== 'transactions';
+    this.accountBalanceGroupBy = hydrated.accountBalanceGroupBy ?? 'type';
+    this.hideTransactions = Boolean(hydrated.hideTransactions);
+    this.detailLevel = hydrated.detailLevel ?? (hydrated.hideTransactions ? 'groups' : 'all');
+    this.chartType =
+      hydrated.chartType ?? (isChartCapableReportKind(hydrated.kind) ? 'bar' : 'none');
+    this.showChart = hydrated.showChart ?? isChartCapableReportKind(hydrated.kind);
     this.convertCurrency = hydrated.convertCurrency ?? true;
-    this.activeFilter = this.normalizeSavedFilter(hydrated);
+    this.showRowTotals = hydrated.showRowTotals ?? defaultShowRowTotalsForKind(hydrated.kind);
+    this.showColumnTotals = hydrated.showColumnTotals ?? true;
+    this.includeUnused = hydrated.includeUnused ?? false;
+    this.skipZero = hydrated.skipZero ?? false;
+    this.negateExpenses = hydrated.negateExpenses ?? false;
+    this.activeFilter = normalizeSavedReportFilter(this.ledgerState, hydrated);
 
     const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
     const from = hydrated.filter?.dateFrom ?? hydrated.startDate;
@@ -285,6 +313,8 @@ export class TeReportsView extends LitElement {
         preset: 'custom',
         selectedYearStart: null,
       });
+      this.openEndedStart = !from;
+      this.openEndedEnd = !to;
     } else {
       const locked = hydrated.dateLock
         ? resolveKmyDateLock(hydrated.dateLock, this.referenceDate, this.fiscalStartMonth, bounds)
@@ -301,94 +331,75 @@ export class TeReportsView extends LitElement {
     overrides?: Partial<ReportConfigDraft>,
     forceNew = false,
   ): void {
-    const saved = forceNew ? undefined : this.activeSavedReport;
-    const presetToDateLock: Partial<Record<ReportRangePresetId, string>> = {
-      ytd: 'yeartodate',
-      'this-month': 'monthtodate',
-      'this-quarter': 'currentquarter',
-      'last-12m': 'last12months',
-      'all-time': 'alldates',
-    };
-    const resolvedDateLock =
-      saved?.dateLock ??
-      (this.activePreset !== 'custom'
-        ? presetToDateLock[this.activePreset]
-        : this.activeSavedReport?.dateLock);
-    const hasDynamicDateLock = Boolean(resolvedDateLock && resolvedDateLock !== 'userdefined');
-    const initialFilter: TransactionFilterSpec =
-      overrides?.filter ??
-      (hasDynamicDateLock
-        ? { ...this.activeFilter, dateFrom: undefined, dateTo: undefined }
-        : this.effectiveTransactionFilter());
     this.configDialogTab = tab;
-    this.configDialogDraft = {
-      id: saved?.id,
-      name: overrides?.name ?? (saved ? saved.name : BUILTIN_REPORT_LABELS[this.reportKind]),
-      comment: overrides?.comment ?? saved?.comment ?? '',
-      kind: overrides?.kind ?? saved?.kind ?? this.reportKind,
-      group: saved?.group,
-      favorite: overrides?.favorite ?? saved?.favorite ?? false,
-      dateLock: resolvedDateLock,
-      budgetId: saved?.budgetId,
-      interval: saved?.interval ?? this.effectiveInterval(),
-      groupBy: overrides?.groupBy ?? saved?.groupBy ?? this.groupBy,
-      detailLevel: saved?.detailLevel ?? this.detailLevel,
-      chartType: saved?.chartType ?? this.chartType,
-      showChart: saved?.showChart ?? this.showChart,
-      convertCurrency: saved?.convertCurrency ?? this.convertCurrency,
-      filter: initialFilter,
-      kmyMeta: saved?.kmyMeta,
-    };
+    this.configDialogDraft = buildReportConfigDraft({
+      saved: forceNew ? undefined : this.activeSavedReport,
+      activeSavedDateLock: this.activeSavedReport?.dateLock,
+      activePreset: this.activePreset,
+      reportKind: this.reportKind,
+      effectiveInterval: this.effectiveInterval(),
+      groupBy: this.groupBy,
+      accountBalanceGroupBy: this.accountBalanceGroupBy,
+      hideTransactions: this.hideTransactions,
+      detailLevel: this.detailLevel,
+      chartType: this.chartType,
+      showChart: this.showChart,
+      convertCurrency: this.convertCurrency,
+      showRowTotals: this.showRowTotals,
+      showColumnTotals: this.showColumnTotals,
+      includeUnused: this.includeUnused,
+      skipZero: this.skipZero,
+      negateExpenses: this.negateExpenses,
+      activeFilter: this.activeFilter,
+      effectiveTransactionFilter: this.effectiveTransactionFilter(),
+      overrides,
+    });
     this.configDialogOpen = true;
   }
 
   private handleApplyConfig(draft: ReportConfigDraft): void {
     this.reportKind = draft.kind;
     this.groupBy = draft.groupBy;
+    this.accountBalanceGroupBy = draft.accountBalanceGroupBy;
+    this.hideTransactions = draft.hideTransactions;
     this.detailLevel = draft.detailLevel;
     this.chartType = draft.chartType;
     this.showChart = draft.showChart;
     this.convertCurrency = draft.convertCurrency;
+    this.showRowTotals = draft.showRowTotals;
+    this.showColumnTotals = draft.showColumnTotals;
+    this.includeUnused = draft.includeUnused;
+    this.skipZero = draft.skipZero;
+    this.negateExpenses = draft.negateExpenses;
     this.intervalChoice = draft.interval;
     this.activeFilter = { ...draft.filter };
     if (draft.filter.dateFrom || draft.filter.dateTo) {
+      const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
       this.activePreset = 'custom';
       this.selectedYearStart = null;
-      if (draft.filter.dateFrom) this.startDate = draft.filter.dateFrom;
-      if (draft.filter.dateTo) this.endDate = draft.filter.dateTo;
+      this.startDate = draft.filter.dateFrom ?? bounds.earliestDate;
+      this.endDate = draft.filter.dateTo ?? bounds.latestDate;
+      this.openEndedStart = !draft.filter.dateFrom;
+      this.openEndedEnd = !draft.filter.dateTo;
     }
   }
 
   private handleSaveConfig(draft: ReportConfigDraft, saveAsNew: boolean): void {
     this.handleApplyConfig(draft);
     const id = saveAsNew ? undefined : draft.id;
-    const hasExplicitDates = Boolean(draft.filter.dateFrom || draft.filter.dateTo);
-    const outcome = emitLedgerCommand(this, {
-      type: 'upsert-report',
-      report: {
-        ...(id ? { id } : {}),
-        name: draft.name,
-        kind: draft.kind,
-        group: draft.group,
-        favorite: draft.favorite,
-        dateLock: hasExplicitDates ? 'userdefined' : draft.dateLock,
-        budgetId: draft.kind === 'budget-vs-actual' ? draft.budgetId : undefined,
-        interval: draft.interval,
-        startDate: draft.filter.dateFrom,
-        endDate: draft.filter.dateTo,
-        comment: draft.comment,
-        groupBy: draft.kind === 'transactions' ? draft.groupBy : undefined,
-        detailLevel: draft.detailLevel,
-        chartType: draft.chartType,
-        showChart: draft.showChart,
-        convertCurrency: draft.convertCurrency,
-        filter: isEmptyTransactionFilter(draft.filter) ? undefined : draft.filter,
-        ...(id && draft.kmyMeta ? { kmyMeta: draft.kmyMeta } : {}),
-      },
-    });
+    const outcome = emitLedgerCommand(this, buildUpsertReportCommand(draft, saveAsNew));
     if (outcome?.ok) {
       const createdId = outcome.result?.createdIds.reportId ?? id;
       if (createdId) this.activeSavedReportId = createdId;
+    }
+  }
+
+  private toggleChartVisible(): void {
+    if (this.showChart && this.chartType !== 'none') {
+      this.showChart = false;
+    } else {
+      this.showChart = true;
+      if (this.chartType === 'none') this.chartType = 'bar';
     }
   }
 
@@ -404,9 +415,19 @@ export class TeReportsView extends LitElement {
     }
   }
 
-  private deleteSavedReport(rep: SavedReportConfig): void {
-    if (this.activeSavedReportId === rep.id) this.activeSavedReportId = null;
-    emitLedgerCommand(this, { type: 'delete-report', reportId: rep.id });
+  private handleFiscalMonthChange(month: number): void {
+    this.fiscalStartMonth = month;
+    persistFiscalMonth(month);
+    const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
+    if (this.activePreset === 'year' && this.selectedYearStart !== null) {
+      this.applyRange(
+        resolveFiscalOrCalendarYearRange(this.selectedYearStart, month, this.referenceDate),
+      );
+    } else if (this.activePreset === 'ytd' || this.activePreset === 'this-quarter') {
+      this.applyRange(
+        resolveReportRangePreset(this.activePreset, this.referenceDate, month, bounds),
+      );
+    }
   }
 
   private handleExportCsv(): void {
@@ -430,24 +451,47 @@ export class TeReportsView extends LitElement {
       endDate,
       interval: this.effectiveInterval(),
       fiscalStartMonth: this.fiscalStartMonth,
-      filter: this.hasNonDateFilters() ? this.activeFilter : undefined,
+      filter: this.hasActiveNonDateFilter() ? this.activeFilter : undefined,
+      tableLayout: this.effectiveTableLayout(),
+      detailLevel: this.detailLevel,
+      showRowTotals: this.showRowTotals,
+      showColumnTotals: this.showColumnTotals,
+      includeUnused: this.includeUnused,
+      negateExpenses: this.negateExpenses,
+      convertCurrency: this.convertCurrency,
+      accountBalanceGroupBy: this.accountBalanceGroupBy,
+      skipZero: this.skipZero,
     });
     if (csv) downloadTextFile(filename, csv);
   }
 
-  private buildPanelContext(baseCcy: string): ReportPanelContext {
+  private buildPanelContext(baseCcy: string, activeTitle: string): ReportPanelContext {
     const { startDate, endDate } = this.safeDateRange();
     return {
       ledgerState: this.ledgerState,
+      isSavedReport: Boolean(this.activeSavedReportId),
+      activeTitle,
       startDate,
       endDate,
       interval: this.effectiveInterval(),
       fiscalStartMonth: this.fiscalStartMonth,
       baseCcy,
       baseSpec: currencySpecForCommodity(this.ledgerState, baseCcy),
-      filter: this.hasNonDateFilters() ? this.activeFilter : undefined,
+      filter: this.hasActiveNonDateFilter() ? this.activeFilter : undefined,
+      detailLevel: this.detailLevel,
+      convertCurrency: this.convertCurrency,
+      showRowTotals: this.showRowTotals,
+      showColumnTotals: this.showColumnTotals,
+      includeUnused: this.includeUnused,
+      skipZero: this.skipZero,
+      negateExpenses: this.negateExpenses,
+      tableLayoutChoice: this.tableLayoutChoice,
+      effectiveTableLayout: this.effectiveTableLayout(),
       chartType: this.chartType,
       showChart: this.showChart,
+      onTableLayoutChange: (mode) => {
+        this.tableLayoutChoice = mode;
+      },
       onOpenAccount: (accountId) => {
         this.dispatchEvent(
           new CustomEvent<{ accountId: string }>('open-account-ledger', {
@@ -469,7 +513,7 @@ export class TeReportsView extends LitElement {
     };
   }
 
-  private renderReportBody(baseCcy: string, saved?: SavedReportConfig) {
+  private renderReportBody(baseCcy: string, activeTitle: string, saved?: SavedReportConfig) {
     if (this.reportKind === 'transactions') {
       return html`
         <te-transaction-report
@@ -477,10 +521,29 @@ export class TeReportsView extends LitElement {
           .filter=${this.effectiveTransactionFilter()}
           .groupBy=${this.groupBy}
           .detailLevel=${this.detailLevel}
+          .hideTransactions=${this.hideTransactions}
           @group-by-change=${(e: CustomEvent<{ groupBy: TransactionReportGroupBy }>) => {
             this.groupBy = e.detail.groupBy;
           }}
         ></te-transaction-report>
+      `;
+    }
+    if (this.reportKind === 'account-balances') {
+      const { endDate } = this.safeDateRange();
+      return html`
+        <te-account-balances-report
+          .ledgerState=${this.ledgerState}
+          asOfDate=${endDate}
+          .groupBy=${this.accountBalanceGroupBy}
+          .convertCurrency=${this.convertCurrency}
+          .includeUnused=${this.includeUnused}
+          .skipZero=${this.skipZero}
+          .showColumnTotals=${this.showColumnTotals}
+          .filter=${this.hasActiveNonDateFilter() ? this.activeFilter : undefined}
+          @account-balance-group-change=${(e: CustomEvent<{ groupBy: AccountBalanceGroupBy }>) => {
+            this.accountBalanceGroupBy = e.detail.groupBy;
+          }}
+        ></te-account-balances-report>
       `;
     }
     if (this.reportKind === 'reconciliation') {
@@ -512,7 +575,7 @@ export class TeReportsView extends LitElement {
         ></te-capital-gains-report>
       `;
     }
-    const ctx = this.buildPanelContext(baseCcy);
+    const ctx = this.buildPanelContext(baseCcy, activeTitle);
     switch (this.reportKind) {
       case 'income-expense':
         return renderIncomeExpensePanel(ctx);
@@ -533,15 +596,9 @@ export class TeReportsView extends LitElement {
     if (!this.ledgerState) return nothing;
     const baseCcy = this.ledgerState.fileMeta.baseCurrencyId;
     const saved = this.activeSavedReport;
+    const activeTitle = saved ? saved.name : BUILTIN_REPORT_LABELS[this.reportKind];
     const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
     const availableYears = getAvailableFiscalYearStarts(bounds, this.fiscalStartMonth);
-    const canExportCsv =
-      this.reportKind === 'transactions' ||
-      this.reportKind === 'income-expense' ||
-      this.reportKind === 'net-worth' ||
-      this.reportKind === 'category-breakdown' ||
-      this.reportKind === 'payee-summary' ||
-      this.reportKind === 'tag-summary';
 
     return html`
       <div class="hub-shell" data-doc-region="reports-workspace">
@@ -554,214 +611,54 @@ export class TeReportsView extends LitElement {
             this.selectBuiltinReport(e.detail.kind)}
           @select-saved-report=${(e: CustomEvent<{ report: SavedReportConfig }>) =>
             this.selectSavedReport(e.detail.report)}
-          @delete-saved-report=${(e: CustomEvent<{ report: SavedReportConfig }>) =>
-            this.deleteSavedReport(e.detail.report)}
+          @delete-saved-report=${(e: CustomEvent<{ report: SavedReportConfig }>) => {
+            if (this.activeSavedReportId === e.detail.report.id) this.activeSavedReportId = null;
+            emitLedgerCommand(this, { type: 'delete-report', reportId: e.detail.report.id });
+          }}
         ></te-reports-catalog>
 
         <div class="canvas">
           <div class="wrap">
-            <header class="report-header" data-testid="report-header">
-              <div class="report-title-group">
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm catalog-toggle-btn"
-                  title=${this.catalogCollapsed ? 'Show reports catalog' : 'Hide reports catalog'}
-                  aria-label="Toggle reports catalog"
-                  @click=${() => {
-                    this.catalogCollapsed = !this.catalogCollapsed;
-                  }}
-                >
-                  ☰
-                </button>
-                <div class="report-title-text">
-                  <h2 data-testid="report-active-title">
-                    ${saved ? saved.name : BUILTIN_REPORT_LABELS[this.reportKind]}
-                  </h2>
-                  ${
-                    saved?.comment
-                      ? html`<span class="report-subtitle">${saved.comment}</span>`
-                      : nothing
-                  }
-                </div>
-                ${
-                  this.hasNonDateFilters()
-                    ? html`
-                        <span class="filter-pill" data-testid="report-active-filter-pill">
-                          Filtered
-                          <button
-                            type="button"
-                            title="Clear report filters"
-                            aria-label="Clear report filters"
-                            @click=${() => {
-                              this.activeFilter = {};
-                            }}
-                          >
-                            ×
-                          </button>
-                        </span>
-                      `
-                    : nothing
-                }
-              </div>
-
-              <div class="report-actions">
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  data-testid="report-favorite-btn"
-                  title=${saved?.favorite ? 'Unpin favorite' : 'Pin to Favorites'}
-                  @click=${() => this.toggleFavoriteCurrent()}
-                >
-                  ${saved?.favorite ? '★ Favorited' : '☆ Favorite'}
-                </button>
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  data-testid="report-configure-btn"
-                  @click=${() => this.openConfigDialog('filters')}
-                >
-                  Configure…
-                </button>
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  data-testid="report-save-as-btn"
-                  @click=${() => this.openConfigDialog('layout', undefined, true)}
-                >
-                  Save As…
-                </button>
-                ${
-                  canExportCsv
-                    ? html`<button
-                        type="button"
-                        class="te-btn te-btn-sm"
-                        data-testid="report-export-csv-btn"
-                        @click=${() => this.handleExportCsv()}
-                      >
-                        CSV
-                      </button>`
-                    : nothing
-                }
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  data-testid="report-print-btn"
-                  @click=${() => window.print()}
-                >
-                  Print / PDF
-                </button>
-              </div>
-            </header>
-
-            ${
-              this.reportKind !== 'reconciliation' && this.reportKind !== 'budget-vs-actual'
-                ? html`
-                    <te-report-period-bar
-                      .activePreset=${this.activePreset}
-                      .selectedYearStart=${this.selectedYearStart}
-                      .fiscalStartMonth=${this.fiscalStartMonth}
-                      .availableYears=${availableYears}
-                      .startDate=${this.startDate}
-                      .endDate=${this.endDate}
-                      .referenceDate=${this.referenceDate}
-                      .showsInterval=${
-                        this.reportKind === 'income-expense' || this.reportKind === 'net-worth'
-                      }
-                      .intervalChoice=${this.intervalChoice}
-                      .resolvedInterval=${this.effectiveInterval()}
-                      @select-preset=${(
-                        e: CustomEvent<{ preset: Exclude<ReportRangePresetId, 'year' | 'custom'> }>,
-                      ) =>
-                        this.applyRange(
-                          resolveReportRangePreset(
-                            e.detail.preset,
-                            this.referenceDate,
-                            this.fiscalStartMonth,
-                            bounds,
-                          ),
-                        )}
-                      @select-year=${(e: CustomEvent<{ startYear: number }>) =>
-                        this.applyRange(
-                          resolveFiscalOrCalendarYearRange(
-                            e.detail.startYear,
-                            this.fiscalStartMonth,
-                            this.referenceDate,
-                          ),
-                        )}
-                      @step-year=${(e: CustomEvent<{ delta: -1 | 1 }>) => {
-                        if (availableYears.length === 0) return;
-                        const currentRefStart =
-                          this.selectedYearStart ??
-                          parseIsoDateParts(
-                            fiscalYearStartForDate(
-                              this.endDate || this.referenceDate,
-                              this.fiscalStartMonth,
-                            ),
-                          )?.year ??
-                          availableYears[0];
-                        const clamped = Math.min(
-                          availableYears[0],
-                          Math.max(
-                            availableYears[availableYears.length - 1],
-                            currentRefStart + e.detail.delta,
-                          ),
-                        );
-                        this.applyRange(
-                          resolveFiscalOrCalendarYearRange(
-                            clamped,
-                            this.fiscalStartMonth,
-                            this.referenceDate,
-                          ),
-                        );
-                      }}
-                      @fiscal-month-change=${(e: CustomEvent<{ month: number }>) => {
-                        this.fiscalStartMonth = e.detail.month;
-                        try {
-                          localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(e.detail.month));
-                        } catch {
-                          // Ignore storage errors
-                        }
-                        if (this.activePreset === 'year' && this.selectedYearStart !== null) {
-                          this.applyRange(
-                            resolveFiscalOrCalendarYearRange(
-                              this.selectedYearStart,
-                              this.fiscalStartMonth,
-                              this.referenceDate,
-                            ),
-                          );
-                        } else if (
-                          this.activePreset === 'ytd' ||
-                          this.activePreset === 'this-quarter'
-                        ) {
-                          this.applyRange(
-                            resolveReportRangePreset(
-                              this.activePreset,
-                              this.referenceDate,
-                              this.fiscalStartMonth,
-                              bounds,
-                            ),
-                          );
-                        }
-                      }}
-                      @custom-date-change=${(
-                        e: CustomEvent<{ startDate: IsoDate; endDate: IsoDate }>,
-                      ) =>
-                        this.applyRange({
-                          startDate: e.detail.startDate,
-                          endDate: e.detail.endDate,
-                          preset: 'custom',
-                          selectedYearStart: null,
-                        })}
-                      @interval-change=${(
-                        e: CustomEvent<{ interval: 'auto' | ReportInterval }>,
-                      ) => {
-                        this.intervalChoice = e.detail.interval;
-                      }}
-                    ></te-report-period-bar>
-                  `
-                : nothing
-            }
-            ${this.renderReportBody(baseCcy, saved)}
+            ${renderReportsHeader({
+              activeTitle,
+              saved,
+              catalogCollapsed: this.catalogCollapsed,
+              showFilterBadge: hasMeaningfulNonDateFilter(this.reportKind, this.activeFilter),
+              chartCapable: isChartCapableReportKind(this.reportKind),
+              isChartShown: this.showChart && this.chartType !== 'none',
+              canExportCsv: canExportReportCsv(this.reportKind),
+              onToggleCatalog: () => {
+                this.catalogCollapsed = !this.catalogCollapsed;
+              },
+              onClearFilters: () => {
+                this.activeFilter = {};
+              },
+              onToggleChart: () => this.toggleChartVisible(),
+              onToggleFavorite: () => this.toggleFavoriteCurrent(),
+              onConfigure: () => this.openConfigDialog('filters'),
+              onSaveAs: () => this.openConfigDialog('layout', undefined, true),
+              onExportCsv: () => this.handleExportCsv(),
+              onPrint: () => window.print(),
+            })}
+            ${renderReportsPeriodBar({
+              reportKind: this.reportKind,
+              activePreset: this.activePreset,
+              selectedYearStart: this.selectedYearStart,
+              fiscalStartMonth: this.fiscalStartMonth,
+              availableYears,
+              bounds,
+              startDate: this.startDate,
+              endDate: this.endDate,
+              referenceDate: this.referenceDate,
+              intervalChoice: this.intervalChoice,
+              resolvedInterval: this.effectiveInterval(),
+              onApplyRange: (r) => this.applyRange(r),
+              onFiscalMonthChange: (m) => this.handleFiscalMonthChange(m),
+              onIntervalChange: (i) => {
+                this.intervalChoice = i;
+              },
+            })}
+            ${this.renderReportBody(baseCcy, activeTitle, saved)}
           </div>
         </div>
       </div>

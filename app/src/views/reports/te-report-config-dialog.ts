@@ -11,38 +11,19 @@ import {
   todayIsoDate,
   type IsoDate,
   type LedgerState,
-  type ReportChartType,
-  type ReportDetailLevel,
-  type ReportInterval,
-  type ReportKind,
-  type SavedReportConfig,
   type TransactionFilterSpec,
-  type TransactionReportGroupBy,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
+import {
+  renderReportConfigLayoutTab,
+  type ReportConfigDraft,
+} from './report-config-layout-fields.js';
 
-export interface ReportConfigDraft {
-  readonly id?: string;
-  readonly name: string;
-  readonly comment: string;
-  readonly kind: ReportKind;
-  readonly group?: string;
-  readonly favorite: boolean;
-  readonly dateLock?: string;
-  readonly budgetId?: string;
-  readonly interval: ReportInterval;
-  readonly groupBy: TransactionReportGroupBy;
-  readonly detailLevel: ReportDetailLevel;
-  readonly chartType: ReportChartType;
-  readonly showChart: boolean;
-  readonly convertCurrency: boolean;
-  readonly filter: TransactionFilterSpec;
-  readonly kmyMeta?: SavedReportConfig['kmyMeta'];
-}
+export type { ReportConfigDraft } from './report-config-layout-fields.js';
 
 @customElement('te-report-config-dialog')
 export class TeReportConfigDialog extends LitElement {
@@ -167,10 +148,17 @@ export class TeReportConfigDialog extends LitElement {
     favorite: false,
     interval: 'month',
     groupBy: 'account',
+    accountBalanceGroupBy: 'type',
+    hideTransactions: false,
     detailLevel: 'all',
     chartType: 'none',
     showChart: false,
     convertCurrency: true,
+    showRowTotals: true,
+    showColumnTotals: true,
+    includeUnused: false,
+    skipZero: false,
+    negateExpenses: false,
     filter: {},
   };
 
@@ -260,7 +248,7 @@ export class TeReportConfigDialog extends LitElement {
               this.activeTab = 'layout';
             }}
           >
-            Report Layout & Chart
+            Report Layout &amp; Chart
           </button>
           <button
             type="button"
@@ -278,225 +266,11 @@ export class TeReportConfigDialog extends LitElement {
 
         ${
           this.activeTab === 'layout'
-            ? html`
-                <div class="grid-2" style="margin-bottom:10px">
-                  <div class="field">
-                    <label for="te-rcfg-name">Report Name</label>
-                    <input
-                      id="te-rcfg-name"
-                      type="text"
-                      class="te-input"
-                      data-testid="report-cfg-name"
-                      .value=${this.draft.name}
-                      @input=${(e: Event) =>
-                        this.patchDraft({ name: (e.currentTarget as HTMLInputElement).value })}
-                    />
-                  </div>
-                  <div class="field">
-                    <label for="te-rcfg-kind">Report Type</label>
-                    <select
-                      id="te-rcfg-kind"
-                      class="te-input"
-                      data-testid="report-cfg-kind"
-                      .value=${this.draft.kind}
-                      @change=${(e: Event) => {
-                        const nextKind = (e.currentTarget as HTMLSelectElement).value as ReportKind;
-                        const nextChart =
-                          nextKind === 'income-expense' &&
-                          (this.draft.chartType === 'pie' || this.draft.chartType === 'ring')
-                            ? 'bar'
-                            : this.draft.chartType;
-                        this.patchDraft({
-                          kind: nextKind,
-                          chartType: nextChart,
-                          ...(nextKind !== this.draft.kind ? { group: undefined } : {}),
-                        });
-                      }}
-                    >
-                      <option value="transactions">Itemized Transactions</option>
-                      <option value="income-expense">Income vs. Expenses</option>
-                      <option value="net-worth">Net Worth Over Time</option>
-                      <option value="category-breakdown">Category Breakdown</option>
-                      <option value="payee-summary">Payee Summary</option>
-                      <option value="tag-summary">Tag Summary</option>
-                      <option value="budget-vs-actual">Budget vs. Actual</option>
-                      <option value="capital-gains">Capital Gains &amp; Lots</option>
-                      <option value="reconciliation">Reconciliation Summary</option>
-                      <option value="investment-worth">Investments & Holdings</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="field" style="margin-bottom:10px">
-                  <label for="te-rcfg-comment">Comment / Description</label>
-                  <input
-                    id="te-rcfg-comment"
-                    type="text"
-                    class="te-input"
-                    data-testid="report-cfg-comment"
-                    placeholder="Optional note stored in <REPORT comment='...'>"
-                    .value=${this.draft.comment}
-                    @input=${(e: Event) =>
-                      this.patchDraft({ comment: (e.currentTarget as HTMLInputElement).value })}
-                  />
-                </div>
-
-                <div class="grid-2" style="margin-bottom:10px">
-                  ${
-                    this.draft.kind === 'transactions'
-                      ? html`
-                          <div class="field">
-                            <label for="te-rcfg-groupby">Group Transactions By</label>
-                            <select
-                              id="te-rcfg-groupby"
-                              class="te-input"
-                              data-testid="report-cfg-group-by"
-                              .value=${this.draft.groupBy}
-                              @change=${(e: Event) =>
-                                this.patchDraft({
-                                  groupBy: (e.currentTarget as HTMLSelectElement)
-                                    .value as TransactionReportGroupBy,
-                                })}
-                            >
-                              <option value="account">Account (with Running Balance)</option>
-                              <option value="category">Category</option>
-                              <option value="payee">Payee</option>
-                              <option value="tag">Tag</option>
-                              <option value="month">Month</option>
-                              <option value="reconcile-state">Reconcile State</option>
-                              <option value="none">None (Flat List)</option>
-                            </select>
-                          </div>
-                        `
-                      : this.draft.kind === 'budget-vs-actual'
-                        ? html`
-                            <div class="field">
-                              <label for="te-rcfg-budget">Budget</label>
-                              <select
-                                id="te-rcfg-budget"
-                                class="te-input"
-                                data-testid="report-cfg-budget"
-                                .value=${this.draft.budgetId ?? ''}
-                                @change=${(e: Event) =>
-                                  this.patchDraft({
-                                    budgetId:
-                                      (e.currentTarget as HTMLSelectElement).value || undefined,
-                                  })}
-                              >
-                                <option value="">(Active / Latest Budget)</option>
-                                ${Object.values(this.ledgerState?.budgets ?? {}).map(
-                                  (b) => html`<option value=${b.id}>${b.name}</option>`,
-                                )}
-                              </select>
-                            </div>
-                          `
-                        : html`
-                            <div class="field">
-                              <label for="te-rcfg-interval">Time Interval</label>
-                              <select
-                                id="te-rcfg-interval"
-                                class="te-input"
-                                .value=${this.draft.interval}
-                                @change=${(e: Event) =>
-                                  this.patchDraft({
-                                    interval: (e.currentTarget as HTMLSelectElement)
-                                      .value as ReportInterval,
-                                  })}
-                              >
-                                <option value="month">Monthly</option>
-                                <option value="quarter">Quarterly</option>
-                                <option value="year">Yearly</option>
-                              </select>
-                            </div>
-                          `
-                  }
-
-                  <div class="field">
-                    <label for="te-rcfg-detail">Detail Level</label>
-                    <select
-                      id="te-rcfg-detail"
-                      class="te-input"
-                      .value=${this.draft.detailLevel}
-                      @change=${(e: Event) =>
-                        this.patchDraft({
-                          detailLevel: (e.currentTarget as HTMLSelectElement)
-                            .value as ReportDetailLevel,
-                        })}
-                    >
-                      <option value="all">All rows & subtotals</option>
-                      <option value="top-level">Top-level accounts/categories</option>
-                      <option value="groups">Group subtotals only</option>
-                      <option value="total">Grand total only</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div class="grid-2" style="align-items:start">
-                  <div class="field">
-                    <label for="te-rcfg-chart">Chart Type</label>
-                    <select
-                      id="te-rcfg-chart"
-                      data-testid="report-cfg-chart"
-                      class="te-input"
-                      .value=${this.draft.chartType}
-                      @change=${(e: Event) =>
-                        this.patchDraft({
-                          chartType: (e.currentTarget as HTMLSelectElement)
-                            .value as ReportChartType,
-                        })}
-                    >
-                      <option value="none">None (Table only)</option>
-                      <option value="bar">Bar chart</option>
-                      <option value="stacked-bar">Stacked bar chart</option>
-                      <option value="line">Line chart</option>
-                      ${
-                        this.draft.kind !== 'income-expense'
-                          ? html`
-                              <option value="pie">Pie chart</option>
-                              <option value="ring">Ring chart</option>
-                            `
-                          : nothing
-                      }
-                    </select>
-                  </div>
-                  <div class="checks-col">
-                    <label class="check-item">
-                      <input
-                        type="checkbox"
-                        data-testid="report-cfg-favorite"
-                        .checked=${this.draft.favorite}
-                        @change=${(e: Event) =>
-                          this.patchDraft({
-                            favorite: (e.currentTarget as HTMLInputElement).checked,
-                          })}
-                      />
-                      ★ Pin to Favorites
-                    </label>
-                    <label class="check-item">
-                      <input
-                        type="checkbox"
-                        .checked=${this.draft.showChart}
-                        @change=${(e: Event) =>
-                          this.patchDraft({
-                            showChart: (e.currentTarget as HTMLInputElement).checked,
-                          })}
-                      />
-                      Show chart by default
-                    </label>
-                    <label class="check-item">
-                      <input
-                        type="checkbox"
-                        .checked=${this.draft.convertCurrency}
-                        @change=${(e: Event) =>
-                          this.patchDraft({
-                            convertCurrency: (e.currentTarget as HTMLInputElement).checked,
-                          })}
-                      />
-                      Convert values to base currency
-                    </label>
-                  </div>
-                </div>
-              `
+            ? renderReportConfigLayoutTab({
+                draft: this.draft,
+                ledgerState: this.ledgerState,
+                patchDraft: (p) => this.patchDraft(p),
+              })
             : html`
                 <te-transaction-filter-panel
                   .ledgerState=${this.ledgerState}

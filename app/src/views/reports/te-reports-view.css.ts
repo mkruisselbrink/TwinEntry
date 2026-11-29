@@ -141,7 +141,33 @@ export const teReportsViewCss = [
       border-bottom: none;
     }
 
+    .pivot-mode-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 12px;
+      padding: 7px 12px;
+      border-bottom: 1px solid var(--_te-border);
+      background: var(--_te-bg-subtle);
+      font-size: 11px;
+    }
+
+    .pivot-mode-hint {
+      color: var(--_te-text-muted);
+      font-weight: 600;
+    }
+
+    .pivot-mode-btns {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
     @media print {
+      .pivot-mode-bar {
+        display: none !important;
+      }
       :host,
       .hub-shell,
       .canvas,

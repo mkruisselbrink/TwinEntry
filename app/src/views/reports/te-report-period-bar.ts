@@ -146,7 +146,15 @@ export class TeReportPeriodBar extends LitElement {
         ? 'Yearly'
         : this.resolvedInterval === 'quarter'
           ? 'Quarterly'
-          : 'Monthly';
+          : this.resolvedInterval === 'bimonth'
+            ? 'Bi-Monthly'
+            : this.resolvedInterval === 'week'
+              ? 'Weekly'
+              : this.resolvedInterval === 'day'
+                ? 'Daily'
+                : this.resolvedInterval === 'none'
+                  ? 'Single Column'
+                  : 'Monthly';
 
     return html`
       <div class="period-panel">
@@ -259,6 +267,7 @@ export class TeReportPeriodBar extends LitElement {
               <input
                 type="date"
                 class="te-input"
+                data-testid="report-start-date-input"
                 .value=${this.startDate}
                 @input=${(e: Event) =>
                   this.emit('custom-date-change', {
@@ -272,6 +281,7 @@ export class TeReportPeriodBar extends LitElement {
               <input
                 type="date"
                 class="te-input"
+                data-testid="report-end-date-input"
                 .value=${this.endDate}
                 @input=${(e: Event) =>
                   this.emit('custom-date-change', {
@@ -305,10 +315,18 @@ export class TeReportPeriodBar extends LitElement {
                     <option value="month" ?selected=${this.intervalChoice === 'month'}>
                       Monthly
                     </option>
+                    <option value="bimonth" ?selected=${this.intervalChoice === 'bimonth'}>
+                      Bi-Monthly
+                    </option>
                     <option value="quarter" ?selected=${this.intervalChoice === 'quarter'}>
                       Quarterly
                     </option>
                     <option value="year" ?selected=${this.intervalChoice === 'year'}>Yearly</option>
+                    <option value="week" ?selected=${this.intervalChoice === 'week'}>Weekly</option>
+                    <option value="day" ?selected=${this.intervalChoice === 'day'}>Daily</option>
+                    <option value="none" ?selected=${this.intervalChoice === 'none'}>
+                      Single Column
+                    </option>
                   </select>
                 </label>`
               : nothing

@@ -13,7 +13,7 @@ import tseslint from 'typescript-eslint';
  */
 const LEGACY_LARGE_MODULE_RATCHET = [
   ['app/src/te-app.ts', 845],
-  ['app/src/views/reports-view.ts', 750],
+  ['app/src/views/reports-view.ts', 655],
   ['app/src/views/schedules/te-schedule-editor-dialog.ts', 650],
   ['app/src/views/schedules/te-enter-schedule-dialog.ts', 645],
   ['app/src/views/ledger-pane.ts', 645],
@@ -27,7 +27,6 @@ const LEGACY_LARGE_MODULE_RATCHET = [
   ['packages/core/src/reports.ts', 540],
   ['app/src/views/ledger/te-reconcile-setup-dialog.ts', 530],
   ['app/src/views/home-view.ts', 520],
-  ['app/src/views/reports/te-report-config-dialog.ts', 515],
   ['app/src/views/reports/te-reconciliation-report.ts', 515],
   ['packages/core/src/budgets.ts', 515],
   ['app/src/views/budgets/te-budget-allocation-editor.ts', 510],

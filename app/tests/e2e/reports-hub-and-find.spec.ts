@@ -106,4 +106,84 @@ test.describe('Reports Hub, Itemized Transactions & Global Find Transactions', (
     await driver.waitForUiSettled();
     await expect(page.getByTestId('find-transactions-modal')).toBeVisible();
   });
+
+  test('renders 2D Pivot Grid, adaptive Timeline fallback, Chart toggle, single-sided chart scaling, and Account Balances report', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'reports', '2026-04-15');
+
+    // 1. Built-in Income & Expenses defaults: Chart visible + 2D Pivot Grid at YTD (<= 24 periods)
+    await expect(page.getByTestId('report-active-title')).toHaveText('Income & Expenses');
+    await expect(page.getByTestId('report-toggle-chart-btn')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(page.locator('te-financial-chart')).toBeVisible();
+    await expect(page.getByTestId('pivot-report-table')).toBeVisible();
+
+    // Header Chart button toggles chart off and back on
+    await page.getByTestId('report-toggle-chart-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-financial-chart')).not.toBeVisible();
+    await page.getByTestId('report-toggle-chart-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-financial-chart')).toBeVisible();
+
+    // 2. Adaptive Auto layout: > 24 monthly periods (5Y + Monthly = 60 periods) switches to Timeline Summary; manual toggle overrides
+    await page.getByTestId('report-range-5y').click();
+    await page.getByTestId('report-interval-select').selectOption('month');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('pivot-report-table')).not.toBeVisible();
+
+    await page.getByTestId('report-layout-pivot').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('pivot-report-table')).toBeVisible();
+
+    await page.getByTestId('report-layout-timeline').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('pivot-report-table')).not.toBeVisible();
+
+    // Return to YTD + Pivot Grid and test single-sided Expense-only chart scaling
+    await page.getByTestId('report-range-ytd').click();
+    await page.getByTestId('report-interval-select').selectOption('auto');
+    await page.getByTestId('report-layout-pivot').click();
+    await driver.waitForUiSettled();
+
+    await page.getByTestId('report-configure-btn').click();
+    await driver.waitForUiSettled();
+    // Filter to Ballard (Groceries) so report becomes Expense-only
+    await page.getByTestId('filter-text-input').fill('Ballard');
+    await page.getByTestId('report-cfg-apply-btn').click();
+    await driver.waitForUiSettled();
+
+    // Expense-only single-sided chart omits "Income" legend stub
+    const chartText = await page.locator('te-financial-chart').innerText();
+    expect(chartText).not.toContain('Income');
+
+    // Clicking a drillable pivot data cell navigates to Ledgers
+    const drillCell = page
+      .getByTestId('pivot-report-table')
+      .locator('tr.item-row td.clickable:not(.muted-zero)')
+      .first();
+    await drillCell.click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-ledger-pane')).toBeVisible();
+
+    // 3. Account Balances report: grouped by Account Type -> switch to Institution -> open account ledger
+    await driver.navigate('reports');
+    await page.getByTestId('report-tab-account-balances').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-active-title')).toHaveText('Account Balances');
+    await expect(page.locator('te-account-balances-report')).toBeVisible();
+    await expect(page.getByTestId('acct-balances-grand-total')).toBeVisible();
+
+    await page.getByTestId('acct-balances-group-by').selectOption('institution');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('acct-balances-grand-total')).toBeVisible();
+
+    await page.locator('te-account-balances-report tr.drill-row').first().click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-ledger-pane')).toBeVisible();
+  });
 });

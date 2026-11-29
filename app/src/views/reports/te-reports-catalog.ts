@@ -49,7 +49,10 @@ const CATALOG_GROUPS: ReadonlyArray<{
   {
     id: 'net-worth',
     title: 'Net Worth & Balances',
-    items: [{ id: 'net-worth', label: 'Net Worth Over Time' }],
+    items: [
+      { id: 'net-worth', label: 'Net Worth Over Time' },
+      { id: 'account-balances', label: 'Account Balances' },
+    ],
   },
   {
     id: 'transactions',
@@ -100,6 +103,7 @@ export function catalogGroupForSavedReport(rep: SavedReportConfig): CatalogGroup
   }
   switch (rep.kind) {
     case 'net-worth':
+    case 'account-balances':
       return 'net-worth';
     case 'budget-vs-actual':
       return 'budgets';

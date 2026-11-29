@@ -186,6 +186,9 @@ export class TeTransactionReport extends LitElement {
   @property({ type: String })
   public detailLevel: ReportDetailLevel = 'all';
 
+  @property({ type: Boolean })
+  public hideTransactions = false;
+
   public buildCsv(): string {
     const report = computeItemizedTransactionReport(this.ledgerState, this.filter, {
       groupBy: this.groupBy,
@@ -213,7 +216,8 @@ export class TeTransactionReport extends LitElement {
       groupBy: this.groupBy,
     });
     const baseCcy = report.baseCurrencyId;
-    const showRows = this.detailLevel !== 'groups' && this.detailLevel !== 'total';
+    const showRows =
+      !this.hideTransactions && this.detailLevel !== 'groups' && this.detailLevel !== 'total';
 
     return html`
       <div class="toolbar">
