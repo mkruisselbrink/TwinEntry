@@ -22,9 +22,11 @@ import {
   type Transaction,
 } from './entities.js';
 import { getLedgerIndex } from './index-cache.js';
+import { isKmyAutoCalcSentinel } from './loans.js';
 import { formatAccountPath, formatCommodityMoney, hasAccountParentCycle } from './lookup.js';
 import { findExchangeRate } from './prices.js';
 import { absRational, divRational, formatRational } from './rational.js';
+import { isScheduleFinished } from './schedules.js';
 
 export type ConsistencySeverity = 'error' | 'warning';
 
@@ -108,6 +110,7 @@ function primaryRegisterTargetForTx(
   if (
     preferred &&
     state.accounts[preferred.accountId] &&
+    !isStandardRootAccountId(preferred.accountId) &&
     !isCategoryAccountType(state.accounts[preferred.accountId].type)
   ) {
     return {
@@ -133,6 +136,10 @@ function primaryRegisterTargetForTx(
     transactionId: tx.id,
     splitId: preferredSplitId ?? fallbackSplit.id,
   };
+}
+
+function nonEmptyOrUndefined<T>(items: readonly T[] | undefined): readonly T[] | undefined {
+  return items && items.length > 0 ? items : undefined;
 }
 
 function withClearedOptionalKeys<T extends object>(orig: T | undefined, next: T): T {
@@ -421,7 +428,7 @@ function evaluateConsistency(
           repairLabel: 'Remove missing allocations',
         },
         (cur) => {
-          const latest = cur.budgets[bud.id];
+          const latest = cur.budgets?.[bud.id];
           if (!latest) return null;
           const nextAllocations = Object.fromEntries(
             Object.entries(latest.allocations).filter(([aId]) => Boolean(cur.accounts[aId])),
@@ -433,7 +440,7 @@ function evaluateConsistency(
   }
 
   for (const rep of Object.values(state.reports).sort((a, b) => a.id.localeCompare(b.id))) {
-    const missingBudget = Boolean(rep.budgetId && !state.budgets[rep.budgetId]);
+    const missingBudget = Boolean(rep.budgetId && !state.budgets?.[rep.budgetId]);
     const badAccts = (rep.accountIds ?? []).filter((id) => !state.accounts[id]);
     const badCats = (rep.categoryIds ?? []).filter((id) => !state.accounts[id]);
     const badFAccts = (rep.filter?.accountIds ?? []).filter((id) => !state.accounts[id]);
@@ -468,10 +475,18 @@ function evaluateConsistency(
           const nextFilter = latest.filter
             ? stripUndefinedProps({
                 ...latest.filter,
-                accountIds: latest.filter.accountIds?.filter((id) => Boolean(cur.accounts[id])),
-                categoryIds: latest.filter.categoryIds?.filter((id) => Boolean(cur.accounts[id])),
-                payeeIds: latest.filter.payeeIds?.filter((id) => Boolean(cur.payees[id])),
-                tagIds: latest.filter.tagIds?.filter((id) => Boolean(cur.tags[id])),
+                accountIds: nonEmptyOrUndefined(
+                  latest.filter.accountIds?.filter((id) => Boolean(cur.accounts[id])),
+                ),
+                categoryIds: nonEmptyOrUndefined(
+                  latest.filter.categoryIds?.filter((id) => Boolean(cur.accounts[id])),
+                ),
+                payeeIds: nonEmptyOrUndefined(
+                  latest.filter.payeeIds?.filter((id) => Boolean(cur.payees[id])),
+                ),
+                tagIds: nonEmptyOrUndefined(
+                  latest.filter.tagIds?.filter((id) => Boolean(cur.tags[id])),
+                ),
               })
             : undefined;
           return {
@@ -479,9 +494,13 @@ function evaluateConsistency(
             report: withClearedOptionalKeys(state.reports[rep.id], {
               ...latest,
               budgetId:
-                latest.budgetId && cur.budgets[latest.budgetId] ? latest.budgetId : undefined,
-              accountIds: latest.accountIds?.filter((id) => Boolean(cur.accounts[id])),
-              categoryIds: latest.categoryIds?.filter((id) => Boolean(cur.accounts[id])),
+                latest.budgetId && cur.budgets?.[latest.budgetId] ? latest.budgetId : undefined,
+              accountIds: nonEmptyOrUndefined(
+                latest.accountIds?.filter((id) => Boolean(cur.accounts[id])),
+              ),
+              categoryIds: nonEmptyOrUndefined(
+                latest.categoryIds?.filter((id) => Boolean(cur.accounts[id])),
+              ),
               filter: nextFilter && Object.keys(nextFilter).length > 0 ? nextFilter : undefined,
             }),
           };
@@ -734,9 +753,13 @@ function evaluateConsistency(
   // 5. Scheduled Transactions
   for (const sch of Object.values(state.schedules).sort((a, b) => a.id.localeCompare(b.id))) {
     const tmplSplits = sch.templateTransaction.splits;
+    const hasAutoCalcSplit = tmplSplits.some(
+      (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares),
+    );
     const tmplBalance = validateTransactionSplits(tmplSplits);
+    const tmplBalanceOk = tmplSplits.length > 0 && (hasAutoCalcSplit || tmplBalance.valid);
     const missingTmplAccts = tmplSplits.filter((sp) => !state.accounts[sp.accountId]);
-    const schStructurallyValid = tmplBalance.valid && missingTmplAccts.length === 0;
+    const schStructurallyValid = tmplBalanceOk && missingTmplAccts.length === 0;
 
     if (missingTmplAccts.length > 0) {
       const missingList = Array.from(new Set(missingTmplAccts.map((s) => s.accountId))).join(', ');
@@ -753,7 +776,7 @@ function evaluateConsistency(
       });
     }
 
-    if (!tmplBalance.valid) {
+    if (!tmplBalanceOk) {
       addFinding({
         id: `sch-unbalanced:${sch.id}`,
         severity: 'error',
@@ -767,7 +790,7 @@ function evaluateConsistency(
       });
     }
 
-    if (!sch.finished) {
+    if (!isScheduleFinished(sch)) {
       const closedAccts = Array.from(
         new Set(
           tmplSplits

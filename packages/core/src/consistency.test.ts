@@ -424,8 +424,19 @@ describe('checkLedgerConsistency & buildConsistencyRepairCommand', () => {
           interval: 'month',
           budgetId: 'B999999',
           accountIds: ['A000001', 'A333333'],
+          categoryIds: ['A333334'],
           filter: {
             payeeIds: ['P000001', 'P333333'],
+            tagIds: ['G333333'],
+          },
+        },
+        R000002: {
+          id: 'R000002',
+          uuid: 'u-rep-2',
+          name: 'All Filters Deleted Report',
+          kind: 'transactions',
+          interval: 'month',
+          filter: {
             tagIds: ['G333333'],
           },
         },
@@ -434,8 +445,8 @@ describe('checkLedgerConsistency & buildConsistencyRepairCommand', () => {
 
     const initialReport = checkLedgerConsistency(mutated, { asOfDate: '2026-04-15' });
     expect(initialReport.errorCount).toBe(0);
-    expect(initialReport.warningCount).toBe(10);
-    expect(initialReport.repairableCount).toBe(10);
+    expect(initialReport.warningCount).toBe(11);
+    expect(initialReport.repairableCount).toBe(11);
 
     const repairCmd = buildConsistencyRepairCommand(mutated, { asOfDate: '2026-04-15' });
     expect(repairCmd).not.toBeNull();
@@ -451,6 +462,13 @@ describe('checkLedgerConsistency & buildConsistencyRepairCommand', () => {
     const afterReport = checkLedgerConsistency(repaired, { asOfDate: '2026-04-15' });
     expect(afterReport.findings).toEqual([]);
     expect(buildConsistencyRepairCommand(repaired, { asOfDate: '2026-04-15' })).toBeNull();
+
+    // Verify scrubbed report arrays omit empty [] properties and collapse empty filter to undefined
+    expect(repaired.reports['R000001'].budgetId).toBeUndefined();
+    expect(repaired.reports['R000001'].accountIds).toEqual(['A000001']);
+    expect(repaired.reports['R000001'].categoryIds).toBeUndefined();
+    expect(repaired.reports['R000001'].filter).toEqual({ payeeIds: ['P000001'] });
+    expect(repaired.reports['R000002'].filter).toBeUndefined();
 
     // Verify all 4 fields on A000005 were repaired simultaneously without clobbering
     const fixedAcct = repaired.accounts['A000005'];
@@ -641,5 +659,142 @@ describe('checkLedgerConsistency & buildConsistencyRepairCommand', () => {
       true,
     );
     expect(rep.findings.some((f) => f.id === 'sch-closed-acct:SCH000010')).toBe(true);
+  });
+
+  it('accepts KMyMoney autoCalc loan schedule sentinels without false sch-unbalanced errors and honors endDate completion', () => {
+    const base = createBaseFixture();
+    const autoCalcSentinel = parseRational('-9223372036854775808/100');
+    const stateWithAutoCalc: LedgerState = {
+      ...base,
+      accounts: {
+        ...base.accounts,
+        A000040: {
+          id: 'A000040',
+          uuid: 'u-loan',
+          name: 'AutoCalc Mortgage',
+          type: 'loan',
+          parentId: STANDARD_ACCOUNT_IDS.liability,
+          institutionId: null,
+          currencyId: 'USD',
+          closed: false,
+          favorite: false,
+        },
+        A000041: {
+          id: 'A000041',
+          uuid: 'u-closed-2',
+          name: 'Retired Checking',
+          type: 'checking',
+          parentId: STANDARD_ACCOUNT_IDS.asset,
+          institutionId: null,
+          currencyId: 'USD',
+          closed: true,
+          favorite: false,
+        },
+      },
+      schedules: {
+        SCH000020: {
+          id: 'SCH000020',
+          uuid: 'u-sch-autocalc',
+          name: 'KMyMoney AutoCalc Mortgage Payment',
+          type: 'loan-payment',
+          occurrence: 'monthly',
+          occurrenceMultiplier: 1,
+          startDate: '2026-01-01',
+          nextDueDate: '2026-04-01',
+          weekendOption: 'move-nothing',
+          fixed: true,
+          autoEnter: false,
+          finished: false,
+          recordedDates: [],
+          templateTransaction: {
+            id: '',
+            uuid: 'u-sch-autocalc-tmpl',
+            postDate: '2026-04-01',
+            commodity: 'USD',
+            splits: [
+              {
+                id: 'S0001',
+                accountId: 'A000001',
+                payeeId: 'P999999',
+                tagIds: [],
+                reconcileState: 'not-reconciled',
+                value: rational(-1500n, 1n),
+                shares: rational(-1500n, 1n),
+              },
+              {
+                id: 'S0002',
+                accountId: 'A000040',
+                tagIds: [],
+                reconcileState: 'not-reconciled',
+                action: 'amortization',
+                value: autoCalcSentinel,
+                shares: autoCalcSentinel,
+              },
+              {
+                id: 'S0003',
+                accountId: 'A000002',
+                tagIds: [],
+                reconcileState: 'not-reconciled',
+                action: 'interest',
+                value: autoCalcSentinel,
+                shares: autoCalcSentinel,
+              },
+            ],
+          },
+        },
+        SCH000021: {
+          id: 'SCH000021',
+          uuid: 'u-sch-ended',
+          name: 'Ended Schedule on Closed Account',
+          type: 'bill',
+          occurrence: 'monthly',
+          occurrenceMultiplier: 1,
+          startDate: '2025-01-01',
+          endDate: '2025-12-31',
+          nextDueDate: '2026-01-01',
+          weekendOption: 'move-nothing',
+          fixed: true,
+          autoEnter: false,
+          finished: false,
+          recordedDates: [],
+          templateTransaction: {
+            id: '',
+            uuid: 'u-sch-ended-tmpl',
+            postDate: '2026-01-01',
+            commodity: 'USD',
+            splits: [
+              {
+                id: 'S0001',
+                accountId: 'A000041',
+                tagIds: [],
+                reconcileState: 'not-reconciled',
+                value: rational(-20n, 1n),
+                shares: rational(-20n, 1n),
+              },
+              {
+                id: 'S0002',
+                accountId: 'A000002',
+                tagIds: [],
+                reconcileState: 'not-reconciled',
+                value: rational(20n, 1n),
+                shares: rational(20n, 1n),
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    const rep = checkLedgerConsistency(stateWithAutoCalc, { asOfDate: '2026-04-15' });
+    expect(rep.errorCount).toBe(0);
+    expect(rep.findings.some((f) => f.id === 'sch-unbalanced:SCH000020')).toBe(false);
+    expect(rep.findings.some((f) => f.id === 'sch-closed-acct:SCH000021')).toBe(false);
+    // Dangling payee on autoCalc schedule IS repairable!
+    expect(rep.findings.map((f) => f.id)).toEqual(['sch-dangling-meta:SCH000020']);
+    expect(rep.repairableCount).toBe(1);
+
+    const cmd = buildConsistencyRepairCommand(stateWithAutoCalc);
+    const repaired = applyLedgerCommand(stateWithAutoCalc, cmd!);
+    expect(checkLedgerConsistency(repaired, { asOfDate: '2026-04-15' }).findings).toEqual([]);
   });
 });

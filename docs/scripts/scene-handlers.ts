@@ -305,6 +305,13 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('filter-text-input').fill('Ballard');
     await captureSpec(page, driver, spec);
   },
+
+  't01-consistency-check': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'home', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('check-consistency-btn').click();
+    await captureSpec(page, driver, spec);
+  },
 };
 
 export const ALL_REGISTERED_SCENE_IDS: ReadonlySet<string> = new Set(Object.keys(SCENE_HANDLERS));

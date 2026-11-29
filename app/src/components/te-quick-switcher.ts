@@ -152,6 +152,18 @@ export class TeQuickSwitcher extends LitElement {
             <strong>Find Transactions…</strong>
             <span class="te-badge">⇧⌘F</span>
           </button>
+          <button
+            type="button"
+            class="quick-item"
+            data-testid="quick-check-consistency-btn"
+            @click=${() =>
+              this.dispatchEvent(
+                new CustomEvent('open-consistency-check', { bubbles: true, composed: true }),
+              )}
+          >
+            <strong>Check Book Consistency…</strong>
+            <span class="te-badge">Audit</span>
+          </button>
           ${matches.map(
             (a, idx) => html`
               <button

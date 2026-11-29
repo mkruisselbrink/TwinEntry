@@ -8,6 +8,7 @@
  */
 
 import type { Account } from '@twinentry/core';
+import type { BookDurabilityStatus } from '@twinentry/state';
 import { teTokensCss, type ThemePreference } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
@@ -37,12 +38,15 @@ export class TeTopbar extends LitElement {
       header.topbar button,
       header.topbar input {
         -webkit-app-region: no-drag;
+        flex-shrink: 0;
+        white-space: nowrap;
       }
 
       .brand {
         display: inline-flex;
         align-items: center;
         gap: 7px;
+        flex-shrink: 0;
         font-size: 13px;
         font-weight: 800;
         letter-spacing: -0.01em;
@@ -52,11 +56,13 @@ export class TeTopbar extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 6px;
+        flex-shrink: 0;
         padding: 2px 8px;
         border-radius: var(--_te-radius-sm);
         background: var(--_te-bg-surface);
         border: 1px solid var(--_te-border);
         font-size: 12px;
+        white-space: nowrap;
       }
 
       .tab-strip {
@@ -141,6 +147,9 @@ export class TeTopbar extends LitElement {
   public isMemoryFallback = false;
 
   @property({ attribute: false })
+  public durabilityStatus?: BookDurabilityStatus;
+
+  @property({ attribute: false })
   public accounts: Readonly<Record<string, Account>> = {};
 
   @property({ attribute: false })
@@ -179,6 +188,25 @@ export class TeTopbar extends LitElement {
     input?.click();
   }
 
+  private renderDurabilityBadge() {
+    if (this.durabilityStatus) {
+      const s = this.durabilityStatus;
+      const toneClass = s.tone === 'ok' ? 'te-badge-ok' : s.tone === 'warn' ? 'te-badge-warn' : '';
+      return html`<span
+        class="te-badge ${toneClass}"
+        data-testid=${s.isUnsavedBadge ? 'unsaved-badge' : 'durability-badge'}
+        title=${s.tooltip}
+      >
+        ${s.label}
+      </span>`;
+    }
+    return this.hasUnsavedChanges
+      ? html`<span class="te-badge te-badge-warn" data-testid="unsaved-badge">
+          ${this.supportsDirectSave ? 'Unsaved' : 'Unexported'}
+        </span>`
+      : html`<span class="te-badge te-badge-ok" data-testid="durability-badge">Synced</span>`;
+  }
+
   protected render() {
     const canCloseTabs = this.openAccountTabs.length > 1;
 
@@ -200,26 +228,27 @@ export class TeTopbar extends LitElement {
 
         <span class="brand">TwinEntry</span>
 
-        <span class="book-pill">
-          <strong>${this.bookName}</strong>
-          ${
-            this.hasUnsavedChanges
-              ? html`<span class="te-badge te-badge-warn" data-testid="unsaved-badge">
-                  ${this.supportsDirectSave ? 'Unsaved' : 'Unexported'}
-                </span>`
-              : html`<span class="te-badge te-badge-ok">Synced</span>`
-          }
-          ${
-            this.isMemoryFallback
-              ? html`<span
-                  class="te-badge te-badge-warn"
-                  title="Browser storage unavailable; changes live in memory until exported"
-                >
-                  Memory only
-                </span>`
-              : nothing
-          }
-        </span>
+        ${
+          this.hasActiveBook
+            ? html`
+                <span class="book-pill" data-testid="book-pill">
+                  <strong>${this.bookName}</strong>
+                  ${this.renderDurabilityBadge()}
+                  ${
+                    this.isMemoryFallback
+                      ? html`<span
+                          class="te-badge te-badge-warn"
+                          data-testid="memory-fallback-badge"
+                          title="Browser storage unavailable; changes live in memory until exported"
+                        >
+                          Memory only
+                        </span>`
+                      : nothing
+                  }
+                </span>
+              `
+            : nothing
+        }
 
         <input
           id="hidden-kmy-input"
@@ -323,6 +352,17 @@ export class TeTopbar extends LitElement {
           @click=${() => this.emit('open-find-transactions')}
         >
           Find
+        </button>
+
+        <button
+          type="button"
+          class="te-btn te-btn-sm"
+          title="Check Book Consistency"
+          data-testid="check-consistency-btn"
+          ?disabled=${!this.hasActiveBook}
+          @click=${() => this.emit('open-consistency-check')}
+        >
+          Check
         </button>
 
         <button

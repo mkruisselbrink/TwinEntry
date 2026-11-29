@@ -13,6 +13,8 @@ import {
   LedgerSessionStore,
   LocalFileHandleBackend,
   ReactiveUndoStore,
+  computeBookDurabilityStatus,
+  requestPersistentBrowserStorage,
   type FileSystemFileHandleLike,
 } from './index.js';
 
@@ -205,5 +207,156 @@ describe('@twinentry/state undo coalescing, IDB persistence & optimistic conflic
       forceOverwrite: true,
     });
     expect(forcedOutcome.ok).toBe(true);
+  });
+
+  it('requests persistent browser storage safely and computes book durability badges across all modes', async () => {
+    expect(await requestPersistentBrowserStorage(null)).toBe('unsupported');
+    expect(await requestPersistentBrowserStorage({})).toBe('unsupported');
+
+    let persistCalled = false;
+    expect(
+      await requestPersistentBrowserStorage({
+        persisted: async () => true,
+        persist: async () => {
+          persistCalled = true;
+          return true;
+        },
+      }),
+    ).toBe('persisted');
+    expect(persistCalled).toBe(false);
+
+    expect(
+      await requestPersistentBrowserStorage({
+        persisted: async () => false,
+        persist: async () => true,
+      }),
+    ).toBe('persisted');
+
+    expect(
+      await requestPersistentBrowserStorage({
+        persisted: async () => false,
+        persist: async () => false,
+      }),
+    ).toBe('evictable');
+
+    expect(
+      await requestPersistentBrowserStorage({
+        persist: async () => {
+          throw new Error('SecurityError');
+        },
+      }),
+    ).toBe('unsupported');
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: false,
+        backendKind: 'manual-file',
+        supportsDirectSave: false,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: false,
+        storagePersistence: 'evictable',
+      }),
+    ).toMatchObject({
+      kind: 'local-browser-only',
+      label: 'Local only',
+      tone: 'warn',
+      isUnsavedBadge: false,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: false,
+        backendKind: 'local-file-handle',
+        supportsDirectSave: true,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: true,
+        storagePersistence: 'persisted',
+      }),
+    ).toMatchObject({
+      kind: 'saved-to-disk',
+      label: 'Saved to disk',
+      tone: 'ok',
+      isUnsavedBadge: false,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: false,
+        backendKind: 'manual-file',
+        supportsDirectSave: false,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: true,
+        storagePersistence: 'persisted',
+      }),
+    ).toMatchObject({
+      kind: 'exported-manual',
+      label: 'Exported',
+      tone: 'ok',
+      isUnsavedBadge: false,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: false,
+        backendKind: 'cloud-file',
+        supportsDirectSave: true,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: true,
+        storagePersistence: 'persisted',
+      }),
+    ).toMatchObject({
+      kind: 'synced-remote',
+      label: 'Synced',
+      tone: 'ok',
+      isUnsavedBadge: false,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: true,
+        backendKind: 'manual-file',
+        supportsDirectSave: false,
+        hasUnsavedFileChanges: false,
+        hasFileRevision: false,
+        storagePersistence: 'unsupported',
+      }),
+    ).toMatchObject({
+      kind: 'demo-memory',
+      label: 'Demo',
+      tone: 'neutral',
+      isUnsavedBadge: false,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: false,
+        backendKind: 'local-file-handle',
+        supportsDirectSave: true,
+        hasUnsavedFileChanges: true,
+        hasFileRevision: true,
+        storagePersistence: 'persisted',
+      }),
+    ).toMatchObject({
+      kind: 'unsaved-direct',
+      label: 'Unsaved',
+      tone: 'warn',
+      isUnsavedBadge: true,
+    });
+
+    expect(
+      computeBookDurabilityStatus({
+        isDemoSession: true,
+        backendKind: 'manual-file',
+        supportsDirectSave: false,
+        hasUnsavedFileChanges: true,
+        hasFileRevision: false,
+        storagePersistence: 'unsupported',
+      }),
+    ).toMatchObject({
+      kind: 'unexported-manual',
+      label: 'Unexported',
+      tone: 'warn',
+      isUnsavedBadge: true,
+    });
   });
 });

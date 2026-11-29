@@ -14,8 +14,12 @@ import {
   LedgerSessionStore,
   LocalFileHandleBackend,
   ManualFileBackend,
+  computeBookDurabilityStatus,
+  requestPersistentBrowserStorage,
   supportsFileSystemAccessApi,
   supportsSaveFilePickerApi,
+  type BookDurabilityStatus,
+  type BrowserStoragePersistenceState,
   type FileSystemFileHandleLike,
   type StorageBackend,
 } from '@twinentry/state';
@@ -40,6 +44,7 @@ export class FilePersistenceController {
   private readonly tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   private hydrated = false;
   private hasBook = false;
+  private storagePersistenceState: BrowserStoragePersistenceState = 'unsupported';
   private hydrationPromise: Promise<void> | null = null;
   private persistTimer?: ReturnType<typeof setTimeout>;
   private dirtyForIdb = false;
@@ -79,6 +84,21 @@ export class FilePersistenceController {
 
   public get hasActiveBook(): boolean {
     return this.hasBook;
+  }
+
+  public get storagePersistence(): BrowserStoragePersistenceState {
+    return this.storagePersistenceState;
+  }
+
+  public get durabilityStatus(): BookDurabilityStatus {
+    return computeBookDurabilityStatus({
+      isDemoSession: this.isDemoSession,
+      backendKind: this.storageBackend.kind,
+      supportsDirectSave: this.storageBackend.supportsDirectSave,
+      hasUnsavedFileChanges: this.sessionStore.hasUnsavedFileChanges,
+      hasFileRevision: this.sessionStore.lastSyncedRevision !== null,
+      storagePersistence: this.storagePersistenceState,
+    });
   }
 
   public async createNewBlankBook(currencyId: string = 'USD'): Promise<void> {
@@ -126,6 +146,13 @@ export class FilePersistenceController {
       window.addEventListener('visibilitychange', this.handleVisibilityChange);
       window.addEventListener('pagehide', this.handlePageHide);
       window.addEventListener('beforeunload', this.handleBeforeUnload);
+
+      if (typeof navigator !== 'undefined') {
+        void requestPersistentBrowserStorage(navigator.storage).then((state) => {
+          this.storagePersistenceState = state;
+          this.host.onStateOrMetaChanged();
+        });
+      }
 
       if (typeof BroadcastChannel !== 'undefined') {
         try {
@@ -241,7 +268,12 @@ export class FilePersistenceController {
 
   private handleBeforeUnload = (ev: BeforeUnloadEvent): void => {
     void this.flushPendingPersist();
-    if (this.sessionStore.hasUnsavedFileChanges) {
+    const unbackedInMemory =
+      this.hasBook &&
+      !this.isDemoSession &&
+      this.sessionStore.isUsingMemoryFallback &&
+      this.sessionStore.lastSyncedRevision === null;
+    if (this.sessionStore.hasUnsavedFileChanges || unbackedInMemory) {
       ev.preventDefault();
       ev.returnValue = '';
     }

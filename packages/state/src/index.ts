@@ -48,3 +48,13 @@ export {
   type PersistedLedgerSnapshot,
   type ReplayCommandsResult,
 } from './ledger-session-store.js';
+
+export {
+  computeBookDurabilityStatus,
+  requestPersistentBrowserStorage,
+  type BookDurabilityKind,
+  type BookDurabilityStatus,
+  type BrowserStoragePersistenceState,
+  type ComputeBookDurabilityParams,
+  type NavigatorStorageManagerLike,
+} from './storage-persistence.js';

@@ -16,6 +16,7 @@ import {
   isCategoryAccountType,
   isStandardRootAccountId,
   type Account,
+  type ConsistencyNavigationTarget,
   type IsoDate,
   type LedgerCommand,
   type LedgerState,
@@ -25,6 +26,7 @@ import {
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
 import { observeWindowControlsOverlay, registerOfflineServiceWorker } from '@twinentry/pwa/client';
+import type { BookDurabilityStatus } from '@twinentry/state';
 import {
   COLOR_SCHEME_STORAGE_KEY,
   applyThemePreferenceToDocument,
@@ -38,6 +40,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
 import { renderMainWorkspaceView } from './te-app-views.js';
 import './components/te-conflict-dialog.js';
+import './components/te-consistency-check-dialog.js';
 import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';
 import './components/te-overdue-autoenter-banner.js';
@@ -128,6 +131,9 @@ export class TeApp extends LitElement {
   private isMemoryFallback = false;
 
   @state()
+  private durabilityStatus?: BookDurabilityStatus;
+
+  @state()
   private canUndo = false;
 
   @state()
@@ -141,6 +147,9 @@ export class TeApp extends LitElement {
 
   @state()
   private findTransactionsOpen = false;
+
+  @state()
+  private consistencyCheckOpen = false;
 
   @state()
   private pendingReportFilter?: { readonly filter: TransactionFilterSpec; readonly seq: number };
@@ -224,6 +233,7 @@ export class TeApp extends LitElement {
     this.bookName = this.persistence.sessionStore.bookName;
     this.isHydrated = this.persistence.isHydrated;
     this.hasActiveBook = this.persistence.hasActiveBook;
+    this.durabilityStatus = this.persistence.durabilityStatus;
     this.themePref = readThemePreference();
   }
 
@@ -284,6 +294,7 @@ export class TeApp extends LitElement {
     this.hasUnsavedChanges = store.hasUnsavedFileChanges;
     this.supportsDirectSave = this.persistence.storageBackend.supportsDirectSave;
     this.isMemoryFallback = !this.persistence.isDemoSession && store.isUsingMemoryFallback;
+    this.durabilityStatus = this.persistence.durabilityStatus;
     this.canUndo = store.canUndo;
     this.canRedo = store.canRedo;
 
@@ -463,6 +474,35 @@ export class TeApp extends LitElement {
       this.navigateTo('ledgers', accountId, false);
     } else {
       this.navigateTo('ledgers', accountId, true);
+    }
+  }
+
+  private openConsistencyTarget(target: ConsistencyNavigationTarget): void {
+    switch (target.kind) {
+      case 'transaction':
+        this.openAccountLedgerAt(target.accountId, target.transactionId, target.splitId);
+        return;
+      case 'account': {
+        const acct = this.ledgerState.accounts[target.accountId];
+        this.navigateTo(acct && isCategoryAccountType(acct.type) ? 'categories' : 'accounts');
+        return;
+      }
+      case 'schedule':
+        this.navigateTo('scheduled');
+        return;
+      case 'payee':
+        this.focusedPayeeId = target.payeeId;
+        this.navigateTo('payees');
+        return;
+      case 'budgets':
+        this.navigateTo('budgets');
+        return;
+      case 'reports':
+        this.navigateTo('reports');
+        return;
+      case 'prices':
+        this.navigateTo('prices');
+        return;
     }
   }
 
@@ -666,6 +706,7 @@ export class TeApp extends LitElement {
         .hasUnsavedChanges=${this.hasUnsavedChanges}
         .supportsDirectSave=${this.supportsDirectSave}
         .isMemoryFallback=${this.isMemoryFallback}
+        .durabilityStatus=${this.durabilityStatus}
         .accounts=${this.ledgerState.accounts}
         .openAccountTabs=${this.prefs.openAccountTabs}
         .activeAccountId=${this.prefs.activeAccountId}
@@ -689,6 +730,11 @@ export class TeApp extends LitElement {
         @open-find-transactions=${() => {
           if (this.hasActiveBook) {
             this.findTransactionsOpen = true;
+          }
+        }}
+        @open-consistency-check=${() => {
+          if (this.hasActiveBook) {
+            this.consistencyCheckOpen = true;
           }
         }}
         @open-quick-switch=${() => {
@@ -789,6 +835,12 @@ export class TeApp extends LitElement {
             this.findTransactionsOpen = true;
           }
         }}
+        @open-consistency-check=${() => {
+          this.quickSwitchOpen = false;
+          if (this.hasActiveBook) {
+            this.consistencyCheckOpen = true;
+          }
+        }}
         @quick-select-account=${(e: CustomEvent<{ account: Account }>) => {
           this.quickSwitchOpen = false;
           const a = e.detail.account;
@@ -825,6 +877,24 @@ export class TeApp extends LitElement {
           this.navigateTo('reports');
         }}
       ></te-find-transactions-dialog>
+
+      <te-consistency-check-dialog
+        .open=${this.consistencyCheckOpen}
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+        @close-consistency-check=${() => {
+          this.consistencyCheckOpen = false;
+        }}
+        @open-consistency-target=${(e: CustomEvent<{ target: ConsistencyNavigationTarget }>) => {
+          this.openConsistencyTarget(e.detail.target);
+        }}
+        @consistency-repaired=${(e: CustomEvent<{ count: number }>) => {
+          const n = e.detail.count;
+          this.showToast(
+            `Repaired ${n} consistency ${n === 1 ? 'issue' : 'issues'} (Undo available)`,
+          );
+        }}
+      ></te-consistency-check-dialog>
 
       <te-conflict-dialog
         .open=${this.conflictModalOpen}

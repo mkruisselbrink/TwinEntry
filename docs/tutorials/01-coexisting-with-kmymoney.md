@@ -38,12 +38,29 @@ TwinEntry supports two local file workflows depending on your browser:
 
 | Browser                            | File Workflow                                       | How Saving Works                                                                                                                                                                                                  |
 | :--------------------------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk — and warns you first if desktop KMyMoney modified the file while TwinEntry was open.                                                |
-| **Safari, Firefox**                | **Import `.kmy` / Export `.kmy`**                   | Edits autosave immediately to your browser's local database (`IndexedDB`), and the top bar displays an **Unexported Changes** badge reminding you to click **Export `.kmy`** before opening the file in KMyMoney. |
+| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk (**`Saved to disk`** badge) — and warns you first if desktop KMyMoney modified the file while TwinEntry was open.                    |
+| **Safari, Firefox**                | **Import `.kmy` / Export `.kmy`**                   | TwinEntry requests persistent browser storage (`navigator.storage.persist()`), autosaves to `IndexedDB`, and shows **`Local only`** or **`Unexported`** until you click **`Export .kmy`** (**`Exported`** badge). |
 
 ---
 
-## 3. Best Practices While Using Both Apps
+## 3. In-App Book Consistency Check (`Check`)
+
+At any time—for example, right after importing an older `.kmy` archive—click **`Check`** in the top bar (or open **`Jump ⌘K`** → **`Check Book Consistency…`**) to run TwinEntry's built-in consistency audit:
+
+- Verifies every transaction balances to zero in exact `Rational` math.
+- Flags splits, payees, accounts, budgets, or saved reports referencing deleted entities (with 1-click undoable **`Repair`** / **`Repair All`** for stale metadata links).
+- Detects foreign-currency and security splits missing historical price quotes (offering 1-click **`Record implied price`**) as well as orphaned schedules and post-statement reconciled (`R`) splits.
+
+<!-- screenshot
+scene: t01-consistency-check
+theme: light
+-->
+
+![Check Book Consistency Dialog](./images/t01-consistency-check.png)
+
+---
+
+## 4. Best Practices While Using Both Apps
 
 1. **Close or Save Before Switching:** Treat your `.kmy` file as single-writer at a time — save in KMyMoney before opening/reloading in TwinEntry, and press `Cmd/Ctrl+S` (or **Export `.kmy`**) in TwinEntry before reopening in KMyMoney.
 2. **Resolving External Conflicts Safely:** If desktop KMyMoney modifies your `.kmy` file while you have unsaved edits in TwinEntry, pressing `Cmd/Ctrl+S` opens the **External File Change Detected** dialog instead of silently overwriting your disk file. From there, you can **Merge Local Edits onto Disk File** (replaying your queued commands onto the latest disk file) or **Overwrite Disk File**.
