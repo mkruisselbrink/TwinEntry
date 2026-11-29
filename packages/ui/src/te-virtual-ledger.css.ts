@@ -362,12 +362,21 @@ export const teVirtualLedgerCss = css`
     .sched-narrow-only {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
+    }
+
+    .sched-narrow-only .sched-act-btn {
+      padding: 0 5px;
+      font-size: 10.5px;
     }
 
     tr.sched-due-row td.col-cat {
       overflow: visible;
       text-overflow: clip;
+    }
+
+    tr.sched-due-row td.col-rec .rec-pill {
+      visibility: hidden;
     }
   }
 `;
