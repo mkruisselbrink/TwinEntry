@@ -62,6 +62,18 @@ export class TePayeePicker extends TeComboboxBase {
     return 'payee-opt-';
   }
 
+  protected override get selectedOption(): ComboboxOption | undefined {
+    if (this.allowNew) {
+      const norm = this.value.trim().toLowerCase();
+      if (!norm) return undefined;
+      return (
+        this.options.find((o) => o.label.toLowerCase() === norm) ??
+        this.options.find((o) => o.id === this.value)
+      );
+    }
+    return super.selectedOption;
+  }
+
   protected override onCommitOption(option: ComboboxOption): void {
     const nextValue = this.allowNew ? option.label : option.id;
     this.value = nextValue;

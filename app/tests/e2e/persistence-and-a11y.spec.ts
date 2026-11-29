@@ -227,9 +227,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     // Switch to High-Yield Savings (A000002), mark its counter-split Cleared ('C'), and reconcile statement
-    await page
-      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
-      .selectOption('A000002');
+    await driver.pickAccount('ledger-account-select', 'A000002', 'savings');
     await driver.waitForUiSettled();
 
     const savingsRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
@@ -257,9 +255,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(recBtn).toBeDisabled();
 
     // Switch back to Checking (A000001), verify Cancel discards unsaved edits, then edit memo safely (no prompt)
-    await page
-      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
-      .selectOption('A000001');
+    await driver.pickAccount('ledger-account-select', 'A000001', 'checking');
     await driver.waitForUiSettled();
 
     const checkingRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
@@ -292,9 +288,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     // Verify High-Yield Savings counter-split kept its Reconciled ('R') status, and deleting the reconciliation reverts it to 'C'
-    await page
-      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
-      .selectOption('A000002');
+    await driver.pickAccount('ledger-account-select', 'A000002', 'savings');
     await driver.waitForUiSettled();
     const updatedSavingsRow = page.locator('tr.data-row', {
       hasText: 'Transfer Reconcile Guard Updated',
@@ -553,7 +547,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(page.getByTestId('account-modal')).toBeVisible();
 
     await page.getByTestId('account-modal-name-input').fill('Vacation Reserve');
-    await page.getByTestId('account-modal-parent-select').selectOption('A000002');
+    await driver.pickAccount('account-modal-parent-select', 'A000002', 'savings');
     await page.getByTestId('account-modal-opening-balance').fill('1500.00');
     await page.getByTestId('account-modal-save-btn').click();
     await driver.waitForUiSettled();

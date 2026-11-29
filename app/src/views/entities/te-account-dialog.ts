@@ -19,7 +19,11 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import {
+  buildCommodityPickerOptions,
+  buildInstitutionPickerOptions,
+  teTokensCss,
+} from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
@@ -312,34 +316,32 @@ export class TeAccountDialog extends LitElement {
           </div>
 
           <div class="grid-2">
-            <label class="field">
+            <div class="field">
               <span class="field-label">Parent Account</span>
-              <select
-                class="te-select"
-                aria-label="Parent account"
-                data-testid="account-modal-parent-select"
+              <te-account-picker
+                ariaLabel="Parent account"
+                inputTestId="account-modal-parent-select"
                 ?disabled=${existing?.type === 'stock'}
+                .options=${[
+                  {
+                    id: '',
+                    label: `Top-Level (${group.charAt(0).toUpperCase() + group.slice(1)})`,
+                    searchText: `top level ${group}`.toLowerCase(),
+                  },
+                  ...eligibleParents.map((node) => ({
+                    id: node.account.id,
+                    label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}`,
+                    searchText: `${node.account.name} ${node.account.id}`.toLowerCase(),
+                  })),
+                ]}
                 .value=${this.parentId}
-                @change=${(e: Event) => {
-                  this.parentId = (e.currentTarget as HTMLSelectElement).value;
+                @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                  this.parentId = e.detail.value;
                 }}
-              >
-                <option value="" ?selected=${!this.parentId}>
-                  Top-Level (${group.charAt(0).toUpperCase() + group.slice(1)})
-                </option>
-                ${eligibleParents.map(
-                  (node) =>
-                    html`<option
-                      value=${node.account.id}
-                      ?selected=${node.account.id === this.parentId}
-                    >
-                      ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-account-picker>
+            </div>
 
-            <label class="field">
+            <div class="field">
               <span class="field-head">
                 <span class="field-label">Currency</span>
                 ${
@@ -348,52 +350,46 @@ export class TeAccountDialog extends LitElement {
                     : nothing
                 }
               </span>
-              <select
-                class="te-select"
-                aria-label="Currency"
-                ?disabled=${lockCurrency}
-                .value=${this.currencyId}
-                @change=${(e: Event) => {
-                  this.currencyId = (e.currentTarget as HTMLSelectElement).value;
-                }}
-              >
-                ${
-                  existing?.type === 'stock'
-                    ? html`<option value=${existing.currencyId} selected>
-                        ${existing.currencyId}
-                      </option>`
-                    : Object.values(this.ledgerState.currencies).map(
-                        (c) =>
-                          html`<option value=${c.id} ?selected=${c.id === this.currencyId}>
-                            ${c.id} — ${c.name}
-                          </option>`,
-                      )
-                }
-              </select>
-            </label>
+              ${
+                existing?.type === 'stock'
+                  ? html`<input
+                      type="text"
+                      class="te-input"
+                      aria-label="Currency"
+                      disabled
+                      .value=${existing.currencyId}
+                    />`
+                  : html`<te-commodity-picker
+                      ariaLabel="Currency"
+                      ?disabled=${lockCurrency}
+                      .options=${buildCommodityPickerOptions(this.ledgerState, {
+                        kind: 'currency',
+                      })}
+                      .value=${this.currencyId}
+                      @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
+                        this.currencyId = e.detail.commodityId;
+                      }}
+                    ></te-commodity-picker>`
+              }
+            </div>
           </div>
 
           <div class="grid-3">
-            <label class="field">
+            <div class="field">
               <span class="field-label">Institution</span>
-              <select
-                class="te-select"
-                aria-label="Institution"
-                data-testid="account-modal-institution-select"
+              <te-institution-picker
+                ariaLabel="Institution"
+                inputTestId="account-modal-institution-select"
+                .options=${buildInstitutionPickerOptions(this.ledgerState, {
+                  allowEmpty: true,
+                  emptyLabel: 'No Institution',
+                })}
                 .value=${this.institutionId}
-                @change=${(e: Event) => {
-                  this.institutionId = (e.currentTarget as HTMLSelectElement).value;
+                @institution-pick=${(e: CustomEvent<{ institutionId: string }>) => {
+                  this.institutionId = e.detail.institutionId;
                 }}
-              >
-                <option value="" ?selected=${!this.institutionId}>No Institution</option>
-                ${Object.values(this.ledgerState.institutions).map(
-                  (inst) =>
-                    html`<option value=${inst.id} ?selected=${inst.id === this.institutionId}>
-                      ${inst.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-institution-picker>
+            </div>
 
             <label class="field">
               <span class="field-label">Account / Card Number</span>
@@ -424,28 +420,25 @@ export class TeAccountDialog extends LitElement {
           ${
             this.accountType === 'investment'
               ? html`
-                  <label class="field">
+                  <div class="field">
                     <span class="field-label"> Linked Brokerage / Cash Settlement Account </span>
-                    <select
-                      class="te-select"
+                    <te-account-picker
+                      ariaLabel="Linked brokerage or cash settlement account"
                       ?disabled=${!existing && this.createMatchingBrokerage}
+                      .options=${[
+                        { id: '', label: 'None', searchText: 'none clear' },
+                        ...cashAccountsForBrokerage.map((ca) => ({
+                          id: ca.id,
+                          label: `${ca.name} (${ca.currencyId})`,
+                          searchText: `${ca.name} ${ca.currencyId} ${ca.id}`.toLowerCase(),
+                        })),
+                      ]}
                       .value=${this.brokerageAccountId}
-                      @change=${(e: Event) => {
-                        this.brokerageAccountId = (e.currentTarget as HTMLSelectElement).value;
+                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                        this.brokerageAccountId = e.detail.value;
                       }}
-                    >
-                      <option value="" ?selected=${!this.brokerageAccountId}>None</option>
-                      ${cashAccountsForBrokerage.map(
-                        (ca) =>
-                          html`<option
-                            value=${ca.id}
-                            ?selected=${ca.id === this.brokerageAccountId}
-                          >
-                            ${ca.name} (${ca.currencyId})
-                          </option>`,
-                      )}
-                    </select>
-                  </label>
+                    ></te-account-picker>
+                  </div>
                   ${
                     !existing
                       ? html`

@@ -17,7 +17,7 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { teTokensCss } from '@twinentry/ui';
+import { buildCommodityPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
@@ -219,33 +219,31 @@ export class TeCategoryDialog extends LitElement {
           </div>
 
           <div class="grid-2">
-            <label class="field">
+            <div class="field">
               <span class="field-label">Parent Category</span>
-              <select
-                class="te-select"
-                aria-label="Parent category"
-                data-testid="category-modal-parent-select"
+              <te-account-picker
+                ariaLabel="Parent category"
+                inputTestId="category-modal-parent-select"
+                .options=${[
+                  {
+                    id: '',
+                    label: `Top-Level (${this.categoryGroup === 'income' ? 'Income' : 'Expense'})`,
+                    searchText: `top level ${this.categoryGroup}`,
+                  },
+                  ...eligibleParents.map((node) => ({
+                    id: node.account.id,
+                    label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}`,
+                    searchText: `${node.account.name} ${node.account.id}`.toLowerCase(),
+                  })),
+                ]}
                 .value=${this.parentId}
-                @change=${(e: Event) => {
-                  this.parentId = (e.currentTarget as HTMLSelectElement).value;
+                @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                  this.parentId = e.detail.value;
                 }}
-              >
-                <option value="" ?selected=${!this.parentId}>
-                  Top-Level (${this.categoryGroup === 'income' ? 'Income' : 'Expense'})
-                </option>
-                ${eligibleParents.map(
-                  (node) =>
-                    html`<option
-                      value=${node.account.id}
-                      ?selected=${node.account.id === this.parentId}
-                    >
-                      ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-account-picker>
+            </div>
 
-            <label class="field">
+            <div class="field">
               <span class="field-head">
                 <span class="field-label">Currency</span>
                 ${
@@ -254,23 +252,16 @@ export class TeCategoryDialog extends LitElement {
                     : nothing
                 }
               </span>
-              <select
-                class="te-select"
-                aria-label="Currency"
+              <te-commodity-picker
+                ariaLabel="Currency"
                 ?disabled=${txCount > 0}
+                .options=${buildCommodityPickerOptions(this.ledgerState, { kind: 'currency' })}
                 .value=${this.currencyId}
-                @change=${(e: Event) => {
-                  this.currencyId = (e.currentTarget as HTMLSelectElement).value;
+                @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
+                  this.currencyId = e.detail.commodityId;
                 }}
-              >
-                ${Object.values(this.ledgerState.currencies).map(
-                  (c) =>
-                    html`<option value=${c.id} ?selected=${c.id === this.currencyId}>
-                      ${c.id} — ${c.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-commodity-picker>
+            </div>
           </div>
 
           <label class="field">

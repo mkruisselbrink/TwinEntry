@@ -426,32 +426,30 @@ export class TeLedgerPane extends LitElement {
 
     return html`
       <div class="toolbar">
-        <select
-          class="te-select acct-select"
-          aria-label="Active ledger account"
+        <te-account-picker
+          class="acct-select"
+          ariaLabel="Active ledger account"
+          inputTestId="ledger-account-select"
+          .options=${[
+            ...accountTreeNodes.map((node) => ({
+              id: node.account.id,
+              label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name} (${node.account.currencyId})`,
+              group: 'Accounts',
+              searchText:
+                `${node.account.name} ${node.account.currencyId} ${node.account.id}`.toLowerCase(),
+            })),
+            ...categoryTreeNodes.map((node) => ({
+              id: node.account.id,
+              label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name} (${node.account.currencyId})`,
+              group: 'Categories',
+              searchText:
+                `${node.account.name} ${node.account.currencyId} ${node.account.id}`.toLowerCase(),
+            })),
+          ]}
           .value=${acct.id}
-          @change=${(e: Event) =>
-            this.emitAccountChange((e.currentTarget as HTMLSelectElement).value)}
-        >
-          <optgroup label="Accounts">
-            ${accountTreeNodes.map(
-              (node) =>
-                html`<option value=${node.account.id} ?selected=${node.account.id === acct.id}>
-                  ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                  (${node.account.currencyId})
-                </option>`,
-            )}
-          </optgroup>
-          <optgroup label="Categories">
-            ${categoryTreeNodes.map(
-              (node) =>
-                html`<option value=${node.account.id} ?selected=${node.account.id === acct.id}>
-                  ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                  (${node.account.currencyId})
-                </option>`,
-            )}
-          </optgroup>
-        </select>
+          @account-pick=${(e: CustomEvent<{ value: string }>) =>
+            this.emitAccountChange(e.detail.value)}
+        ></te-account-picker>
 
         <input
           type="search"

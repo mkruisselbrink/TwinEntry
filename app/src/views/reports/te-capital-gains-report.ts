@@ -227,22 +227,26 @@ export class TeCapitalGainsReport extends LitElement {
             Average Cost
           </button>
 
-          <select
-            class="te-select"
-            aria-label="Filter by investment account"
+          <te-account-picker
+            style="min-width:210px"
+            ariaLabel="Filter by investment account"
+            .options=${[
+              {
+                id: '',
+                label: 'All Investment Accounts',
+                searchText: 'all investment accounts',
+              },
+              ...invAccounts.map((a) => ({
+                id: a.id,
+                label: a.name,
+                searchText: `${a.name} ${a.id}`.toLowerCase(),
+              })),
+            ]}
             .value=${this.investmentAccountId}
-            @change=${(e: Event) => {
-              this.investmentAccountId = (e.currentTarget as HTMLSelectElement).value;
+            @account-pick=${(e: CustomEvent<{ value: string }>) => {
+              this.investmentAccountId = e.detail.value;
             }}
-          >
-            <option value="">All Investment Accounts</option>
-            ${invAccounts.map(
-              (a) =>
-                html`<option value=${a.id} ?selected=${a.id === this.investmentAccountId}>
-                  ${a.name}
-                </option>`,
-            )}
-          </select>
+          ></te-account-picker>
         </div>
 
         <div class="ctrl-group">

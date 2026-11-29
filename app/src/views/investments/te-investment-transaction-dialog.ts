@@ -28,7 +28,7 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
+import { buildAccountPickerOptions, buildTagPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
@@ -453,14 +453,19 @@ export class TeInvestmentTransactionDialog extends LitElement {
               </select>
             </label>
 
-            <label class="field">
+            <div class="field">
               <span class="field-label">Investment Account</span>
-              <select
-                class="te-select"
-                data-testid="inv-portfolio-select"
+              <te-account-picker
+                ariaLabel="Investment account"
+                inputTestId="inv-portfolio-select"
+                .options=${invAccounts.map((a) => ({
+                  id: a.id,
+                  label: a.name,
+                  searchText: `${a.name} ${a.id}`.toLowerCase(),
+                }))}
                 .value=${this.investmentAccountId}
-                @change=${(e: Event) => {
-                  const nextId = (e.currentTarget as HTMLSelectElement).value;
+                @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                  const nextId = e.detail.value;
                   this.investmentAccountId = nextId;
                   if (!this.editingTransactionId) {
                     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
@@ -470,37 +475,28 @@ export class TeInvestmentTransactionDialog extends LitElement {
                     );
                   }
                 }}
-              >
-                ${invAccounts.map(
-                  (a) =>
-                    html`<option value=${a.id} ?selected=${a.id === this.investmentAccountId}>
-                      ${a.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-account-picker>
+            </div>
           </div>
 
           <div class="grid-2">
-            <label class="field">
+            <div class="field">
               <span class="field-label">Security</span>
-              <select
-                class="te-select"
-                data-testid="inv-security-select"
+              <te-commodity-picker
+                ariaLabel="Security"
+                inputTestId="inv-security-select"
+                .options=${Object.values(this.ledgerState.securities).map((s) => ({
+                  id: s.id,
+                  label: `${s.symbol} — ${s.name} (${s.tradingCurrency})`,
+                  searchText: `${s.symbol} ${s.name} ${s.tradingCurrency} ${s.id}`.toLowerCase(),
+                }))}
                 .value=${this.tradeSecurityId}
-                @change=${(e: Event) => {
-                  this.tradeSecurityId = (e.currentTarget as HTMLSelectElement).value;
+                @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
+                  this.tradeSecurityId = e.detail.commodityId;
                   this.formError = '';
                 }}
-              >
-                ${Object.values(this.ledgerState.securities).map(
-                  (s) =>
-                    html`<option value=${s.id} ?selected=${s.id === this.tradeSecurityId}>
-                      ${s.symbol} — ${s.name} (${s.tradingCurrency})
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-commodity-picker>
+            </div>
 
             ${
               needsBrokerage
@@ -740,24 +736,22 @@ export class TeInvestmentTransactionDialog extends LitElement {
           }
 
           <div class="grid-2">
-            <label class="field">
+            <div class="field">
               <span class="field-label">Tag</span>
-              <select
-                class="te-select"
-                .value=${this.tradeTagId}
-                @change=${(e: Event) => {
-                  this.tradeTagId = (e.currentTarget as HTMLSelectElement).value;
+              <te-tag-picker
+                ariaLabel="Tag"
+                placeholder="No Tag"
+                .multiple=${false}
+                .options=${buildTagPickerOptions(this.ledgerState, {
+                  allowEmpty: true,
+                  emptyLabel: 'No Tag',
+                })}
+                .selectedIds=${this.tradeTagId ? [this.tradeTagId] : []}
+                @tag-pick=${(e: CustomEvent<{ tagId: string }>) => {
+                  this.tradeTagId = e.detail.tagId;
                 }}
-              >
-                <option value="" ?selected=${!this.tradeTagId}>No Tag</option>
-                ${Object.values(this.ledgerState.tags).map(
-                  (t) =>
-                    html`<option value=${t.id} ?selected=${t.id === this.tradeTagId}>
-                      ${t.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-tag-picker>
+            </div>
 
             <label class="field">
               <span class="field-label">Memo</span>

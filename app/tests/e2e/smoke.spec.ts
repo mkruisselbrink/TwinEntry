@@ -160,9 +160,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
 
     // Switching to Ledgers -> Vanguard Cash Settlement (A000004) shows the brokerage split & double-click opens Investment Transaction modal
     await driver.navigate('ledgers');
-    await page
-      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
-      .selectOption('A000004');
+    await driver.pickAccount('ledger-account-select', 'A000004', 'settlement');
     await driver.waitForUiSettled();
     const cashBuyRow = page.locator('tr.data-row', { hasText: 'April ETF purchase' });
     await expect(cashBuyRow).toBeVisible();
@@ -174,9 +172,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
 
     // Selecting parent Vanguard Taxable Portfolio (A000005) shows unified investment register and + New opens Investment Transaction modal
-    await page
-      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
-      .selectOption('A000005');
+    await driver.pickAccount('ledger-account-select', 'A000005', 'taxable');
     await driver.waitForUiSettled();
     await expect(page.locator('tr.data-row', { hasText: 'VTI · Buy' }).first()).toBeVisible();
     await page.getByTestId('new-transaction-btn').click();

@@ -295,25 +295,26 @@ export class TeReconciliationReport extends LitElement {
         <div class="toolbar-group">
           <label>
             Account:
-            <select
-              class="te-select"
-              data-testid="rec-report-account-select"
+            <te-account-picker
+              style="min-width:220px"
+              ariaLabel="Reconciliation report account"
+              inputTestId="rec-report-account-select"
+              .options=${reconcilableAccounts.map((a) => {
+                const count = this.getDatedStatementsForAccount(a.id).length;
+                const label = `${a.name} (${a.currencyId})${count > 0 ? ` · ${count}` : ''}`;
+                return {
+                  id: a.id,
+                  label,
+                  searchText: `${a.name} ${a.currencyId} ${a.id}`.toLowerCase(),
+                };
+              })}
               .value=${this.selectedAccountId}
-              @change=${(e: Event) => {
-                const nextId = (e.currentTarget as HTMLSelectElement).value;
+              @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                const nextId = e.detail.value;
                 this.selectedAccountId = nextId;
                 this.pickDefaultStatementForAccount(nextId);
               }}
-            >
-              ${reconcilableAccounts.map((a) => {
-                const count = this.getDatedStatementsForAccount(a.id).length;
-                return html`
-                  <option value=${a.id} ?selected=${a.id === this.selectedAccountId}>
-                    ${a.name} (${a.currencyId})${count > 0 ? ` · ${count}` : ''}
-                  </option>
-                `;
-              })}
-            </select>
+            ></te-account-picker>
           </label>
 
           <label>

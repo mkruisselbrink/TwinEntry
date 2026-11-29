@@ -570,40 +570,41 @@ export class TeLoanDialog extends LitElement {
                         />
                       </div>
                       <div class="field">
-                        <label class="field-label" for="loan-institution">Institution</label>
-                        <select
-                          id="loan-institution"
-                          class="te-select"
+                        <span class="field-label">Institution</span>
+                        <te-institution-picker
+                          ariaLabel="Institution"
+                          .options=${[
+                            { id: '', label: '(None)', searchText: 'none clear' },
+                            ...institutions.map((inst) => ({
+                              id: inst.id,
+                              label: inst.name,
+                              searchText: `${inst.name} ${inst.routingCode ?? ''}`.toLowerCase(),
+                            })),
+                          ]}
                           .value=${this.institutionId}
-                          @change=${(e: Event) => {
-                            this.institutionId = (e.currentTarget as HTMLSelectElement).value;
+                          @institution-pick=${(e: CustomEvent<{ institutionId: string }>) => {
+                            this.institutionId = e.detail.institutionId;
                           }}
-                        >
-                          <option value="">(None)</option>
-                          ${institutions.map(
-                            (inst) =>
-                              html`<option
-                                value=${inst.id}
-                                ?selected=${inst.id === this.institutionId}
-                              >
-                                ${inst.name}
-                              </option>`,
-                          )}
-                        </select>
+                        ></te-institution-picker>
                       </div>
                       <div class="field">
-                        <label class="field-label" for="loan-borrower">
+                        <span class="field-label">
                           ${this.accountType === 'asset-loan' ? 'Borrower' : 'Lender / Payee'}
-                        </label>
-                        <input
-                          id="loan-borrower"
-                          class="te-input"
+                        </span>
+                        <te-payee-picker
+                          ariaLabel=${this.accountType === 'asset-loan' ? 'Borrower' : 'Lender or payee'}
                           placeholder="Optional"
+                          .allowNew=${true}
+                          .options=${Object.values(this.ledgerState.payees).map((p) => ({
+                            id: p.id,
+                            label: p.name,
+                            searchText: p.name.toLowerCase(),
+                          }))}
                           .value=${this.borrower}
-                          @input=${(e: Event) => {
-                            this.borrower = (e.currentTarget as HTMLInputElement).value;
+                          @payee-input=${(e: CustomEvent<{ name: string }>) => {
+                            this.borrower = e.detail.name;
                           }}
-                        />
+                        ></te-payee-picker>
                       </div>
                     </div>
 

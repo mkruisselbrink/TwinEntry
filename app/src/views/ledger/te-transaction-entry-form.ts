@@ -39,6 +39,7 @@ import '@twinentry/ui';
 import {
   buildAccountPickerOptions,
   buildPayeePickerOptions,
+  buildTagPickerOptions,
   teTokensCss,
   type TePayeePicker,
 } from '@twinentry/ui';
@@ -736,25 +737,22 @@ export class TeTransactionEntryForm extends LitElement {
           </div>
 
           <div class="row-grid-bot">
-            <label class="field">
+            <div class="field">
               <span class="field-label">Tag</span>
-              <select
-                class="te-select"
-                aria-label="Tag"
-                .value=${this.entryTagId}
-                @change=${(e: Event) => {
-                  this.entryTagId = (e.currentTarget as HTMLSelectElement).value;
+              <te-tag-picker
+                ariaLabel="Tag"
+                placeholder="No Tag"
+                .multiple=${false}
+                .options=${buildTagPickerOptions(this.ledgerState, {
+                  allowEmpty: true,
+                  emptyLabel: 'No Tag',
+                })}
+                .selectedIds=${this.entryTagId ? [this.entryTagId] : []}
+                @tag-pick=${(e: CustomEvent<{ tagId: string }>) => {
+                  this.entryTagId = e.detail.tagId;
                 }}
-              >
-                <option value="" ?selected=${!this.entryTagId}>No Tag</option>
-                ${Object.values(this.ledgerState.tags).map(
-                  (t) =>
-                    html`<option value=${t.id} ?selected=${t.id === this.entryTagId}>
-                      ${t.name}
-                    </option>`,
-                )}
-              </select>
-            </label>
+              ></te-tag-picker>
+            </div>
 
             <label class="field">
               <span class="field-label">Memo</span>

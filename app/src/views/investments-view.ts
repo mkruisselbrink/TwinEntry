@@ -318,21 +318,19 @@ export class TeInvestmentsView extends LitElement {
         <div class="head-row">
           <div style="display:flex;align-items:center;gap:10px">
             <h1 class="head-title">Investments & Securities</h1>
-            <select
-              class="te-select"
-              aria-label="Investment account"
+            <te-account-picker
+              style="min-width:210px"
+              ariaLabel="Investment account"
+              .options=${invAccounts.map((a) => ({
+                id: a.id,
+                label: a.name,
+                searchText: `${a.name} ${a.id}`.toLowerCase(),
+              }))}
               .value=${this.selectedInvestmentAccountId}
-              @change=${(e: Event) => {
-                this.selectedInvestmentAccountId = (e.currentTarget as HTMLSelectElement).value;
+              @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                this.selectedInvestmentAccountId = e.detail.value;
               }}
-            >
-              ${invAccounts.map(
-                (a) =>
-                  html`<option value=${a.id} ?selected=${a.id === this.selectedInvestmentAccountId}>
-                    ${a.name}
-                  </option>`,
-              )}
-            </select>
+            ></te-account-picker>
           </div>
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
