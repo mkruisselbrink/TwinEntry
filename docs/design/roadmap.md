@@ -16,6 +16,7 @@ TwinEntry already implements a complete local-first personal finance core with z
 - **Investments & Multi-Currency:** Buy/sell/dividend/reinvest/ROC/interest-income/yield/split/share-adjust flows, FIFO & Average Cost tax-lot engine, Open Tax Lots panel, Short-Term/Long-Term Capital Gains report, Brokerage auto-creation, Finnhub API quotes, and Price CSV import.
 - **Budgets:** Native `<BUDGETS>` XML codec, top-level **Budgets** workspace (Monthly, Yearly, Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals), and **Budget vs. Actual** reporting.
 - **Master-Detail Reports Hub & Global Search:** Categorized `<te-reports-catalog>` (`★ Favorites` + 5 groups, 10 built-in reports), lossless `<REPORTS>` XML codec + **Report Configure** modal (Line/Bar/Stacked-Bar/Pie/Ring charts, dynamic `dateLock`), shared 8-dimension `TransactionFilterSpec`, **Itemized Transactions** report, and **Global Find Transactions (`Ctrl+Shift+F`)**.
+- **Book Consistency Audit & Local Durability Signals (M1):** Pure `checkLedgerConsistency` + `buildConsistencyRepairCommand` engine (`@twinentry/core`), **`Check Book Consistency`** modal (`<te-consistency-check-dialog>`), startup `navigator.storage.persist()`, and explicit `<te-topbar>` book durability status badges (`Saved to disk`, `Exported`, `Synced`, `Local only`, `Demo`, `Unsaved`, `Unexported`).
 
 ---
 
@@ -36,7 +37,7 @@ TwinEntry already implements a complete local-first personal finance core with z
 ```mermaid
 flowchart TD
   subgraph PhaseA["Phase A: Shared Cutover & Ledger Bookkeeping"]
-    M1["M1: Consistency Check & Persistence Guard"]
+    M1["M1: Consistency Check & Persistence Guard (Done)"]
     M2["M2: Payee Match Rules + OFX/QFX & CSV Import/Export"]
     M3["M3: Bulk Ledger Tools + Audit-Safe Voiding + Deposit Slips"]
     M1 --> M2 --> M3
@@ -77,13 +78,12 @@ flowchart TD
 
 Everything in Phase A directly serves **both** personal KMyMoney daily-driver cutover and PTA bookkeeping.
 
-#### M1. Book Consistency Audit & Local Durability Signals
+#### M1. Book Consistency Audit & Local Durability Signals (Completed)
 
-- **Scope:**
-  - Pure `checkLedgerConsistency(state)` engine in `@twinentry/core` + **`Tools → Check Consistency`** dialog detecting unbalanced transactions, dangling account/payee/tag references, missing FX/security prices on multi-currency/investment splits, orphaned schedules, and `R` splits dated after `lastReconciledDate` (with optional one-click undoable repair where unambiguous).
-  - Request `navigator.storage.persist()` on startup and surface an explicit durability badge in `<te-topbar>` distinguishing `Local browser only — Save file` from `Saved to disk` / `Synced`.
+- **Shipped:**
+  - Pure `checkLedgerConsistency(state, options)` + non-clobbering `buildConsistencyRepairCommand(state, options)` in `@twinentry/core` and **`Check Book Consistency`** (`<te-consistency-check-dialog>`, accessible from topbar `Check` and `Jump ⌘K`) detecting unbalanced transactions, dangling account/payee/tag/budget/report references, missing implied FX/security prices, orphaned/closed-account schedules (honoring KMyMoney `autoCalc` loan sentinels), and post-statement `R` splits, with 1-click navigation and undoable batch auto-repair.
+  - `requestPersistentBrowserStorage` (`navigator.storage.persist()`) + `computeBookDurabilityStatus` in `@twinentry/state`, wired into `FilePersistenceController` and `<te-topbar>` (`Saved to disk`, `Exported`, `Synced`, `Local only`, `Demo`, `Unsaved`, `Unexported`).
 - **Refs:** [KMyMoney §3.4](./kmymoney-feature-parity.md#34-scalable-reports-hub-saved-reports-shared-filter-engine-forecast--consistency-check), [myPTEZ §3.9](./myptez-feature-parity.md#39-durability-backup--data-loss-prevention).
-- **Why now:** Small, high-leverage safety net that validates real `.kmy` books mechanically _before_ bulk file imports and batch register mutations are introduced.
 
 #### M2. Payee `<MATCH>` Rules & Core Bank Import/Export (OFX/QFX + CSV)
 
@@ -195,16 +195,16 @@ Initiated only after Stage-1 `.kmy` workflows across Phases A–C are complete a
 
 ## 5. Summary Table
 
-| Milestone | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                          |
-| :-------- | :------ | :------------ | :------------------ | :---------------------------------------------------------------------------------- |
-| **M1**    | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge               |
-| **M2**    | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export             |
-| **M3**    | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Manual Match, Audit-Safe Voiding, Deposit Slips, Balance Limits   |
-| **M4**    | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast + Tax, Balance Sheet, Holdings/IRR & Info reports          |
-| **M5**    | Phase B | KMyMoney      | Primary (lossless)  | Home widgets, Preferences, QIF/GnuCash/Account Templates (**100% KMyMoney parity**) |
-| **M6**    | Phase B | Shared        | Primary (lossless)  | Google Drive / WebDAV `StorageBackend` + automatic milestone backups                |
-| **M7**    | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish        |
-| **M8**    | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup` (Fundraiser/Program) + Pass-Through + PTA Board Reports              |
-| **M9**    | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close        |
-| **M10**   | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                     |
-| **M11**   | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                    |
+| Milestone | Status   | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                          |
+| :-------- | :------- | :------ | :------------ | :------------------ | :---------------------------------------------------------------------------------- |
+| **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge               |
+| **M2**    | **Next** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export             |
+| **M3**    | Planned  | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Manual Match, Audit-Safe Voiding, Deposit Slips, Balance Limits   |
+| **M4**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast + Tax, Balance Sheet, Holdings/IRR & Info reports          |
+| **M5**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | Home widgets, Preferences, QIF/GnuCash/Account Templates (**100% KMyMoney parity**) |
+| **M6**    | Planned  | Phase B | Shared        | Primary (lossless)  | Google Drive / WebDAV `StorageBackend` + automatic milestone backups                |
+| **M7**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish        |
+| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup` (Fundraiser/Program) + Pass-Through + PTA Board Reports              |
+| **M9**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close        |
+| **M10**   | Planned  | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                     |
+| **M11**   | Planned  | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                    |
