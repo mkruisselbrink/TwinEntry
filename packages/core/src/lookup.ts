@@ -46,6 +46,11 @@ export function formatCommodityMoney(
   return formatMoney(amount, spec, sf);
 }
 
+/** O(1) indexed count of transactions touching `accountId`. */
+export function countAccountTransactions(state: LedgerState, accountId: string): number {
+  return getLedgerIndex(state).accountEntries.get(accountId)?.length ?? 0;
+}
+
 export function currencySpecForCommodity(
   state: LedgerState,
   commodityId: string,

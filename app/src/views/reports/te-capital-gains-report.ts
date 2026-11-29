@@ -11,6 +11,7 @@ import {
   computeInvestmentLots,
   currencySpecForCommodity,
   decimalsForSmallestFraction,
+  exportCapitalGainsCsv,
   formatDecimal,
   formatMoney,
   isNegativeRational,
@@ -22,6 +23,7 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { downloadTextFile } from './report-csv.js';
 
 @customElement('te-capital-gains-report')
 export class TeCapitalGainsReport extends LitElement {
@@ -175,47 +177,11 @@ export class TeCapitalGainsReport extends LitElement {
       endDate: this.endDate || undefined,
       asOfDate: this.endDate || undefined,
     });
-    const escapeCsv = (s: string) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
-    const header = [
-      'Symbol',
-      'Security',
-      'Acquired',
-      'Sold',
-      'Term',
-      'Shares',
-      'Proceeds',
-      'Cost Basis',
-      'Gain/Loss',
-      'Currency',
-      'Event',
-    ];
-    const lines = [header.join(',')];
-    for (const r of report.realizedGains) {
-      const sec = this.ledgerState.securities[r.securityId];
-      const shDec = decimalsForSmallestFraction(sec?.smallestAccountFraction ?? 10000);
-      lines.push(
-        [
-          escapeCsv(r.symbol),
-          escapeCsv(r.securityName),
-          r.acquiredDate,
-          r.soldDate,
-          r.term,
-          formatDecimal(r.sharesSold, shDec, { groupThousands: false }),
-          formatDecimal(r.proceeds, 2, { groupThousands: false }),
-          formatDecimal(r.costBasis, 2, { groupThousands: false }),
-          formatDecimal(r.gainLoss, 2, { groupThousands: false }),
-          r.tradingCurrency,
-          r.eventKind,
-        ].join(','),
-      );
-    }
-    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `capital-gains-${this.method}-${this.startDate || 'all'}-${this.endDate || 'now'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const csv = exportCapitalGainsCsv(this.ledgerState, report);
+    downloadTextFile(
+      `capital-gains-${this.method}-${this.startDate || 'all'}-${this.endDate || 'now'}.csv`,
+      csv,
+    );
   }
 
   protected render() {

@@ -145,6 +145,7 @@ export {
   findPayeeByName,
   formatAccountPath,
   hasAccountParentCycle,
+  countAccountTransactions,
   decimalsForCommodity,
   formatCommodityMoney,
   smallestFractionForCommodity,
@@ -341,3 +342,39 @@ export {
   type TransactionInput,
   type UpdateAmortizedLoanSpec,
 } from './commands/types.js';
+
+export {
+  escapeCsvCell,
+  exportBudgetVsActualCsv,
+  exportCapitalGainsCsv,
+  exportSummaryReportCsv,
+} from './report-csv.js';
+
+export {
+  computeFilteredRegisterRows,
+  type RegisterQueryOptions,
+  type RegisterStatusFilter,
+} from './register-query.js';
+
+export {
+  INVESTMENT_ACTIVITY_OPTIONS,
+  computeInvestmentTradePreview,
+  resolveDefaultBrokerageAccountId,
+  resolveDefaultCommissionCategoryId,
+  resolveDefaultDividendCategoryId,
+  resolveDefaultInvestmentAccountId,
+  resolveLinkedBrokerageAccountId,
+} from './investment-helpers.js';
+
+export {
+  LOAN_FREQUENCIES,
+  addLoanRateHistoryEntry,
+  computeRemainingLoanTermMonths,
+  formatLoanRatePercent,
+  removeLoanRateHistoryEntry,
+  resolveDefaultLoanInterestCategoryId,
+  resolveDefaultLoanPaymentAccountId,
+  validateAndBuildLoanCommand,
+  type DraftAdditionalSplit,
+  type LoanDialogSubmitParams,
+} from './loan-helpers.js';

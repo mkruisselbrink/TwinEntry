@@ -16,6 +16,7 @@ import {
   budgetMonthStarts,
   computeBudgetVsActual,
   currencySpecForCommodity,
+  exportBudgetVsActualCsv,
   formatDecimal,
   formatMoney,
   mulRational,
@@ -31,6 +32,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
+import { downloadTextFile } from './report-csv.js';
 
 const MONTH_SHORT = [
   'Jan',
@@ -302,51 +304,11 @@ export class TeBudgetVsActualReport extends LitElement {
   }
 
   private exportCsv(report: BudgetVsActualReport): void {
-    const csvCell = (val: string) => (/[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val);
-
-    const lines = [
-      [
-        'Group',
-        'Category',
-        'Period Budget',
-        'Period Actual',
-        'Period Variance',
-        'YTD Actual',
-        'Annual Budget',
-        'Percent Used',
-        'Status',
-      ].join(','),
-    ];
-
-    const pushRow = (r: BudgetVsActualRow) => {
-      const status = r.isUnbudgeted ? 'Unbudgeted' : r.isOverBudget ? 'Over Budget' : 'On Track';
-      lines.push(
-        [
-          r.group === 'income' ? 'Income' : 'Expense',
-          csvCell(r.accountPath),
-          formatDecimal(r.periodBudget, 2, { groupThousands: false }),
-          formatDecimal(r.periodActual, 2, { groupThousands: false }),
-          formatDecimal(r.periodVariance, 2, { groupThousands: false }),
-          formatDecimal(r.ytdActual, 2, { groupThousands: false }),
-          formatDecimal(r.annualBudget, 2, { groupThousands: false }),
-          r.percentUsed !== null
-            ? `${formatDecimal(mulRational(r.percentUsed, rational(100, 1)), 0, { groupThousands: false })}%`
-            : '',
-          status,
-        ].join(','),
-      );
-    };
-
-    for (const r of report.incomeRows) pushRow(r);
-    for (const r of report.expenseRows) pushRow(r);
-
-    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `budget-vs-actual-${report.budgetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const csv = exportBudgetVsActualCsv(this.ledgerState, report);
+    downloadTextFile(
+      `budget-vs-actual-${report.budgetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`,
+      csv,
+    );
   }
 
   protected render() {

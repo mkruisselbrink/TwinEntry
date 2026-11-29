@@ -8,6 +8,7 @@
 
 import {
   STANDARD_ACCOUNT_IDS,
+  countAccountTransactions,
   defaultParentForAccountType,
   hasAccountParentCycle,
   isStandardRootAccountId,
@@ -39,13 +40,7 @@ export interface AccountDialogDraft {
 }
 
 export function countReferencedTransactions(ledgerState: LedgerState, accountId: string): number {
-  let count = 0;
-  for (const tx of Object.values(ledgerState.transactions)) {
-    if (tx.splits.some((s) => s.accountId === accountId)) {
-      count++;
-    }
-  }
-  return count;
+  return countAccountTransactions(ledgerState, accountId);
 }
 
 export function hasChildAccounts(ledgerState: LedgerState, accountId: string): boolean {
