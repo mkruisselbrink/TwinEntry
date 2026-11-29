@@ -38,7 +38,7 @@ import {
   resolveDefaultCommissionCategoryId,
   resolveDefaultDividendCategoryId,
   resolveDefaultInvestmentAccountId,
-} from './investment-dialog-helpers.js';
+} from '@twinentry/core';
 
 @customElement('te-investment-transaction-dialog')
 export class TeInvestmentTransactionDialog extends LitElement {

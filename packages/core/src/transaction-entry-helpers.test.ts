@@ -1,25 +1,60 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { formatDecimal, rational } from '@twinentry/core';
-import { createHouseholdDemoLedger } from '@twinentry/kmy/fixtures';
 import { describe, expect, it } from 'vitest';
 import {
+  STANDARD_ACCOUNT_IDS,
   computeDraftSplitUnassigned,
+  createEmptyLedgerState,
   directionLabelsForAccount,
+  formatDecimal,
   hydrateTransactionDraft,
   inferredDirectionForCounterAccount,
+  normalizeAndApplyLedgerCommand,
   parseSignedPrimaryAmount,
-} from './transaction-entry-helpers.js';
+  rational,
+} from './index.js';
+
+function buildFixture() {
+  let state = createEmptyLedgerState('USD', '2026-01-01');
+  const add = (
+    name: string,
+    type: 'checking' | 'savings' | 'credit-card' | 'income' | 'expense',
+    parentId: string,
+    currencyId = 'USD',
+  ) => {
+    const res = normalizeAndApplyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        name,
+        type,
+        parentId,
+        institutionId: null,
+        currencyId,
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = res.state;
+    return res.createdIds.accountId!;
+  };
+  const checkingId = add('Checking', 'checking', STANDARD_ACCOUNT_IDS.asset);
+  const savingsId = add('Savings', 'savings', STANDARD_ACCOUNT_IDS.asset);
+  const ccId = add('Visa', 'credit-card', STANDARD_ACCOUNT_IDS.liability);
+  const salaryId = add('Salary', 'income', STANDARD_ACCOUNT_IDS.income);
+  const groceriesId = add('Groceries', 'expense', STANDARD_ACCOUNT_IDS.expense);
+  const utilitiesId = add('Utilities', 'expense', STANDARD_ACCOUNT_IDS.expense);
+  return { state, checkingId, savingsId, ccId, salaryId, groceriesId, utilitiesId };
+}
 
 describe('transaction-entry-helpers', () => {
   it('computes account-aware direction labels and infers direction from income/expense categories', () => {
-    const state = createHouseholdDemoLedger();
-    const checking = state.accounts['A000001']; // checking
-    const creditCard = state.accounts['A000008']; // credit-card
-    const salaryIncome = state.accounts['A000020']; // income
-    const groceriesExpense = state.accounts['A000025']; // expense
-    const savingsTransfer = state.accounts['A000002']; // savings
+    const { state, checkingId, savingsId, ccId, salaryId, groceriesId } = buildFixture();
+    const checking = state.accounts[checkingId];
+    const creditCard = state.accounts[ccId];
+    const salaryIncome = state.accounts[salaryId];
+    const groceriesExpense = state.accounts[groceriesId];
+    const savingsTransfer = state.accounts[savingsId];
 
     expect(directionLabelsForAccount(checking)).toEqual({
       decrease: 'Payment',
@@ -41,13 +76,9 @@ describe('transaction-entry-helpers', () => {
   });
 
   it('parses signed primary amounts with inline expressions and computes paycheck split remainders', () => {
-    const payment = parseSignedPrimaryAmount('decrease', '50 - 5');
-    expect(payment).toEqual(rational(-45, 1));
+    expect(parseSignedPrimaryAmount('decrease', '50 - 5')).toEqual(rational(-45, 1));
+    expect(parseSignedPrimaryAmount('increase', '40.25 + 9.75')).toEqual(rational(50, 1));
 
-    const deposit = parseSignedPrimaryAmount('increase', '40.25 + 9.75');
-    expect(deposit).toEqual(rational(50, 1));
-
-    // $5,000 net paycheck deposit: $6,850 Salary (in) minus $1,350 Taxes (out) leaves +$500 (out to 401k)
     const unassigned = computeDraftSplitUnassigned(rational(5000, 1), [
       {
         key: 's1',
@@ -70,14 +101,43 @@ describe('transaction-entry-helpers', () => {
   });
 
   it('hydrates existing multi-split transactions with per-row direction and magnitude', () => {
-    const state = createHouseholdDemoLedger();
-    const checking = state.accounts['A000001'];
-    const mortgageTx = Object.values(state.transactions).find(
-      (t) => t.memo === 'Monthly mortgage payment',
+    const { state: base, checkingId, groceriesId, utilitiesId } = buildFixture();
+    const txRes = normalizeAndApplyLedgerCommand(base, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-04-01',
+        commodity: 'USD',
+        memo: 'Split bill',
+        splits: [
+          {
+            accountId: checkingId,
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-218540, 100),
+            shares: rational(-218540, 100),
+          },
+          {
+            accountId: groceriesId,
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(150000, 100),
+            shares: rational(150000, 100),
+          },
+          {
+            accountId: utilitiesId,
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(68540, 100),
+            shares: rational(68540, 100),
+          },
+        ],
+      },
+    });
+    const hydrated = hydrateTransactionDraft(
+      txRes.state,
+      txRes.state.accounts[checkingId],
+      txRes.createdIds.transactionId!,
     );
-    expect(mortgageTx).toBeDefined();
-
-    const hydrated = hydrateTransactionDraft(state, checking, mortgageTx!.id);
     expect(hydrated).not.toBeNull();
     expect(hydrated!.entryDirection).toBe('decrease');
     expect(hydrated!.entryAmount).toBe('2185.40');
@@ -87,24 +147,23 @@ describe('transaction-entry-helpers', () => {
   });
 
   it('keeps multi-split draft amounts in the register currency when editing a cross-currency transaction', () => {
-    let state = createHouseholdDemoLedger();
-    // Add a EUR account and record a USD-denominated multi-split transaction touching it
+    const { state: base, groceriesId, utilitiesId } = buildFixture();
     const eurAcct = {
       id: 'A000999',
       uuid: 'eur-acct-1',
       name: 'Euro Checking',
       type: 'checking' as const,
-      parentId: 'AStd::Asset',
+      parentId: STANDARD_ACCOUNT_IDS.asset,
       institutionId: null,
       currencyId: 'EUR',
       closed: false,
       favorite: false,
     };
-    state = {
-      ...state,
-      accounts: { ...state.accounts, [eurAcct.id]: eurAcct },
+    const state = {
+      ...base,
+      accounts: { ...base.accounts, [eurAcct.id]: eurAcct },
       transactions: {
-        ...state.transactions,
+        ...base.transactions,
         T_FX_SPLIT: {
           id: 'T_FX_SPLIT',
           uuid: 'fx-split-1',
@@ -115,24 +174,24 @@ describe('transaction-entry-helpers', () => {
               id: 'S0001',
               accountId: 'A000999',
               tagIds: [],
-              reconcileState: 'not-reconciled',
-              value: rational(-100, 1), // -$100 USD
-              shares: rational(-80, 1), // -€80 EUR
+              reconcileState: 'not-reconciled' as const,
+              value: rational(-100, 1),
+              shares: rational(-80, 1),
             },
             {
               id: 'S0002',
-              accountId: Object.values(state.accounts).find((a) => a.type === 'expense')!.id,
+              accountId: groceriesId,
               tagIds: [],
-              reconcileState: 'not-reconciled',
-              value: rational(60, 1), // $60 USD -> €48 EUR
+              reconcileState: 'not-reconciled' as const,
+              value: rational(60, 1),
               shares: rational(60, 1),
             },
             {
               id: 'S0003',
-              accountId: Object.values(state.accounts).filter((a) => a.type === 'expense')[1]!.id,
+              accountId: utilitiesId,
               tagIds: [],
-              reconcileState: 'not-reconciled',
-              value: rational(40, 1), // $40 USD -> €32 EUR
+              reconcileState: 'not-reconciled' as const,
+              value: rational(40, 1),
               shares: rational(40, 1),
             },
           ],

@@ -1,21 +1,47 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { rational } from '@twinentry/core';
-import { createHouseholdDemoLedger } from '@twinentry/kmy';
 import { describe, expect, it } from 'vitest';
 import {
+  STANDARD_ACCOUNT_IDS,
   addLoanRateHistoryEntry,
   computeRemainingLoanTermMonths,
+  createEmptyLedgerState,
+  normalizeAndApplyLedgerCommand,
+  rational,
   removeLoanRateHistoryEntry,
   resolveDefaultLoanInterestCategoryId,
   resolveDefaultLoanPaymentAccountId,
   validateAndBuildLoanCommand,
-} from './loan-dialog-helpers.js';
+} from './index.js';
 
-describe('loan-dialog-helpers', () => {
-  it('resolves default payment account and interest category from demo ledger', () => {
-    const state = createHouseholdDemoLedger();
+function buildLoanFixture() {
+  let state = createEmptyLedgerState('USD', '2026-01-01');
+  const add = (name: string, type: 'checking' | 'income' | 'expense', parentId: string) => {
+    const res = normalizeAndApplyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        name,
+        type,
+        parentId,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = res.state;
+    return res.createdIds.accountId!;
+  };
+  add('Checking', 'checking', STANDARD_ACCOUNT_IDS.asset);
+  add('Mortgage Interest', 'expense', STANDARD_ACCOUNT_IDS.expense);
+  add('Interest Income', 'income', STANDARD_ACCOUNT_IDS.income);
+  return state;
+}
+
+describe('loan-helpers', () => {
+  it('resolves default payment account and interest category', () => {
+    const state = buildLoanFixture();
     const payId = resolveDefaultLoanPaymentAccountId(state);
     expect(payId).toBeTruthy();
     expect(state.accounts[payId].type).not.toBe('loan');
@@ -28,25 +54,31 @@ describe('loan-dialog-helpers', () => {
     expect(state.accounts[incCat].type).toBe('income');
   });
 
-  it('adds and removes variable interest rate history entries safely', () => {
+  it('adds/removes variable rate entries without clobbering active historical rate when adding a future ARM step', () => {
     const base = { '2026-01-01': { num: 6n, denom: 1n } };
-    const bad = addLoanRateHistoryEntry(base, 'not-a-date', '5.5');
-    expect(bad.ok).toBe(false);
+    expect(addLoanRateHistoryEntry(base, 'not-a-date', '5.5', '2026-04-15').ok).toBe(false);
 
-    const added = addLoanRateHistoryEntry(base, '2026-07-01', '5.25');
-    expect(added.ok).toBe(true);
-    if (added.ok) {
-      expect(added.latestRateDisplay).toBe('5.25');
-      expect(Object.keys(added.nextHistory)).toEqual(['2026-01-01', '2026-07-01']);
+    // Adding a future ARM step (2026-07-01) while referenceDate is 2026-04-15 must keep active rate at 6.00%
+    const addedFuture = addLoanRateHistoryEntry(base, '2026-07-01', '5.25', '2026-04-15');
+    expect(addedFuture.ok).toBe(true);
+    if (addedFuture.ok) {
+      expect(addedFuture.latestRateDisplay).toBe('6.00');
+      expect(Object.keys(addedFuture.nextHistory)).toEqual(['2026-01-01', '2026-07-01']);
 
-      const removed = removeLoanRateHistoryEntry(added.nextHistory, '2026-07-01');
+      const removed = removeLoanRateHistoryEntry(
+        addedFuture.nextHistory,
+        '2026-07-01',
+        '2026-04-15',
+      );
       expect(removed?.latestRateDisplay).toBe('6.00');
-      expect(removeLoanRateHistoryEntry(removed!.nextHistory, '2026-01-01')).toBeNull();
+      expect(
+        removeLoanRateHistoryEntry(removed!.nextHistory, '2026-01-01', '2026-04-15'),
+      ).toBeNull();
     }
   });
 
   it('validates loan form inputs and builds create/update commands', () => {
-    const state = createHouseholdDemoLedger();
+    const state = buildLoanFixture();
     const payId = resolveDefaultLoanPaymentAccountId(state);
     const intCat = resolveDefaultLoanInterestCategoryId(state, 'loan');
 

@@ -53,7 +53,7 @@ import {
   resolveDefaultLoanPaymentAccountId,
   validateAndBuildLoanCommand,
   type DraftAdditionalSplit,
-} from './loan-dialog-helpers.js';
+} from '@twinentry/core';
 import { teLoanDialogCss } from './te-loan-dialog.css.js';
 import './te-loan-amortization-panel.js';
 import './te-loan-rate-history-editor.js';

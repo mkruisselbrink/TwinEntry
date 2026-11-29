@@ -52,7 +52,7 @@ import {
   inferredDirectionForCounterAccount,
   parseSignedPrimaryAmount,
   type PrimaryFlowDirection,
-} from './transaction-entry-helpers.js';
+} from '@twinentry/core';
 
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {

@@ -37,7 +37,7 @@ import type { LedgerFilterSpec } from '../state/workspace-state.js';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import { teLedgerPaneCss } from './ledger/ledger-pane.css.js';
-import { computeFilteredRegisterRows, type RegisterStatusFilter } from './ledger/register-query.js';
+import { computeFilteredRegisterRows, type RegisterStatusFilter } from '@twinentry/core';
 import './ledger/te-ledger-upcoming-strip.js';
 import './ledger/te-reconcile-bar.js';
 import './ledger/te-reconcile-setup-dialog.js';

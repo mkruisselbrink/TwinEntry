@@ -25,7 +25,7 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/te-finnhub-settings-dialog.js';
@@ -36,7 +36,7 @@ import type {
 import { emitLedgerCommand } from '../state/command-event.js';
 import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-provider.js';
 import './investments/te-investment-lots-panel.js';
-import { resolveLinkedBrokerageAccountId } from './investments/investment-dialog-helpers.js';
+import { resolveLinkedBrokerageAccountId } from '@twinentry/core';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
@@ -45,6 +45,8 @@ import './investments/te-new-security-form.js';
 export class TeInvestmentsView extends LitElement {
   static styles = [
     teTokensCss,
+    teSurfaceCss,
+    teDataTableCss,
     css`
       :host {
         display: block;

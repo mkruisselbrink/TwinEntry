@@ -19,7 +19,7 @@ import {
 } from '@twinentry/core';
 import { buildAccountPickerOptions, buildPayeePickerOptions } from '@twinentry/ui';
 import { html, nothing, type TemplateResult } from 'lit';
-import { LOAN_FREQUENCIES, type DraftAdditionalSplit } from './loan-dialog-helpers.js';
+import { LOAN_FREQUENCIES, type DraftAdditionalSplit } from '@twinentry/core';
 
 export interface LoanDetailsFormParams {
   readonly ledgerState: LedgerState;

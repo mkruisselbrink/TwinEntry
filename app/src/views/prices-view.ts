@@ -18,7 +18,7 @@ import {
   type LedgerState,
   type PriceEntry,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
@@ -33,6 +33,8 @@ import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-pr
 export class TePricesView extends LitElement {
   static styles = [
     teTokensCss,
+    teSurfaceCss,
+    teDataTableCss,
     css`
       :host {
         display: block;

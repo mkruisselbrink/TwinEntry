@@ -1,18 +1,16 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { describe, expect, it } from 'vitest';
 import {
   STANDARD_ACCOUNT_IDS,
   applyLedgerCommand,
   createEmptyLedgerState,
   normalizeAndApplyLedgerCommand,
   rational,
-} from '@twinentry/core';
-import { describe, expect, it } from 'vitest';
-import {
   resolveDefaultBrokerageAccountId,
   resolveLinkedBrokerageAccountId,
-} from './investment-dialog-helpers.js';
+} from './index.js';
 
 describe('investment brokerage account resolution', () => {
   it('resolves KMyMoney "<Name> (Brokerage)" accounts even without kmm-brokerage-account KVP', () => {
@@ -43,7 +41,6 @@ describe('investment brokerage account resolution', () => {
       return res.createdIds.accountId!;
     };
 
-    // Unrelated checking account listed first
     addAcct({ name: 'Personal Checking', type: 'checking', parentId: STANDARD_ACCOUNT_IDS.asset });
     const fidelityInv = addAcct({
       name: 'Fidelity IRA',
@@ -129,8 +126,6 @@ describe('investment brokerage account resolution', () => {
       },
     });
 
-    // No explicit link or "(Brokerage)" name, so KPI linked brokerage is empty,
-    // while Trade dialog defaults to the sweep cash account from the last trade.
     expect(resolveLinkedBrokerageAccountId(state, schwabInv)).toBe('');
     expect(resolveDefaultBrokerageAccountId(state, schwabInv, secId)).toBe(customCash);
   });

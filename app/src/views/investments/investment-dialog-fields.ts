@@ -15,7 +15,7 @@ import {
 } from '@twinentry/core';
 import { buildAccountPickerOptions, buildTagPickerOptions } from '@twinentry/ui';
 import { html, nothing, type TemplateResult } from 'lit';
-import { INVESTMENT_ACTIVITY_OPTIONS } from './investment-dialog-helpers.js';
+import { INVESTMENT_ACTIVITY_OPTIONS } from '@twinentry/core';
 
 export interface InvestmentTradeFieldsParams {
   readonly ledgerState: LedgerState;

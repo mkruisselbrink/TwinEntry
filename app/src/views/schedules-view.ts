@@ -26,7 +26,7 @@ import {
   type ScheduleType,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/te-upcoming-occurrences.js';
@@ -41,6 +41,8 @@ import type { TeScheduleEditorDialog } from './schedules/te-schedule-editor-dial
 export class TeSchedulesView extends LitElement {
   static styles = [
     teTokensCss,
+    teSurfaceCss,
+    teDataTableCss,
     css`
       :host {
         display: block;

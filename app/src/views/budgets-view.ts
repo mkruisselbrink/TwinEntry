@@ -26,7 +26,7 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
@@ -38,6 +38,8 @@ import type { TeNewBudgetDialog } from './budgets/te-new-budget-dialog.js';
 export class TeBudgetsView extends LitElement {
   static styles = [
     teTokensCss,
+    teSurfaceCss,
+    teDataTableCss,
     css`
       :host {
         display: block;

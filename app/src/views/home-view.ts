@@ -22,7 +22,7 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import '../components/te-upcoming-occurrences.js';
@@ -31,6 +31,8 @@ import '../components/te-upcoming-occurrences.js';
 export class TeHomeView extends LitElement {
   static styles = [
     teTokensCss,
+    teSurfaceCss,
+    teDataTableCss,
     css`
       :host {
         display: block;
