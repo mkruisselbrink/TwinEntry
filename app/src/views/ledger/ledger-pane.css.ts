@@ -25,14 +25,18 @@ export const teLedgerPaneCss = css`
   }
 
   .acct-select {
-    max-width: 190px;
-    min-width: 110px;
+    max-width: 170px;
+    min-width: 105px;
   }
 
   .search-input {
-    flex: 1 1 110px;
-    min-width: 80px;
-    max-width: 180px;
+    flex: 1 1 88px;
+    min-width: 72px;
+    max-width: 165px;
+  }
+
+  .status-select {
+    max-width: 118px;
   }
 
   .toolbar-spacer {
@@ -46,13 +50,13 @@ export const teLedgerPaneCss = css`
     flex-shrink: 0;
   }
 
-  @container (width < 1260px) {
+  @container (width < 1320px) {
     .cleared-part {
       display: none;
     }
   }
 
-  @container (width < 1100px) {
+  @container (width < 1220px) {
     .bal-summary {
       display: none !important;
     }
@@ -73,6 +77,12 @@ export const teLedgerPaneCss = css`
     }
     .status-select {
       max-width: 106px;
+    }
+  }
+
+  @container (width < 840px) {
+    .secondary-toolbar-btn {
+      display: none !important;
     }
   }
 

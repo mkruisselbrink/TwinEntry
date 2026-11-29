@@ -10,14 +10,10 @@
  */
 
 import {
-  STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
-  appendDueScheduledRowsToRegister,
-  buildAccountHierarchyRows,
   computeAccountBalances,
   currencySpecForCommodity,
   formatMoney,
-  interleaveReconciliationDividers,
   isCategoryAccountType,
   isInvestmentTransaction,
   smallestFractionForCommodity,
@@ -27,6 +23,7 @@ import {
   type ReconcileState,
   type RegisterDisplayItem,
   type RegisterRow,
+  type RegisterStatusFilter,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import { teTokensCss, type TeVirtualLedger } from '@twinentry/ui';
@@ -37,7 +34,11 @@ import type { LedgerFilterSpec } from '../state/workspace-state.js';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import { teLedgerPaneCss } from './ledger/ledger-pane.css.js';
-import { computeFilteredRegisterRows, type RegisterStatusFilter } from '@twinentry/core';
+import {
+  buildLedgerRegisterPickerOptions,
+  computeLedgerDisplaySlice,
+  downloadFilteredRegisterCsv,
+} from './ledger/ledger-toolbar-helpers.js';
 import './ledger/te-ledger-upcoming-strip.js';
 import './ledger/te-reconcile-bar.js';
 import './ledger/te-reconcile-setup-dialog.js';
@@ -141,57 +142,20 @@ export class TeLedgerPane extends LitElement {
         changed.has('hideReconciledDuringReconcile') ||
         changed.has('showReconciliationDividers'))
     ) {
-      const effectiveStatusFilter: RegisterStatusFilter =
-        this.activeReconciliation &&
-        this.hideReconciledDuringReconcile &&
-        this.statusFilter === 'all'
-          ? 'unreconciled'
-          : this.statusFilter;
-      this.cachedRows = computeFilteredRegisterRows(this.ledgerState, {
+      const slice = computeLedgerDisplaySlice({
+        state: this.ledgerState,
         accountId: this.accountId,
+        referenceDate: this.referenceDate,
         searchAllAccounts: this.searchAllAccounts,
-        statusFilter: effectiveStatusFilter,
-        query: this.searchQuery,
-        categoryId: this.externalFilter.categoryId,
-        includeSubcategories: this.externalFilter.includeSubcategories,
-        payeeId: this.externalFilter.payeeId,
-        tagId: this.externalFilter.tagId,
-        startDate: this.externalFilter.startDate,
-        endDate: this.externalFilter.endDate,
-        reconcileStatementFilter: this.externalFilter.reconcileStatementFilter,
+        statusFilter: this.statusFilter,
+        searchQuery: this.searchQuery,
+        externalFilter: this.externalFilter,
+        isReconciling: Boolean(this.activeReconciliation),
+        hideReconciledDuringReconcile: this.hideReconciledDuringReconcile,
+        showReconciliationDividers: this.showReconciliationDividers,
       });
-
-      const acct = this.ledgerState.accounts[this.accountId];
-      const hasAnyFilter =
-        this.searchAllAccounts ||
-        Boolean(this.activeReconciliation) ||
-        effectiveStatusFilter !== 'all' ||
-        Boolean(this.searchQuery.trim()) ||
-        Boolean(this.externalFilter.categoryId) ||
-        Boolean(this.externalFilter.payeeId) ||
-        Boolean(this.externalFilter.tagId) ||
-        Boolean(this.externalFilter.startDate) ||
-        Boolean(this.externalFilter.endDate) ||
-        Boolean(this.externalFilter.reconcileStatementFilter);
-
-      const withDividers =
-        acct && this.showReconciliationDividers && !hasAnyFilter
-          ? interleaveReconciliationDividers(this.ledgerState, acct, this.cachedRows)
-          : this.cachedRows;
-
-      this.displayItems =
-        acct &&
-        !hasAnyFilter &&
-        !isCategoryAccountType(acct.type) &&
-        acct.type !== 'investment' &&
-        acct.type !== 'stock'
-          ? appendDueScheduledRowsToRegister(
-              this.ledgerState,
-              acct,
-              withDividers,
-              this.referenceDate,
-            )
-          : withDividers;
+      this.cachedRows = slice.rows;
+      this.displayItems = slice.displayItems;
     }
   }
 
@@ -300,22 +264,7 @@ export class TeLedgerPane extends LitElement {
     const ccy = acct.currencyId;
     const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-
-    const accountTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [
-        STANDARD_ACCOUNT_IDS.asset,
-        STANDARD_ACCOUNT_IDS.liability,
-        STANDARD_ACCOUNT_IDS.equity,
-      ],
-      includeRootNodes: false,
-      includeClosed: acct.closed,
-    });
-
-    const categoryTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.expense, STANDARD_ACCOUNT_IDS.income],
-      includeRootNodes: false,
-      includeClosed: acct.closed,
-    });
+    const switcherOptions = buildLedgerRegisterPickerOptions(this.ledgerState, acct);
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
     const acctBal = summary.byAccount[acct.id];
@@ -339,22 +288,7 @@ export class TeLedgerPane extends LitElement {
           class="acct-select"
           ariaLabel="Active ledger account"
           inputTestId="ledger-account-select"
-          .options=${[
-            ...accountTreeNodes.map((node) => ({
-              id: node.account.id,
-              label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name} (${node.account.currencyId})`,
-              group: 'Accounts',
-              searchText:
-                `${node.account.name} ${node.account.currencyId} ${node.account.id}`.toLowerCase(),
-            })),
-            ...categoryTreeNodes.map((node) => ({
-              id: node.account.id,
-              label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name} (${node.account.currencyId})`,
-              group: 'Categories',
-              searchText:
-                `${node.account.name} ${node.account.currencyId} ${node.account.id}`.toLowerCase(),
-            })),
-          ]}
+          .options=${switcherOptions}
           .value=${acct.id}
           @account-pick=${(e: CustomEvent<{ value: string }>) =>
             this.emitAccountChange(e.detail.value)}
@@ -516,6 +450,23 @@ export class TeLedgerPane extends LitElement {
             ? html`
                 <button
                   type="button"
+                  class="te-btn secondary-toolbar-btn"
+                  style="flex-shrink:0"
+                  data-testid="ledger-import-statement-btn"
+                  title="Import OFX/QFX or CSV bank statement into this account"
+                  @click=${() =>
+                    this.dispatchEvent(
+                      new CustomEvent('open-statement-import', {
+                        detail: { accountId: acct.id },
+                        bubbles: true,
+                        composed: true,
+                      }),
+                    )}
+                >
+                  Import…
+                </button>
+                <button
+                  type="button"
                   class="te-btn history-toolbar-btn"
                   style="flex-shrink:0"
                   data-testid="open-reconciliations-btn"
@@ -538,6 +489,23 @@ export class TeLedgerPane extends LitElement {
               `
             : nothing
         }
+
+        <button
+          type="button"
+          class="te-btn secondary-toolbar-btn"
+          style="flex-shrink:0"
+          data-testid="ledger-export-csv-btn"
+          title="Export currently visible register rows as CSV"
+          @click=${() =>
+            downloadFilteredRegisterCsv(
+              this.ledgerState,
+              acct,
+              this.cachedRows,
+              this.searchAllAccounts,
+            )}
+        >
+          Export CSV
+        </button>
 
         <button
           type="button"

@@ -4,7 +4,7 @@ App-specific storage contracts, URL routing rules, component architecture, and E
 
 ## Architecture & Decomposition
 
-- **`src/te-app.ts`:** Top-level application shell delegating file/IDB persistence to `src/controllers/file-persistence-controller.ts` (`FilePersistenceController`) and UI chrome to `src/components/` (`<te-topbar>`, `<te-nav-rail>`, `<te-quick-switcher>`, `<te-find-transactions-dialog>`, `<te-consistency-check-dialog>`, `<te-conflict-dialog>`, `<te-confirm-dialog>`, `<te-upcoming-occurrences>`).
+- **`src/te-app.ts`:** Top-level application shell delegating file/IDB persistence to `src/controllers/file-persistence-controller.ts` (`FilePersistenceController`) and UI chrome to `src/components/` (`<te-topbar>`, `<te-nav-rail>`, `<te-quick-switcher>`, `<te-find-transactions-dialog>`, `<te-consistency-check-dialog>`, `<te-statement-import-dialog>`, `<te-conflict-dialog>`, `<te-confirm-dialog>`, `<te-upcoming-occurrences>`).
 - **Views (`src/views/`):** Focused view components (`home-view.ts`, `ledger-pane.ts` + `ledger/`, `schedules-view.ts` + `schedules/`, `investments-view.ts` + `investments/`, `prices-view.ts`, `budgets-view.ts` + `budgets/`, `entities/` (`te-accounts-view.ts`, `te-categories-view.ts`, `te-institutions-view.ts`, `te-payees-view.ts`, `te-tags-view.ts`, `te-account-dialog.ts`, `te-category-dialog.ts`, `te-institution-dialog.ts`, `te-entity-transactions-table.ts`), `reports-view.ts` + `reports/`) emitting synchronous `ledger-command` events via `src/state/command-event.ts` (`emitLedgerCommand`). Keep new views and dialogs under `~400` LOC (`500` non-blank/non-comment LOC ESLint cap) by extracting `.css.ts` stylesheets and focused child components/controllers.
 
 ## Storage & Privacy Contracts
@@ -18,6 +18,7 @@ App-specific storage contracts, URL routing rules, component architecture, and E
   - `'twin-entry:workspace:v1'` (non-sensitive UI layout state: open account tabs, split-pane account ID, collapsed nav rail)
   - `'te:color-scheme'` (`'light'` | `'dark'`; removed when `'system'`)
   - `'twin-entry:finnhub-api-key'` (optional user-supplied Finnhub API key for client-side quote updates; never written into `.kmy` exports)
+  - `'twin-entry:csv-profiles:v1'` (privacy-safe per-account CSV column index & delimiter/date-format profiles keyed by opaque `accountId`)
 - **`IndexedDB` Database:** `'twin-entry-db'` (`version: 1`, stores: `'sessions'`, `'file-handles'`).
 
 ## Declarative Documentation Screenshots (`docs/scripts/`)

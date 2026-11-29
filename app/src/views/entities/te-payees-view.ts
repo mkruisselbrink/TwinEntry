@@ -7,7 +7,7 @@
  * rename/default-category/duplicate-merge controls, and `<te-entity-transactions-table>`.
  */
 
-import { getLedgerIndex, type LedgerState } from '@twinentry/core';
+import { getLedgerIndex, resolvePayeeMatchConfig, type LedgerState } from '@twinentry/core';
 import '@twinentry/ui';
 import { buildAccountPickerOptions, buildPayeePickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
@@ -15,6 +15,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-entity-transactions-table.js';
+import './te-payee-matching-editor.js';
 
 @customElement('te-payees-view')
 export class TePayeesView extends LitElement {
@@ -71,7 +72,11 @@ export class TePayeesView extends LitElement {
     );
     const filterNeedle = this.payeeFilterQuery.trim().toLowerCase();
     const filteredPayees = filterNeedle
-      ? allPayees.filter((p) => p.name.toLowerCase().includes(filterNeedle))
+      ? allPayees.filter(
+          (p) =>
+            p.name.toLowerCase().includes(filterNeedle) ||
+            (p.matchKeys ?? []).some((k) => k.toLowerCase().includes(filterNeedle)),
+        )
       : allPayees;
 
     const activeId =
@@ -189,7 +194,25 @@ export class TePayeesView extends LitElement {
                                 }
                               }}
                             >
-                              <td><strong>${p.name}</strong></td>
+                              <td>
+                                <strong>${p.name}</strong>
+                                ${(() => {
+                                  const mCfg = resolvePayeeMatchConfig(p);
+                                  if (mCfg.matchType === 'disabled') return nothing;
+                                  const badgeText =
+                                    mCfg.matchType === 'keys'
+                                      ? `Keys (${mCfg.matchKeys.length})`
+                                      : mCfg.matchType === 'name-exact'
+                                        ? 'Exact'
+                                        : 'Name';
+                                  return html`<span
+                                    class="te-badge"
+                                    style="margin-inline-start:6px"
+                                  >
+                                    ${badgeText}
+                                  </span>`;
+                                })()}
+                              </td>
                               <td style="color:var(--_te-text-muted);text-align:right">
                                 ${
                                   p.defaultAccountId
@@ -249,7 +272,7 @@ export class TePayeesView extends LitElement {
                               type: 'upsert-payee',
                               payee: {
                                 ...activePayee,
-                                defaultAccountId: e.detail.value || undefined,
+                                defaultAccountId: e.detail.value,
                               },
                             });
                           }}
@@ -312,6 +335,11 @@ export class TePayeesView extends LitElement {
                         Delete
                       </button>
                     </div>
+
+                    <te-payee-matching-editor
+                      .ledgerState=${this.ledgerState}
+                      .payee=${activePayee}
+                    ></te-payee-matching-editor>
 
                     <div
                       id="detail-tx-scroll"

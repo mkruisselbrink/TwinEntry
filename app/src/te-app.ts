@@ -15,7 +15,6 @@ import {
   getOverdueAutoEnterOccurrences,
   isCategoryAccountType,
   isStandardRootAccountId,
-  type Account,
   type ConsistencyNavigationTarget,
   type IsoDate,
   type LedgerCommand,
@@ -38,13 +37,14 @@ import {
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
-import { renderMainWorkspaceView } from './te-app-views.js';
+import { renderGlobalAppDialogs, renderMainWorkspaceView } from './te-app-views.js';
 import './components/te-conflict-dialog.js';
 import './components/te-consistency-check-dialog.js';
 import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';
 import './components/te-overdue-autoenter-banner.js';
 import './components/te-quick-switcher.js';
+import './components/te-statement-import-dialog.js';
 import './components/te-topbar.js';
 import type { TeTopbar } from './components/te-topbar.js';
 import './components/te-welcome-screen.js';
@@ -150,6 +150,12 @@ export class TeApp extends LitElement {
 
   @state()
   private consistencyCheckOpen = false;
+
+  @state()
+  private statementImportOpen = false;
+
+  @state()
+  private statementImportAccountId = '';
 
   @state()
   private pendingReportFilter?: { readonly filter: TransactionFilterSpec; readonly seq: number };
@@ -658,6 +664,10 @@ export class TeApp extends LitElement {
           this.focusedPayeeId = e.detail.payeeId;
           this.navigateTo('payees');
         }}
+        @open-statement-import=${(e: CustomEvent<{ accountId?: string }>) => {
+          this.statementImportAccountId = e.detail?.accountId ?? accountId;
+          this.statementImportOpen = true;
+        }}
       ></te-ledger-pane>
     `;
   }
@@ -823,27 +833,57 @@ export class TeApp extends LitElement {
         }
       </div>
 
-      <te-quick-switcher
-        .open=${this.quickSwitchOpen}
-        .accounts=${this.ledgerState.accounts}
-        @close-quick-switch=${() => {
+      ${renderGlobalAppDialogs({
+        ledgerState: this.ledgerState,
+        referenceDate: this.referenceDate,
+        hasActiveBook: this.hasActiveBook,
+        quickSwitchOpen: this.quickSwitchOpen,
+        findTransactionsOpen: this.findTransactionsOpen,
+        consistencyCheckOpen: this.consistencyCheckOpen,
+        statementImportOpen: this.statementImportOpen,
+        statementImportAccountId: this.statementImportAccountId || this.prefs.activeAccountId,
+        conflictModalOpen: this.conflictModalOpen,
+        conflictMessage: this.conflictMessage,
+        confirmRequest: this.confirmRequest,
+        toastMessage: this.toastMessage,
+        toastTone: this.toastTone,
+        onCloseQuickSwitch: () => {
           this.quickSwitchOpen = false;
-        }}
-        @open-find-transactions=${() => {
+        },
+        onOpenFindTransactions: () => {
+          this.quickSwitchOpen = false;
+          if (this.hasActiveBook) this.findTransactionsOpen = true;
+        },
+        onCloseFindTransactions: () => {
+          this.findTransactionsOpen = false;
+        },
+        onOpenConsistencyCheck: () => {
+          this.quickSwitchOpen = false;
+          if (this.hasActiveBook) this.consistencyCheckOpen = true;
+        },
+        onCloseConsistencyCheck: () => {
+          this.consistencyCheckOpen = false;
+        },
+        onOpenStatementImport: (accountId) => {
           this.quickSwitchOpen = false;
           if (this.hasActiveBook) {
-            this.findTransactionsOpen = true;
+            this.statementImportAccountId = accountId ?? this.prefs.activeAccountId;
+            this.statementImportOpen = true;
           }
-        }}
-        @open-consistency-check=${() => {
-          this.quickSwitchOpen = false;
-          if (this.hasActiveBook) {
-            this.consistencyCheckOpen = true;
+        },
+        onCloseStatementImport: () => {
+          this.statementImportOpen = false;
+        },
+        onStatementImported: (count, accountId) => {
+          this.showToast(
+            `Imported ${count} statement ${count === 1 ? 'transaction' : 'transactions'} (Undo available)`,
+          );
+          if (accountId && this.activeView !== 'ledgers') {
+            this.navigateTo('ledgers', accountId);
           }
-        }}
-        @quick-select-account=${(e: CustomEvent<{ account: Account }>) => {
+        },
+        onQuickSelectAccount: (a) => {
           this.quickSwitchOpen = false;
-          const a = e.detail.account;
           if (isCategoryAccountType(a.type)) {
             this.drilldownFilter = { categoryId: a.id, globalAllAccounts: true };
             this.navigateTo('ledgers', this.prefs.activeAccountId, false);
@@ -852,78 +892,34 @@ export class TeApp extends LitElement {
           } else {
             this.navigateTo('ledgers', a.id);
           }
-        }}
-      ></te-quick-switcher>
-
-      <te-find-transactions-dialog
-        .open=${this.findTransactionsOpen}
-        .ledgerState=${this.ledgerState}
-        .referenceDate=${this.referenceDate}
-        @close-find-transactions=${() => {
-          this.findTransactionsOpen = false;
-        }}
-        @jump-to-transaction=${(
-          e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
-        ) => {
-          this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
-        }}
-        @save-filter-as-report=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) => {
+        },
+        onJumpToTransaction: (accountId, transactionId, splitId) =>
+          this.openAccountLedgerAt(accountId, transactionId, splitId),
+        onSaveFilterAsReport: (filter) => {
           this.reconciliationReportTarget = undefined;
           this.budgetReportTarget = undefined;
-          this.pendingReportFilter = {
-            filter: e.detail.filter,
-            seq: ++this.reportFilterSeq,
-          };
+          this.pendingReportFilter = { filter, seq: ++this.reportFilterSeq };
           this.navigateTo('reports');
-        }}
-      ></te-find-transactions-dialog>
-
-      <te-consistency-check-dialog
-        .open=${this.consistencyCheckOpen}
-        .ledgerState=${this.ledgerState}
-        .referenceDate=${this.referenceDate}
-        @close-consistency-check=${() => {
-          this.consistencyCheckOpen = false;
-        }}
-        @open-consistency-target=${(e: CustomEvent<{ target: ConsistencyNavigationTarget }>) => {
-          this.openConsistencyTarget(e.detail.target);
-        }}
-        @consistency-repaired=${(e: CustomEvent<{ count: number }>) => {
-          const n = e.detail.count;
+        },
+        onOpenConsistencyTarget: (target) => this.openConsistencyTarget(target),
+        onConsistencyRepaired: (n) =>
           this.showToast(
             `Repaired ${n} consistency ${n === 1 ? 'issue' : 'issues'} (Undo available)`,
-          );
-        }}
-      ></te-consistency-check-dialog>
-
-      <te-conflict-dialog
-        .open=${this.conflictModalOpen}
-        .message=${this.conflictMessage}
-        @close-conflict=${() => {
+          ),
+        onCloseConflict: () => {
           this.conflictModalOpen = false;
-        }}
-        @merge-conflict=${() => void this.persistence.replayLocalOntoDiskFile()}
-        @overwrite-conflict=${() => void this.persistence.saveOrExportBook(true)}
-      ></te-conflict-dialog>
-
-      <te-confirm-dialog
-        .open=${this.confirmRequest !== null}
-        .modalTitle=${this.confirmRequest?.title ?? 'Confirm Action'}
-        .message=${this.confirmRequest?.message ?? ''}
-        .confirmLabel=${this.confirmRequest?.confirmLabel ?? 'Confirm'}
-        @cancel-confirm=${() => {
+        },
+        onMergeConflict: () => void this.persistence.replayLocalOntoDiskFile(),
+        onOverwriteConflict: () => void this.persistence.saveOrExportBook(true),
+        onCancelConfirm: () => {
           this.confirmRequest = null;
-        }}
-        @accept-confirm=${() => {
+        },
+        onAcceptConfirm: () => {
           const fn = this.confirmRequest?.onConfirm;
           this.confirmRequest = null;
           fn?.();
-        }}
-      ></te-confirm-dialog>
-
-      <te-enter-schedule-dialog .ledgerState=${this.ledgerState}></te-enter-schedule-dialog>
-
-      <te-toast .message=${this.toastMessage} .tone=${this.toastTone}></te-toast>
+        },
+      })}
     `;
   }
 }

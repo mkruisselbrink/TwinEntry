@@ -171,6 +171,18 @@ export class TeQuickSwitcher extends LitElement {
             <strong>Check Book Consistency…</strong>
             <span class="te-badge">Audit</span>
           </button>
+          <button
+            type="button"
+            class="quick-item"
+            data-testid="quick-import-statement-btn"
+            @click=${() =>
+              this.dispatchEvent(
+                new CustomEvent('open-statement-import', { bubbles: true, composed: true }),
+              )}
+          >
+            <strong>Import Bank Statement (OFX / QFX / CSV)…</strong>
+            <span class="te-badge">Import</span>
+          </button>
         </div>
         <div class="quick-list" role="listbox" aria-label="Matching accounts">
           ${matches.map(
