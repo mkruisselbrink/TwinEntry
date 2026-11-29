@@ -36,6 +36,7 @@ import {
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
+import { renderMainWorkspaceView } from './te-app-views.js';
 import './components/te-conflict-dialog.js';
 import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';
@@ -615,196 +616,33 @@ export class TeApp extends LitElement {
   }
 
   private renderMainView() {
-    switch (this.activeView) {
-      case 'home':
-        return html`
-          <te-home-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-            @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-            ) =>
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              )}
-            @navigate-view=${(e: CustomEvent<{ view: NavSection }>) =>
-              this.navigateTo(e.detail.view)}
-          ></te-home-view>
-        `;
-
-      case 'ledgers':
-        return this.prefs.splitAccountId
-          ? html`
-              <div class="split-ledgers">
-                ${this.renderLedgerPane(this.prefs.activeAccountId, false)}
-                ${this.renderLedgerPane(this.prefs.splitAccountId, true)}
-              </div>
-            `
-          : this.renderLedgerPane(this.prefs.activeAccountId, false);
-
-      case 'accounts':
-        return html`
-          <te-accounts-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-            @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-            ) =>
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              )}
-            @filter-account-reconciliation=${(
-              e: CustomEvent<{
-                accountId: string;
-                filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-              }>,
-            ) => {
-              this.drilldownFilter = {
-                reconcileStatementFilter: e.detail.filterToken,
-              };
-              this.navigateTo('ledgers', e.detail.accountId, false);
-            }}
-          ></te-accounts-view>
-        `;
-
-      case 'institutions':
-        return html`
-          <te-institutions-view .ledgerState=${this.ledgerState}></te-institutions-view>
-        `;
-
-      case 'categories':
-        return html`
-          <te-categories-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-            @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-            ) =>
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              )}
-          ></te-categories-view>
-        `;
-
-      case 'payees':
-        return html`
-          <te-payees-view
-            .ledgerState=${this.ledgerState}
-            .initialPayeeId=${this.focusedPayeeId}
-            @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-            ) =>
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              )}
-          ></te-payees-view>
-        `;
-
-      case 'tags':
-        return html`
-          <te-tags-view
-            .ledgerState=${this.ledgerState}
-            @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-            ) =>
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              )}
-          ></te-tags-view>
-        `;
-
-      case 'scheduled':
-        return html`
-          <te-schedules-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-          ></te-schedules-view>
-        `;
-
-      case 'investments':
-        return html`
-          <te-investments-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-          ></te-investments-view>
-        `;
-
-      case 'prices':
-        return html`
-          <te-prices-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-          ></te-prices-view>
-        `;
-
-      case 'budgets':
-        return html`
-          <te-budgets-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-            @open-budget-vs-actual=${(e: CustomEvent<{ budgetId: string }>) => {
-              this.budgetReportTarget = {
-                budgetId: e.detail.budgetId,
-                seq: ++this.budgetReportSeq,
-              };
-              this.navigateTo('reports');
-            }}
-          ></te-budgets-view>
-        `;
-
-      case 'reports':
-        return html`
-          <te-reports-view
-            .ledgerState=${this.ledgerState}
-            .referenceDate=${this.referenceDate}
-            .reconciliationTarget=${this.reconciliationReportTarget}
-            .budgetTarget=${this.budgetReportTarget}
-            .pendingFilterTarget=${this.pendingReportFilter}
-            @report-drilldown=${(e: CustomEvent<LedgerFilterSpec>) => {
-              this.drilldownFilter = e.detail;
-              this.navigateTo('ledgers', this.prefs.activeAccountId, false);
-            }}
-            @jump-to-transaction=${(
-              e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
-            ) => {
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              );
-            }}
-            @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-            ) =>
-              this.openAccountLedgerAt(
-                e.detail.accountId,
-                e.detail.transactionId,
-                e.detail.splitId,
-              )}
-            @filter-account-reconciliation=${(
-              e: CustomEvent<{
-                accountId: string;
-                filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-              }>,
-            ) => {
-              this.drilldownFilter = {
-                reconcileStatementFilter: e.detail.filterToken,
-              };
-              this.navigateTo('ledgers', e.detail.accountId, false);
-            }}
-          ></te-reports-view>
-        `;
-    }
+    return renderMainWorkspaceView({
+      activeView: this.activeView,
+      ledgerState: this.ledgerState,
+      referenceDate: this.referenceDate,
+      activeAccountId: this.prefs.activeAccountId,
+      splitAccountId: this.prefs.splitAccountId,
+      focusedPayeeId: this.focusedPayeeId,
+      reconciliationReportTarget: this.reconciliationReportTarget,
+      budgetReportTarget: this.budgetReportTarget,
+      pendingReportFilter: this.pendingReportFilter,
+      renderLedgerPane: (accountId, isSplitPane) => this.renderLedgerPane(accountId, isSplitPane),
+      onOpenAccountLedgerAt: (accountId, transactionId, splitId) =>
+        this.openAccountLedgerAt(accountId, transactionId, splitId),
+      onNavigateTo: (view, accountId, clearDrilldown) =>
+        this.navigateTo(view, accountId, clearDrilldown),
+      onApplyDrilldown: (filter, accountId) => {
+        this.drilldownFilter = filter;
+        this.navigateTo('ledgers', accountId, false);
+      },
+      onOpenBudgetVsActual: (budgetId) => {
+        this.budgetReportTarget = {
+          budgetId,
+          seq: ++this.budgetReportSeq,
+        };
+        this.navigateTo('reports');
+      },
+    });
   }
 
   protected render() {

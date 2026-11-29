@@ -19,14 +19,12 @@ import {
   findExchangeRate,
   findPayeeAutofillTemplate,
   findPayeeByName,
-  formatCommodityMoney,
   formatDecimal,
   isNegativeRational,
   isPositiveRational,
   isStandardRootAccountId,
   mulRational,
   parseAmountExpression,
-  quantizeRational,
   smallestFractionForCommodity,
   type Account,
   type BuiltRegisterTransaction,
@@ -38,20 +36,14 @@ import {
   type SplitFlowDirection,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import {
-  buildAccountPickerOptions,
-  buildPayeePickerOptions,
-  buildTagPickerOptions,
-  teTokensCss,
-  type EditableSplitRow,
-  type TePayeeInput,
-} from '@twinentry/ui';
+import { teTokensCss, type TePayeeInput } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/te-fx-conversion-bar.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
+import { renderTransactionEntryFields } from './transaction-entry-fields.js';
 import {
   buildCounterSplitsFromDraftForm,
   computeDraftSplitUnassigned,
@@ -567,311 +559,88 @@ export class TeTransactionEntryForm extends LitElement {
             this.submitTransaction(false);
           }}
         >
-          <div class="row-grid-top">
-            <div class="field">
-              <span class="field-head">
-                <span class="field-label">Date</span>
-                <span class="field-hint">+ / − / T</span>
-              </span>
-              <te-date-input
-                ariaLabel="Transaction date"
-                testId="entry-date-input"
-                .value=${this.entryDate}
-                .referenceDate=${this.referenceDate}
-                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
-                  this.entryDate = e.detail.date;
-                }}
-              ></te-date-input>
-            </div>
-
-            <label class="field">
-              <span class="field-label">Number / Ref</span>
-              <input
-                type="text"
-                class="te-input"
-                placeholder="Optional #"
-                aria-label="Check or reference number"
-                .value=${this.entryNumber}
-                @input=${(e: Event) => {
-                  this.entryNumber = (e.currentTarget as HTMLInputElement).value;
-                }}
-              />
-            </label>
-
-            <div class="field">
-              <span class="field-head">
-                <label class="field-label">Payee</label>
-                ${
-                  !this.editingTransactionId
-                    ? html`<span class="field-hint">Autofills last category & amount</span>`
-                    : nothing
-                }
-              </span>
-              <te-payee-input
-                .options=${buildPayeePickerOptions(this.ledgerState)}
-                .value=${this.entryPayeeName}
-                placeholder="Merchant, employer, or counterparty…"
-                ariaLabel="Payee"
-                inputTestId="entry-payee-input"
-                @payee-input=${(e: CustomEvent<{ name: string }>) =>
-                  this.handlePayeeInput(e.detail.name)}
-                @payee-pick=${(e: CustomEvent<{ payeeId: string; name: string }>) =>
-                  this.applyPayeeAutofill(e.detail.name, e.detail.payeeId)}
-                @payee-blur=${(
-                  e: CustomEvent<{
-                    name: string;
-                    payeeId?: string;
-                    relatedTarget: EventTarget | null;
-                  }>,
-                ) =>
-                  this.applyPayeeAutofill(e.detail.name, e.detail.payeeId, e.detail.relatedTarget)}
-              ></te-payee-input>
-            </div>
-          </div>
-
-          <div class="row-grid-mid">
-            <div class="field">
-              <span class="field-head">
-                <label class="field-label" for="entry-cat-field">
-                  Category or Transfer Account
-                </label>
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm ${this.splitMode ? 'te-btn-primary' : ''}"
-                  title="Toggle multi-category split lines"
-                  data-testid="toggle-splits-btn"
-                  @click=${() => this.toggleSplitEditor()}
-                >
-                  ${this.splitMode ? 'Single Category' : 'Split Lines…'}
-                </button>
-              </span>
-              <te-account-picker
-                .options=${buildAccountPickerOptions(this.ledgerState, {
-                  mode: 'categories-and-transfers',
-                  excludeAccountId: this.account.id,
-                  selectedAccountId: this.entryCounterAccountId,
-                  primaryCurrencyId: ccy,
-                })}
-                .value=${this.splitMode ? '' : this.entryCounterAccountId}
-                .placeholder=${
-                  this.splitMode
-                    ? `Split across ${this.draftSplits.length} lines below`
-                    : 'Type to search category or account…'
-                }
-                ariaLabel="Category or transfer account"
-                inputTestId="entry-category-select"
-                ?disabled=${this.splitMode}
-                @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                  const v = e.detail.value;
-                  this.entryCounterAccountId = v;
-                  this.categoryTouchedByUser = true;
-                  this.applyInferredDirectionFromCategory(v);
-                  this.prefillFxIfCrossCurrency(v);
-                }}
-              ></te-account-picker>
-            </div>
-
-            <fieldset class="dir-fieldset">
-              <legend class="field-label">Direction</legend>
-              <div class="seg-group">
-                <label class="seg-opt" data-testid="entry-direction-decrease">
-                  <input
-                    type="radio"
-                    name="entry-direction"
-                    value="decrease"
-                    .checked=${this.entryDirection === 'decrease'}
-                    @change=${() => {
-                      this.entryDirection = 'decrease';
-                      this.directionTouchedByUser = true;
-                    }}
-                  />
-                  ${dirLabels.decrease}
-                </label>
-                <label class="seg-opt" data-testid="entry-direction-increase">
-                  <input
-                    type="radio"
-                    name="entry-direction"
-                    value="increase"
-                    .checked=${this.entryDirection === 'increase'}
-                    @change=${() => {
-                      this.entryDirection = 'increase';
-                      this.directionTouchedByUser = true;
-                    }}
-                  />
-                  ${dirLabels.increase}
-                </label>
-              </div>
-            </fieldset>
-
-            <label class="field">
-              <span class="field-label">Amount (${ccy})</span>
-              <input
-                type="text"
-                class="te-input te-num"
-                placeholder="0.00 or 40+9.75"
-                aria-label="Transaction amount"
-                data-testid="entry-amount-input"
-                .value=${this.entryAmount}
-                @input=${(e: Event) => {
-                  this.entryAmount = (e.currentTarget as HTMLInputElement).value;
-                  this.amountTouchedByUser = true;
-                  this.syncFxTargetFromRate();
-                }}
-              />
-            </label>
-          </div>
-
-          <div class="row-grid-bot">
-            <div class="field">
-              <span class="field-label">Tag</span>
-              <te-tag-picker
-                ariaLabel="Tag"
-                placeholder="No Tag"
-                .multiple=${false}
-                .options=${buildTagPickerOptions(this.ledgerState, {
-                  allowEmpty: true,
-                  emptyLabel: 'No Tag',
-                })}
-                .selectedIds=${this.entryTagId ? [this.entryTagId] : []}
-                @tag-pick=${(e: CustomEvent<{ tagId: string }>) => {
-                  this.entryTagId = e.detail.tagId;
-                }}
-              ></te-tag-picker>
-            </div>
-
-            <label class="field">
-              <span class="field-label">Memo</span>
-              <input
-                type="text"
-                class="te-input"
-                placeholder="Notes or description…"
-                aria-label="Memo"
-                data-testid="entry-memo-input"
-                .value=${this.entryMemo}
-                @input=${(e: Event) => {
-                  this.entryMemo = (e.currentTarget as HTMLInputElement).value;
-                }}
-              />
-            </label>
-          </div>
-
-          ${
-            isCrossCurrency && counterAcct
-              ? html`
-                  <te-fx-conversion-bar
-                    .fromCurrency=${ccy}
-                    .toCurrency=${counterAcct.currencyId}
-                    .targetAmountInput=${this.fxTargetAmountInput}
-                    .rateInput=${this.fxRateInput}
-                    .saveToPriceTable=${this.saveFxToPriceTable}
-                    @target-amount-input=${(e: CustomEvent<{ value: string }>) => {
-                      this.fxTargetAmountInput = e.detail.value;
-                      const t = parseAmountExpression(this.fxTargetAmountInput);
-                      const p = this.parsedPrimaryMagnitude();
-                      if (t && p && p.num > 0n) {
-                        this.fxRateInput = formatDecimal(divRational(absRational(t), p), 4, {
-                          groupThousands: false,
-                        });
-                      }
-                    }}
-                    @rate-input=${(e: CustomEvent<{ value: string }>) => {
-                      this.fxRateInput = e.detail.value;
-                      this.syncFxTargetFromRate();
-                    }}
-                    @save-rate-toggle=${(e: CustomEvent<{ checked: boolean }>) => {
-                      this.saveFxToPriceTable = e.detail.checked;
-                    }}
-                  ></te-fx-conversion-bar>
-                `
-              : nothing
-          }
-          ${
-            this.splitMode
-              ? (() => {
-                  const unassigned = computeDraftSplitUnassigned(
-                    this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
-                    this.draftSplits,
-                  );
-                  const isBalanced = quantizeRational(unassigned, sf).num === 0n;
-                  const splitPickerOptions = buildAccountPickerOptions(this.ledgerState, {
-                    mode: 'categories-and-transfers',
-                    accounts: selectableAccounts,
-                    primaryCurrencyId: ccy,
-                  });
-                  const editableRows: EditableSplitRow[] = this.draftSplits.map((sp) => {
-                    const targetAcct = sp.accountId
-                      ? this.ledgerState.accounts[sp.accountId]
-                      : undefined;
-                    return {
-                      id: sp.splitId,
-                      key: sp.key,
-                      accountId: sp.accountId,
-                      memo: sp.memo,
-                      direction: sp.direction,
-                      directionTouched: sp.directionTouched,
-                      amountInput: sp.amountInput,
-                      fxTargetSharesInput: sp.fxTargetSharesInput,
-                      fxTargetCurrencyId:
-                        targetAcct && targetAcct.currencyId !== ccy
-                          ? targetAcct.currencyId
-                          : undefined,
-                    };
-                  });
-                  return html`
-                    <te-splits-editor
-                      docRegion="split-editor"
-                      directionStyle="segmented"
-                      amountCurrencyLabel=${ccy}
-                      addButtonLabel="+ Add Split Line"
-                      accountTestIdPrefix="split-account-"
-                      amountTestIdPrefix="split-amount-"
-                      .showColumnHeaders=${true}
-                      .showRemainderButton=${true}
-                      .allowEmpty=${true}
-                      .defaultDirection=${this.entryDirection === 'increase' ? 'in' : 'out'}
-                      .options=${splitPickerOptions}
-                      .rows=${editableRows}
-                      @rows-change=${(e: CustomEvent<{ rows: readonly EditableSplitRow[] }>) => {
-                        this.draftSplits = e.detail.rows.map((r, i) => {
-                          const prev = this.draftSplits[i];
-                          let dir: SplitFlowDirection = r.direction;
-                          if (
-                            !r.directionTouched &&
-                            r.accountId &&
-                            r.accountId !== prev?.accountId
-                          ) {
-                            const picked = this.ledgerState.accounts[r.accountId];
-                            if (picked?.type === 'income') dir = 'in';
-                            else if (picked?.type === 'expense') dir = 'out';
-                          }
-                          return {
-                            key: r.key ?? `sp-${i + 1}`,
-                            splitId: r.id,
-                            accountId: r.accountId,
-                            memo: r.memo,
-                            direction: dir,
-                            directionTouched: r.directionTouched,
-                            amountInput: r.amountInput,
-                            fxTargetSharesInput: r.fxTargetSharesInput ?? '',
-                          };
-                        });
-                      }}
-                      @fill-split-remainder=${(e: CustomEvent<{ index: number }>) => {
-                        this.fillRemainderIntoSplit(e.detail.index);
-                      }}
-                    >
-                      <span slot="header">Split Lines (in ${ccy})</span>
-                      <span
-                        slot="header-status"
-                        class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}"
-                      >
-                        Unassigned: ${formatCommodityMoney(this.ledgerState, ccy, unassigned)}
-                      </span>
-                    </te-splits-editor>
-                  `;
-                })()
-              : nothing
-          }
+          ${renderTransactionEntryFields({
+            ledgerState: this.ledgerState,
+            account: this.account,
+            ccy,
+            sf,
+            referenceDate: this.referenceDate,
+            editingTransactionId: this.editingTransactionId,
+            entryDate: this.entryDate,
+            entryNumber: this.entryNumber,
+            entryPayeeName: this.entryPayeeName,
+            entryCounterAccountId: this.entryCounterAccountId,
+            entryDirection: this.entryDirection,
+            dirLabels,
+            entryAmount: this.entryAmount,
+            entryTagId: this.entryTagId,
+            entryMemo: this.entryMemo,
+            splitMode: this.splitMode,
+            draftSplits: this.draftSplits,
+            unassigned: computeDraftSplitUnassigned(
+              this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
+              this.draftSplits,
+            ),
+            selectableAccounts,
+            isCrossCurrency,
+            counterAcct,
+            fxTargetAmountInput: this.fxTargetAmountInput,
+            fxRateInput: this.fxRateInput,
+            saveFxToPriceTable: this.saveFxToPriceTable,
+            onDateChange: (date) => {
+              this.entryDate = date;
+            },
+            onNumberInput: (value) => {
+              this.entryNumber = value;
+            },
+            onPayeeInput: (name) => this.handlePayeeInput(name),
+            onPayeePick: (name, payeeId) => this.applyPayeeAutofill(name, payeeId),
+            onPayeeBlur: (name, payeeId, relatedTarget) =>
+              this.applyPayeeAutofill(name, payeeId, relatedTarget),
+            onToggleSplits: () => this.toggleSplitEditor(),
+            onCounterAccountPick: (v) => {
+              this.entryCounterAccountId = v;
+              this.categoryTouchedByUser = true;
+              this.applyInferredDirectionFromCategory(v);
+              this.prefillFxIfCrossCurrency(v);
+            },
+            onDirectionChange: (dir) => {
+              this.entryDirection = dir;
+              this.directionTouchedByUser = true;
+            },
+            onAmountInput: (value) => {
+              this.entryAmount = value;
+              this.amountTouchedByUser = true;
+              this.syncFxTargetFromRate();
+            },
+            onTagPick: (tagId) => {
+              this.entryTagId = tagId;
+            },
+            onMemoInput: (value) => {
+              this.entryMemo = value;
+            },
+            onFxTargetAmountInput: (value) => {
+              this.fxTargetAmountInput = value;
+              const t = parseAmountExpression(this.fxTargetAmountInput);
+              const p = this.parsedPrimaryMagnitude();
+              if (t && p && p.num > 0n) {
+                this.fxRateInput = formatDecimal(divRational(absRational(t), p), 4, {
+                  groupThousands: false,
+                });
+              }
+            },
+            onFxRateInput: (value) => {
+              this.fxRateInput = value;
+              this.syncFxTargetFromRate();
+            },
+            onSaveFxToggle: (checked) => {
+              this.saveFxToPriceTable = checked;
+            },
+            onDraftSplitsChange: (rows) => {
+              this.draftSplits = [...rows];
+            },
+            onFillSplitRemainder: (index) => this.fillRemainderIntoSplit(index),
+          })}
           ${
             this.formError
               ? html`<div class="error-msg" role="alert">${this.formError}</div>`
