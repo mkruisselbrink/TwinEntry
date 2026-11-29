@@ -56,6 +56,7 @@ export interface UrlViewState {
 export interface LedgerFilterSpec {
   readonly query?: string;
   readonly categoryId?: string;
+  readonly includeSubcategories?: boolean;
   readonly payeeId?: string;
   readonly tagId?: string;
   readonly startDate?: IsoDate;

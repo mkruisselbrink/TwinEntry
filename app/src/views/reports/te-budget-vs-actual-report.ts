@@ -285,6 +285,7 @@ export class TeBudgetVsActualReport extends LitElement {
   private drillIntoRow(report: BudgetVsActualReport, row: BudgetVsActualRow): void {
     const filter: LedgerFilterSpec = {
       categoryId: row.accountId,
+      includeSubcategories: row.includeSubaccounts,
       startDate: report.periodStart,
       endDate: report.periodEnd,
       globalAllAccounts: true,

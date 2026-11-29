@@ -25,6 +25,7 @@ export interface RegisterQueryOptions {
   readonly statusFilter: RegisterStatusFilter;
   readonly query: string;
   readonly categoryId?: string;
+  readonly includeSubcategories?: boolean;
   readonly payeeId?: string;
   readonly tagId?: string;
   readonly startDate?: IsoDate | '';
@@ -83,6 +84,23 @@ export function computeFilteredRegisterRows(
     return rows;
   }
 
+  let categoryIdSet: Set<string> | null = null;
+  if (options.categoryId) {
+    categoryIdSet = new Set([options.categoryId]);
+    if (options.includeSubcategories) {
+      let expanded = true;
+      while (expanded) {
+        expanded = false;
+        for (const acct of Object.values(state.accounts)) {
+          if (acct.parentId && categoryIdSet.has(acct.parentId) && !categoryIdSet.has(acct.id)) {
+            categoryIdSet.add(acct.id);
+            expanded = true;
+          }
+        }
+      }
+    }
+  }
+
   return rows.filter((r) => {
     if (statementAllowedKeys && !statementAllowedKeys.has(`${r.transactionId}:${r.splitId}`)) {
       return false;
@@ -96,9 +114,9 @@ export function computeFilteredRegisterRows(
     if (options.statusFilter === 'cleared' && r.reconcileState !== 'cleared') {
       return false;
     }
-    if (options.categoryId) {
+    if (categoryIdSet) {
       const tx = state.transactions[r.transactionId];
-      if (!tx?.splits.some((s) => s.accountId === options.categoryId)) {
+      if (!tx?.splits.some((s) => categoryIdSet.has(s.accountId))) {
         return false;
       }
     }

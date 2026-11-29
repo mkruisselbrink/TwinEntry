@@ -227,6 +227,7 @@ export class TeLedgerPane extends LitElement {
         statusFilter: effectiveStatusFilter,
         query: this.searchQuery,
         categoryId: this.externalFilter.categoryId,
+        includeSubcategories: this.externalFilter.includeSubcategories,
         payeeId: this.externalFilter.payeeId,
         tagId: this.externalFilter.tagId,
         startDate: this.externalFilter.startDate,

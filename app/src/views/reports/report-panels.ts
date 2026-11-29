@@ -30,7 +30,7 @@ import {
   type ReportInterval,
   type TransactionFilterSpec,
 } from '@twinentry/core';
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
 
 export interface ReportPanelContext {
@@ -43,6 +43,8 @@ export interface ReportPanelContext {
   readonly baseSpec: CurrencyFormatSpec;
   readonly filter?: TransactionFilterSpec;
   readonly chartType?: ReportChartType;
+  readonly showChart?: boolean;
+  readonly onOpenAccount?: (accountId: string) => void;
   readonly onDrilldown: (filter: LedgerFilterSpec) => void;
 }
 
@@ -78,16 +80,24 @@ export function renderIncomeExpensePanel(ctx: ReportPanelContext): TemplateResul
     formattedNet: formatMoney(r.netSavings, ctx.baseSpec),
   }));
 
+  const shouldRenderChart = ctx.showChart !== false && ctx.chartType !== 'none';
+
   return html`
-    <te-financial-chart
-      chartTitle="Income vs. Expenses (${ctx.baseCcy})"
-      mode="income-expense"
-      .data=${chartData}
-      @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-        const [s, end] = e.detail.key.split('..');
-        ctx.onDrilldown({ startDate: s, endDate: end });
-      }}
-    ></te-financial-chart>
+    ${
+      shouldRenderChart
+        ? html`
+            <te-financial-chart
+              chartTitle="Income vs. Expenses (${ctx.baseCcy})"
+              mode="income-expense"
+              .data=${chartData}
+              @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
+                const [s, end] = e.detail.key.split('..');
+                ctx.onDrilldown({ startDate: s, endDate: end });
+              }}
+            ></te-financial-chart>
+          `
+        : nothing
+    }
 
     <div class="card">
       <table>
@@ -187,23 +197,31 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
         formattedNet: formatMoney(p.netWorth, ctx.baseSpec),
       }));
 
+  const shouldRenderChart = ctx.showChart !== false && ctx.chartType !== 'none';
+
   return html`
-    <te-financial-chart
-      chartTitle=${
-        isPieOrRing
-          ? `Account Balances as of ${ctx.endDate} (${ctx.baseCcy})`
-          : `Net Worth Over Time (${ctx.baseCcy})`
-      }
-      mode=${isPieOrRing ? ctx.chartType! : 'net-worth'}
-      .data=${chartData}
-      @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-        if (isPieOrRing) {
-          ctx.onDrilldown({ endDate: ctx.endDate });
-        } else {
-          ctx.onDrilldown({ endDate: e.detail.key });
-        }
-      }}
-    ></te-financial-chart>
+    ${
+      shouldRenderChart
+        ? html`
+            <te-financial-chart
+              chartTitle=${
+                isPieOrRing
+                  ? `Account Balances as of ${ctx.endDate} (${ctx.baseCcy})`
+                  : `Net Worth Over Time (${ctx.baseCcy})`
+              }
+              mode=${isPieOrRing ? ctx.chartType! : 'net-worth'}
+              .data=${chartData}
+              @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
+                if (isPieOrRing && e.detail.key && ctx.onOpenAccount) {
+                  ctx.onOpenAccount(e.detail.key);
+                } else {
+                  ctx.onDrilldown({ endDate: e.detail.key || ctx.endDate });
+                }
+              }}
+            ></te-financial-chart>
+          `
+        : nothing
+    }
 
     <div class="card">
       <table>
@@ -261,19 +279,27 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
     formattedPrimary: formatMoney(r.total, ctx.baseSpec),
   }));
 
+  const shouldRenderChart = ctx.showChart !== false && ctx.chartType !== 'none';
+
   return html`
-    <te-financial-chart
-      chartTitle="${chartLabelPrefix} Breakdown by Category (${ctx.baseCcy})"
-      mode=${chartMode}
-      .data=${chartData}
-      @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
-        ctx.onDrilldown({
-          categoryId: e.detail.key,
-          startDate: ctx.startDate,
-          endDate: ctx.endDate,
-        });
-      }}
-    ></te-financial-chart>
+    ${
+      shouldRenderChart
+        ? html`
+            <te-financial-chart
+              chartTitle="${chartLabelPrefix} Breakdown by Category (${ctx.baseCcy})"
+              mode=${chartMode}
+              .data=${chartData}
+              @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
+                ctx.onDrilldown({
+                  categoryId: e.detail.key,
+                  startDate: ctx.startDate,
+                  endDate: ctx.endDate,
+                });
+              }}
+            ></te-financial-chart>
+          `
+        : nothing
+    }
 
     <div class="card">
       <table>
@@ -405,18 +431,30 @@ export function renderInvestmentReportPanel(ctx: ReportPanelContext): TemplateRe
   const chartMode =
     ctx.chartType === 'pie' ? 'pie' : ctx.chartType === 'ring' ? 'ring' : 'category-bars';
   const chartData: ChartDatum[] = holdings.map((h) => ({
-    key: h.symbol,
+    key: h.stockAccountId,
     label: `${h.symbol} — ${h.name}`,
     primary: rationalToApproxNumber(h.marketValueBase),
     formattedPrimary: formatMoney(h.marketValueBase, ctx.baseSpec),
   }));
+  const shouldRenderChart = ctx.showChart !== false && ctx.chartType !== 'none';
 
   return html`
-    <te-financial-chart
-      chartTitle="Holdings Allocation (${ctx.baseCcy})"
-      mode=${chartMode}
-      .data=${chartData}
-    ></te-financial-chart>
+    ${
+      shouldRenderChart
+        ? html`
+            <te-financial-chart
+              chartTitle="Holdings Allocation (${ctx.baseCcy})"
+              mode=${chartMode}
+              .data=${chartData}
+              @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
+                if (e.detail.key && ctx.onOpenAccount) {
+                  ctx.onOpenAccount(e.detail.key);
+                }
+              }}
+            ></te-financial-chart>
+          `
+        : nothing
+    }
     <div class="card">
       <table>
         <thead>

@@ -32,6 +32,7 @@ export interface ReportConfigDraft {
   readonly kind: ReportKind;
   readonly group?: string;
   readonly favorite: boolean;
+  readonly dateLock?: string;
   readonly interval: ReportInterval;
   readonly groupBy: TransactionReportGroupBy;
   readonly detailLevel: ReportDetailLevel;
@@ -308,6 +309,8 @@ export class TeReportConfigDialog extends LitElement {
                       <option value="payee-summary">Payee Summary</option>
                       <option value="tag-summary">Tag Summary</option>
                       <option value="budget-vs-actual">Budget vs. Actual</option>
+                      <option value="capital-gains">Capital Gains &amp; Lots</option>
+                      <option value="reconciliation">Reconciliation Summary</option>
                       <option value="investment-worth">Investments & Holdings</option>
                     </select>
                   </div>

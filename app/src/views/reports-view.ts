@@ -293,6 +293,12 @@ export class TeReportsView extends LitElement {
     forceNew = false,
   ): void {
     const saved = forceNew ? undefined : this.activeSavedReport;
+    const hasDynamicDateLock = Boolean(saved?.dateLock && saved.dateLock !== 'userdefined');
+    const initialFilter: TransactionFilterSpec =
+      overrides?.filter ??
+      (hasDynamicDateLock
+        ? { ...this.activeFilter, dateFrom: undefined, dateTo: undefined }
+        : this.effectiveTransactionFilter());
     this.configDialogTab = tab;
     this.configDialogDraft = {
       id: saved?.id,
@@ -301,13 +307,14 @@ export class TeReportsView extends LitElement {
       kind: overrides?.kind ?? saved?.kind ?? this.reportKind,
       group: saved?.group,
       favorite: overrides?.favorite ?? saved?.favorite ?? false,
+      dateLock: saved?.dateLock,
       interval: saved?.interval ?? this.effectiveInterval(),
       groupBy: overrides?.groupBy ?? saved?.groupBy ?? this.groupBy,
       detailLevel: saved?.detailLevel ?? this.detailLevel,
       chartType: saved?.chartType ?? this.chartType,
       showChart: saved?.showChart ?? this.showChart,
       convertCurrency: saved?.convertCurrency ?? this.convertCurrency,
-      filter: overrides?.filter ?? this.effectiveTransactionFilter(),
+      filter: initialFilter,
       kmyMeta: saved?.kmyMeta,
     };
     this.configDialogOpen = true;
@@ -342,7 +349,7 @@ export class TeReportsView extends LitElement {
         kind: draft.kind,
         group: draft.group,
         favorite: draft.favorite,
-        dateLock: hasExplicitDates ? 'userdefined' : undefined,
+        dateLock: hasExplicitDates ? 'userdefined' : draft.dateLock,
         interval: draft.interval,
         startDate: draft.filter.dateFrom,
         endDate: draft.filter.dateTo,
@@ -417,6 +424,16 @@ export class TeReportsView extends LitElement {
       baseSpec: currencySpecForCommodity(this.ledgerState, baseCcy),
       filter: this.hasNonDateFilters() ? this.activeFilter : undefined,
       chartType: this.chartType,
+      showChart: this.showChart,
+      onOpenAccount: (accountId) => {
+        this.dispatchEvent(
+          new CustomEvent<{ accountId: string }>('open-account-ledger', {
+            detail: { accountId },
+            bubbles: true,
+            composed: true,
+          }),
+        );
+      },
       onDrilldown: (filter) => {
         this.dispatchEvent(
           new CustomEvent<LedgerFilterSpec>('report-drilldown', {
