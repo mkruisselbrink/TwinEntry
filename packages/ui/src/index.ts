@@ -32,5 +32,19 @@ export {
   buildPayeePickerOptions,
   type PayeePickerOption,
 } from './te-payee-picker.js';
+export { TeTagPicker, buildTagPickerOptions, type TagPickerOption } from './te-tag-picker.js';
+export {
+  TeCommodityPicker,
+  buildCommodityPickerOptions,
+  type CommodityPickerOption,
+} from './te-commodity-picker.js';
+export {
+  TeInstitutionPicker,
+  buildInstitutionPickerOptions,
+  type InstitutionPickerOption,
+} from './te-institution-picker.js';
+export { TeDateInput } from './te-date-input.js';
+export { TeScheduleOccurrenceActions } from './te-schedule-occurrence-actions.js';
+export { TeTransactionFilterPanel } from './te-transaction-filter-panel.js';
 export { TeToast } from './te-toast.js';
 export { TeVirtualLedger } from './te-virtual-ledger.js';

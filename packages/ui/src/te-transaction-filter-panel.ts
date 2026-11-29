@@ -26,17 +26,14 @@ import {
   type TransactionTypeFilter,
   type TransactionValidityFilter,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import type { ComboboxOption } from './te-combobox-base.js';
+import './te-searchable-checklist.js';
 import { teTransactionFilterPanelCss } from './te-transaction-filter-panel.css.js';
+import { teTokensCss } from './tokens.css.js';
 
 type FilterTab = 'text-date' | 'accounts' | 'categories' | 'payees-tags' | 'state-type';
-
-interface ChecklistOption {
-  readonly id: string;
-  readonly label: string;
-}
 
 const RECONCILE_OPTIONS: ReadonlyArray<{ value: ReconcileState; label: string }> = [
   { value: 'not-reconciled', label: 'Not reconciled' },
@@ -65,10 +62,6 @@ export class TeTransactionFilterPanel extends LitElement {
   public referenceDate: IsoDate = todayIsoDate();
 
   @state() private activeTab: FilterTab = 'text-date';
-  @state() private accountQuery = '';
-  @state() private categoryQuery = '';
-  @state() private payeeQuery = '';
-  @state() private tagQuery = '';
   @state() private minAmountDraft?: string;
   @state() private maxAmountDraft?: string;
   @state() private amountError = '';
@@ -93,18 +86,6 @@ export class TeTransactionFilterPanel extends LitElement {
       cleaned[k] = v;
     }
     this.emitFilter(cleaned as TransactionFilterSpec);
-  }
-
-  private toggleId(
-    key: 'accountIds' | 'categoryIds' | 'payeeIds' | 'tagIds',
-    id: string,
-    checked: boolean,
-  ): void {
-    const current = new Set(this.filter[key] ?? []);
-    if (checked) current.add(id);
-    else current.delete(id);
-    const next = Array.from(current);
-    this.patchFilter({ [key]: next.length > 0 ? next : undefined });
   }
 
   private toggleEnum<T extends string>(
@@ -145,71 +126,6 @@ export class TeTransactionFilterPanel extends LitElement {
     if (draft !== undefined) return draft;
     const val = this.filter[bound];
     return val ? formatDecimal(val, 2) : '';
-  }
-
-  private renderSearchableChecklist(opts: {
-    readonly title?: string;
-    readonly placeholder: string;
-    readonly emptyText: string;
-    readonly query: string;
-    readonly onQuery: (val: string) => void;
-    readonly items: readonly ChecklistOption[];
-    readonly selectedIds: ReadonlySet<string>;
-    readonly onToggle: (id: string, checked: boolean) => void;
-    readonly onClear: () => void;
-    readonly clearLabel: string;
-    readonly onSelectVisible?: (ids: string[]) => void;
-    readonly listTestId?: string;
-    readonly headerExtra?: TemplateResult | typeof nothing;
-  }): TemplateResult {
-    return html`
-      <div class="checklist-box">
-        ${opts.title ? html`<h4 class="section-title">${opts.title}</h4>` : nothing}
-        <div class="checklist-toolbar">
-          <input
-            type="search"
-            class="te-input"
-            placeholder=${opts.placeholder}
-            .value=${opts.query}
-            @input=${(e: Event) => opts.onQuery((e.currentTarget as HTMLInputElement).value)}
-          />
-          ${
-            opts.onSelectVisible
-              ? html`<button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  @click=${() => opts.onSelectVisible!(opts.items.map((i) => i.id))}
-                >
-                  Select Visible
-                </button>`
-              : nothing
-          }
-          <button type="button" class="te-btn te-btn-sm" @click=${opts.onClear}>
-            ${opts.clearLabel}
-          </button>
-        </div>
-        ${opts.headerExtra ?? nothing}
-        <div class="checklist-scroll" data-testid=${opts.listTestId ?? ''}>
-          ${
-            opts.items.length === 0
-              ? html`<div class="checklist-empty">${opts.emptyText}</div>`
-              : opts.items.map(
-                  (item) => html`
-                    <label class="check-item">
-                      <input
-                        type="checkbox"
-                        .checked=${opts.selectedIds.has(item.id)}
-                        @change=${(e: Event) =>
-                          opts.onToggle(item.id, (e.currentTarget as HTMLInputElement).checked)}
-                      />
-                      <span>${item.label}</span>
-                    </label>
-                  `,
-                )
-          }
-        </div>
-      </div>
-    `;
   }
 
   private renderTextDateTab(): TemplateResult {
@@ -366,69 +282,64 @@ export class TeTransactionFilterPanel extends LitElement {
 
   private renderAccountChecklist(kind: 'accounts' | 'categories'): TemplateResult {
     const accounts = this.ledgerState?.accounts ?? {};
-    const query = (kind === 'accounts' ? this.accountQuery : this.categoryQuery)
-      .trim()
-      .toLowerCase();
-    const items: ChecklistOption[] = Object.values(accounts)
+    const items: ComboboxOption[] = Object.values(accounts)
       .filter((a) => !isStandardRootAccountId(a.id))
       .filter((a) =>
         kind === 'accounts' ? !isCategoryAccountType(a.type) : isCategoryAccountType(a.type),
       )
-      .map((a) => ({
-        id: a.id,
-        label: `${formatAccountPath(accounts, a.id)}${a.closed ? ' (Closed)' : ''}`,
-      }))
-      .filter((item) => !query || item.label.toLowerCase().includes(query))
+      .map((a) => {
+        const label = `${formatAccountPath(accounts, a.id)}${a.closed ? ' (Closed)' : ''}`;
+        return { id: a.id, label, searchText: label.toLowerCase() };
+      })
       .sort((a, b) => a.label.localeCompare(b.label));
 
     const key = kind === 'accounts' ? 'accountIds' : 'categoryIds';
-    return this.renderSearchableChecklist({
-      placeholder: `Filter ${kind}…`,
-      emptyText: `No matching ${kind}.`,
-      query: kind === 'accounts' ? this.accountQuery : this.categoryQuery,
-      onQuery: (v) => {
-        if (kind === 'accounts') this.accountQuery = v;
-        else this.categoryQuery = v;
-      },
-      items,
-      selectedIds: new Set(this.filter[key] ?? []),
-      onToggle: (id, checked) => this.toggleId(key, id, checked),
-      onSelectVisible: (ids) => this.patchFilter({ [key]: ids }),
-      onClear: () => this.patchFilter({ [key]: undefined }),
-      clearLabel: 'All (Unfiltered)',
-      listTestId: `filter-${kind}-list`,
-    });
+    return html`
+      <te-searchable-checklist
+        .options=${items}
+        .selectedIds=${this.filter[key] ?? []}
+        placeholder="Filter ${kind}…"
+        emptyMessage="No matching ${kind}."
+        selectAllLabel="Select Visible"
+        clearLabel="All (Unfiltered)"
+        listTestId="filter-${kind}-list"
+        @selection-change=${(e: CustomEvent<{ selectedIds: readonly string[] }>) =>
+          this.patchFilter({
+            [key]: e.detail.selectedIds.length > 0 ? [...e.detail.selectedIds] : undefined,
+          })}
+      ></te-searchable-checklist>
+    `;
   }
 
   private renderPayeesTagsTab(): TemplateResult {
-    const pq = this.payeeQuery.trim().toLowerCase();
-    const tq = this.tagQuery.trim().toLowerCase();
-    const payees = Object.values(this.ledgerState?.payees ?? {})
-      .filter((p) => !pq || p.name.toLowerCase().includes(pq))
+    const payees: ComboboxOption[] = Object.values(this.ledgerState?.payees ?? {})
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => ({ id: p.id, label: p.name }));
-    const tags = Object.values(this.ledgerState?.tags ?? {})
-      .filter((t) => !tq || t.name.toLowerCase().includes(tq))
+      .map((p) => ({ id: p.id, label: p.name, searchText: p.name.toLowerCase() }));
+    const tags: ComboboxOption[] = Object.values(this.ledgerState?.tags ?? {})
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((t) => ({ id: t.id, label: t.name }));
+      .map((t) => ({ id: t.id, label: t.name, searchText: t.name.toLowerCase() }));
 
     return html`
       <div class="grid-2">
-        ${this.renderSearchableChecklist({
-          title: 'Payees',
-          placeholder: 'Filter payees…',
-          emptyText: 'No matching payees.',
-          query: this.payeeQuery,
-          onQuery: (v) => {
-            this.payeeQuery = v;
-          },
-          items: payees,
-          selectedIds: new Set(this.filter.payeeIds ?? []),
-          onToggle: (id, checked) => this.toggleId('payeeIds', id, checked),
-          onClear: () => this.patchFilter({ payeeIds: undefined, includeNoPayee: undefined }),
-          clearLabel: 'Clear',
-          headerExtra: html`
-            <label class="check-item">
+        <div>
+          <h4 class="section-title">Payees</h4>
+          <te-searchable-checklist
+            .options=${payees}
+            .selectedIds=${this.filter.payeeIds ?? []}
+            placeholder="Filter payees…"
+            emptyMessage="No matching payees."
+            .showSelectAll=${false}
+            clearLabel="Clear"
+            @selection-change=${(e: CustomEvent<{ selectedIds: readonly string[] }>) => {
+              const ids = e.detail.selectedIds;
+              this.patchFilter(
+                ids.length > 0
+                  ? { payeeIds: [...ids] }
+                  : { payeeIds: undefined, includeNoPayee: undefined },
+              );
+            }}
+          >
+            <label slot="header-extra" class="check-item">
               <input
                 type="checkbox"
                 .checked=${Boolean(this.filter.includeNoPayee)}
@@ -439,22 +350,23 @@ export class TeTransactionFilterPanel extends LitElement {
               />
               Include transactions with no payee
             </label>
-          `,
-        })}
-        ${this.renderSearchableChecklist({
-          title: 'Tags',
-          placeholder: 'Filter tags…',
-          emptyText: 'No matching tags.',
-          query: this.tagQuery,
-          onQuery: (v) => {
-            this.tagQuery = v;
-          },
-          items: tags,
-          selectedIds: new Set(this.filter.tagIds ?? []),
-          onToggle: (id, checked) => this.toggleId('tagIds', id, checked),
-          onClear: () => this.patchFilter({ tagIds: undefined }),
-          clearLabel: 'Clear',
-        })}
+          </te-searchable-checklist>
+        </div>
+        <div>
+          <h4 class="section-title">Tags</h4>
+          <te-searchable-checklist
+            .options=${tags}
+            .selectedIds=${this.filter.tagIds ?? []}
+            placeholder="Filter tags…"
+            emptyMessage="No matching tags."
+            .showSelectAll=${false}
+            clearLabel="Clear"
+            @selection-change=${(e: CustomEvent<{ selectedIds: readonly string[] }>) => {
+              const ids = e.detail.selectedIds;
+              this.patchFilter({ tagIds: ids.length > 0 ? [...ids] : undefined });
+            }}
+          ></te-searchable-checklist>
+        </div>
       </div>
     `;
   }

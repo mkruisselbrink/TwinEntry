@@ -78,6 +78,18 @@ export class TeSearchableChecklist extends LitElement {
   @property({ type: String })
   public emptyMessage = 'No matching items';
 
+  @property({ type: String })
+  public selectAllLabel = 'All';
+
+  @property({ type: String })
+  public clearLabel = 'Clear';
+
+  @property({ type: Boolean })
+  public showSelectAll = true;
+
+  @property({ type: String })
+  public listTestId = '';
+
   @state()
   private query = '';
 
@@ -113,18 +125,23 @@ export class TeSearchableChecklist extends LitElement {
             this.query = (e.currentTarget as HTMLInputElement).value;
           }}
         />
-        <button
-          type="button"
-          class="te-btn te-btn-sm"
-          @click=${() => this.emitSelection(filtered.map((o) => o.id))}
-        >
-          All
-        </button>
+        ${
+          this.showSelectAll
+            ? html`<button
+                type="button"
+                class="te-btn te-btn-sm"
+                @click=${() => this.emitSelection(filtered.map((o) => o.id))}
+              >
+                ${this.selectAllLabel}
+              </button>`
+            : nothing
+        }
         <button type="button" class="te-btn te-btn-sm" @click=${() => this.emitSelection([])}>
-          Clear
+          ${this.clearLabel}
         </button>
       </div>
-      <div class="list" role="group">
+      <slot name="header-extra"></slot>
+      <div class="list" role="group" data-testid=${this.listTestId || undefined}>
         ${
           filtered.length === 0
             ? html`<div class="empty">${this.emptyMessage}</div>`

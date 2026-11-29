@@ -105,41 +105,6 @@ export const teTransactionFilterPanelCss = css`
     margin-top: 6px;
   }
 
-  .checklist-box {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .checklist-toolbar {
-    display: flex;
-    gap: 6px;
-    align-items: center;
-  }
-
-  .checklist-toolbar input {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .checklist-scroll {
-    max-height: 190px;
-    overflow-y: auto;
-    border: 1px solid var(--_te-border);
-    border-radius: var(--_te-radius-sm);
-    padding: 6px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    background: var(--_te-bg-subtle);
-  }
-
-  .checklist-empty {
-    font-size: 12px;
-    color: var(--_te-text-muted);
-    padding: 8px 4px;
-  }
-
   .summary-bar {
     display: flex;
     align-items: center;

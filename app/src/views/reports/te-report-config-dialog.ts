@@ -23,7 +23,6 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import '../../components/te-transaction-filter-panel.js';
 
 export interface ReportConfigDraft {
   readonly id?: string;
