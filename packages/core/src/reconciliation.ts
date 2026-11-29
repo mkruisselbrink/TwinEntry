@@ -15,9 +15,7 @@ import type { RegisterRow } from './register.js';
 
 export const LEGACY_RECONCILED_FILTER_TOKEN = '__legacy__' as const;
 
-export type ReconcileStatementFilterTarget =
-  | IsoDate
-  | typeof LEGACY_RECONCILED_FILTER_TOKEN;
+export type ReconcileStatementFilterTarget = IsoDate | typeof LEGACY_RECONCILED_FILTER_TOKEN;
 
 export interface AccountReconciliationEntry {
   /** Statement date (`YYYY-MM-DD`), or `null` for orphan legacy `R` splits with no statement date. */
@@ -62,19 +60,15 @@ export interface RegisterScheduledRow {
 }
 
 export type RegisterDisplayItem =
-  | RegisterRow
-  | RegisterReconciliationDivider
-  | RegisterScheduledRow;
+  RegisterRow | RegisterReconciliationDivider | RegisterScheduledRow;
 
 export function isRegisterReconciliationDivider(
-  item: RegisterDisplayItem
+  item: RegisterDisplayItem,
 ): item is RegisterReconciliationDivider {
   return 'kind' in item && item.kind === 'reconcile-divider';
 }
 
-export function isRegisterScheduledRow(
-  item: RegisterDisplayItem
-): item is RegisterScheduledRow {
+export function isRegisterScheduledRow(item: RegisterDisplayItem): item is RegisterScheduledRow {
   return 'kind' in item && item.kind === 'scheduled-due';
 }
 
@@ -91,7 +85,7 @@ interface ReconciledSplitRef {
 
 function collectAccountReconciledSplits(
   state: LedgerState,
-  accountId: string
+  accountId: string,
 ): ReconciledSplitRef[] {
   const ordered = sortTransactionsChronologically(Object.values(state.transactions));
   const refs: ReconciledSplitRef[] = [];
@@ -123,7 +117,7 @@ function collectAccountReconciledSplits(
  */
 export function computeAccountReconciliationEntries(
   state: LedgerState,
-  accountId: string
+  accountId: string,
 ): AccountReconciliationEntry[] {
   const account = state.accounts[accountId];
   if (!account) return [];
@@ -216,7 +210,7 @@ export function computeAccountReconciliationEntries(
 export function interleaveReconciliationDividers(
   state: LedgerState,
   account: Account,
-  rows: readonly RegisterRow[]
+  rows: readonly RegisterRow[],
 ): readonly RegisterDisplayItem[] {
   const history = account.reconciliationHistory;
   if (!history) return rows;
@@ -297,14 +291,12 @@ export interface ProposedTransactionForReconcileCheck {
 export function detectReconciledSplitImpact(
   state: LedgerState,
   existingTransactionId: string,
-  proposed: ProposedTransactionForReconcileCheck | null
+  proposed: ProposedTransactionForReconcileCheck | null,
 ): string | null {
   const existingTx = state.transactions[existingTransactionId];
   if (!existingTx) return null;
 
-  const reconciledSplits = existingTx.splits.filter(
-    (s) => s.reconcileState === 'reconciled'
-  );
+  const reconciledSplits = existingTx.splits.filter((s) => s.reconcileState === 'reconciled');
   if (reconciledSplits.length === 0) return null;
 
   const describeSplitAccount = (sp: Split): string => {
@@ -321,9 +313,7 @@ export function detectReconciledSplitImpact(
   const impactedLabels: string[] = [];
 
   for (const recSp of reconciledSplits) {
-    let matchIdx = recSp.id
-      ? remainingProposed.findIndex((p) => p.id === recSp.id)
-      : -1;
+    let matchIdx = recSp.id ? remainingProposed.findIndex((p) => p.id === recSp.id) : -1;
     if (matchIdx < 0) {
       matchIdx = remainingProposed.findIndex((p) => p.accountId === recSp.accountId);
     }
@@ -337,8 +327,7 @@ export function detectReconciledSplitImpact(
     const dateChanged = proposed.postDate !== existingTx.postDate;
     const accountChanged = matched.accountId !== recSp.accountId;
     const amountChanged =
-      !eqRational(matched.shares, recSp.shares) ||
-      !eqRational(matched.value, recSp.value);
+      !eqRational(matched.shares, recSp.shares) || !eqRational(matched.value, recSp.value);
 
     if (dateChanged || accountChanged || amountChanged) {
       impactedLabels.push(describeSplitAccount(recSp));

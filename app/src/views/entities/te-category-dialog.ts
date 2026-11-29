@@ -20,10 +20,7 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import {
   countReferencedTransactions,
@@ -74,17 +71,12 @@ export class TeCategoryDialog extends LitElement {
     }
   }
 
-  public openNew(
-    group: 'expense' | 'income' = 'expense',
-    defaultParentId: string = ''
-  ): void {
+  public openNew(group: 'expense' | 'income' = 'expense', defaultParentId: string = ''): void {
     this.editingCategoryId = null;
     this.name = '';
     this.categoryGroup = group;
     this.parentId =
-      defaultParentId && !isStandardRootAccountId(defaultParentId)
-        ? defaultParentId
-        : '';
+      defaultParentId && !isStandardRootAccountId(defaultParentId) ? defaultParentId : '';
     this.currencyId = this.ledgerState?.fileMeta.baseCurrencyId ?? 'USD';
     this.description = '';
     this.closed = false;
@@ -101,8 +93,7 @@ export class TeCategoryDialog extends LitElement {
     this.editingCategoryId = cat.id;
     this.name = cat.name;
     this.categoryGroup = cat.type === 'income' ? 'income' : 'expense';
-    this.parentId =
-      cat.parentId && !isStandardRootAccountId(cat.parentId) ? cat.parentId : '';
+    this.parentId = cat.parentId && !isStandardRootAccountId(cat.parentId) ? cat.parentId : '';
     this.currencyId = cat.currencyId;
     this.description = cat.description ?? '';
     this.closed = cat.closed;
@@ -166,18 +157,12 @@ export class TeCategoryDialog extends LitElement {
     const existing = this.editingCategoryId
       ? this.ledgerState.accounts[this.editingCategoryId]
       : undefined;
-    const txCount = existing
-      ? countReferencedTransactions(this.ledgerState, existing.id)
-      : 0;
-    const hasChildren = existing
-      ? hasChildAccounts(this.ledgerState, existing.id)
-      : false;
+    const txCount = existing ? countReferencedTransactions(this.ledgerState, existing.id) : 0;
+    const hasChildren = existing ? hasChildAccounts(this.ledgerState, existing.id) : false;
     const canDelete = Boolean(existing && txCount === 0 && !hasChildren);
 
     const rootId =
-      this.categoryGroup === 'income'
-        ? STANDARD_ACCOUNT_IDS.income
-        : STANDARD_ACCOUNT_IDS.expense;
+      this.categoryGroup === 'income' ? STANDARD_ACCOUNT_IDS.income : STANDARD_ACCOUNT_IDS.expense;
     const eligibleParents = buildAccountHierarchyRows(this.ledgerState, {
       rootIds: [rootId],
       includeRootNodes: false,
@@ -221,17 +206,14 @@ export class TeCategoryDialog extends LitElement {
                 .value=${this.categoryGroup}
                 @change=${(e: Event) => {
                   this.categoryGroup = (e.currentTarget as HTMLSelectElement).value as
-                    | 'expense'
-                    | 'income';
+                    'expense' | 'income';
                   this.parentId = '';
                 }}
               >
                 <option value="expense" ?selected=${this.categoryGroup === 'expense'}>
                   Expense
                 </option>
-                <option value="income" ?selected=${this.categoryGroup === 'income'}>
-                  Income
-                </option>
+                <option value="income" ?selected=${this.categoryGroup === 'income'}>Income</option>
               </select>
             </label>
           </div>
@@ -258,7 +240,7 @@ export class TeCategoryDialog extends LitElement {
                       ?selected=${node.account.id === this.parentId}
                     >
                       ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -266,9 +248,11 @@ export class TeCategoryDialog extends LitElement {
             <label class="field">
               <span class="field-head">
                 <span class="field-label">Currency</span>
-                ${txCount > 0
-                  ? html`<span class="field-hint">Locked (has activity)</span>`
-                  : nothing}
+                ${
+                  txCount > 0
+                    ? html`<span class="field-hint">Locked (has activity)</span>`
+                    : nothing
+                }
               </span>
               <select
                 class="te-select"
@@ -283,7 +267,7 @@ export class TeCategoryDialog extends LitElement {
                   (c) =>
                     html`<option value=${c.id} ?selected=${c.id === this.currencyId}>
                       ${c.id} — ${c.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -302,56 +286,61 @@ export class TeCategoryDialog extends LitElement {
             />
           </label>
 
-          ${existing
-            ? html`
-                <div class="checks-row">
-                  <label>
-                    <input
-                      type="checkbox"
-                      .checked=${this.closed}
-                      @change=${(e: Event) => {
-                        this.closed = (e.currentTarget as HTMLInputElement).checked;
-                      }}
-                    />
-                    Category is closed
-                  </label>
-                </div>
-              `
-            : nothing}
-
-          ${this.formError
-            ? html`<div class="error-msg" role="alert">${this.formError}</div>`
-            : nothing}
+          ${
+            existing
+              ? html`
+                  <div class="checks-row">
+                    <label>
+                      <input
+                        type="checkbox"
+                        .checked=${this.closed}
+                        @change=${(e: Event) => {
+                          this.closed = (e.currentTarget as HTMLInputElement).checked;
+                        }}
+                      />
+                      Category is closed
+                    </label>
+                  </div>
+                `
+              : nothing
+          }
+          ${
+            this.formError
+              ? html`<div class="error-msg" role="alert">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <div class="footer-group">
-              ${existing && canDelete
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn te-btn-danger"
-                      data-testid="category-modal-delete-btn"
-                      @click=${() => {
-                        const targetId = existing.id;
-                        const label = existing.name;
-                        requestActionConfirmation(this, {
-                          title: 'Delete Category',
-                          message: `Delete empty category "${label}"?`,
-                          confirmLabel: 'Delete Category',
-                          onConfirm: () => {
-                            const delOut = emitLedgerCommand(this, {
-                              type: 'delete-account',
-                              accountId: targetId,
-                            });
-                            if (delOut.ok) this.closeModal();
-                          },
-                        });
-                      }}
-                    >
-                      Delete Category
-                    </button>
-                  `
-                : nothing}
+              ${
+                existing && canDelete
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger"
+                        data-testid="category-modal-delete-btn"
+                        @click=${() => {
+                          const targetId = existing.id;
+                          const label = existing.name;
+                          requestActionConfirmation(this, {
+                            title: 'Delete Category',
+                            message: `Delete empty category "${label}"?`,
+                            confirmLabel: 'Delete Category',
+                            onConfirm: () => {
+                              const delOut = emitLedgerCommand(this, {
+                                type: 'delete-account',
+                                accountId: targetId,
+                              });
+                              if (delOut.ok) this.closeModal();
+                            },
+                          });
+                        }}
+                      >
+                        Delete Category
+                      </button>
+                    `
+                  : nothing
+              }
             </div>
 
             <div class="footer-group">

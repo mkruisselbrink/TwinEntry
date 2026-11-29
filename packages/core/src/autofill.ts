@@ -25,7 +25,7 @@ export interface PayeeAutofillTemplate {
 export function findPayeeAutofillTemplate(
   state: LedgerState,
   payeeId: string,
-  currentAccountId?: string
+  currentAccountId?: string,
 ): PayeeAutofillTemplate | null {
   const payee = state.payees[payeeId];
   if (!payee) return null;

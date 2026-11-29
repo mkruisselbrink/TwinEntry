@@ -123,9 +123,7 @@ async function main() {
     const groups = {};
     for (const [file, m] of Object.entries(data)) {
       if (file === 'total') continue;
-      const rel = file
-        .replaceAll('\\', '/')
-        .replace(REPO_ROOT.replaceAll('\\', '/') + '/', '');
+      const rel = file.replaceAll('\\', '/').replace(REPO_ROOT.replaceAll('\\', '/') + '/', '');
       const key = workspaceKeyForRel(rel);
       const g =
         groups[key] ??
@@ -152,7 +150,7 @@ async function main() {
         pct(g.funcs).padStart(6),
         'Lines:',
         pct(g.lines).padStart(6),
-        `(${g.lines[0]}/${g.lines[1]})`
+        `(${g.lines[0]}/${g.lines[1]})`,
       );
     }
     const t = data.total;
@@ -166,7 +164,7 @@ async function main() {
       `${t.functions.pct}%`.padStart(6),
       'Lines:',
       `${t.lines.pct}%`.padStart(6),
-      `(${t.lines.covered}/${t.lines.total})`
+      `(${t.lines.covered}/${t.lines.total})`,
     );
   }
 }

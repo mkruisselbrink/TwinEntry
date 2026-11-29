@@ -14,9 +14,7 @@ export function buildCacheName(prefix, versionHash) {
 }
 
 export function selectObsoleteCaches(existingCacheNames, activeCacheName, prefix) {
-  return existingCacheNames.filter(
-    (name) => name.startsWith(prefix) && name !== activeCacheName
-  );
+  return existingCacheNames.filter((name) => name.startsWith(prefix) && name !== activeCacheName);
 }
 
 export async function installPrecache(cacheStorage, cacheName, urls) {
@@ -59,15 +57,14 @@ export async function handleServiceWorkerFetch(
   cacheStorage,
   cacheName,
   fetchImpl = fetch,
-  indexShellPath = '/index.html'
+  indexShellPath = '/index.html',
 ) {
   const cache = await cacheStorage.open(cacheName);
   const acceptHeader =
     request.headers && typeof request.headers.get === 'function'
       ? request.headers.get('accept') || ''
       : '';
-  const isNavigation =
-    request.mode === 'navigate' || acceptHeader.includes('text/html');
+  const isNavigation = request.mode === 'navigate' || acceptHeader.includes('text/html');
 
   if (isNavigation) {
     try {
@@ -124,9 +121,7 @@ export function resolveIndexShellPath(scopeUrl) {
   if (!scopeUrl) return '/index.html';
   try {
     const parsed = new URL(scopeUrl);
-    const basePath = parsed.pathname.endsWith('/')
-      ? parsed.pathname
-      : `${parsed.pathname}/`;
+    const basePath = parsed.pathname.endsWith('/') ? parsed.pathname : `${parsed.pathname}/`;
     return `${basePath}index.html`;
   } catch {
     return '/index.html';
@@ -167,28 +162,20 @@ export function attachServiceWorkerListeners(swScope, config) {
         ) {
           await swScope.clients.claim();
         }
-      })()
+      })(),
     );
   });
 
   swScope.addEventListener('fetch', (event) => {
     const request = event.request;
-    const selfOrigin =
-      (swScope.location && swScope.location.origin) || '';
+    const selfOrigin = (swScope.location && swScope.location.origin) || '';
     if (!shouldInterceptSameOriginGet(request.method, request.url, selfOrigin)) {
       return;
     }
-    const scopeUrl =
-      (swScope.registration && swScope.registration.scope) || selfOrigin;
+    const scopeUrl = (swScope.registration && swScope.registration.scope) || selfOrigin;
     const indexShellPath = resolveIndexShellPath(scopeUrl);
     event.respondWith(
-      handleServiceWorkerFetch(
-        request,
-        swScope.caches,
-        cacheName,
-        fetchImpl,
-        indexShellPath
-      )
+      handleServiceWorkerFetch(request, swScope.caches, cacheName, fetchImpl, indexShellPath),
     );
   });
 }

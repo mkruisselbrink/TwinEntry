@@ -47,11 +47,11 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
     }
     if (d.net !== undefined) values.push(d.net);
   }
-  const { yMin, yMax, ticks: gridTicks } = computeNiceAxisScale(
-    Math.min(...values),
-    Math.max(...values),
-    5
-  );
+  const {
+    yMin,
+    yMax,
+    ticks: gridTicks,
+  } = computeNiceAxisScale(Math.min(...values), Math.max(...values), 5);
   const ySpan = yMax - yMin || 1;
   const yToPx = (v: number) => padT + plotH - ((v - yMin) / ySpan) * plotH;
   const zeroY = yToPx(0);
@@ -91,14 +91,14 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
           </text>
         `;
       })}
-
-      ${netAreaPoints
-        ? svg`<polygon
+      ${
+        netAreaPoints
+          ? svg`<polygon
             points=${netAreaPoints}
             fill="color-mix(in srgb, var(--_te-accent-strong) 12%, transparent)"
           />`
-        : nothing}
-
+          : nothing
+      }
       ${p.data.map((d, i) => {
         const cx = padL + slotW * (i + 0.5);
         const slotLeft = padL + slotW * i;
@@ -130,9 +130,11 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
               <rect x=${slotLeft} y=${padT} width=${slotW} height=${plotH} fill="transparent" />
               <rect x=${cx - barW - pairGap / 2} y=${incTop} width=${barW} height=${incH} rx=${barW >= 4 ? 2 : 0} fill="var(--_te-positive)" />
               <rect x=${cx + pairGap / 2} y=${expTop} width=${barW} height=${expH} rx=${barW >= 4 ? 2 : 0} fill="var(--_te-negative)" />
-              ${showLabel
-                ? svg`<text x=${cx} y=${H - 8} text-anchor="middle" fill="var(--_te-text-muted)" font-size="10">${d.label}</text>`
-                : nothing}
+              ${
+                showLabel
+                  ? svg`<text x=${cx} y=${H - 8} text-anchor="middle" fill="var(--_te-text-muted)" font-size="10">${d.label}</text>`
+                  : nothing
+              }
             </g>
           `;
         }
@@ -157,12 +159,16 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
           >
             <rect x=${slotLeft} y=${padT} width=${slotW} height=${plotH} fill="transparent" />
             <rect x=${cx - barW / 2} y=${assetY} width=${barW} height=${assetH} rx=${barW >= 4 ? 2 : 0} fill="color-mix(in srgb, var(--_te-positive) 38%, transparent)" />
-            ${liabVal !== 0
-              ? svg`<rect x=${cx - barW / 2} y=${liabY} width=${barW} height=${liabH} rx=${barW >= 4 ? 2 : 0} fill="color-mix(in srgb, var(--_te-negative) 38%, transparent)" />`
-              : nothing}
-            ${showLabel
-              ? svg`<text x=${cx} y=${H - 8} text-anchor="middle" fill="var(--_te-text-muted)" font-size="10">${d.label}</text>`
-              : nothing}
+            ${
+              liabVal !== 0
+                ? svg`<rect x=${cx - barW / 2} y=${liabY} width=${barW} height=${liabH} rx=${barW >= 4 ? 2 : 0} fill="color-mix(in srgb, var(--_te-negative) 38%, transparent)" />`
+                : nothing
+            }
+            ${
+              showLabel
+                ? svg`<text x=${cx} y=${H - 8} text-anchor="middle" fill="var(--_te-text-muted)" font-size="10">${d.label}</text>`
+                : nothing
+            }
           </g>
         `;
       })}
@@ -174,10 +180,11 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
         points=${netPoints}
         style="pointer-events:none"
       />
-      ${dotRadius > 0
-        ? p.data.map((d, i) => {
-            const { cx, cy } = netCoords[i];
-            return svg`
+      ${
+        dotRadius > 0
+          ? p.data.map((d, i) => {
+              const { cx, cy } = netCoords[i];
+              return svg`
               <circle
                 class="hit-target"
                 cx=${cx}
@@ -188,10 +195,12 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
                 @click=${() => p.onDrilldown(d)}
               />
             `;
-          })
-        : nothing}
-      ${activeHoverIdx >= 0
-        ? svg`
+            })
+          : nothing
+      }
+      ${
+        activeHoverIdx >= 0
+          ? svg`
             <line
               x1=${netCoords[activeHoverIdx].cx}
               x2=${netCoords[activeHoverIdx].cx}
@@ -211,7 +220,8 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
               style="pointer-events:none"
             />
           `
-        : nothing}
+          : nothing
+      }
     </svg>
   `;
 }

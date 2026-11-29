@@ -23,10 +23,10 @@ The verifier decompresses the `.kmy` archive, validates every double-entry trans
 
 TwinEntry supports two local workflows depending on your browser:
 
-| Browser | File Workflow | How Saving Works |
-| :--- | :--- | :--- |
-| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk — and warns you first if desktop KMyMoney modified the file while TwinEntry was open. |
-| **Safari, Firefox** | **Import `.kmy` / Export `.kmy`** | Edits autosave immediately to your browser's local database (`IndexedDB`), and the top bar displays an **Unexported Changes** badge reminding you to click **Export `.kmy`** before opening the file in KMyMoney. |
+| Browser                            | File Workflow                                       | How Saving Works                                                                                                                                                                                                  |
+| :--------------------------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk — and warns you first if desktop KMyMoney modified the file while TwinEntry was open.                                                |
+| **Safari, Firefox**                | **Import `.kmy` / Export `.kmy`**                   | Edits autosave immediately to your browser's local database (`IndexedDB`), and the top bar displays an **Unexported Changes** badge reminding you to click **Export `.kmy`** before opening the file in KMyMoney. |
 
 ---
 

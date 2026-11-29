@@ -21,19 +21,13 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
 import '../components/te-finnhub-settings-dialog.js';
 import type {
   FinnhubKeySavedDetail,
   TeFinnhubSettingsDialog,
 } from '../components/te-finnhub-settings-dialog.js';
-import {
-  fetchFinnhubSecurityQuotes,
-  loadFinnhubApiKey,
-} from '../state/quote-provider.js';
+import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-provider.js';
 
 @customElement('te-prices-view')
 export class TePricesView extends LitElement {
@@ -158,9 +152,7 @@ export class TePricesView extends LitElement {
   private fetchingQuotes = false;
 
   private get finnhubDialog(): TeFinnhubSettingsDialog | null {
-    return this.renderRoot.querySelector<TeFinnhubSettingsDialog>(
-      'te-finnhub-settings-dialog'
-    );
+    return this.renderRoot.querySelector<TeFinnhubSettingsDialog>('te-finnhub-settings-dialog');
   }
 
   protected willUpdate(): void {
@@ -214,9 +206,7 @@ export class TePricesView extends LitElement {
 
   private async fetchOptInEcbRates(): Promise<void> {
     const base = this.ledgerState.fileMeta.baseCurrencyId;
-    const otherCurrencies = Object.keys(this.ledgerState.currencies).filter(
-      (c) => c !== base
-    );
+    const otherCurrencies = Object.keys(this.ledgerState.currencies).filter((c) => c !== base);
     if (otherCurrencies.length === 0) return;
 
     try {
@@ -227,8 +217,7 @@ export class TePricesView extends LitElement {
         date?: string;
         rates?: Record<string, number>;
       };
-      const date =
-        payload.date && isValidIsoDate(payload.date) ? payload.date : this.referenceDate;
+      const date = payload.date && isValidIsoDate(payload.date) ? payload.date : this.referenceDate;
       const batch: PriceEntry[] = [];
       for (const [ccy, quote] of Object.entries(payload.rates ?? {})) {
         if (typeof quote === 'number' && quote > 0) {
@@ -308,7 +297,7 @@ export class TePricesView extends LitElement {
     ];
 
     const sortedPrices = [...this.ledgerState.prices].sort((a, b) =>
-      b.date !== a.date ? b.date.localeCompare(a.date) : a.fromId.localeCompare(b.fromId)
+      b.date !== a.date ? b.date.localeCompare(a.date) : a.fromId.localeCompare(b.fromId),
     );
 
     return html`
@@ -365,47 +354,48 @@ export class TePricesView extends LitElement {
           </div>
         </div>
 
-        ${this.statusMsg
-          ? html`<div
-              role="status"
-              class="te-badge ${this.statusTone === 'warn'
-                ? 'te-badge-warn'
-                : 'te-badge-ok'}"
-              style="align-self:start;padding:4px 10px"
-            >
-              ${this.statusMsg}
-            </div>`
-          : nothing}
-
-        ${this.csvPanelOpen
-          ? html`
-              <section class="card" style="padding:12px 14px">
-                <p style="margin:0 0 8px;font-size:12px;color:var(--_te-text-muted)">
-                  Paste CSV rows formatted as <code>YYYY-MM-DD,SYMBOL,PRICE[,CURRENCY]</code>:
-                </p>
-                <textarea
-                  class="te-input"
-                  rows="4"
-                  aria-label="CSV price rows"
-                  style="width:100%;font-family:monospace"
-                  placeholder="2026-04-15,VTI,286.25,USD"
-                  .value=${this.csvText}
-                  @input=${(e: Event) => {
-                    this.csvText = (e.currentTarget as HTMLTextAreaElement).value;
-                  }}
-                ></textarea>
-                <div style="margin-top:8px;display:flex;gap:8px">
-                  <button
-                    type="button"
-                    class="te-btn te-btn-primary te-btn-sm"
-                    @click=${() => this.handleImportCsv()}
-                  >
-                    Import Rows
-                  </button>
-                </div>
-              </section>
-            `
-          : nothing}
+        ${
+          this.statusMsg
+            ? html`<div
+                role="status"
+                class="te-badge ${this.statusTone === 'warn' ? 'te-badge-warn' : 'te-badge-ok'}"
+                style="align-self:start;padding:4px 10px"
+              >
+                ${this.statusMsg}
+              </div>`
+            : nothing
+        }
+        ${
+          this.csvPanelOpen
+            ? html`
+                <section class="card" style="padding:12px 14px">
+                  <p style="margin:0 0 8px;font-size:12px;color:var(--_te-text-muted)">
+                    Paste CSV rows formatted as <code>YYYY-MM-DD,SYMBOL,PRICE[,CURRENCY]</code>:
+                  </p>
+                  <textarea
+                    class="te-input"
+                    rows="4"
+                    aria-label="CSV price rows"
+                    style="width:100%;font-family:monospace"
+                    placeholder="2026-04-15,VTI,286.25,USD"
+                    .value=${this.csvText}
+                    @input=${(e: Event) => {
+                      this.csvText = (e.currentTarget as HTMLTextAreaElement).value;
+                    }}
+                  ></textarea>
+                  <div style="margin-top:8px;display:flex;gap:8px">
+                    <button
+                      type="button"
+                      class="te-btn te-btn-primary te-btn-sm"
+                      @click=${() => this.handleImportCsv()}
+                    >
+                      Import Rows
+                    </button>
+                  </div>
+                </section>
+              `
+            : nothing
+        }
 
         <section class="card">
           <form class="form-bar" @submit=${(e: Event) => this.handleAddPrice(e)}>
@@ -423,7 +413,7 @@ export class TePricesView extends LitElement {
                   (c) =>
                     html`<option value=${c.id} ?selected=${c.id === this.fromId}>
                       ${c.label}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -441,7 +431,7 @@ export class TePricesView extends LitElement {
                   (c) =>
                     html`<option value=${c.id} ?selected=${c.id === this.toId}>
                       ${c.id} — ${c.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -472,11 +462,7 @@ export class TePricesView extends LitElement {
               />
             </label>
 
-            <button
-              type="submit"
-              class="te-btn te-btn-primary"
-              data-testid="price-save-btn"
-            >
+            <button type="submit" class="te-btn te-btn-primary" data-testid="price-save-btn">
               + Save Rate
             </button>
           </form>

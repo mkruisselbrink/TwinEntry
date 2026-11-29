@@ -11,10 +11,7 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 
 @customElement('te-institution-dialog')
@@ -148,9 +145,7 @@ export class TeInstitutionDialog extends LitElement {
     return html`
       <te-modal
         .open=${this.open}
-        .modalTitle=${existing
-          ? `Edit Institution — ${existing.name}`
-          : 'New Institution'}
+        .modalTitle=${existing ? `Edit Institution — ${existing.name}` : 'New Institution'}
         maxWidth="560px"
         dialogTestId="institution-modal"
         @close-modal=${() => this.closeModal()}
@@ -255,53 +250,47 @@ export class TeInstitutionDialog extends LitElement {
             </label>
           </div>
 
-          ${this.formError
-            ? html`<div class="error-msg" role="alert">${this.formError}</div>`
-            : nothing}
+          ${
+            this.formError
+              ? html`<div class="error-msg" role="alert">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <div class="footer-group">
-              ${existing
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn te-btn-danger"
-                      @click=${() => {
-                        const instId = existing.id;
-                        const instName = existing.name;
-                        requestActionConfirmation(this, {
-                          title: 'Delete Institution',
-                          message: `Delete institution "${instName}"? Linked accounts will remain intact.`,
-                          confirmLabel: 'Delete Institution',
-                          onConfirm: () => {
-                            const delOut = emitLedgerCommand(this, {
-                              type: 'delete-institution',
-                              institutionId: instId,
-                            });
-                            if (delOut.ok) this.closeModal();
-                          },
-                        });
-                      }}
-                    >
-                      Delete Institution
-                    </button>
-                  `
-                : nothing}
+              ${
+                existing
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger"
+                        @click=${() => {
+                          const instId = existing.id;
+                          const instName = existing.name;
+                          requestActionConfirmation(this, {
+                            title: 'Delete Institution',
+                            message: `Delete institution "${instName}"? Linked accounts will remain intact.`,
+                            confirmLabel: 'Delete Institution',
+                            onConfirm: () => {
+                              const delOut = emitLedgerCommand(this, {
+                                type: 'delete-institution',
+                                institutionId: instId,
+                              });
+                              if (delOut.ok) this.closeModal();
+                            },
+                          });
+                        }}
+                      >
+                        Delete Institution
+                      </button>
+                    `
+                  : nothing
+              }
             </div>
 
             <div class="footer-group">
-              <button
-                type="button"
-                class="te-btn"
-                @click=${() => this.closeModal()}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                class="te-btn te-btn-primary"
-                data-testid="inst-modal-save-btn"
-              >
+              <button type="button" class="te-btn" @click=${() => this.closeModal()}>Cancel</button>
+              <button type="submit" class="te-btn te-btn-primary" data-testid="inst-modal-save-btn">
                 ${existing ? 'Save Changes' : 'Create Institution'}
               </button>
             </div>

@@ -15,7 +15,8 @@ export interface IdbRequestLike<T = unknown> {
 }
 
 export interface IdbOpenRequestLike extends IdbRequestLike<IdbDatabaseLike> {
-  onupgradeneeded: ((event: { readonly oldVersion: number; readonly newVersion: number | null }) => void) | null;
+  onupgradeneeded:
+    ((event: { readonly oldVersion: number; readonly newVersion: number | null }) => void) | null;
   onblocked: (() => void) | null;
 }
 
@@ -42,7 +43,7 @@ export interface IdbDatabaseLike {
   transaction(
     storeName: string,
     mode: 'readonly' | 'readwrite',
-    options?: { readonly durability?: 'default' | 'strict' | 'relaxed' }
+    options?: { readonly durability?: 'default' | 'strict' | 'relaxed' },
   ): IdbTransactionLike;
   close(): void;
   onclose: (() => void) | null;
@@ -130,11 +131,7 @@ export interface IdbRepositoryConfig {
   readonly keyPath?: string;
   readonly fallbackMode?: 'memory' | 'error';
   readonly indexedDbFactory?: IdbFactoryLike | null;
-  readonly migrate?: (
-    db: IdbDatabaseLike,
-    oldVersion: number,
-    newVersion: number | null
-  ) => void;
+  readonly migrate?: (db: IdbDatabaseLike, oldVersion: number, newVersion: number | null) => void;
   readonly onBlocked?: () => void;
   readonly onError?: (error: StoragePersistenceError) => void;
 }
@@ -154,7 +151,7 @@ export class IdbRepository implements SnapshotRepository {
   private readonly migrate?: (
     db: IdbDatabaseLike,
     oldVersion: number,
-    newVersion: number | null
+    newVersion: number | null,
   ) => void;
   private readonly onBlocked?: () => void;
   private readonly onError?: (error: StoragePersistenceError) => void;
@@ -205,9 +202,7 @@ export class IdbRepository implements SnapshotRepository {
       this.resolvedDb = null;
       this.cachedFactoryRef = undefined;
       if (this.fallbackMode === 'error') {
-        return Promise.reject(
-          this.reportError(`IndexedDB is unavailable for "${this.dbName}".`)
-        );
+        return Promise.reject(this.reportError(`IndexedDB is unavailable for "${this.dbName}".`));
       }
       this.usingMemoryFallback = true;
       return Promise.resolve(null);
@@ -238,7 +233,7 @@ export class IdbRepository implements SnapshotRepository {
             this.resolvedDb = null;
           }
           const err = this.reportError(
-            `Database "${this.dbName}" upgrade is blocked by another open tab.`
+            `Database "${this.dbName}" upgrade is blocked by another open tab.`,
           );
           if (this.fallbackMode === 'error') {
             reject(err);
@@ -271,10 +266,7 @@ export class IdbRepository implements SnapshotRepository {
             this.cachedDbPromise = null;
             this.resolvedDb = null;
           }
-          const err = this.reportError(
-            `Failed to open IndexedDB "${this.dbName}".`,
-            req.error
-          );
+          const err = this.reportError(`Failed to open IndexedDB "${this.dbName}".`, req.error);
           if (this.fallbackMode === 'error') {
             reject(err);
           } else {
@@ -283,10 +275,7 @@ export class IdbRepository implements SnapshotRepository {
           }
         };
       } catch (err) {
-        const wrapped = this.reportError(
-          `Failed to open IndexedDB "${this.dbName}".`,
-          err
-        );
+        const wrapped = this.reportError(`Failed to open IndexedDB "${this.dbName}".`, err);
         if (this.fallbackMode === 'error') {
           reject(wrapped);
         } else {
@@ -319,14 +308,13 @@ export class IdbRepository implements SnapshotRepository {
   private awaitWriteTransaction(tx: IdbTransactionLike, actionLabel: string): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
-      tx.onerror = () =>
-        reject(this.reportError(`IndexedDB ${actionLabel} failed.`, tx.error));
+      tx.onerror = () => reject(this.reportError(`IndexedDB ${actionLabel} failed.`, tx.error));
       tx.onabort = () =>
         reject(
           this.reportError(
             `IndexedDB ${actionLabel} transaction aborted.`,
-            tx.error ?? new Error('Transaction aborted')
-          )
+            tx.error ?? new Error('Transaction aborted'),
+          ),
         );
     });
   }
@@ -345,10 +333,7 @@ export class IdbRepository implements SnapshotRepository {
         reject(this.reportError(`IndexedDB get("${storeName}", "${id}") failed.`, req.error));
       tx.onabort = () =>
         reject(
-          this.reportError(
-            `IndexedDB get("${storeName}", "${id}") transaction aborted.`,
-            tx.error
-          )
+          this.reportError(`IndexedDB get("${storeName}", "${id}") transaction aborted.`, tx.error),
         );
     });
   }
@@ -394,9 +379,7 @@ export class IdbRepository implements SnapshotRepository {
       req.onerror = () =>
         reject(this.reportError(`IndexedDB getAll("${storeName}") failed.`, req.error));
       tx.onabort = () =>
-        reject(
-          this.reportError(`IndexedDB getAll("${storeName}") transaction aborted.`, tx.error)
-        );
+        reject(this.reportError(`IndexedDB getAll("${storeName}") transaction aborted.`, tx.error));
     });
   }
 

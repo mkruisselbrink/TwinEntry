@@ -12,11 +12,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 export type CatalogGroupId =
-  | 'income-expense'
-  | 'net-worth'
-  | 'transactions'
-  | 'budgets'
-  | 'investments';
+  'income-expense' | 'net-worth' | 'transactions' | 'budgets' | 'investments';
 
 interface BuiltinReportItem {
   readonly id: ReportKind;
@@ -287,9 +283,7 @@ export class TeReportsCatalog extends LitElement {
           title=${rep.comment || rep.name}
           @click=${() => this.emit('select-saved-report', { report: rep })}
         >
-          <span class="cat-item-label">
-            ${rep.favorite ? '★ ' : ''}${rep.name}
-          </span>
+          <span class="cat-item-label"> ${rep.favorite ? '★ ' : ''}${rep.name} </span>
           <span class="cat-saved-pill">Saved</span>
         </button>
         <button
@@ -313,7 +307,7 @@ export class TeReportsCatalog extends LitElement {
           !q ||
           r.name.toLowerCase().includes(q) ||
           (r.comment ?? '').toLowerCase().includes(q) ||
-          (r.group ?? '').toLowerCase().includes(q)
+          (r.group ?? '').toLowerCase().includes(q),
       )
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -327,7 +321,11 @@ export class TeReportsCatalog extends LitElement {
     }
 
     return html`
-      <aside aria-label="Reports catalog" data-testid="reports-catalog" style="display:flex;flex-direction:column;height:100%">
+      <aside
+        aria-label="Reports catalog"
+        data-testid="reports-catalog"
+        style="display:flex;flex-direction:column;height:100%"
+      >
         <div class="catalog-head">
           <input
             type="search"
@@ -345,18 +343,18 @@ export class TeReportsCatalog extends LitElement {
           <div data-testid="catalog-group-favorites">
             <div class="cat-group-title">★ Favorites</div>
             <div class="cat-list">
-              ${favorites.length === 0
-                ? html`<div class="cat-empty">Star a report to pin it here.</div>`
-                : favorites.map((rep) => this.renderSavedItem(rep, 'fav-report'))}
+              ${
+                favorites.length === 0
+                  ? html`<div class="cat-empty">Star a report to pin it here.</div>`
+                  : favorites.map((rep) => this.renderSavedItem(rep, 'fav-report'))
+              }
             </div>
           </div>
 
           ${CATALOG_GROUPS.map((grp) => {
             const visibleBuiltins = grp.items.filter(
               (item) =>
-                !q ||
-                item.label.toLowerCase().includes(q) ||
-                grp.title.toLowerCase().includes(q)
+                !q || item.label.toLowerCase().includes(q) || grp.title.toLowerCase().includes(q),
             );
             const groupSaved = savedByGroup.get(grp.id) ?? [];
             if (visibleBuiltins.length === 0 && groupSaved.length === 0) return nothing;
@@ -368,16 +366,17 @@ export class TeReportsCatalog extends LitElement {
                     (item) => html`
                       <button
                         type="button"
-                        class="cat-item ${!this.activeSavedReportId &&
-                        this.activeReportKind === item.id
-                          ? 'active'
-                          : ''}"
+                        class="cat-item ${
+                          !this.activeSavedReportId && this.activeReportKind === item.id
+                            ? 'active'
+                            : ''
+                        }"
                         data-testid="report-tab-${item.id}"
                         @click=${() => this.emit('select-builtin-report', { kind: item.id })}
                       >
                         <span class="cat-item-label">${item.label}</span>
                       </button>
-                    `
+                    `,
                   )}
                   ${groupSaved.map((rep) => this.renderSavedItem(rep, 'saved-report'))}
                 </div>

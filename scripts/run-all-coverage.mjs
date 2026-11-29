@@ -205,16 +205,14 @@ function main() {
 
   const unitSummary = groupSummaryByWorkspace(resolve(UNIT_DIR, 'coverage-summary.json'));
   const e2eSummary = groupSummaryByWorkspace(resolve(E2E_DIR, 'coverage-summary.json'));
-  const combinedSummary = groupSummaryByWorkspace(
-    resolve(COMBINED_DIR, 'coverage-summary.json')
-  );
+  const combinedSummary = groupSummaryByWorkspace(resolve(COMBINED_DIR, 'coverage-summary.json'));
 
   const workspaces = Array.from(
     new Set([
       ...unitSummary.groups.keys(),
       ...e2eSummary.groups.keys(),
       ...combinedSummary.groups.keys(),
-    ])
+    ]),
   ).sort();
 
   writeOverviewHtml(workspaces, unitSummary, e2eSummary, combinedSummary);
@@ -224,7 +222,7 @@ function main() {
     'Workspace'.padEnd(20),
     'Unit'.padStart(8),
     'E2E'.padStart(8),
-    'Combined'.padStart(10)
+    'Combined'.padStart(10),
   );
   console.log('-'.repeat(50));
   for (const ws of workspaces) {
@@ -232,7 +230,7 @@ function main() {
       ws.padEnd(20),
       fmtPct(unitSummary.groups.get(ws)).padStart(8),
       fmtPct(e2eSummary.groups.get(ws)).padStart(8),
-      fmtPct(combinedSummary.groups.get(ws)).padStart(10)
+      fmtPct(combinedSummary.groups.get(ws)).padStart(10),
     );
   }
   console.log('-'.repeat(50));
@@ -240,7 +238,7 @@ function main() {
     'TOTAL'.padEnd(20),
     `${unitSummary.total.pct.toFixed(1)}%`.padStart(8),
     `${e2eSummary.total.pct.toFixed(1)}%`.padStart(8),
-    `${combinedSummary.total.pct.toFixed(1)}%`.padStart(10)
+    `${combinedSummary.total.pct.toFixed(1)}%`.padStart(10),
   );
 }
 

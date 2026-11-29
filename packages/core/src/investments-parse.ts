@@ -14,12 +14,7 @@ import {
   type Transaction,
 } from './entities.js';
 import type { InvestmentTradeAction } from './investments.js';
-import {
-  absRational,
-  divRational,
-  isNegativeRational,
-  type Rational,
-} from './rational.js';
+import { absRational, divRational, isNegativeRational, type Rational } from './rational.js';
 
 const INVESTMENT_SPLIT_ACTIONS = new Set<string>([
   'buy-shares',
@@ -42,18 +37,14 @@ export function isInvestmentSplitAction(action: string | undefined): boolean {
  */
 export function isInvestmentTransaction(state: LedgerState, tx: Transaction): boolean {
   return tx.splits.some(
-    (sp) =>
-      state.accounts[sp.accountId]?.type === 'stock' || isInvestmentSplitAction(sp.action)
+    (sp) => state.accounts[sp.accountId]?.type === 'stock' || isInvestmentSplitAction(sp.action),
   );
 }
 
 /**
  * Human-readable badge label for a KMyMoney investment split action and signed share count.
  */
-export function formatInvestmentActionLabel(
-  action: string | undefined,
-  shares?: Rational
-): string {
+export function formatInvestmentActionLabel(action: string | undefined, shares?: Rational): string {
   switch (action) {
     case 'buy-shares':
       return shares && isNegativeRational(shares) ? 'Sell' : 'Buy';
@@ -104,7 +95,7 @@ export interface ExistingInvestmentSplitRoles {
 
 export function classifyExistingInvestmentSplits(
   state: LedgerState,
-  tx: Transaction
+  tx: Transaction,
 ): ExistingInvestmentSplitRoles {
   const stockSplit = tx.splits.find((s) => state.accounts[s.accountId]?.type === 'stock');
   const otherSplits = tx.splits.filter((s) => s.id !== stockSplit?.id);
@@ -123,13 +114,13 @@ export function classifyExistingInvestmentSplits(
 
   const incomeSplit =
     otherSplits.find(
-      (s) => s.id !== brokerageSplit?.id && state.accounts[s.accountId]?.type === 'income'
+      (s) => s.id !== brokerageSplit?.id && state.accounts[s.accountId]?.type === 'income',
     ) ??
     (isDivLike
       ? otherSplits.find(
           (s) =>
             s.id !== brokerageSplit?.id &&
-            isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset')
+            isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset'),
         )
       : undefined);
 
@@ -137,7 +128,7 @@ export function classifyExistingInvestmentSplits(
     (s) =>
       s.id !== brokerageSplit?.id &&
       s.id !== incomeSplit?.id &&
-      isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset')
+      isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset'),
   );
 
   return { stockSplit, brokerageSplit, incomeSplit, feeSplit };
@@ -149,7 +140,7 @@ export function classifyExistingInvestmentSplits(
  */
 export function parseInvestmentTransaction(
   state: LedgerState,
-  tx: Transaction
+  tx: Transaction,
 ): ParsedInvestmentTransaction | null {
   const roles = classifyExistingInvestmentSplits(state, tx);
   const { stockSplit, brokerageSplit, incomeSplit, feeSplit } = roles;
@@ -162,8 +153,7 @@ export function parseInvestmentTransaction(
   const investmentAccountId =
     parentId && state.accounts[parentId]?.type === 'investment'
       ? parentId
-      : (Object.values(state.accounts).find((a) => a.type === 'investment' && !a.closed)
-          ?.id ?? '');
+      : (Object.values(state.accounts).find((a) => a.type === 'investment' && !a.closed)?.id ?? '');
 
   let action: InvestmentTradeAction;
   switch (stockSplit.action) {
@@ -205,15 +195,11 @@ export function parseInvestmentTransaction(
     if (stockSplit.price && stockSplit.price.num > 0n) {
       pricePerShare = absRational(stockSplit.price);
     } else if (stockSplit.shares.num !== 0n && stockSplit.value.num !== 0n) {
-      pricePerShare = divRational(
-        absRational(stockSplit.value),
-        absRational(stockSplit.shares)
-      );
+      pricePerShare = divRational(absRational(stockSplit.value), absRational(stockSplit.shares));
     }
   }
 
-  const feeAmount =
-    feeSplit && feeSplit.value.num !== 0n ? absRational(feeSplit.value) : undefined;
+  const feeAmount = feeSplit && feeSplit.value.num !== 0n ? absRational(feeSplit.value) : undefined;
 
   const dividendCashAmount = isCashDistribution
     ? brokerageSplit

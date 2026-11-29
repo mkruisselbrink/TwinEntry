@@ -104,7 +104,7 @@ export function parseReportKind(
   rowTypeAttr: string,
   chartTypeAttr: string,
   columnTypeAttr: string,
-  investmentsOnly: boolean
+  investmentsOnly: boolean,
 ): ReportKind {
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
@@ -145,7 +145,7 @@ export function formatReportInterval(interval: ReportInterval): string {
 export function defaultXmlIdentityForReportKind(
   kind: ReportKind,
   groupBy: TransactionReportGroupBy | undefined,
-  interval: ReportInterval
+  interval: ReportInterval,
 ): {
   readonly type: string;
   readonly rowtype: string;
@@ -226,7 +226,7 @@ export function defaultGroupForReportKind(kind: ReportKind): string {
 }
 
 export function parseReportGroupBy(
-  rowType: string | undefined
+  rowType: string | undefined,
 ): TransactionReportGroupBy | undefined {
   switch ((rowType ?? '').toLowerCase()) {
     case 'account':

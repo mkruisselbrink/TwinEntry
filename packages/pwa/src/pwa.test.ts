@@ -3,11 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { registerOfflineServiceWorker } from './register-sw.js';
-import {
-  buildCacheName,
-  selectObsoleteCaches,
-  shouldInterceptSameOriginGet,
-} from './sw-core.js';
+import { buildCacheName, selectObsoleteCaches, shouldInterceptSameOriginGet } from './sw-core.js';
 import {
   buildServiceWorkerScript,
   computeAssetDigest,
@@ -78,18 +74,26 @@ describe('@twinentry/pwa Service Worker runtime, content digest & update lifecyc
     const obsolete = selectObsoleteCaches(
       ['te-precache-v1-old123', active, 'unrelated-cache'],
       active,
-      'te-precache-'
+      'te-precache-',
     );
     expect(obsolete).toEqual(['te-precache-v1-old123']);
 
     expect(
-      shouldInterceptSameOriginGet('GET', 'https://app.example/assets/main.js', 'https://app.example')
+      shouldInterceptSameOriginGet(
+        'GET',
+        'https://app.example/assets/main.js',
+        'https://app.example',
+      ),
     ).toBe(true);
     expect(
-      shouldInterceptSameOriginGet('GET', 'https://app.example/@vite/client', 'https://app.example')
+      shouldInterceptSameOriginGet(
+        'GET',
+        'https://app.example/@vite/client',
+        'https://app.example',
+      ),
     ).toBe(false);
     expect(
-      shouldInterceptSameOriginGet('GET', 'https://api.ecb.europa.eu/rates', 'https://app.example')
+      shouldInterceptSameOriginGet('GET', 'https://api.ecb.europa.eu/rates', 'https://app.example'),
     ).toBe(false);
   });
 
@@ -203,7 +207,7 @@ describe('@twinentry/pwa Service Worker runtime, content digest & update lifecyc
       },
       {
         onUpdateWaiting: (sw) => waitingWorkers.push(sw),
-      }
+      },
     );
 
     expect(ok).toBe(true);

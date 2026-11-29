@@ -100,8 +100,8 @@ export class TeWelcomeScreen extends LitElement {
           <h1 id="welcome-title" class="brand">Welcome to TwinEntry</h1>
         </div>
         <p class="lead">
-          Open an existing KMyMoney (<code>.kmy</code> / <code>.xml</code>) file, start a
-          blank double-entry ledger, or explore the sample household book.
+          Open an existing KMyMoney (<code>.kmy</code> / <code>.xml</code>) file, start a blank
+          double-entry ledger, or explore the sample household book.
         </p>
 
         <div class="actions">
@@ -135,8 +135,8 @@ export class TeWelcomeScreen extends LitElement {
         </div>
 
         <p class="privacy-note">
-          100% local-first &amp; offline-capable: your financial files stay on your device
-          and are never uploaded to a server.
+          100% local-first &amp; offline-capable: your financial files stay on your device and are
+          never uploaded to a server.
         </p>
       </section>
     `;

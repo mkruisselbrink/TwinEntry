@@ -53,7 +53,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
           favorite: false,
         },
       },
-      { uuidGenerator: nextUuid, commandId: 'cmd-1' }
+      { uuidGenerator: nextUuid, commandId: 'cmd-1' },
     );
     expect(step1.createdIds.accountId).toBe('A000001');
     deepFreeze(step1.state);
@@ -75,12 +75,12 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
           favorite: false,
         },
       },
-      { uuidGenerator: nextUuid, commandId: 'cmd-2' }
+      { uuidGenerator: nextUuid, commandId: 'cmd-2' },
     );
 
     const directState = applyResolvedLedgerCommand(step1.state, clearDescCmd);
     const deserializedCmd = deserializeWithRationals<ResolvedLedgerCommand>(
-      serializeWithRationals(clearDescCmd)
+      serializeWithRationals(clearDescCmd),
     );
     const replayState = applyResolvedLedgerCommand(step1.state, deserializedCmd);
 
@@ -156,7 +156,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
           ...state.accounts['A000001'],
           parentId: 'A000001',
         },
-      })
+      }),
     ).toThrow(/cycle/i);
 
     expect(() =>
@@ -166,7 +166,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
           ...state.accounts['A000001'],
           parentId: 'A000002',
         },
-      })
+      }),
     ).toThrow(/cycle/i);
 
     // toggle-account-favorite flips boolean without polluting kmyMeta.kvp
@@ -184,7 +184,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
         accountId: 'A000002',
         statementDate: '2026-04-01',
         endingBalance: rational(500, 1),
-      })
+      }),
     ).toThrow(/differs from statement ending balance/i);
 
     // Cascade delete-payee & delete-tag across schedule templates, and block delete-account referenced by schedule
@@ -241,7 +241,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
     });
 
     expect(() =>
-      applyLedgerCommand(state, { type: 'delete-account', accountId: 'A000002' })
+      applyLedgerCommand(state, { type: 'delete-account', accountId: 'A000002' }),
     ).toThrow(/scheduled transactions reference it/i);
 
     state = applyLedgerCommand(state, { type: 'delete-payee', payeeId: 'P000001' });
@@ -416,7 +416,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
         transactionId: 'T000000000000000002',
         splitId: 'S0001',
         reconcileState: 'reconciled',
-      })
+      }),
     ).toThrow(/statement reconciliation/i);
     expect(() =>
       applyLedgerCommand(state, {
@@ -424,7 +424,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
         transactionId: 'T000000000000000001',
         splitId: 'S0001',
         reconcileState: 'cleared',
-      })
+      }),
     ).toThrow(/delete the reconciliation/i);
 
     // Clear T2 and reconcile statement 2026-02-28 ($1,500)
@@ -449,16 +449,12 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
         accountId: 'A000001',
         statementDate: '2026-02-28',
         endingBalance: rational(1500, 1),
-      })
+      }),
     ).toThrow(/must be after the last reconciled date/i);
 
     // Interleaved register contains the 2026-02-28 divider row
     const rows = computeAccountRegisterRows(state, 'A000001');
-    const items = interleaveReconciliationDividers(
-      state,
-      state.accounts['A000001'],
-      rows
-    );
+    const items = interleaveReconciliationDividers(state, state.accounts['A000001'], rows);
     expect(items.some((i) => isRegisterReconciliationDivider(i))).toBe(true);
 
     // Reconciled-split impact check allows memo edits (null) but warns on amount/date/delete
@@ -467,17 +463,15 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
       detectReconciledSplitImpact(state, t2.id, {
         postDate: t2.postDate,
         splits: t2.splits,
-      })
+      }),
     ).toBeNull();
     expect(
       detectReconciledSplitImpact(state, t2.id, {
         postDate: '2026-02-12',
         splits: t2.splits,
-      })
+      }),
     ).toMatch(/Reconciled \(R\) split/);
-    expect(detectReconciledSplitImpact(state, t2.id, null)).toMatch(
-      /Deleting it will change/
-    );
+    expect(detectReconciledSplitImpact(state, t2.id, null)).toMatch(/Deleting it will change/);
 
     // Both T2 (dated 2026-02-28) and T1 (undated <= 2026-02-28) are attributed to 2026-02-28
     const entries = computeAccountReconciliationEntries(state, 'A000001');
@@ -491,11 +485,7 @@ describe('ResolvedLedgerCommand determinism, purity & accounting invariants', ()
     });
     expect(state.accounts['A000001'].lastReconciledDate).toBeUndefined();
     expect(state.accounts['A000001'].reconciliationHistory).toBeUndefined();
-    expect(state.transactions['T000000000000000001'].splits[0].reconcileState).toBe(
-      'cleared'
-    );
-    expect(state.transactions['T000000000000000002'].splits[0].reconcileState).toBe(
-      'cleared'
-    );
+    expect(state.transactions['T000000000000000001'].splits[0].reconcileState).toBe('cleared');
+    expect(state.transactions['T000000000000000002'].splits[0].reconcileState).toBe('cleared');
   });
 });

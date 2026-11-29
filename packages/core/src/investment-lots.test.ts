@@ -223,7 +223,7 @@ describe('computeInvestmentLots (FIFO & Average Cost)', () => {
 
     // Verify 2-split ROC model: no income category split was credited
     const rocTx = Object.values(state.transactions).find((t) =>
-      t.splits.some((s) => s.action === 'return-of-capital')
+      t.splits.some((s) => s.action === 'return-of-capital'),
     )!;
     expect(rocTx.splits).toHaveLength(2);
     expect(rocTx.splits.some((s) => s.accountId === 'A000004')).toBe(false);

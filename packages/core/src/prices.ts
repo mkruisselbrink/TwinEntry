@@ -26,7 +26,7 @@ import {
 
 function binarySearchLatestPriceOnOrBefore(
   sortedPrices: readonly PriceEntry[],
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): PriceEntry | null {
   if (sortedPrices.length === 0) return null;
   if (!asOfDate) {
@@ -52,22 +52,20 @@ function findDirectOrInverseRate(
   state: LedgerState,
   fromId: string,
   toId: string,
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): Rational | null {
   const { pricesByPair } = getLedgerIndex(state);
   const direct = binarySearchLatestPriceOnOrBefore(
     pricesByPair.get(pricePairKey(fromId, toId)) ?? [],
-    asOfDate
+    asOfDate,
   );
   const inverse = binarySearchLatestPriceOnOrBefore(
     pricesByPair.get(pricePairKey(toId, fromId)) ?? [],
-    asOfDate
+    asOfDate,
   );
 
   if (direct && inverse) {
-    return direct.date >= inverse.date
-      ? direct.rate
-      : divRational(ONE_RATIONAL, inverse.rate);
+    return direct.date >= inverse.date ? direct.rate : divRational(ONE_RATIONAL, inverse.rate);
   }
   if (direct) return direct.rate;
   if (inverse) return divRational(ONE_RATIONAL, inverse.rate);
@@ -79,7 +77,7 @@ function findRateRecursive(
   fromId: string,
   toId: string,
   asOfDate: IsoDate | undefined,
-  visited: Set<string>
+  visited: Set<string>,
 ): Rational | null {
   if (fromId === toId) return ONE_RATIONAL;
 
@@ -115,7 +113,7 @@ export function findExchangeRate(
   state: LedgerState,
   fromId: string,
   toId: string,
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): Rational | null {
   if (!fromId || !toId) return null;
   if (fromId === toId) return ONE_RATIONAL;
@@ -134,7 +132,7 @@ export function convertCommodityAmountWithStatus(
   amount: Rational,
   fromId: string,
   toId: string,
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): ConvertedCommodityAmount {
   if (amount.num === 0n || fromId === toId) {
     return { value: amount, unpriced: false };
@@ -155,7 +153,7 @@ export function convertCommodityAmount(
   amount: Rational,
   fromId: string,
   toId: string,
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): Rational {
   return convertCommodityAmountWithStatus(state, amount, fromId, toId, asOfDate).value;
 }
@@ -166,7 +164,7 @@ export function convertCommodityAmount(
 export function parsePriceCsv(
   state: LedgerState,
   csvText: string,
-  source: string = 'CSV Import'
+  source: string = 'CSV Import',
 ): PriceEntry[] {
   const lines = csvText
     .split(/\r?\n/)
@@ -201,7 +199,7 @@ export function parsePriceCsv(
  */
 export function extractImpliedLedgerPrices(
   state: LedgerState,
-  source: string = 'Implied Ledger'
+  source: string = 'Implied Ledger',
 ): PriceEntry[] {
   const { sortedTransactions } = getLedgerIndex(state);
   const extracted: PriceEntry[] = [];

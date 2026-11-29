@@ -94,8 +94,7 @@ export function twinEntryPwaPlugin(options) {
         if (fileName.endsWith('.map')) continue;
         urls.add(`./${fileName}`);
         const item = bundle[fileName];
-        const content =
-          item.type === 'chunk' ? item.code : item.source ?? fileName;
+        const content = item.type === 'chunk' ? item.code : (item.source ?? fileName);
         if (!seenNames.has(fileName)) {
           digestEntries.push({ name: fileName, content });
           seenNames.add(fileName);

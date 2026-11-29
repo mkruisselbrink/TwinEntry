@@ -18,9 +18,10 @@ import { findRawAttrValue, mergeRawAttrs, tTag } from './../attrs.js';
 import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from './../kvp.js';
 import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
 
-export function parseInstitutionsSection(
-  institutionsEl: RawXmlElement | undefined
-): { readonly institutions: Record<string, Institution>; readonly maxInstitution: number } {
+export function parseInstitutionsSection(institutionsEl: RawXmlElement | undefined): {
+  readonly institutions: Record<string, Institution>;
+  readonly maxInstitution: number;
+} {
   const institutions: Record<string, Institution> = {};
   let maxInstitution = 0;
   if (!institutionsEl) return { institutions, maxInstitution };
@@ -35,7 +36,7 @@ export function parseInstitutionsSection(
       (c) =>
         c.tag.toUpperCase() !== 'ADDRESS' &&
         c.tag.toUpperCase() !== 'ACCOUNTIDS' &&
-        c.tag.toUpperCase() !== 'KEYVALUEPAIRS'
+        c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
     );
     institutions[id] = {
       id,
@@ -60,7 +61,7 @@ export function parseInstitutionsSection(
 export function serializeInstitutionsSection(
   institutions: Readonly<Record<string, Institution>>,
   instAccountsMap: ReadonlyMap<string, readonly string[]>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const instIds = Object.keys(institutions);
   return {
@@ -69,13 +70,9 @@ export function serializeInstitutionsSection(
     attrs: [['count', String(instIds.length)]],
     children: instIds.map((id) => {
       const inst = institutions[id];
-      const origAddr = inst.kmyMeta?.extraChildren?.find(
-        (c) => c.tag.toUpperCase() === 'ADDRESS'
-      );
+      const origAddr = inst.kmyMeta?.extraChildren?.find((c) => c.tag.toUpperCase() === 'ADDRESS');
       const postcodeKey =
-        origAddr && findRawAttrValue(origAddr.attrs, 'postcode') !== undefined
-          ? 'postcode'
-          : 'zip';
+        origAddr && findRawAttrValue(origAddr.attrs, 'postcode') !== undefined ? 'postcode' : 'zip';
       const addrNode: RawXmlElement = origAddr
         ? {
             ...origAddr,
@@ -138,9 +135,10 @@ export function serializeInstitutionsSection(
   };
 }
 
-export function parsePayeesSection(
-  payeesEl: RawXmlElement | undefined
-): { readonly payees: Record<string, Payee>; readonly maxPayee: number } {
+export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
+  readonly payees: Record<string, Payee>;
+  readonly maxPayee: number;
+} {
   const payees: Record<string, Payee> = {};
   let maxPayee = 0;
   if (!payeesEl) return { payees, maxPayee };
@@ -150,9 +148,7 @@ export function parsePayeesSection(
     if (!id) continue;
     maxPayee = Math.max(maxPayee, parseNumericIdSuffix(id));
     const pKvp = parseKvpElement(firstChildElement(pEl, 'KEYVALUEPAIRS'));
-    const extraChildren = childElements(pEl).filter(
-      (c) => c.tag.toUpperCase() !== 'KEYVALUEPAIRS'
-    );
+    const extraChildren = childElements(pEl).filter((c) => c.tag.toUpperCase() !== 'KEYVALUEPAIRS');
     const matchKeyAttr = getAttr(pEl, 'matchkey');
     payees[id] = {
       id,
@@ -181,7 +177,7 @@ export function parsePayeesSection(
 
 export function serializePayeesSection(
   payees: Readonly<Record<string, Payee>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const payeeIds = Object.keys(payees);
   return {
@@ -239,7 +235,7 @@ export function serializePayeesSection(
             ['matchkey', serializedMatchKey],
             ['notes', p.notes],
           ],
-          new Set(['defaultaccountid', 'matchkey', 'notes'])
+          new Set(['defaultaccountid', 'matchkey', 'notes']),
         ),
         children,
       };
@@ -247,9 +243,10 @@ export function serializePayeesSection(
   };
 }
 
-export function parseTagsSection(
-  tagsEl: RawXmlElement | undefined
-): { readonly tags: Record<string, Tag>; readonly maxTag: number } {
+export function parseTagsSection(tagsEl: RawXmlElement | undefined): {
+  readonly tags: Record<string, Tag>;
+  readonly maxTag: number;
+} {
   const tags: Record<string, Tag> = {};
   let maxTag = 0;
   if (!tagsEl) return { tags, maxTag };
@@ -277,7 +274,7 @@ export function parseTagsSection(
 
 export function serializeTagsSection(
   tags: Readonly<Record<string, Tag>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const tagIds = Object.keys(tags);
   return {
@@ -300,7 +297,7 @@ export function serializeTagsSection(
             ['tagcolor', g.color ?? '#000000'],
             ['notes', g.notes],
           ],
-          new Set(['notes'])
+          new Set(['notes']),
         ),
         children: kvpNode ? [kvpNode] : [],
         selfClosing: !kvpNode,

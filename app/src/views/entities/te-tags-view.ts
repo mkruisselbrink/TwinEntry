@@ -10,10 +10,7 @@ import { getLedgerIndex, type LedgerState } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-entity-transactions-table.js';
 
@@ -46,7 +43,7 @@ export class TeTagsView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const allTags = Object.values(this.ledgerState.tags).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name),
     );
     const filterNeedle = this.tagFilterQuery.trim().toLowerCase();
     const tags = filterNeedle
@@ -70,21 +67,23 @@ export class TeTagsView extends LitElement {
 
         <div class="split-master">
           <div class="card split-pane-card">
-            ${allTags.length > 6
-              ? html`<div class="form-bar" style="padding-bottom:8px">
-                  <input
-                    type="search"
-                    class="te-input"
-                    style="width:100%"
-                    aria-label="Filter tags"
-                    placeholder="Search tags…"
-                    .value=${this.tagFilterQuery}
-                    @input=${(e: Event) => {
-                      this.tagFilterQuery = (e.currentTarget as HTMLInputElement).value;
-                    }}
-                  />
-                </div>`
-              : nothing}
+            ${
+              allTags.length > 6
+                ? html`<div class="form-bar" style="padding-bottom:8px">
+                    <input
+                      type="search"
+                      class="te-input"
+                      style="width:100%"
+                      aria-label="Filter tags"
+                      placeholder="Search tags…"
+                      .value=${this.tagFilterQuery}
+                      @input=${(e: Event) => {
+                        this.tagFilterQuery = (e.currentTarget as HTMLInputElement).value;
+                      }}
+                    />
+                  </div>`
+                : nothing
+            }
 
             <form
               class="form-bar"
@@ -142,10 +141,7 @@ export class TeTagsView extends LitElement {
                         }}
                       >
                         <td>
-                          <span
-                            class="swatch"
-                            style="background:${t.color ?? '#64748b'}"
-                          ></span>
+                          <span class="swatch" style="background:${t.color ?? '#64748b'}"></span>
                           <strong>${t.name}</strong>
                         </td>
                         <td class="te-num">
@@ -171,7 +167,7 @@ export class TeTagsView extends LitElement {
                           </button>
                         </td>
                       </tr>
-                    `
+                    `,
                   )}
                 </tbody>
               </table>
@@ -179,15 +175,17 @@ export class TeTagsView extends LitElement {
           </div>
 
           <div class="card split-pane-card">
-            ${activeTag
-              ? html`
-                  <div class="form-bar">
-                    <strong>
-                      Transactions tagged "${activeTag.name}" (${matchingTxs.length})
-                    </strong>
-                  </div>
-                `
-              : nothing}
+            ${
+              activeTag
+                ? html`
+                    <div class="form-bar">
+                      <strong>
+                        Transactions tagged "${activeTag.name}" (${matchingTxs.length})
+                      </strong>
+                    </div>
+                  `
+                : nothing
+            }
             <div
               id="detail-tx-scroll"
               class="pane-scroll"

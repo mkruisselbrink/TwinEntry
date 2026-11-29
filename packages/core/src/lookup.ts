@@ -19,10 +19,7 @@ import {
 import { getLedgerIndex } from './index-cache.js';
 import type { CurrencyFormatSpec } from './rational.js';
 
-export function smallestFractionForCommodity(
-  state: LedgerState,
-  commodityId: string
-): number {
+export function smallestFractionForCommodity(state: LedgerState, commodityId: string): number {
   const ccy = state.currencies[commodityId];
   if (ccy) return ccy.smallestAccountFraction;
   const sec = state.securities[commodityId];
@@ -32,7 +29,7 @@ export function smallestFractionForCommodity(
 
 export function currencySpecForCommodity(
   state: LedgerState,
-  commodityId: string
+  commodityId: string,
 ): CurrencyFormatSpec {
   const ccy = state.currencies[commodityId];
   if (ccy) return ccy;
@@ -52,7 +49,7 @@ export function currencySpecForCommodity(
 
 export function formatAccountPath(
   accounts: Readonly<Record<string, Account>>,
-  accountId: string
+  accountId: string,
 ): string {
   const parts: string[] = [];
   let cursor: Account | undefined = accounts[accountId];
@@ -65,10 +62,7 @@ export function formatAccountPath(
   return parts.join(':') || accounts[accountId]?.name || accountId;
 }
 
-export function findPayeeByName(
-  state: LedgerState,
-  rawName: string
-): Payee | undefined {
+export function findPayeeByName(state: LedgerState, rawName: string): Payee | undefined {
   const needle = rawName.trim().toLowerCase();
   if (!needle) return undefined;
   return Object.values(state.payees).find((p) => p.name.trim().toLowerCase() === needle);
@@ -93,7 +87,7 @@ export function defaultParentForAccountType(type: AccountType): string {
 export function hasAccountParentCycle(
   accounts: Readonly<Record<string, Account>>,
   accountId: string,
-  candidateParentId: string | null
+  candidateParentId: string | null,
 ): boolean {
   if (!candidateParentId) return false;
   if (candidateParentId === accountId) return true;
@@ -132,7 +126,7 @@ export interface AccountHierarchyOptions {
  */
 export function buildAccountHierarchyRows(
   state: LedgerState,
-  options: AccountHierarchyOptions
+  options: AccountHierarchyOptions,
 ): AccountHierarchyNode[] {
   const {
     rootIds,
@@ -154,16 +148,11 @@ export function buildAccountHierarchyRows(
       if (filterAccount && !filterAccount(acct)) continue;
       list.push(acct);
     }
-    list.sort((a, b) =>
-      a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
-    );
+    list.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
     return list;
   };
 
-  const hasVisibleNodeOrDescendant = (
-    acct: Account,
-    guard: Set<string> = new Set()
-  ): boolean => {
+  const hasVisibleNodeOrDescendant = (acct: Account, guard: Set<string> = new Set()): boolean => {
     if (guard.has(acct.id)) return false;
     guard.add(acct.id);
     if (!isStandardRootAccountId(acct.id) && (includeClosed || !acct.closed)) {
@@ -182,7 +171,7 @@ export function buildAccountHierarchyRows(
     visited.add(acct.id);
 
     const visibleChildren = getSortedChildren(acct.id).filter((child) =>
-      hasVisibleNodeOrDescendant(child)
+      hasVisibleNodeOrDescendant(child),
     );
     if (!isRootGroup && !includeClosed && acct.closed && visibleChildren.length === 0) {
       return;
@@ -199,9 +188,7 @@ export function buildAccountHierarchyRows(
       childIds: visibleChildren.map((c) => c.id),
       hasVisibleChildren: visibleChildren.length > 0,
       isCollapsed,
-      fullPath: isRootGroup
-        ? acct.name
-        : formatAccountPath(state.accounts, acct.id),
+      fullPath: isRootGroup ? acct.name : formatAccountPath(state.accounts, acct.id),
     });
 
     if (!isCollapsed) {
@@ -219,7 +206,7 @@ export function buildAccountHierarchyRows(
     } else {
       visited.add(rootId);
       const topChildren = getSortedChildren(rootId).filter((child) =>
-        hasVisibleNodeOrDescendant(child)
+        hasVisibleNodeOrDescendant(child),
       );
       for (const child of topChildren) {
         walk(child, 0, false);

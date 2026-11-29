@@ -24,10 +24,7 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 
 export interface FilterReconciliationStatementDetail {
@@ -176,17 +173,14 @@ export class TeReconciliationsDialog extends LitElement {
   private handleViewSplits(acct: Account, entry: AccountReconciliationEntry): void {
     this.closeModal();
     this.dispatchEvent(
-      new CustomEvent<FilterReconciliationStatementDetail>(
-        'filter-account-reconciliation',
-        {
-          detail: {
-            accountId: acct.id,
-            filterToken: entry.filterToken,
-          },
-          bubbles: true,
-          composed: true,
-        }
-      )
+      new CustomEvent<FilterReconciliationStatementDetail>('filter-account-reconciliation', {
+        detail: {
+          accountId: acct.id,
+          filterToken: entry.filterToken,
+        },
+        bubbles: true,
+        composed: true,
+      }),
     );
   }
 
@@ -200,7 +194,7 @@ export class TeReconciliationsDialog extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -209,9 +203,7 @@ export class TeReconciliationsDialog extends LitElement {
     const sf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
     const label = entry.statementDate
       ? `statement ${entry.statementDate}${
-          entry.endingBalance !== null
-            ? ` (${formatMoney(entry.endingBalance, ccySpec, sf)})`
-            : ''
+          entry.endingBalance !== null ? ` (${formatMoney(entry.endingBalance, ccySpec, sf)})` : ''
         }`
       : 'legacy reconciled splits';
     const splitWord = entry.reconciledSplitCount === 1 ? 'split' : 'splits';
@@ -256,133 +248,138 @@ export class TeReconciliationsDialog extends LitElement {
       >
         <div class="dlg-form">
           <div class="hint-box">
-            Click a statement date (or <strong>Report</strong>) to open its full
-            Reconciliation Statement Report, or <strong>View Splits</strong> to filter the
-            ledger. Reconciliations can be reverted newest-first back to
-            <strong>Cleared (C)</strong>.
+            Click a statement date (or <strong>Report</strong>) to open its full Reconciliation
+            Statement Report, or <strong>View Splits</strong> to filter the ledger. Reconciliations
+            can be reverted newest-first back to <strong>Cleared (C)</strong>.
           </div>
 
-          ${entries.length === 0
-            ? html`
-                <div class="empty-state" data-testid="reconciliations-empty-state">
-                  No completed statement reconciliations for ${acct.name} yet.
-                </div>
-              `
-            : html`
-                <div
-                  class="table-wrap"
-                  tabindex="0"
-                  role="region"
-                  aria-label="${acct.name} reconciliation history"
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">Statement Date</th>
-                        <th scope="col" class="te-num">Ending Balance (${ccy})</th>
-                        <th scope="col" class="te-num">Splits</th>
-                        <th scope="col" class="te-num" style="width:168px">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      ${entries.map((entry, idx) => {
-                        const isLatest = idx === 0;
-                        const dateLabel =
-                          entry.statementDate ?? 'Legacy Reconciled Splits';
-                        return html`
-                          <tr data-testid="reconciliation-row-${entry.filterToken}">
-                            <td>
-                              <span class="date-cell">
-                                <button
-                                  type="button"
-                                  class="stmt-link"
-                                  data-testid="reconciliation-date-link-${entry.filterToken}"
-                                  ?disabled=${!entry.statementDate &&
-                                  entry.reconciledSplitCount === 0}
-                                  @click=${() => {
-                                    if (entry.statementDate) {
-                                      this.handleOpenReport(acct, entry.statementDate);
-                                    } else {
-                                      this.handleViewSplits(acct, entry);
+          ${
+            entries.length === 0
+              ? html`
+                  <div class="empty-state" data-testid="reconciliations-empty-state">
+                    No completed statement reconciliations for ${acct.name} yet.
+                  </div>
+                `
+              : html`
+                  <div
+                    class="table-wrap"
+                    tabindex="0"
+                    role="region"
+                    aria-label="${acct.name} reconciliation history"
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Statement Date</th>
+                          <th scope="col" class="te-num">Ending Balance (${ccy})</th>
+                          <th scope="col" class="te-num">Splits</th>
+                          <th scope="col" class="te-num" style="width:168px">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${entries.map((entry, idx) => {
+                          const isLatest = idx === 0;
+                          const dateLabel = entry.statementDate ?? 'Legacy Reconciled Splits';
+                          return html`
+                            <tr data-testid="reconciliation-row-${entry.filterToken}">
+                              <td>
+                                <span class="date-cell">
+                                  <button
+                                    type="button"
+                                    class="stmt-link"
+                                    data-testid="reconciliation-date-link-${entry.filterToken}"
+                                    ?disabled=${
+                                      !entry.statementDate && entry.reconciledSplitCount === 0
                                     }
-                                  }}
-                                >
-                                  ${dateLabel}
-                                </button>
-                                ${isLatest
-                                  ? html`<span class="te-badge te-badge-ok">
-                                      Latest
-                                    </span>`
-                                  : nothing}
-                                ${entry.source === 'inferred-date'
-                                  ? html`<span
-                                      class="te-badge"
-                                      title="Derived from split reconcile dates"
-                                    >
-                                      Imported
-                                    </span>`
-                                  : nothing}
-                              </span>
-                            </td>
-                            <td class="te-num">
-                              ${entry.endingBalance !== null
-                                ? formatMoney(entry.endingBalance, ccySpec, sf)
-                                : '—'}
-                            </td>
-                            <td class="te-num">${entry.reconciledSplitCount}</td>
-                            <td class="te-num">
-                              <div class="row-actions">
-                                ${entry.statementDate
-                                  ? html`
-                                      <button
-                                        type="button"
-                                        class="te-btn te-btn-sm"
-                                        data-testid="open-reconciliation-report-btn-${entry.statementDate}"
-                                        @click=${() =>
-                                          this.handleOpenReport(
-                                            acct,
-                                            entry.statementDate!
-                                          )}
-                                      >
-                                        Report
-                                      </button>
-                                    `
-                                  : nothing}
-                                <button
-                                  type="button"
-                                  class="te-btn te-btn-sm"
-                                  data-testid="filter-reconciliation-btn-${entry.filterToken}"
-                                  ?disabled=${entry.reconciledSplitCount === 0}
-                                  @click=${() => this.handleViewSplits(acct, entry)}
-                                >
-                                  View Splits
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        `;
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              `}
+                                    @click=${() => {
+                                      if (entry.statementDate) {
+                                        this.handleOpenReport(acct, entry.statementDate);
+                                      } else {
+                                        this.handleViewSplits(acct, entry);
+                                      }
+                                    }}
+                                  >
+                                    ${dateLabel}
+                                  </button>
+                                  ${
+                                    isLatest
+                                      ? html`<span class="te-badge te-badge-ok"> Latest </span>`
+                                      : nothing
+                                  }
+                                  ${
+                                    entry.source === 'inferred-date'
+                                      ? html`<span
+                                          class="te-badge"
+                                          title="Derived from split reconcile dates"
+                                        >
+                                          Imported
+                                        </span>`
+                                      : nothing
+                                  }
+                                </span>
+                              </td>
+                              <td class="te-num">
+                                ${
+                                  entry.endingBalance !== null
+                                    ? formatMoney(entry.endingBalance, ccySpec, sf)
+                                    : '—'
+                                }
+                              </td>
+                              <td class="te-num">${entry.reconciledSplitCount}</td>
+                              <td class="te-num">
+                                <div class="row-actions">
+                                  ${
+                                    entry.statementDate
+                                      ? html`
+                                          <button
+                                            type="button"
+                                            class="te-btn te-btn-sm"
+                                            data-testid="open-reconciliation-report-btn-${entry.statementDate}"
+                                            @click=${() =>
+                                              this.handleOpenReport(acct, entry.statementDate!)}
+                                          >
+                                            Report
+                                          </button>
+                                        `
+                                      : nothing
+                                  }
+                                  <button
+                                    type="button"
+                                    class="te-btn te-btn-sm"
+                                    data-testid="filter-reconciliation-btn-${entry.filterToken}"
+                                    ?disabled=${entry.reconciledSplitCount === 0}
+                                    @click=${() => this.handleViewSplits(acct, entry)}
+                                  >
+                                    View Splits
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          `;
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                `
+          }
 
           <div class="modal-footer">
             <div class="footer-group">
-              ${latestEntry
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn te-btn-danger"
-                      data-testid="delete-latest-reconciliation-btn"
-                      @click=${() => this.handleDeleteLatest(acct, latestEntry)}
-                    >
-                      Delete Latest${latestEntry.statementDate
-                        ? ` (${latestEntry.statementDate})`
-                        : ''}
-                    </button>
-                  `
-                : nothing}
+              ${
+                latestEntry
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger"
+                        data-testid="delete-latest-reconciliation-btn"
+                        @click=${() => this.handleDeleteLatest(acct, latestEntry)}
+                      >
+                        Delete
+                        Latest${latestEntry.statementDate ? ` (${latestEntry.statementDate})` : ''}
+                      </button>
+                    `
+                  : nothing
+              }
             </div>
             <div class="footer-group">
               <button

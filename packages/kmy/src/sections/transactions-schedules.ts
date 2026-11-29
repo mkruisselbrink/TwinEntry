@@ -39,18 +39,13 @@ import {
   encodeSplitAction,
   encodeWeekendOption,
 } from '../enums.js';
-import {
-  buildKvpElement,
-  deriveUuid,
-  parseKvpElement,
-  syncUuidIntoKvp,
-} from '../kvp.js';
+import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from '../kvp.js';
 import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseTransactionElement(
   txEl: RawXmlElement,
   fallbackDate: IsoDate = '1970-01-01',
-  allowEmptyPostDate: boolean = false
+  allowEmptyPostDate: boolean = false,
 ): Transaction {
   const id = getAttr(txEl, 'id') ?? '';
   const rawPostDate = getAttr(txEl, 'postdate');
@@ -79,9 +74,7 @@ export function parseTransactionElement(
 
     const recDateRaw = getAttr(spEl, 'reconciledate');
     const reconcileDate =
-      recDateRaw && recDateRaw.trim().length > 0
-        ? extractIsoDatePrefix(recDateRaw)
-        : undefined;
+      recDateRaw && recDateRaw.trim().length > 0 ? extractIsoDatePrefix(recDateRaw) : undefined;
 
     const rawAction = getAttr(spEl, 'action');
     const action = decodeSplitAction(rawAction);
@@ -104,7 +97,7 @@ export function parseTransactionElement(
       .filter(Boolean);
     const spKvp = parseKvpElement(firstChildElement(spEl, 'KEYVALUEPAIRS'));
     const extraChildren = childElements(spEl).filter(
-      (c) => c.tag.toUpperCase() !== 'TAG' && c.tag.toUpperCase() !== 'KEYVALUEPAIRS'
+      (c) => c.tag.toUpperCase() !== 'TAG' && c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
     );
 
     return {
@@ -131,7 +124,7 @@ export function parseTransactionElement(
   });
 
   const extraTxChildren = childElements(txEl).filter(
-    (c) => c.tag.toUpperCase() !== 'SPLITS' && c.tag.toUpperCase() !== 'KEYVALUEPAIRS'
+    (c) => c.tag.toUpperCase() !== 'SPLITS' && c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
   );
 
   return {
@@ -153,7 +146,7 @@ export function parseTransactionElement(
 
 export function serializeTransactionElement(
   tx: Transaction,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const splitEls: RawXmlElement[] = tx.splits.map((sp) => {
     const rawAttrs = sp.kmyMeta?.rawAttrs;
@@ -188,7 +181,7 @@ export function serializeTransactionElement(
         ['id', sp.id],
         ['account', sp.accountId],
       ],
-      new Set(['price'])
+      new Set(['price']),
     );
 
     const children: RawXmlChild[] = [];
@@ -259,7 +252,7 @@ export function serializeTransactionElement(
       ['entrydate', entryDateOut],
       ['bankid', tx.bankId],
     ],
-    new Set(['bankid'])
+    new Set(['bankid']),
   );
 
   return {
@@ -272,7 +265,7 @@ export function serializeTransactionElement(
 
 export function parseTransactionsSection(
   transactionsEl: RawXmlElement | undefined,
-  createdDate: IsoDate
+  createdDate: IsoDate,
 ): { readonly transactions: Record<string, Transaction>; readonly maxTransaction: number } {
   const transactions: Record<string, Transaction> = {};
   let maxTransaction = 0;
@@ -289,7 +282,7 @@ export function parseTransactionsSection(
 
 export function serializeTransactionsSection(
   transactions: Readonly<Record<string, Transaction>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const txIds = Object.keys(transactions);
   return {
@@ -303,7 +296,7 @@ export function serializeTransactionsSection(
 export function parseSchedulesSection(
   schedulesEl: RawXmlElement | undefined,
   createdDate: IsoDate,
-  baseCurrencyId: string
+  baseCurrencyId: string,
 ): { readonly schedules: Record<string, ScheduledTransaction>; readonly maxSchedule: number } {
   const schedules: Record<string, ScheduledTransaction> = {};
   let maxSchedule = 0;
@@ -338,9 +331,7 @@ export function parseSchedulesSection(
     const occurrence: ScheduleFrequency =
       SCHEDULE_OCCURRENCE_FROM_KMY[occRaw.toLowerCase()] ?? 'monthly';
     const multRaw =
-      getAttr(schEl, 'occurenceMultiplier') ??
-      getAttr(schEl, 'occurrenceMultiplier') ??
-      '1';
+      getAttr(schEl, 'occurenceMultiplier') ?? getAttr(schEl, 'occurrenceMultiplier') ?? '1';
     const weekendOption = decodeWeekendOption(getAttr(schEl, 'weekendOption'));
 
     const startDate = normalizeIsoPrefix(getAttr(schEl, 'startDate'), createdDate);
@@ -351,9 +342,7 @@ export function parseSchedulesSection(
       lastDayInMonthAttr !== undefined ? lastDayInMonthAttr === '1' : undefined;
 
     const rawTxPostDate = txEl ? getAttr(txEl, 'postdate') : undefined;
-    const hasExplicitNextDueDate = Boolean(
-      rawTxPostDate && rawTxPostDate.trim().length > 0
-    );
+    const hasExplicitNextDueDate = Boolean(rawTxPostDate && rawTxPostDate.trim().length > 0);
     const nextDueDate = hasExplicitNextDueDate
       ? normalizeIsoPrefix(rawTxPostDate, startDate)
       : startDate;
@@ -363,8 +352,7 @@ export function parseSchedulesSection(
       (occurrence === 'once' && Boolean(lastPaymentDate)) ||
       Boolean(
         endDate &&
-          ((lastPaymentDate !== undefined && lastPaymentDate >= endDate) ||
-            nextDueDate > endDate)
+        ((lastPaymentDate !== undefined && lastPaymentDate >= endDate) || nextDueDate > endDate),
       );
 
     const childTagOrder = childElements(schEl).map((c) => c.tag.toUpperCase());
@@ -377,7 +365,7 @@ export function parseSchedulesSection(
       (c) =>
         c.tag.toUpperCase() !== 'TRANSACTION' &&
         c.tag.toUpperCase() !== 'PAYMENTS' &&
-        c.tag.toUpperCase() !== 'KEYVALUEPAIRS'
+        c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
     );
 
     schedules[id] = {
@@ -421,7 +409,7 @@ export function parseSchedulesSection(
 
 export function serializeSchedulesSection(
   schedules: Readonly<Record<string, ScheduledTransaction>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const schIds = Object.keys(schedules);
   return {
@@ -434,7 +422,7 @@ export function serializeSchedulesSection(
       const typeStr = encodeScheduleType(sch.type, findRawAttrValue(rawAttrs, 'type'));
       const weekendStr = encodeWeekendOption(
         sch.weekendOption,
-        findRawAttrValue(rawAttrs, 'weekendOption')
+        findRawAttrValue(rawAttrs, 'weekendOption'),
       );
 
       const occAttrKey =
@@ -445,8 +433,7 @@ export function serializeSchedulesSection(
       const origOccVal = findRawAttrValue(rawAttrs, occAttrKey);
       const occVal =
         origOccVal !== undefined &&
-        (SCHEDULE_OCCURRENCE_FROM_KMY[origOccVal.toLowerCase()] ?? 'monthly') ===
-          sch.occurrence
+        (SCHEDULE_OCCURRENCE_FROM_KMY[origOccVal.toLowerCase()] ?? 'monthly') === sch.occurrence
           ? origOccVal
           : SCHEDULE_OCCURRENCE_TO_KMY[sch.occurrence];
 
@@ -501,8 +488,7 @@ export function serializeSchedulesSection(
             ['paymentType', findRawAttrValue(rawAttrs, 'paymentType') ?? '1'],
             [
               'startDate',
-              preserveDateAttrIfEquivalent(sch.startDate, rawAttrs, 'startDate') ??
-                sch.startDate,
+              preserveDateAttrIfEquivalent(sch.startDate, rawAttrs, 'startDate') ?? sch.startDate,
             ],
             ['endDate', preserveDateAttrIfEquivalent(sch.endDate, rawAttrs, 'endDate', '')],
             ['fixed', sch.fixed ? '1' : '0'],
@@ -510,16 +496,11 @@ export function serializeSchedulesSection(
             lastDayUpdate,
             [
               'lastPayment',
-              preserveDateAttrIfEquivalent(
-                sch.lastPaymentDate,
-                rawAttrs,
-                'lastPayment',
-                ''
-              ),
+              preserveDateAttrIfEquivalent(sch.lastPaymentDate, rawAttrs, 'lastPayment', ''),
             ],
             ['weekendOption', weekendStr],
           ],
-          new Set(['lastDayInMonth'])
+          new Set(['lastDayInMonth']),
         ),
         children,
       };

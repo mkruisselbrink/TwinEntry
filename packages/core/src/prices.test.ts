@@ -75,17 +75,35 @@ describe('price lookup, CSV import, and implied ledger rates', () => {
     state = applyLedgerCommand(state, {
       type: 'import-prices',
       prices: [
-        { fromId: 'EUR', toId: 'USD', date: '2026-01-01', rate: rational(110, 100), source: 'test' },
-        { fromId: 'EUR', toId: 'USD', date: '2026-03-01', rate: rational(120, 100), source: 'test' },
-        { fromId: 'E000001', toId: 'USD', date: '2026-02-01', rate: rational(250, 1), source: 'test' },
+        {
+          fromId: 'EUR',
+          toId: 'USD',
+          date: '2026-01-01',
+          rate: rational(110, 100),
+          source: 'test',
+        },
+        {
+          fromId: 'EUR',
+          toId: 'USD',
+          date: '2026-03-01',
+          rate: rational(120, 100),
+          source: 'test',
+        },
+        {
+          fromId: 'E000001',
+          toId: 'USD',
+          date: '2026-02-01',
+          rate: rational(250, 1),
+          source: 'test',
+        },
       ],
     });
 
     expect(
-      eqRational(findExchangeRate(state, 'EUR', 'USD', '2026-02-15')!, rational(110, 100))
+      eqRational(findExchangeRate(state, 'EUR', 'USD', '2026-02-15')!, rational(110, 100)),
     ).toBe(true);
     expect(
-      eqRational(findExchangeRate(state, 'USD', 'EUR', '2026-03-10')!, rational(100, 120))
+      eqRational(findExchangeRate(state, 'USD', 'EUR', '2026-03-10')!, rational(100, 120)),
     ).toBe(true);
 
     // Hub-routed: VTI -> USD -> EUR
@@ -97,7 +115,7 @@ describe('price lookup, CSV import, and implied ledger rates', () => {
     const unpriced = convertCommodityAmountWithStatus(state, rational(100, 1), 'GBP', 'USD');
     expect(unpriced.unpriced).toBe(true);
     expect(
-      eqRational(convertCommodityAmount(state, rational(100, 1), 'GBP', 'USD'), rational(0, 1))
+      eqRational(convertCommodityAmount(state, rational(100, 1), 'GBP', 'USD'), rational(0, 1)),
     ).toBe(true);
   });
 
@@ -106,7 +124,7 @@ describe('price lookup, CSV import, and implied ledger rates', () => {
     const csv = parsePriceCsv(
       state,
       'date,symbol,rate,to\n2026-04-01,EUR,1.15,USD\nnot-a-date,BAD,abc,USD\n',
-      'CSV'
+      'CSV',
     );
     expect(csv.length).toBe(1);
     expect(eqRational(csv[0].rate, rational(115, 100))).toBe(true);
@@ -137,8 +155,8 @@ describe('price lookup, CSV import, and implied ledger rates', () => {
     const implied = extractImpliedLedgerPrices(state);
     expect(
       implied.some(
-        (p) => p.fromId === 'EUR' && p.toId === 'USD' && eqRational(p.rate, rational(118, 100))
-      )
+        (p) => p.fromId === 'EUR' && p.toId === 'USD' && eqRational(p.rate, rational(118, 100)),
+      ),
     ).toBe(true);
   });
 });

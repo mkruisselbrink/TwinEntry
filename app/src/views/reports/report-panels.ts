@@ -49,7 +49,7 @@ export interface ReportPanelContext {
 function handleDrillKey(
   ev: KeyboardEvent,
   filter: LedgerFilterSpec,
-  onDrilldown: (filter: LedgerFilterSpec) => void
+  onDrilldown: (filter: LedgerFilterSpec) => void,
 ): void {
   if (ev.key === 'Enter' || ev.key === ' ') {
     ev.preventDefault();
@@ -64,7 +64,7 @@ export function renderIncomeExpensePanel(ctx: ReportPanelContext): TemplateResul
     ctx.endDate,
     ctx.interval,
     ctx.fiscalStartMonth,
-    ctx.filter
+    ctx.filter,
   );
 
   const chartData: ChartDatum[] = rows.map((r) => ({
@@ -110,8 +110,7 @@ export function renderIncomeExpensePanel(ctx: ReportPanelContext): TemplateResul
                 tabindex="0"
                 class="drill-row"
                 @click=${() => ctx.onDrilldown(spec)}
-                @keydown=${(e: KeyboardEvent) =>
-                  handleDrillKey(e, spec, ctx.onDrilldown)}
+                @keydown=${(e: KeyboardEvent) => handleDrillKey(e, spec, ctx.onDrilldown)}
               >
                 <td>
                   <strong>${r.label}</strong>
@@ -143,7 +142,7 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
     ctx.endDate,
     ctx.interval,
     ctx.fiscalStartMonth,
-    ctx.filter
+    ctx.filter,
   );
 
   const isPieOrRing = ctx.chartType === 'pie' || ctx.chartType === 'ring';
@@ -190,9 +189,11 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
 
   return html`
     <te-financial-chart
-      chartTitle=${isPieOrRing
-        ? `Account Balances as of ${ctx.endDate} (${ctx.baseCcy})`
-        : `Net Worth Over Time (${ctx.baseCcy})`}
+      chartTitle=${
+        isPieOrRing
+          ? `Account Balances as of ${ctx.endDate} (${ctx.baseCcy})`
+          : `Net Worth Over Time (${ctx.baseCcy})`
+      }
       mode=${isPieOrRing ? ctx.chartType! : 'net-worth'}
       .data=${chartData}
       @chart-drilldown=${(e: CustomEvent<{ key: string }>) => {
@@ -231,7 +232,7 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
                   ${formatMoney(p.netWorth, ctx.baseSpec)}
                 </td>
               </tr>
-            `
+            `,
           )}
         </tbody>
       </table>
@@ -244,18 +245,14 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
     ctx.ledgerState,
     ctx.startDate,
     ctx.endDate,
-    ctx.filter
+    ctx.filter,
   );
   const expenseRows = breakdown.rows.filter((r) => r.group === 'expense');
   const incomeRows = breakdown.rows.filter((r) => r.group === 'income');
   const chartRows = expenseRows.length > 0 ? expenseRows : incomeRows;
   const chartLabelPrefix = expenseRows.length > 0 ? 'Expense' : 'Income';
   const chartMode =
-    ctx.chartType === 'pie'
-      ? 'pie'
-      : ctx.chartType === 'ring'
-        ? 'ring'
-        : 'category-bars';
+    ctx.chartType === 'pie' ? 'pie' : ctx.chartType === 'ring' ? 'ring' : 'category-bars';
 
   const chartData: ChartDatum[] = chartRows.map((r) => ({
     key: r.categoryId,
@@ -301,8 +298,7 @@ export function renderCategoriesPanel(ctx: ReportPanelContext): TemplateResult {
                 class="drill-row"
                 data-testid="report-cat-row-${r.categoryId}"
                 @click=${() => ctx.onDrilldown(spec)}
-                @keydown=${(e: KeyboardEvent) =>
-                  handleDrillKey(e, spec, ctx.onDrilldown)}
+                @keydown=${(e: KeyboardEvent) => handleDrillKey(e, spec, ctx.onDrilldown)}
               >
                 <td><strong>${r.categoryPath}</strong></td>
                 <td><span class="te-badge">${r.group}</span></td>
@@ -343,8 +339,7 @@ export function renderPayeeSummaryPanel(ctx: ReportPanelContext): TemplateResult
                 tabindex="0"
                 class="drill-row"
                 @click=${() => ctx.onDrilldown(spec)}
-                @keydown=${(e: KeyboardEvent) =>
-                  handleDrillKey(e, spec, ctx.onDrilldown)}
+                @keydown=${(e: KeyboardEvent) => handleDrillKey(e, spec, ctx.onDrilldown)}
               >
                 <td><strong>${r.name}</strong></td>
                 <td class="te-num">${r.transactionCount}</td>
@@ -382,8 +377,7 @@ export function renderTagSummaryPanel(ctx: ReportPanelContext): TemplateResult {
                 tabindex="0"
                 class="drill-row"
                 @click=${() => ctx.onDrilldown(spec)}
-                @keydown=${(e: KeyboardEvent) =>
-                  handleDrillKey(e, spec, ctx.onDrilldown)}
+                @keydown=${(e: KeyboardEvent) => handleDrillKey(e, spec, ctx.onDrilldown)}
               >
                 <td><strong>${r.name}</strong></td>
                 <td class="te-num">${r.transactionCount}</td>
@@ -405,15 +399,11 @@ export function renderInvestmentReportPanel(ctx: ReportPanelContext): TemplateRe
       : null;
   const holdings = acctFilter
     ? allHoldings.filter(
-        (h) => acctFilter.has(h.stockAccountId) || acctFilter.has(h.investmentParentId)
+        (h) => acctFilter.has(h.stockAccountId) || acctFilter.has(h.investmentParentId),
       )
     : allHoldings;
   const chartMode =
-    ctx.chartType === 'pie'
-      ? 'pie'
-      : ctx.chartType === 'ring'
-        ? 'ring'
-        : 'category-bars';
+    ctx.chartType === 'pie' ? 'pie' : ctx.chartType === 'ring' ? 'ring' : 'category-bars';
   const chartData: ChartDatum[] = holdings.map((h) => ({
     key: h.symbol,
     label: `${h.symbol} — ${h.name}`,
@@ -450,9 +440,7 @@ export function renderInvestmentReportPanel(ctx: ReportPanelContext): TemplateRe
                 <td class="te-num">${formatMoney(h.marketValueTrading, trSpec)}</td>
                 <td class="te-num te-pos">${formatMoney(h.dividendsTrading, trSpec)}</td>
                 <td
-                  class="te-num ${isNegativeRational(h.totalReturnTrading)
-                    ? 'te-neg'
-                    : 'te-pos'}"
+                  class="te-num ${isNegativeRational(h.totalReturnTrading) ? 'te-neg' : 'te-pos'}"
                   style="font-weight:700"
                 >
                   ${formatMoney(h.totalReturnTrading, trSpec)}

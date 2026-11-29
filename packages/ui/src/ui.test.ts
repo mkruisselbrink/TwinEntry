@@ -63,8 +63,8 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
             prevented++;
           },
         },
-        cfg
-      )
+        cfg,
+      ),
     ).toBe(false);
     expect(prevented).toBe(0);
 
@@ -79,8 +79,8 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
             prevented++;
           },
         },
-        cfg
-      )
+        cfg,
+      ),
     ).toBe(false);
     expect(prevented).toBe(0);
 
@@ -93,8 +93,8 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
             prevented++;
           },
         },
-        cfg
-      )
+        cfg,
+      ),
     ).toBe(true);
     expect(prevented).toBe(1);
     expect(overlayOpen).toBe(false);
@@ -105,12 +105,12 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
     expect(
       readThemePreference({
         getItem: (k) => (k === 'te:color-scheme' ? 'dark' : null),
-      })
+      }),
     ).toBe('dark');
     expect(
       readThemePreference({
         getItem: (k) => (k === 'color-scheme' ? 'light' : null),
-      })
+      }),
     ).toBe('light');
   });
 });

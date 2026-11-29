@@ -80,7 +80,7 @@ export interface ItemizedTransactionReport {
 
 export function matchesAccountGroupFilter(
   acctType: AccountType,
-  accountGroups: readonly AccountType[]
+  accountGroups: readonly AccountType[],
 ): boolean {
   if (accountGroups.includes(acctType)) return true;
   const grp = accountGroupForType(acctType);
@@ -117,7 +117,7 @@ export function isEmptyTransactionFilter(filter?: TransactionFilterSpec): boolea
 function classifyTransactionType(
   state: LedgerState,
   tx: Transaction,
-  primarySplit: Split
+  primarySplit: Split,
 ): TransactionTypeFilter {
   const hasCategorySplit = tx.splits.some((s) => {
     const a = state.accounts[s.accountId];
@@ -132,7 +132,7 @@ function classifyTransactionType(
 function resolvePrimarySplit(
   state: LedgerState,
   tx: Transaction,
-  preferredAccountIds?: ReadonlySet<string>
+  preferredAccountIds?: ReadonlySet<string>,
 ): Split {
   if (preferredAccountIds && preferredAccountIds.size > 0) {
     const preferred = tx.splits.find((s) => preferredAccountIds.has(s.accountId));
@@ -169,7 +169,7 @@ function buildTextMatcher(filter: TransactionFilterSpec): ((haystack: string) =>
 export function matchesTransactionFilter(
   state: LedgerState,
   tx: Transaction,
-  filter?: TransactionFilterSpec
+  filter?: TransactionFilterSpec,
 ): boolean {
   if (!filter || isEmptyTransactionFilter(filter)) return true;
   if (tx.splits.length === 0) return false;
@@ -195,10 +195,7 @@ export function matchesTransactionFilter(
     if (!tx.splits.some((s) => catSet.has(s.accountId))) return false;
   }
 
-  if (
-    (filter.payeeIds && filter.payeeIds.length > 0) ||
-    filter.includeNoPayee
-  ) {
+  if ((filter.payeeIds && filter.payeeIds.length > 0) || filter.includeNoPayee) {
     const payeeSet = new Set(filter.payeeIds ?? []);
     const txPayeeIds = tx.splits.map((s) => s.payeeId).filter((id): id is string => Boolean(id));
     const hasMatch =
@@ -217,7 +214,7 @@ export function matchesTransactionFilter(
     const primary = resolvePrimarySplit(
       state,
       tx,
-      filter.accountIds ? new Set(filter.accountIds) : undefined
+      filter.accountIds ? new Set(filter.accountIds) : undefined,
     );
     if (!stateSet.has(primary.reconcileState)) return false;
   }
@@ -229,7 +226,7 @@ export function matchesTransactionFilter(
     const primary = resolvePrimarySplit(
       state,
       tx,
-      filter.accountIds ? new Set(filter.accountIds) : undefined
+      filter.accountIds ? new Set(filter.accountIds) : undefined,
     );
     const txType = classifyTransactionType(state, tx, primary);
     if (filter.includeTransfers === false && txType === 'transfer') return false;
@@ -253,7 +250,7 @@ export function matchesTransactionFilter(
     const primary = resolvePrimarySplit(
       state,
       tx,
-      filter.accountIds ? new Set(filter.accountIds) : undefined
+      filter.accountIds ? new Set(filter.accountIds) : undefined,
     );
     const mag = absRational(primary.value);
     if (filter.minAmount && compareRational(mag, absRational(filter.minAmount)) < 0) {
@@ -289,7 +286,7 @@ export function matchesTransactionFilter(
 function buildHitForSplit(
   state: LedgerState,
   tx: Transaction,
-  primary: Split
+  primary: Split,
 ): FilteredTransactionHit {
   const baseId = state.fileMeta.baseCurrencyId;
   const primaryAcct = state.accounts[primary.accountId];
@@ -305,8 +302,7 @@ function buildHitForSplit(
             .map((s) => state.accounts[s.accountId]?.name ?? s.accountId)
             .join(', ')}`;
 
-  const payeeId =
-    primary.payeeId || tx.splits.find((s) => Boolean(s.payeeId))?.payeeId || '';
+  const payeeId = primary.payeeId || tx.splits.find((s) => Boolean(s.payeeId))?.payeeId || '';
   const payeeName = payeeId ? (state.payees[payeeId]?.name ?? payeeId) : '';
   const tagIds = Array.from(new Set(tx.splits.flatMap((s) => s.tagIds)));
   const tagNames = tagIds.map((id) => state.tags[id]?.name ?? id);
@@ -317,7 +313,7 @@ function buildHitForSplit(
     primary.value,
     tx.commodity,
     baseId,
-    tx.postDate
+    tx.postDate,
   );
 
   return {
@@ -345,13 +341,11 @@ function buildHitForSplit(
 export function queryFilteredTransactions(
   state: LedgerState,
   filter?: TransactionFilterSpec,
-  options?: { readonly sortOrder?: 'asc' | 'desc' }
+  options?: { readonly sortOrder?: 'asc' | 'desc' },
 ): FilteredTransactionHit[] {
   const { sortedTransactions } = getLedgerIndex(state);
   const preferredAccounts =
-    filter?.accountIds && filter.accountIds.length > 0
-      ? new Set(filter.accountIds)
-      : undefined;
+    filter?.accountIds && filter.accountIds.length > 0 ? new Set(filter.accountIds) : undefined;
 
   const hits: FilteredTransactionHit[] = [];
   for (const tx of sortedTransactions) {
@@ -386,7 +380,7 @@ export function computeItemizedTransactionReport(
   options?: {
     readonly groupBy?: TransactionReportGroupBy;
     readonly convertCurrency?: boolean;
-  }
+  },
 ): ItemizedTransactionReport {
   const groupBy: TransactionReportGroupBy = options?.groupBy ?? 'account';
   const baseCurrencyId = state.fileMeta.baseCurrencyId;
@@ -403,13 +397,9 @@ export function computeItemizedTransactionReport(
       ? (() => {
           const { sortedTransactions } = getLedgerIndex(state);
           const acctFilter =
-            filter?.accountIds && filter.accountIds.length > 0
-              ? new Set(filter.accountIds)
-              : null;
+            filter?.accountIds && filter.accountIds.length > 0 ? new Set(filter.accountIds) : null;
           const acctGroups =
-            filter?.accountGroups && filter.accountGroups.length > 0
-              ? filter.accountGroups
-              : null;
+            filter?.accountGroups && filter.accountGroups.length > 0 ? filter.accountGroups : null;
           const out: FilteredTransactionHit[] = [];
           for (const tx of sortedTransactions) {
             if (!matchesTransactionFilter(state, tx, filter)) continue;
@@ -421,11 +411,7 @@ export function computeItemizedTransactionReport(
               return true;
             });
             const targets =
-              nonCatSplits.length > 0
-                ? nonCatSplits
-                : tx.splits.length > 0
-                  ? [tx.splits[0]]
-                  : [];
+              nonCatSplits.length > 0 ? nonCatSplits : tx.splits.length > 0 ? [tx.splits[0]] : [];
             for (const sp of targets) {
               out.push(buildHitForSplit(state, tx, sp));
             }
@@ -497,7 +483,7 @@ export function computeItemizedTransactionReport(
 
   const groups: ItemizedTransactionGroup[] = [];
   const sortedEntries = Array.from(groupMap.entries()).sort((a, b) =>
-    groupBy === 'month' ? a[0].localeCompare(b[0]) : a[1].label.localeCompare(b[1].label)
+    groupBy === 'month' ? a[0].localeCompare(b[0]) : a[1].label.localeCompare(b[1].label),
   );
 
   for (const [groupKey, bucket] of sortedEntries) {
@@ -557,9 +543,7 @@ function escapeCsvCell(v: string): string {
   return v;
 }
 
-export function exportItemizedTransactionReportCsv(
-  report: ItemizedTransactionReport
-): string {
+export function exportItemizedTransactionReportCsv(report: ItemizedTransactionReport): string {
   const headers = [
     'Group',
     'Date',
@@ -593,9 +577,7 @@ export function exportItemizedTransactionReportCsv(
       ];
       if (report.showRunningBalance) {
         cells.push(
-          r.runningBalance
-            ? formatDecimal(r.runningBalance, 2, { groupThousands: false })
-            : ''
+          r.runningBalance ? formatDecimal(r.runningBalance, 2, { groupThousands: false }) : '',
         );
       }
       lines.push(cells.map(escapeCsvCell).join(','));

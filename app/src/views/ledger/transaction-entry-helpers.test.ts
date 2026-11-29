@@ -73,7 +73,7 @@ describe('transaction-entry-helpers', () => {
     const state = createHouseholdDemoLedger();
     const checking = state.accounts['A000001'];
     const mortgageTx = Object.values(state.transactions).find(
-      (t) => t.memo === 'Monthly mortgage payment'
+      (t) => t.memo === 'Monthly mortgage payment',
     );
     expect(mortgageTx).toBeDefined();
 
@@ -144,10 +144,7 @@ describe('transaction-entry-helpers', () => {
     expect(hydrated).not.toBeNull();
     expect(hydrated!.entryAmount).toBe('80.00');
     expect(hydrated!.draftSplits.map((s) => s.amountInput)).toEqual(['48.00', '32.00']);
-    const unassigned = computeDraftSplitUnassigned(
-      rational(-80, 1),
-      hydrated!.draftSplits
-    );
+    const unassigned = computeDraftSplitUnassigned(rational(-80, 1), hydrated!.draftSplits);
     expect(unassigned.num).toBe(0n);
   });
 });

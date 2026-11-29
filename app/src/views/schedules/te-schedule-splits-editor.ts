@@ -101,7 +101,7 @@ export class TeScheduleSplitsEditor extends LitElement {
         detail: { rows: next },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -152,9 +152,7 @@ export class TeScheduleSplitsEditor extends LitElement {
                 .value=${row.accountId}
                 placeholder="Search category or account…"
                 ariaLabel="Split category or account"
-                inputTestId=${this.accountTestIdPrefix
-                  ? `${this.accountTestIdPrefix}${idx}`
-                  : ''}
+                inputTestId=${this.accountTestIdPrefix ? `${this.accountTestIdPrefix}${idx}` : ''}
                 @account-pick=${(e: CustomEvent<{ value: string }>) => {
                   this.updateRow(idx, { accountId: e.detail.value });
                 }}
@@ -166,9 +164,7 @@ export class TeScheduleSplitsEditor extends LitElement {
                 .value=${row.direction}
                 @change=${(e: Event) => {
                   this.updateRow(idx, {
-                    direction: (e.currentTarget as HTMLSelectElement).value as
-                      | 'out'
-                      | 'in',
+                    direction: (e.currentTarget as HTMLSelectElement).value as 'out' | 'in',
                   });
                 }}
               >
@@ -180,9 +176,7 @@ export class TeScheduleSplitsEditor extends LitElement {
                 class="te-input te-num"
                 placeholder="Amount"
                 aria-label="Split amount"
-                data-testid=${this.amountTestIdPrefix
-                  ? `${this.amountTestIdPrefix}${idx}`
-                  : ''}
+                data-testid=${this.amountTestIdPrefix ? `${this.amountTestIdPrefix}${idx}` : ''}
                 .value=${row.amountInput}
                 @input=${(e: Event) => {
                   this.updateRow(idx, {
@@ -213,7 +207,7 @@ export class TeScheduleSplitsEditor extends LitElement {
                 ×
               </button>
             </div>
-          `
+          `,
         )}
       </div>
     `;

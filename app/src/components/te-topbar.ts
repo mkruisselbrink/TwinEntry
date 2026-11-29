@@ -199,19 +199,23 @@ export class TeTopbar extends LitElement {
 
         <span class="book-pill">
           <strong>${this.bookName}</strong>
-          ${this.hasUnsavedChanges
-            ? html`<span class="te-badge te-badge-warn" data-testid="unsaved-badge">
-                ${this.supportsDirectSave ? 'Unsaved' : 'Unexported'}
-              </span>`
-            : html`<span class="te-badge te-badge-ok">Synced</span>`}
-          ${this.isMemoryFallback
-            ? html`<span
-                class="te-badge te-badge-warn"
-                title="Browser storage unavailable; changes live in memory until exported"
-              >
-                Memory only
-              </span>`
-            : nothing}
+          ${
+            this.hasUnsavedChanges
+              ? html`<span class="te-badge te-badge-warn" data-testid="unsaved-badge">
+                  ${this.supportsDirectSave ? 'Unsaved' : 'Unexported'}
+                </span>`
+              : html`<span class="te-badge te-badge-ok">Synced</span>`
+          }
+          ${
+            this.isMemoryFallback
+              ? html`<span
+                  class="te-badge te-badge-warn"
+                  title="Browser storage unavailable; changes live in memory until exported"
+                >
+                  Memory only
+                </span>`
+              : nothing
+          }
         </span>
 
         <input
@@ -261,35 +265,39 @@ export class TeTopbar extends LitElement {
                 >
                   <span>${acct.name}</span>
                 </button>
-                ${canCloseTabs
-                  ? html`<button
-                      type="button"
-                      class="tab-close"
-                      aria-label="Close ${acct.name} tab"
-                      title="Close tab"
-                      @click=${(e: Event) => {
-                        e.stopPropagation();
-                        this.emit('close-account-tab', { accountId: tabId });
-                      }}
-                    >
-                      ×
-                    </button>`
-                  : nothing}
+                ${
+                  canCloseTabs
+                    ? html`<button
+                        type="button"
+                        class="tab-close"
+                        aria-label="Close ${acct.name} tab"
+                        title="Close tab"
+                        @click=${(e: Event) => {
+                          e.stopPropagation();
+                          this.emit('close-account-tab', { accountId: tabId });
+                        }}
+                      >
+                        ×
+                      </button>`
+                    : nothing
+                }
               </div>
             `;
           })}
         </div>
 
-        ${this.swUpdateReady
-          ? html`<button
-              type="button"
-              class="te-btn te-btn-primary te-btn-sm"
-              data-testid="sw-update-btn"
-              @click=${() => this.emit('apply-sw-update')}
-            >
-              Update ready — Reload
-            </button>`
-          : nothing}
+        ${
+          this.swUpdateReady
+            ? html`<button
+                type="button"
+                class="te-btn te-btn-primary te-btn-sm"
+                data-testid="sw-update-btn"
+                @click=${() => this.emit('apply-sw-update')}
+              >
+                Update ready — Reload
+              </button>`
+            : nothing
+        }
 
         <button
           type="button"

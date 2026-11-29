@@ -81,7 +81,7 @@ describe('investment brokerage account resolution', () => {
       name: string,
       type: 'checking' | 'investment' | 'stock',
       parentId: string,
-      currencyId = 'USD'
+      currencyId = 'USD',
     ) => {
       const res = normalizeAndApplyLedgerCommand(state, {
         type: 'upsert-account',

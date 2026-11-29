@@ -76,7 +76,7 @@ describe('Rational exact arithmetic & formatting', () => {
         id: 'KWD',
         symbol: 'KD ',
         smallestAccountFraction: 1000,
-      })
+      }),
     ).toBe('KD 42.500');
     expect(formatRational(quantizeRational(rational(100, 3), 100))).toBe('3333/100');
     expect(cmpRational(rational(2, 3), rational(3, 5))).toBe(1);

@@ -7,22 +7,22 @@
 
 ## 1. Current Parity Snapshot
 
-| Capability | TwinEntry Today | myPTEZ | Parity Status |
-| :--- | :--- | :--- | :--- |
-| **Double-entry ledger & multi-split transactions** | Full double-entry (`@twinentry/core`), exact `Rational` math, split editor | Single-currency cash-basis ledger with split checks/deposits | **Ahead** |
-| **Bank reconciliation & historical reports** | Two-step setup modal (+ bank interest/fees), locked `R` status, LIFO history, inline statement dividers, multi-page printable **Account Reconciliation Report** (including historical uncleared checks) | `Tools > Bank Reconciliation` + printable Bank Reconciliation PDF with signature lines | **At parity** (minus optional signature block) |
-| **Fiscal year reporting** | Configurable Fiscal Year start month + Calendar/FY stepper in Reports | Fiscal-year-scoped books and reports | **At parity** |
-| **Budgets & Budget-vs-Actual** | First-class `<BUDGETS>` codec, top-level **Budgets** workspace (Monthly / Yearly / Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals, any fiscal start month), and **Reports → Budget vs. Actual** with CSV & print/PDF | Annual & monthly budgets (even or seasonal), copy from prior year, Budget-vs-Actual | **At parity** |
-| **Nonprofit / PTA Board Reports** | Income/Expense, Net Worth, Category, Payee, Tag, Investment, Reconciliation | Treasurer's Report, Financial Secretary's Report, Fundraiser Net Profit | **Partial** (data exists; report layouts missing) |
-| **Paired Fundraiser & Program/Event Groups (+ Pass-Through)** | Separate `Income:` and `Expense:` category trees + Tags | Paired Income + Expense under one **Fundraiser** (Net Profit) or **Program / Event** (Net Cost) group, plus **Pass-Through / Non-Budget** | **Missing** |
-| **Tax Worksheets (Form 990 / 990-EZ / CA 199)** | Not implemented | IRS 990 / 990-EZ & state tax category mapping + out-of-balance audit checks (paid add-on) | **Missing** |
-| **Check Voiding (audit trail)** | Delete transaction (with 60-step Undo & `R` warning) | Void / Unvoid checks & receipts with audit-trail reversing entries | **Missing** |
-| **Check Printing** | Check number field only | Print checks onto check stock via PDF + print confirmation & requeue | **Missing** |
-| **Batch Deposit Slips & Bank CSV/OFX Import** | `.kmy`/`.xml` import, price CSV import | Receipts-to-Deposit matching, Quick Deposits, CSV bank import | **Partial** |
-| **myPTEZ Excel Export Import (Migration)** | Not implemented | Native Excel (`.xlsx`/`.xls`) & CSV report exports | **Missing (Required)** |
-| **Year-End Close / Fiscal Rollover** | Continuous multi-year ledger | Guided Year-End Close carrying balances & uncleared checks | **Partial** |
-| **Multi-User Roles & Board Handoff** | Single-user local file (`StorageBackend` ready for sync) | Hosted multi-user RBAC (Treasurer, Financial Secretary, President, Auditor) | **Missing** |
-| **Durability & Off-Device Backups** | Browser `IndexedDB` + manual local `.kmy` save/export | Vendor-hosted cloud database & backups | **Missing (Required for PTA)** |
+| Capability                                                    | TwinEntry Today                                                                                                                                                                                                                                   | myPTEZ                                                                                                                                    | Parity Status                                     |
+| :------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------ |
+| **Double-entry ledger & multi-split transactions**            | Full double-entry (`@twinentry/core`), exact `Rational` math, split editor                                                                                                                                                                        | Single-currency cash-basis ledger with split checks/deposits                                                                              | **Ahead**                                         |
+| **Bank reconciliation & historical reports**                  | Two-step setup modal (+ bank interest/fees), locked `R` status, LIFO history, inline statement dividers, multi-page printable **Account Reconciliation Report** (including historical uncleared checks)                                           | `Tools > Bank Reconciliation` + printable Bank Reconciliation PDF with signature lines                                                    | **At parity** (minus optional signature block)    |
+| **Fiscal year reporting**                                     | Configurable Fiscal Year start month + Calendar/FY stepper in Reports                                                                                                                                                                             | Fiscal-year-scoped books and reports                                                                                                      | **At parity**                                     |
+| **Budgets & Budget-vs-Actual**                                | First-class `<BUDGETS>` codec, top-level **Budgets** workspace (Monthly / Yearly / Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals, any fiscal start month), and **Reports → Budget vs. Actual** with CSV & print/PDF | Annual & monthly budgets (even or seasonal), copy from prior year, Budget-vs-Actual                                                       | **At parity**                                     |
+| **Nonprofit / PTA Board Reports**                             | Income/Expense, Net Worth, Category, Payee, Tag, Investment, Reconciliation                                                                                                                                                                       | Treasurer's Report, Financial Secretary's Report, Fundraiser Net Profit                                                                   | **Partial** (data exists; report layouts missing) |
+| **Paired Fundraiser & Program/Event Groups (+ Pass-Through)** | Separate `Income:` and `Expense:` category trees + Tags                                                                                                                                                                                           | Paired Income + Expense under one **Fundraiser** (Net Profit) or **Program / Event** (Net Cost) group, plus **Pass-Through / Non-Budget** | **Missing**                                       |
+| **Tax Worksheets (Form 990 / 990-EZ / CA 199)**               | Not implemented                                                                                                                                                                                                                                   | IRS 990 / 990-EZ & state tax category mapping + out-of-balance audit checks (paid add-on)                                                 | **Missing**                                       |
+| **Check Voiding (audit trail)**                               | Delete transaction (with 60-step Undo & `R` warning)                                                                                                                                                                                              | Void / Unvoid checks & receipts with audit-trail reversing entries                                                                        | **Missing**                                       |
+| **Check Printing**                                            | Check number field only                                                                                                                                                                                                                           | Print checks onto check stock via PDF + print confirmation & requeue                                                                      | **Missing**                                       |
+| **Batch Deposit Slips & Bank CSV/OFX Import**                 | `.kmy`/`.xml` import, price CSV import                                                                                                                                                                                                            | Receipts-to-Deposit matching, Quick Deposits, CSV bank import                                                                             | **Partial**                                       |
+| **myPTEZ Excel Export Import (Migration)**                    | Not implemented                                                                                                                                                                                                                                   | Native Excel (`.xlsx`/`.xls`) & CSV report exports                                                                                        | **Missing (Required)**                            |
+| **Year-End Close / Fiscal Rollover**                          | Continuous multi-year ledger                                                                                                                                                                                                                      | Guided Year-End Close carrying balances & uncleared checks                                                                                | **Partial**                                       |
+| **Multi-User Roles & Board Handoff**                          | Single-user local file (`StorageBackend` ready for sync)                                                                                                                                                                                          | Hosted multi-user RBAC (Treasurer, Financial Secretary, President, Auditor)                                                               | **Missing**                                       |
+| **Durability & Off-Device Backups**                           | Browser `IndexedDB` + manual local `.kmy` save/export                                                                                                                                                                                             | Vendor-hosted cloud database & backups                                                                                                    | **Missing (Required for PTA)**                    |
 
 ---
 
@@ -30,6 +30,7 @@
 
 > [!IMPORTANT]
 > **Two-Stage Format Strategy (Coordinated with [`kmymoney-feature-parity.md`](./kmymoney-feature-parity.md)):**
+>
 > - **Stage 1 (Until Personal KMyMoney Replacement Is Complete):** Keep strict lossless `.kmy` round-tripping as the primary format. Core PTA features (Budgets, Board Reports, Form 990-EZ mapping, Audit-Safe Voiding, Check Printing, and myPTEZ Excel Import) all fit cleanly into native `.kmy` elements and `<KEYVALUEPAIRS>` with minimal friction.
 > - **Stage 2 (Post-Cutover Dual-Purpose Format):** Once TwinEntry replaces personal desktop KMyMoney usage, demote `.kmy` from primary storage to **Import / Export** and adopt a native TwinEntry storage format (snapshot + append-only `ResolvedLedgerCommand` log). This removes XML round-trip constraints for PTA-heavy collaboration features—specifically **multi-user RBAC**, **per-user immutable audit trails**, **receipt/invoice attachments**, **reimbursement approval workflows**, and **restricted fund accounting**.
 
@@ -62,10 +63,10 @@ Any parity features added to TwinEntry should follow four invariants from [`AGEN
     }
 
     export interface Budget {
-      readonly id: string;           // B000001
+      readonly id: string; // B000001
       readonly uuid: string;
-      readonly name: string;         // e.g. "FY 2026-27 Approved Budget"
-      readonly startDate: IsoDate;   // Fiscal year start (e.g. 2026-07-01)
+      readonly name: string; // e.g. "FY 2026-27 Approved Budget"
+      readonly startDate: IsoDate; // Fiscal year start (e.g. 2026-07-01)
       readonly allocations: Readonly<Record<string, BudgetAccountAllocation>>;
       readonly kmyMeta?: KmyPassthroughMeta;
     }
@@ -80,6 +81,7 @@ Any parity features added to TwinEntry should follow four invariants from [`AGEN
 ### 3.2 Audit-Safe Check Voiding & Check Stock Printing
 
 #### Audit-Safe Voiding
+
 PTAs and nonprofits cannot simply delete a spoiled or stopped check—auditors verify sequential check numbers (`#101`, `#102`, `#103`, ...).
 
 - **Two complementary paths via a `void-transaction` command:**
@@ -88,6 +90,7 @@ PTAs and nonprofits cannot simply delete a spoiled or stopped check—auditors v
 - **Unvoid:** Reverses an uncleared void (via 60-step Undo or explicit `unvoid-transaction` restoring stashed original split amounts from KVP).
 
 #### Check Stock Printing
+
 - **Queueing:** Add an optional **`Print check`** checkbox in `<te-transaction-entry-form>` (setting `kmyMeta.kvp['te-check-print-status'] = 'queued'`).
 - **Print Check Dialog (`Checks → Print Queue`):**
   - Lists queued checks with editable starting check number (auto-incremented from the account's highest numeric `Split.number`).
@@ -110,8 +113,8 @@ All of these reuse `@twinentry/core`'s existing transaction, balance, and reconc
    - Chronological itemized register of all **Receipts / Deposits**, **Payment Authorizations / Checks**, and **Transfers** for a selected meeting-to-meeting date range, with category subtotals.
 4. **Paired Fundraiser & Program / Event Groups (`ProgramGroup`) + Pass-Through Funds:**
    - **Why a first-class grouping model is needed:** Standard double-entry splits Income and Expense into two separate trees (`Income:Jogathon` and `Expense:Jogathon`), whereas PTA boards and myPTEZ budget and report **events/programs as a single paired unit** showing Gross Income, Direct Expense, and Net together—while still distinguishing **Fundraisers** from **Programs/Events** for board reporting and IRS Form 990-EZ:
-     - **`fundraiser`** (e.g., *Fall Jogathon*, *Book Fair*, *Auction*): Primary goal is raising net revenue. Grouped under **Fundraising** showing *Gross Receipts − Direct Costs = Net Profit* (maps to **IRS Form 990-EZ Part I Lines 6a/6b/6c**, triggering **Schedule G** if gross receipts exceed \$15,000).
-     - **`program`** (e.g., *Science Camp*, *Yearbook*, *Family Movie Night*, *Field Trips*): Primary goal is delivering the PTA's mission even when ticket/registration fees offset part of the cost. Grouped under **Programs & Services** showing *Program Fees − Program Costs = Net Cost / Subsidy* (maps to **990-EZ Part I Line 2** for revenue and **Lines 10–17 / Part III** for program expenses).
+     - **`fundraiser`** (e.g., _Fall Jogathon_, _Book Fair_, _Auction_): Primary goal is raising net revenue. Grouped under **Fundraising** showing _Gross Receipts − Direct Costs = Net Profit_ (maps to **IRS Form 990-EZ Part I Lines 6a/6b/6c**, triggering **Schedule G** if gross receipts exceed \$15,000).
+     - **`program`** (e.g., _Science Camp_, _Yearbook_, _Family Movie Night_, _Field Trips_): Primary goal is delivering the PTA's mission even when ticket/registration fees offset part of the cost. Grouped under **Programs & Services** showing _Program Fees − Program Costs = Net Cost / Subsidy_ (maps to **990-EZ Part I Line 2** for revenue and **Lines 10–17 / Part III** for program expenses).
    - **Data Model & Lossless `.kmy` Persistence:**
      ```ts
      export type ProgramGroupKind = 'fundraiser' | 'program';
@@ -202,10 +205,10 @@ flowchart LR
   T1 --> T2 --> T3
 ```
 
-| Tier | How It Works | Governance & Roles | Server Required? |
-| :--- | :--- | :--- | :--- |
-| **Tier 1: Cloud File Sync** | Implement `GoogleDriveStorageBackend` / `WebDavStorageBackend` using `etag` optimistic locking + `pendingCommands` conflict merge | File-level sharing (Treasurer = write, President/Auditor = read-only viewer via Drive/Nextcloud permissions) | No custom server |
-| **Tier 2: Signed Read-Only Snapshot** | Export a read-only `.kmy` snapshot or printable monthly Board Packet (Treasurer's Report + Reconciliation Report + Register PDF) | Zero write risk; easy annual archive for auditors | None |
+| Tier                                           | How It Works                                                                                                                       | Governance & Roles                                                                                                                                                  | Server Required?     |
+| :--------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------- |
+| **Tier 1: Cloud File Sync**                    | Implement `GoogleDriveStorageBackend` / `WebDavStorageBackend` using `etag` optimistic locking + `pendingCommands` conflict merge  | File-level sharing (Treasurer = write, President/Auditor = read-only viewer via Drive/Nextcloud permissions)                                                        | No custom server     |
+| **Tier 2: Signed Read-Only Snapshot**          | Export a read-only `.kmy` snapshot or printable monthly Board Packet (Treasurer's Report + Reconciliation Report + Register PDF)   | Zero write risk; easy annual archive for auditors                                                                                                                   | None                 |
 | **Tier 3: Self-Hosted Sync Server (Optional)** | Small server persisting `ResolvedLedgerCommand` append-only log per book with authenticated user identity (`actorId`, `timestamp`) | Full RBAC (`treasurer`, `financial-secretary`, `auditor-readonly`, `president-readonly`), immutable audit log, and clean annual board handoff without passing files | Optional self-hosted |
 
 ---
@@ -215,6 +218,7 @@ flowchart LR
 For a PTA or nonprofit, losing a fiscal year's books—due to a failed volunteer laptop, cleared browser storage, Safari's 7-day `IndexedDB` eviction, or mid-year officer turnover—creates a serious audit and IRS 990-EZ compliance failure. A local-first architecture is only viable for an organization if **browser `IndexedDB` is treated strictly as an offline cache, never as the sole copy**.
 
 #### Failure Modes to Eliminate
+
 1. **Browser storage eviction:** Request `navigator.storage.persist()` on startup, and surface a persistent topbar status indicator (`Local only — not backed up` vs. `Synced to Shared Drive · 2m ago`) whenever edits exist only in browser storage.
 2. **Single-laptop bus factor & officer turnover:** Store the live `.kmy` book in an **organization-owned** durable location (not a volunteer's personal disk or personal account) so the President and Auditor always retain access.
 3. **Silent overwrites:** Rely on `StorageBackend` `etag` / revision checks + `LedgerSessionStore`'s `pendingCommands` conflict-merge replay so concurrent edits never silently clobber one another.
@@ -222,13 +226,14 @@ For a PTA or nonprofit, losing a fiscal year's books—due to a failed volunteer
 
 #### Progressive Backup & Sync Options
 
-| Option | Durable Backing Store | Versioning & Audit Recovery | Operational Overhead |
-| :--- | :--- | :--- | :--- |
-| **A. Org Shared Cloud Drive (Recommended for most PTAs)** | `GoogleDriveStorageBackend` / `OneDriveStorageBackend` targeting a PTA-owned Shared Drive (e.g., free Google Workspace for Nonprofits) | Auto-save on idle; Drive keeps 30–100+ revisions and supports `keepForever` pins on every completed Bank Reconciliation | **Zero custom servers** |
-| **B. Private Git Repo (`GitHubStorageBackend`)** | Uncompressed deterministic `.xml` stored in a private PTA GitHub/GitLab repository | Every save creates an attributed commit with exact line-by-line XML diffs and infinite rollback | **Zero custom servers** (best for tech-savvy treasurers) |
-| **C. Command-Log Sync Server** | Append-only `ResolvedLedgerCommand` log (`seq`, `actorId`, `timestamp`) + periodic `.kmy` snapshots in versioned object storage (R2/S3 with Object Lock) | Immediate per-transaction replication, immutable per-user audit trail, and true RBAC | Low (Cloudflare Workers + D1/R2 or self-hosted SQLite) |
+| Option                                                    | Durable Backing Store                                                                                                                                    | Versioning & Audit Recovery                                                                                             | Operational Overhead                                     |
+| :-------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------- |
+| **A. Org Shared Cloud Drive (Recommended for most PTAs)** | `GoogleDriveStorageBackend` / `OneDriveStorageBackend` targeting a PTA-owned Shared Drive (e.g., free Google Workspace for Nonprofits)                   | Auto-save on idle; Drive keeps 30–100+ revisions and supports `keepForever` pins on every completed Bank Reconciliation | **Zero custom servers**                                  |
+| **B. Private Git Repo (`GitHubStorageBackend`)**          | Uncompressed deterministic `.xml` stored in a private PTA GitHub/GitLab repository                                                                       | Every save creates an attributed commit with exact line-by-line XML diffs and infinite rollback                         | **Zero custom servers** (best for tech-savvy treasurers) |
+| **C. Command-Log Sync Server**                            | Append-only `ResolvedLedgerCommand` log (`seq`, `actorId`, `timestamp`) + periodic `.kmy` snapshots in versioned object storage (R2/S3 with Object Lock) | Immediate per-transaction replication, immutable per-user audit trail, and true RBAC                                    | Low (Cloudflare Workers + D1/R2 or self-hosted SQLite)   |
 
 #### Defense-in-Depth Safeguards (All Modes)
+
 - **Automatic Milestone Snapshots:** Whenever `finish-reconciliation` or `close-fiscal-year` completes, automatically write an immutable timestamped archive (e.g. `backups/2026-10-30-reconciled.kmy` in the connected Shared Drive folder or backup store) so audited checkpoints can never be overwritten.
 - **Rolling Local Backup Copies:** Maintain a ring buffer of recent valid `.kmy` snapshots in a separate backup folder/store before writing a new save so a mid-write crash cannot corrupt the last good book.
 - **Unbacked-Changes Guard:** Warn on tab close (`beforeunload`) and in the topbar whenever `hasUnsavedFileChanges` is true and no durable `StorageBackend` sync has succeeded.

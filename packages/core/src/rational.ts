@@ -275,7 +275,7 @@ export interface FormatDecimalOptions {
 export function formatDecimal(
   r: Rational,
   decimals: number = 2,
-  options: FormatDecimalOptions = {}
+  options: FormatDecimalOptions = {},
 ): string {
   const norm = r.denom < 0n ? normalizeRational(r) : r;
   const places = Math.max(0, Math.min(12, Math.trunc(decimals)));
@@ -288,9 +288,7 @@ export function formatDecimal(
   const frac = rounded % scale;
   const wholeRaw = whole.toString();
   const wholeFormatted =
-    options.groupThousands === false
-      ? wholeRaw
-      : wholeRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    options.groupThousands === false ? wholeRaw : wholeRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
   let fracStr = places > 0 ? frac.toString().padStart(places, '0') : '';
   if (options.trimTrailingZeros && fracStr.length > 0) {
@@ -325,7 +323,7 @@ const FALLBACK_CURRENCY_SYMBOLS: Readonly<Record<string, string>> = {
 export function formatMoney(
   r: Rational,
   currencyOrCode: string | CurrencyFormatSpec = 'USD',
-  explicitSmallestFraction?: number
+  explicitSmallestFraction?: number,
 ): string {
   const code = typeof currencyOrCode === 'string' ? currencyOrCode : currencyOrCode.id;
   const defaultSf =
@@ -378,7 +376,7 @@ export function parseAmountExpression(raw: string): Rational | null {
 
   // Normalize each numeric literal token (preserving localized decimal commas vs thousands)
   const normalizedExpr = strippedCurrency.replace(/[0-9][0-9.,]*/g, (numTok) =>
-    normalizeLocalizedDecimalToken(numTok)
+    normalizeLocalizedDecimalToken(numTok),
   );
 
   const tokens = normalizedExpr.match(/(\d+\.\d+|\.\d+|\d+|[+\-*/()])/g);

@@ -107,9 +107,7 @@ describe('loan-dialog-helpers', () => {
       expect(validCreate.command.type).toBe('create-amortized-loan');
     }
 
-    expect(
-      computeRemainingLoanTermMonths(state, 'create', '', '360', 'monthly')
-    ).toBe(360);
+    expect(computeRemainingLoanTermMonths(state, 'create', '', '360', 'monthly')).toBe(360);
   });
 
   it('preserves future ARM rate entries when editing a variable-rate loan', () => {

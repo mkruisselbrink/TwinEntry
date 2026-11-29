@@ -68,7 +68,7 @@ function snapshotCounterRows(rows: readonly EditableCounterRow[]): string {
       amountInput: r.amountInput.trim(),
       direction: r.direction,
       memo: r.memo.trim(),
-    }))
+    })),
   );
 }
 
@@ -197,9 +197,7 @@ export class TeEnterScheduleDialog extends LitElement {
         accountId: sp.accountId,
         payeeId: sp.payeeId,
         tagIds: sp.tagIds,
-        amountInput: isKmyAutoCalcSentinel(sp.value)
-          ? ''
-          : formatDecimal(absRational(sp.value), 2),
+        amountInput: isKmyAutoCalcSentinel(sp.value) ? '' : formatDecimal(absRational(sp.value), 2),
         direction: sp.value.num >= 0n ? 'out' : 'in',
         memo: sp.memo ?? '',
       }));
@@ -210,7 +208,7 @@ export class TeEnterScheduleDialog extends LitElement {
   private firstCategoryAccountId(): string {
     return (
       Object.values(this.ledgerState?.accounts ?? {}).find(
-        (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed
+        (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed,
       )?.id ?? ''
     );
   }
@@ -224,7 +222,7 @@ export class TeEnterScheduleDialog extends LitElement {
       sch.occurrence,
       sch.occurrenceMultiplier,
       this.postDate,
-      Boolean(sch.lastDayInMonth)
+      Boolean(sch.lastDayInMonth),
     );
     if (!next || (sch.endDate && compareIsoDates(next, sch.endDate) > 0)) {
       return { nextDueDate: this.postDate, finished: true };
@@ -234,7 +232,7 @@ export class TeEnterScheduleDialog extends LitElement {
 
   private buildScheduleUpdateCommand(
     sch: ScheduledTransaction,
-    overrideSplits?: readonly SplitInput[]
+    overrideSplits?: readonly SplitInput[],
   ): { readonly runBeforeEnter: boolean; readonly command: LedgerCommandInput } | null {
     const applyTemplate = this.updateScheduleTemplate;
     const applyDates =
@@ -338,7 +336,7 @@ export class TeEnterScheduleDialog extends LitElement {
                 ? [updateSchPlan.command, enterCmd]
                 : [enterCmd, updateSchPlan.command],
             }
-          : enterCmd
+          : enterCmd,
       );
       if (!outcome.ok) {
         this.formError = outcome.error;
@@ -413,7 +411,7 @@ export class TeEnterScheduleDialog extends LitElement {
               ? [updateSchPlan.command, enterCmd]
               : [enterCmd, updateSchPlan.command],
           }
-        : enterCmd
+        : enterCmd,
     );
     if (!outcome.ok) {
       this.formError = outcome.error;
@@ -462,7 +460,7 @@ export class TeEnterScheduleDialog extends LitElement {
             this.ledgerState,
             sch,
             this.postDate,
-            extra && extra.num > 0n ? extra : undefined
+            extra && extra.num > 0n ? extra : undefined,
           )
         : null;
 
@@ -488,11 +486,7 @@ export class TeEnterScheduleDialog extends LitElement {
           this.open = false;
         }}
       >
-        <form
-          id="enter-schedule-form"
-          class="dlg-form"
-          @submit=${this.handleSubmit}
-        >
+        <form id="enter-schedule-form" class="dlg-form" @submit=${this.handleSubmit}>
           <div class=${sch.type === 'loan-payment' ? 'grid-2' : 'grid-3'}>
             <div class="field">
               <label class="field-label" for="es-post-date">Post Date</label>
@@ -509,23 +503,25 @@ export class TeEnterScheduleDialog extends LitElement {
               />
             </div>
 
-            ${sch.type !== 'loan-payment'
-              ? html`
-                  <div class="field">
-                    <label class="field-label">Account</label>
-                    <te-account-picker
-                      .options=${paymentOptions}
-                      .value=${this.primaryAccountId}
-                      placeholder="Search account…"
-                      ariaLabel="Primary account"
-                      inputTestId="es-primary-account-select"
-                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                        this.primaryAccountId = e.detail.value;
-                      }}
-                    ></te-account-picker>
-                  </div>
-                `
-              : nothing}
+            ${
+              sch.type !== 'loan-payment'
+                ? html`
+                    <div class="field">
+                      <label class="field-label">Account</label>
+                      <te-account-picker
+                        .options=${paymentOptions}
+                        .value=${this.primaryAccountId}
+                        placeholder="Search account…"
+                        ariaLabel="Primary account"
+                        inputTestId="es-primary-account-select"
+                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                          this.primaryAccountId = e.detail.value;
+                        }}
+                      ></te-account-picker>
+                    </div>
+                  `
+                : nothing
+            }
 
             <div class="field">
               <label class="field-label" for="es-memo">Memo</label>
@@ -541,135 +537,146 @@ export class TeEnterScheduleDialog extends LitElement {
             </div>
           </div>
 
-          ${sch.type === 'loan-payment'
-            ? html`
-                <div class="field">
-                  <label class="field-label" for="es-extra-principal">
-                    One-Time Extra Principal (Optional)
-                  </label>
-                  <input
-                    id="es-extra-principal"
-                    class="te-input te-num"
-                    data-testid="es-extra-principal-input"
-                    placeholder="0.00"
-                    .value=${this.extraPrincipalInput}
-                    @input=${(e: Event) => {
-                      this.extraPrincipalInput = (
-                        e.currentTarget as HTMLInputElement
-                      ).value;
+          ${
+            sch.type === 'loan-payment'
+              ? html`
+                  <div class="field">
+                    <label class="field-label" for="es-extra-principal">
+                      One-Time Extra Principal (Optional)
+                    </label>
+                    <input
+                      id="es-extra-principal"
+                      class="te-input te-num"
+                      data-testid="es-extra-principal-input"
+                      placeholder="0.00"
+                      .value=${this.extraPrincipalInput}
+                      @input=${(e: Event) => {
+                        this.extraPrincipalInput = (e.currentTarget as HTMLInputElement).value;
+                      }}
+                    />
+                  </div>
+
+                  ${
+                    loanPreviewSplits
+                      ? html`
+                          <div class="preview-box" data-testid="es-loan-preview">
+                            <strong>Calculated Payment Splits</strong>
+                            ${loanPreviewSplits.map(
+                              (sp) => html`
+                                <div class="preview-row">
+                                  <span>
+                                    ${formatAccountPath(this.ledgerState.accounts, sp.accountId)}
+                                    ${sp.memo ? ` — ${sp.memo}` : ''}
+                                  </span>
+                                  <strong class="te-num">
+                                    ${formatMoney(sp.value, ccySpec, sf)}
+                                  </strong>
+                                </div>
+                              `,
+                            )}
+                          </div>
+                        `
+                      : nothing
+                  }
+                `
+              : html`
+                  <te-schedule-splits-editor
+                    .rows=${this.counterRows}
+                    .options=${counterOptions}
+                    addButtonTestId="es-add-split-btn"
+                    accountTestIdPrefix="es-split-account-"
+                    amountTestIdPrefix="es-split-amount-"
+                    memoPlaceholder="Memo"
+                    .defaultDirection=${sch.type === 'deposit' ? 'in' : 'out'}
+                    .defaultAccountId=${this.firstCategoryAccountId()}
+                    @rows-change=${(e: CustomEvent<{ rows: readonly ScheduleSplitRow[] }>) => {
+                      this.counterRows = e.detail.rows.map((r) => ({
+                        id: r.id,
+                        accountId: r.accountId,
+                        payeeId: r.payeeId,
+                        tagIds: r.tagIds ?? [],
+                        amountInput: r.amountInput,
+                        direction: r.direction,
+                        memo: r.memo,
+                      }));
                     }}
-                  />
-                </div>
-
-                ${loanPreviewSplits
-                  ? html`
-                      <div class="preview-box" data-testid="es-loan-preview">
-                        <strong>Calculated Payment Splits</strong>
-                        ${loanPreviewSplits.map(
-                          (sp) => html`
-                            <div class="preview-row">
+                  >
+                    <strong slot="header">Adjust Accounts & Amounts for This Occurrence</strong>
+                  </te-schedule-splits-editor>
+                `
+          }
+          ${
+            templateChanged || dateChanged
+              ? html`
+                  <div class="update-box" data-testid="es-update-schedule-box">
+                    <strong>Apply Adjustments to Recurring Schedule?</strong>
+                    ${
+                      templateChanged
+                        ? html`
+                            <label class="update-check">
+                              <input
+                                type="checkbox"
+                                data-testid="es-update-template-checkbox"
+                                .checked=${this.updateScheduleTemplate}
+                                @change=${(e: Event) => {
+                                  this.updateScheduleTemplate = (
+                                    e.currentTarget as HTMLInputElement
+                                  ).checked;
+                                }}
+                              />
                               <span>
-                                ${formatAccountPath(
-                                  this.ledgerState.accounts,
-                                  sp.accountId
-                                )}
-                                ${sp.memo ? ` — ${sp.memo}` : ''}
+                                Update the recurring schedule template with these
+                                ${
+                                  sch.type === 'loan-payment'
+                                    ? 'memo changes'
+                                    : 'accounts, amounts, and memo'
+                                }
                               </span>
-                              <strong class="te-num">
-                                ${formatMoney(sp.value, ccySpec, sf)}
-                              </strong>
-                            </div>
+                            </label>
                           `
-                        )}
-                      </div>
-                    `
-                  : nothing}
-              `
-            : html`
-                <te-schedule-splits-editor
-                  .rows=${this.counterRows}
-                  .options=${counterOptions}
-                  addButtonTestId="es-add-split-btn"
-                  accountTestIdPrefix="es-split-account-"
-                  amountTestIdPrefix="es-split-amount-"
-                  memoPlaceholder="Memo"
-                  .defaultDirection=${sch.type === 'deposit' ? 'in' : 'out'}
-                  .defaultAccountId=${this.firstCategoryAccountId()}
-                  @rows-change=${(e: CustomEvent<{ rows: readonly ScheduleSplitRow[] }>) => {
-                    this.counterRows = e.detail.rows.map((r) => ({
-                      id: r.id,
-                      accountId: r.accountId,
-                      payeeId: r.payeeId,
-                      tagIds: r.tagIds ?? [],
-                      amountInput: r.amountInput,
-                      direction: r.direction,
-                      memo: r.memo,
-                    }));
-                  }}
-                >
-                  <strong slot="header">Adjust Accounts & Amounts for This Occurrence</strong>
-                </te-schedule-splits-editor>
-              `}
-
-          ${templateChanged || dateChanged
-            ? html`
-                <div class="update-box" data-testid="es-update-schedule-box">
-                  <strong>Apply Adjustments to Recurring Schedule?</strong>
-                  ${templateChanged
-                    ? html`
-                        <label class="update-check">
-                          <input
-                            type="checkbox"
-                            data-testid="es-update-template-checkbox"
-                            .checked=${this.updateScheduleTemplate}
-                            @change=${(e: Event) => {
-                              this.updateScheduleTemplate = (
-                                e.currentTarget as HTMLInputElement
-                              ).checked;
-                            }}
-                          />
-                          <span>
-                            Update the recurring schedule template with these
-                            ${sch.type === 'loan-payment'
-                              ? 'memo changes'
-                              : 'accounts, amounts, and memo'}
-                          </span>
-                        </label>
-                      `
-                    : nothing}
-                  ${dateChanged
-                    ? html`
-                        <label class="update-check">
-                          <input
-                            type="checkbox"
-                            data-testid="es-update-dates-checkbox"
-                            .checked=${this.updateScheduleDates}
-                            @change=${(e: Event) => {
-                              this.updateScheduleDates = (
-                                e.currentTarget as HTMLInputElement
-                              ).checked;
-                            }}
-                          />
-                          <span>
-                            Shift future schedule dates to match ${this.postDate}
-                            ${shiftedPreview
-                              ? html`<div class="update-hint">
-                                  ${shiftedPreview.finished
-                                    ? 'Schedule will finish after this occurrence (past end date).'
-                                    : `Re-anchors schedule so the next due date becomes ${shiftedPreview.nextDueDate}.`}
-                                </div>`
-                              : nothing}
-                          </span>
-                        </label>
-                      `
-                    : nothing}
-                </div>
-              `
-            : nothing}
-
-          ${this.formError
-            ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
-            : nothing}
+                        : nothing
+                    }
+                    ${
+                      dateChanged
+                        ? html`
+                            <label class="update-check">
+                              <input
+                                type="checkbox"
+                                data-testid="es-update-dates-checkbox"
+                                .checked=${this.updateScheduleDates}
+                                @change=${(e: Event) => {
+                                  this.updateScheduleDates = (
+                                    e.currentTarget as HTMLInputElement
+                                  ).checked;
+                                }}
+                              />
+                              <span>
+                                Shift future schedule dates to match ${this.postDate}
+                                ${
+                                  shiftedPreview
+                                    ? html`<div class="update-hint">
+                                        ${
+                                          shiftedPreview.finished
+                                            ? 'Schedule will finish after this occurrence (past end date).'
+                                            : `Re-anchors schedule so the next due date becomes ${shiftedPreview.nextDueDate}.`
+                                        }
+                                      </div>`
+                                    : nothing
+                                }
+                              </span>
+                            </label>
+                          `
+                        : nothing
+                    }
+                  </div>
+                `
+              : nothing
+          }
+          ${
+            this.formError
+              ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <button
@@ -681,11 +688,7 @@ export class TeEnterScheduleDialog extends LitElement {
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              class="te-btn te-btn-primary"
-              data-testid="es-confirm-btn"
-            >
+            <button type="submit" class="te-btn te-btn-primary" data-testid="es-confirm-btn">
               Enter Transaction
             </button>
           </div>

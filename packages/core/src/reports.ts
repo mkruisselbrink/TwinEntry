@@ -54,25 +54,21 @@ export interface LedgerDateBounds {
   readonly latestDate: IsoDate;
 }
 
-export function getLedgerDateBounds(
-  state: LedgerState,
-  fallbackDate: IsoDate
-): LedgerDateBounds {
+export function getLedgerDateBounds(state: LedgerState, fallbackDate: IsoDate): LedgerDateBounds {
   const { sortedTransactions } = getLedgerIndex(state);
   if (sortedTransactions.length === 0) {
     return { earliestDate: fallbackDate, latestDate: fallbackDate };
   }
   const earliestDate = sortedTransactions[0].postDate;
   const lastTxDate = sortedTransactions[sortedTransactions.length - 1].postDate;
-  const latestDate =
-    compareIsoDates(earliestDate, fallbackDate) <= 0 ? fallbackDate : lastTxDate;
+  const latestDate = compareIsoDates(earliestDate, fallbackDate) <= 0 ? fallbackDate : lastTxDate;
   return { earliestDate, latestDate };
 }
 
 export function resolveAutoReportInterval(
   startDate: IsoDate,
   endDate: IsoDate,
-  reportKind: 'net-worth' | 'income-expense' = 'income-expense'
+  reportKind: 'net-worth' | 'income-expense' = 'income-expense',
 ): ReportInterval {
   const s = parseIsoDateParts(startDate);
   const e = parseIsoDateParts(endDate);
@@ -102,10 +98,7 @@ function formatFiscalYearLabel(startYear: number, fiscalStartMonth: number): str
   return `FY ${startYear}–${endYearShort}`;
 }
 
-export function fiscalYearStartForDate(
-  date: IsoDate,
-  fiscalStartMonth: number = 1
-): IsoDate {
+export function fiscalYearStartForDate(date: IsoDate, fiscalStartMonth: number = 1): IsoDate {
   const m = Math.min(12, Math.max(1, Math.trunc(fiscalStartMonth) || 1));
   if (m === 1) return startOfYearIso(date);
   const p = parseIsoDateParts(date);
@@ -118,7 +111,7 @@ export function buildPeriodBuckets(
   startDate: IsoDate,
   endDate: IsoDate,
   interval: ReportInterval,
-  fiscalStartMonth: number = 1
+  fiscalStartMonth: number = 1,
 ): PeriodBucket[] {
   const buckets: PeriodBucket[] = [];
   if (compareIsoDates(startDate, endDate) > 0) return buckets;
@@ -135,7 +128,7 @@ export function buildPeriodBuckets(
             return addMonthsIso(
               `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-01`,
               -(offsetFromFy - qOffset),
-              1
+              1,
             );
           })()
         : startOfMonthIso(startDate);
@@ -148,10 +141,7 @@ export function buildPeriodBuckets(
     let nextCursor: IsoDate;
 
     if (interval === 'year') {
-      bucketEnd =
-        fyMonth === 1
-          ? endOfYearIso(cursor)
-          : endOfMonthIso(addMonthsIso(cursor, 11, 1));
+      bucketEnd = fyMonth === 1 ? endOfYearIso(cursor) : endOfMonthIso(addMonthsIso(cursor, 11, 1));
       label = formatFiscalYearLabel(p.year, fyMonth);
       nextCursor = addMonthsIso(cursor, 12, 1);
     } else if (interval === 'quarter') {
@@ -195,7 +185,7 @@ export function computeNetWorthTimeline(
   endDate: IsoDate,
   interval: ReportInterval = 'month',
   fiscalStartMonth: number = 1,
-  filter?: TransactionFilterSpec
+  filter?: TransactionFilterSpec,
 ): NetWorthPoint[] {
   const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
   const acctFilter =
@@ -259,13 +249,13 @@ function iterateFilteredCategorySplits(
   startDate: IsoDate,
   endDate: IsoDate,
   filter: TransactionFilterSpec | undefined,
-  visit: (item: FilteredCategorySplitVisit) => void
+  visit: (item: FilteredCategorySplitVisit) => void,
 ): void {
   const baseId = state.fileMeta.baseCurrencyId;
   const slice = sliceTransactionsByDateRange(
     getLedgerIndex(state).sortedTransactions,
     startDate,
-    endDate
+    endDate,
   );
   const activeFilter =
     filter && !isEmptyTransactionFilter(filter)
@@ -296,7 +286,7 @@ function iterateFilteredCategorySplits(
         split.value,
         tx.commodity,
         baseId,
-        tx.postDate
+        tx.postDate,
       );
       visit({ tx, split, account, group, baseValue });
     }
@@ -309,7 +299,7 @@ export function computeIncomeExpenseByPeriod(
   endDate: IsoDate,
   interval: ReportInterval = 'month',
   fiscalStartMonth: number = 1,
-  filter?: TransactionFilterSpec
+  filter?: TransactionFilterSpec,
 ): IncomeExpenseBucketRow[] {
   const buckets = buildPeriodBuckets(startDate, endDate, interval, fiscalStartMonth);
   return buckets.map((bucket) => {
@@ -326,7 +316,7 @@ export function computeIncomeExpenseByPeriod(
         } else {
           expense = addRational(expense, baseValue);
         }
-      }
+      },
     );
     return {
       label: bucket.label,
@@ -351,7 +341,7 @@ export function computeCategoryBreakdown(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  filter?: TransactionFilterSpec
+  filter?: TransactionFilterSpec,
 ): {
   readonly baseCurrencyId: string;
   readonly totalIncome: Rational;
@@ -380,7 +370,7 @@ export function computeCategoryBreakdown(
         seen.add(account.id);
         counts.set(account.id, (counts.get(account.id) ?? 0) + 1);
       }
-    }
+    },
   );
 
   const rows: CategoryBreakdownRow[] = [];
@@ -428,15 +418,14 @@ export function computePayeeSummary(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  filter?: TransactionFilterSpec
+  filter?: TransactionFilterSpec,
 ): EntitySummaryRow[] {
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
   const seenByTx = new Map<string, Set<string>>();
 
   iterateFilteredCategorySplits(state, startDate, endDate, filter, ({ tx, split, baseValue }) => {
-    const payeeId =
-      split.payeeId || tx.splits.find((cand) => Boolean(cand.payeeId))?.payeeId || '';
+    const payeeId = split.payeeId || tx.splits.find((cand) => Boolean(cand.payeeId))?.payeeId || '';
     if (!payeeId) return;
     sums.set(payeeId, addRational(sums.get(payeeId) ?? ZERO_RATIONAL, baseValue));
     let seen = seenByTx.get(tx.id);
@@ -471,7 +460,7 @@ export function computeTagSummary(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  filter?: TransactionFilterSpec
+  filter?: TransactionFilterSpec,
 ): EntitySummaryRow[] {
   const sums = new Map<string, Rational>();
   const counts = new Map<string, number>();
@@ -533,12 +522,10 @@ export interface InvestmentHoldingRow {
 export function computeInvestmentHoldings(
   state: LedgerState,
   investmentAccountId?: string,
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): InvestmentHoldingRow[] {
   const stockAccounts = Object.values(state.accounts).filter(
-    (a) =>
-      a.type === 'stock' &&
-      (!investmentAccountId || a.parentId === investmentAccountId)
+    (a) => a.type === 'stock' && (!investmentAccountId || a.parentId === investmentAccountId),
   );
   if (stockAccounts.length === 0) return [];
 
@@ -570,7 +557,7 @@ export function computeInvestmentHoldings(
         stockSplit.value,
         tx.commodity,
         tradingCurrency,
-        tx.postDate
+        tx.postDate,
       );
 
       if (
@@ -588,7 +575,7 @@ export function computeInvestmentHoldings(
             negRational(inc.value),
             tx.commodity,
             tradingCurrency,
-            tx.postDate
+            tx.postDate,
           );
           dividendsTrading = addRational(dividendsTrading, divVal);
         }
@@ -613,7 +600,7 @@ export function computeInvestmentHoldings(
               negRational(absRational(cashSplit.value)),
               tx.commodity,
               tradingCurrency,
-              tx.postDate
+              tx.postDate,
             );
             netInvestedTrading = addRational(netInvestedTrading, rocCash);
           }
@@ -626,12 +613,7 @@ export function computeInvestmentHoldings(
       }
     }
 
-    const foundPrice = findExchangeRate(
-      state,
-      stockAcct.currencyId,
-      tradingCurrency,
-      asOfDate
-    );
+    const foundPrice = findExchangeRate(state, stockAcct.currencyId, tradingCurrency, asOfDate);
     const latestPrice = foundPrice ?? ZERO_RATIONAL;
     const marketValueTrading = mulRational(shares, latestPrice);
     const mvBaseResult = convertCommodityAmountWithStatus(
@@ -639,10 +621,9 @@ export function computeInvestmentHoldings(
       marketValueTrading,
       tradingCurrency,
       baseId,
-      asOfDate
+      asOfDate,
     );
-    const unpriced =
-      shares.num !== 0n && (foundPrice === null || mvBaseResult.unpriced);
+    const unpriced = shares.num !== 0n && (foundPrice === null || mvBaseResult.unpriced);
 
     const unrealizedGainTrading = subRational(marketValueTrading, netInvestedTrading);
     const totalReturnTrading = addRational(unrealizedGainTrading, dividendsTrading);
@@ -651,14 +632,14 @@ export function computeInvestmentHoldings(
       unrealizedGainTrading,
       tradingCurrency,
       baseId,
-      asOfDate
+      asOfDate,
     );
     const totalReturnBase = convertCommodityAmount(
       state,
       totalReturnTrading,
       tradingCurrency,
       baseId,
-      asOfDate
+      asOfDate,
     );
 
     rows.push({

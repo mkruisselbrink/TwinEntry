@@ -127,7 +127,7 @@ export class TeNavRail extends LitElement {
                     detail: { view: item.id },
                     bubbles: true,
                     composed: true,
-                  })
+                  }),
                 )}
             >
               <span class="nav-short" aria-hidden="true">${item.short}</span>

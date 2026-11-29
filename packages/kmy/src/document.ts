@@ -20,10 +20,7 @@ import {
   tTag,
 } from './attrs.js';
 import { buildKvpElement, parseKvpElement } from './kvp.js';
-import {
-  parseAccountsSection,
-  serializeAccountsSection,
-} from './sections/accounts.js';
+import { parseAccountsSection, serializeAccountsSection } from './sections/accounts.js';
 import {
   parseCurrenciesSection,
   parsePricesSection,
@@ -40,20 +37,14 @@ import {
   serializePayeesSection,
   serializeTagsSection,
 } from './sections/entities.js';
-import {
-  parseReportsSection,
-  serializeReportsSection,
-} from './sections/reports.js';
+import { parseReportsSection, serializeReportsSection } from './sections/reports.js';
 import {
   parseSchedulesSection,
   parseTransactionsSection,
   serializeSchedulesSection,
   serializeTransactionsSection,
 } from './sections/transactions-schedules.js';
-import {
-  parseBudgetsSection,
-  serializeBudgetsSection,
-} from './sections/budgets.js';
+import { parseBudgetsSection, serializeBudgetsSection } from './sections/budgets.js';
 import {
   childElements,
   firstChildElement,
@@ -102,9 +93,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
   const root = doc.root;
   const upperRoot = root.tag.toUpperCase();
   if (upperRoot !== 'KMYMONEY-FILE') {
-    throw new SyntaxError(
-      `Expected <KMYMONEY-FILE> root element, got <${root.tag}>`
-    );
+    throw new SyntaxError(`Expected <KMYMONEY-FILE> root element, got <${root.tag}>`);
   }
   const dialect: KmyXmlDialect =
     root.tag === root.tag.toLowerCase() ? 'kmy-5.2-lower' : 'kmy-5.1-upper';
@@ -154,32 +143,29 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
   const currencies = parseCurrenciesSection(standardEls.get('CURRENCIES'));
   const { securities, maxSecurity } = parseSecuritiesSection(
     standardEls.get('SECURITIES'),
-    baseCurrencyId
+    baseCurrencyId,
   );
   const prices = parsePricesSection(standardEls.get('PRICES'), createdDate);
   const { institutions, maxInstitution } = parseInstitutionsSection(
-    standardEls.get('INSTITUTIONS')
+    standardEls.get('INSTITUTIONS'),
   );
   const { payees, maxPayee } = parsePayeesSection(standardEls.get('PAYEES'));
   const { tags, maxTag } = parseTagsSection(standardEls.get('TAGS'));
   const { accounts, maxAccount } = parseAccountsSection(
     standardEls.get('ACCOUNTS'),
-    baseCurrencyId
+    baseCurrencyId,
   );
   const { transactions, maxTransaction } = parseTransactionsSection(
     standardEls.get('TRANSACTIONS'),
-    createdDate
+    createdDate,
   );
   const { schedules, maxSchedule } = parseSchedulesSection(
     standardEls.get('SCHEDULES'),
     createdDate,
-    baseCurrencyId
+    baseCurrencyId,
   );
   const { reports, maxReport } = parseReportsSection(standardEls.get('REPORTS'));
-  const { budgets, maxBudget } = parseBudgetsSection(
-    standardEls.get('BUDGETS'),
-    createdDate
-  );
+  const { budgets, maxBudget } = parseBudgetsSection(standardEls.get('BUDGETS'), createdDate);
 
   const nextCounters: EntityIdCounters = {
     institution: maxInstitution + 1,
@@ -243,7 +229,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
 function buildUpdatedFileInfoNode(
   state: LedgerState,
   origFileInfo: RawXmlElement | undefined,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   if (origFileInfo) {
     return {
@@ -254,11 +240,8 @@ function buildUpdatedFileInfoNode(
         if (upper === 'CREATION_DATE' || upper === 'CREATION-DATE') {
           const nextDate = state.fileMeta.codecHints?.creationDateMissing
             ? (getAttr(child, 'date') ?? '')
-            : (preserveDateAttrIfEquivalent(
-                state.fileMeta.createdDate,
-                child.attrs,
-                'date'
-              ) ?? state.fileMeta.createdDate);
+            : (preserveDateAttrIfEquivalent(state.fileMeta.createdDate, child.attrs, 'date') ??
+              state.fileMeta.createdDate);
           return {
             ...child,
             attrs: mergeRawAttrs(child.attrs, [['date', nextDate]]),
@@ -266,11 +249,8 @@ function buildUpdatedFileInfoNode(
         }
         if (upper === 'LAST_MODIFIED_DATE' || upper === 'LAST-MODIFIED-DATE') {
           const nextDate =
-            preserveDateAttrIfEquivalent(
-              state.fileMeta.lastModifiedDate,
-              child.attrs,
-              'date'
-            ) ?? state.fileMeta.lastModifiedDate;
+            preserveDateAttrIfEquivalent(state.fileMeta.lastModifiedDate, child.attrs, 'date') ??
+            state.fileMeta.lastModifiedDate;
           return {
             ...child,
             attrs: mergeRawAttrs(child.attrs, [['date', nextDate]]),
@@ -340,7 +320,7 @@ function buildUpdatedFileInfoNode(
 function buildUpdatedUserNode(
   state: LedgerState,
   origUser: RawXmlElement | undefined,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   if (origUser) {
     return {
@@ -379,8 +359,7 @@ function buildUpdatedUserNode(
 export function serializeLedgerToKmyXml(state: LedgerState): string {
   const dialect = state.fileMeta.xmlDialect;
   const hints = state.fileMeta.codecHints;
-  const rawDeclaration =
-    hints?.xmlDeclaration ?? '<?xml version="1.0" encoding="utf-8"?>';
+  const rawDeclaration = hints?.xmlDeclaration ?? '<?xml version="1.0" encoding="utf-8"?>';
   // Always normalize encoding to utf-8 since serializeLedgerToKmyXml / encodeKmyBytes emit UTF-8 bytes
   const xmlDeclaration = /\bencoding\s*=\s*['"][^'"]*['"]/i.test(rawDeclaration)
     ? rawDeclaration.replace(/\bencoding\s*=\s*(['"])[^'"]*\1/i, 'encoding=$1utf-8$1')
@@ -428,20 +407,12 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
   const standardSections = new Map<string, RawXmlElement>([
     ['FILEINFO', buildUpdatedFileInfoNode(state, origFileInfo, dialect)],
     ['USER', buildUpdatedUserNode(state, origUser, dialect)],
-    [
-      'INSTITUTIONS',
-      serializeInstitutionsSection(state.institutions, instAccountsMap, dialect),
-    ],
+    ['INSTITUTIONS', serializeInstitutionsSection(state.institutions, instAccountsMap, dialect)],
     ['PAYEES', serializePayeesSection(state.payees, dialect)],
     ['TAGS', serializeTagsSection(state.tags, dialect)],
     [
       'ACCOUNTS',
-      serializeAccountsSection(
-        state.accounts,
-        subAccountsMap,
-        state.fileMeta.createdDate,
-        dialect
-      ),
+      serializeAccountsSection(state.accounts, subAccountsMap, state.fileMeta.createdDate, dialect),
     ],
     ['TRANSACTIONS', serializeTransactionsSection(state.transactions, dialect)],
     ['KEYVALUEPAIRS', rootKvpNode],
@@ -453,9 +424,7 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
     ['BUDGETS', serializeBudgetsSection(state.budgets, dialect)],
   ]);
 
-  const presentSet = hints?.presentStandardSections
-    ? new Set(hints.presentStandardSections)
-    : null;
+  const presentSet = hints?.presentStandardSections ? new Set(hints.presentStandardSections) : null;
 
   const isNonEmptySection = (sectionName: string): boolean => {
     switch (sectionName) {
@@ -529,9 +498,7 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
     hints?.hasDoctype === false
       ? state.fileMeta.doctype
       : (state.fileMeta.doctype ??
-        (dialect === 'kmy-5.2-lower'
-          ? '<!DOCTYPE kmymoney-file>'
-          : '<!DOCTYPE KMYMONEY-FILE>'));
+        (dialect === 'kmy-5.2-lower' ? '<!DOCTYPE kmymoney-file>' : '<!DOCTYPE KMYMONEY-FILE>'));
 
   const outDoc: XmlDocument = {
     xmlDeclaration,

@@ -185,9 +185,7 @@ export class TeReportConfigDialog extends LitElement {
   }
 
   private close(): void {
-    this.dispatchEvent(
-      new CustomEvent('close-report-config', { bubbles: true, composed: true })
-    );
+    this.dispatchEvent(new CustomEvent('close-report-config', { bubbles: true, composed: true }));
   }
 
   private emitApply(): void {
@@ -196,7 +194,7 @@ export class TeReportConfigDialog extends LitElement {
         detail: { draft: this.draft },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
     this.close();
   }
@@ -217,7 +215,7 @@ export class TeReportConfigDialog extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
     this.close();
   }
@@ -274,194 +272,197 @@ export class TeReportConfigDialog extends LitElement {
           </button>
         </div>
 
-        ${this.activeTab === 'layout'
-          ? html`
-              <div class="grid-2" style="margin-bottom:10px">
-                <div class="field">
-                  <label for="te-rcfg-name">Report Name</label>
+        ${
+          this.activeTab === 'layout'
+            ? html`
+                <div class="grid-2" style="margin-bottom:10px">
+                  <div class="field">
+                    <label for="te-rcfg-name">Report Name</label>
+                    <input
+                      id="te-rcfg-name"
+                      type="text"
+                      class="te-input"
+                      data-testid="report-cfg-name"
+                      .value=${this.draft.name}
+                      @input=${(e: Event) =>
+                        this.patchDraft({ name: (e.currentTarget as HTMLInputElement).value })}
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="te-rcfg-kind">Report Type</label>
+                    <select
+                      id="te-rcfg-kind"
+                      class="te-input"
+                      data-testid="report-cfg-kind"
+                      .value=${this.draft.kind}
+                      @change=${(e: Event) =>
+                        this.patchDraft({
+                          kind: (e.currentTarget as HTMLSelectElement).value as ReportKind,
+                        })}
+                    >
+                      <option value="transactions">Itemized Transactions</option>
+                      <option value="income-expense">Income vs. Expenses</option>
+                      <option value="net-worth">Net Worth Over Time</option>
+                      <option value="category-breakdown">Category Breakdown</option>
+                      <option value="payee-summary">Payee Summary</option>
+                      <option value="tag-summary">Tag Summary</option>
+                      <option value="budget-vs-actual">Budget vs. Actual</option>
+                      <option value="investment-worth">Investments & Holdings</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field" style="margin-bottom:10px">
+                  <label for="te-rcfg-comment">Comment / Description</label>
                   <input
-                    id="te-rcfg-name"
+                    id="te-rcfg-comment"
                     type="text"
                     class="te-input"
-                    data-testid="report-cfg-name"
-                    .value=${this.draft.name}
+                    data-testid="report-cfg-comment"
+                    placeholder="Optional note stored in <REPORT comment='...'>"
+                    .value=${this.draft.comment}
                     @input=${(e: Event) =>
-                      this.patchDraft({ name: (e.currentTarget as HTMLInputElement).value })}
+                      this.patchDraft({ comment: (e.currentTarget as HTMLInputElement).value })}
                   />
                 </div>
-                <div class="field">
-                  <label for="te-rcfg-kind">Report Type</label>
-                  <select
-                    id="te-rcfg-kind"
-                    class="te-input"
-                    data-testid="report-cfg-kind"
-                    .value=${this.draft.kind}
-                    @change=${(e: Event) =>
-                      this.patchDraft({
-                        kind: (e.currentTarget as HTMLSelectElement).value as ReportKind,
-                      })}
-                  >
-                    <option value="transactions">Itemized Transactions</option>
-                    <option value="income-expense">Income vs. Expenses</option>
-                    <option value="net-worth">Net Worth Over Time</option>
-                    <option value="category-breakdown">Category Breakdown</option>
-                    <option value="payee-summary">Payee Summary</option>
-                    <option value="tag-summary">Tag Summary</option>
-                    <option value="budget-vs-actual">Budget vs. Actual</option>
-                    <option value="investment-worth">Investments & Holdings</option>
-                  </select>
-                </div>
-              </div>
 
-              <div class="field" style="margin-bottom:10px">
-                <label for="te-rcfg-comment">Comment / Description</label>
-                <input
-                  id="te-rcfg-comment"
-                  type="text"
-                  class="te-input"
-                  data-testid="report-cfg-comment"
-                  placeholder="Optional note stored in <REPORT comment='...'>"
-                  .value=${this.draft.comment}
-                  @input=${(e: Event) =>
-                    this.patchDraft({ comment: (e.currentTarget as HTMLInputElement).value })}
-                />
-              </div>
+                <div class="grid-2" style="margin-bottom:10px">
+                  ${
+                    this.draft.kind === 'transactions'
+                      ? html`
+                          <div class="field">
+                            <label for="te-rcfg-groupby">Group Transactions By</label>
+                            <select
+                              id="te-rcfg-groupby"
+                              class="te-input"
+                              data-testid="report-cfg-group-by"
+                              .value=${this.draft.groupBy}
+                              @change=${(e: Event) =>
+                                this.patchDraft({
+                                  groupBy: (e.currentTarget as HTMLSelectElement)
+                                    .value as TransactionReportGroupBy,
+                                })}
+                            >
+                              <option value="account">Account (with Running Balance)</option>
+                              <option value="category">Category</option>
+                              <option value="payee">Payee</option>
+                              <option value="tag">Tag</option>
+                              <option value="month">Month</option>
+                              <option value="reconcile-state">Reconcile State</option>
+                              <option value="none">None (Flat List)</option>
+                            </select>
+                          </div>
+                        `
+                      : html`
+                          <div class="field">
+                            <label for="te-rcfg-interval">Time Interval</label>
+                            <select
+                              id="te-rcfg-interval"
+                              class="te-input"
+                              .value=${this.draft.interval}
+                              @change=${(e: Event) =>
+                                this.patchDraft({
+                                  interval: (e.currentTarget as HTMLSelectElement)
+                                    .value as ReportInterval,
+                                })}
+                            >
+                              <option value="month">Monthly</option>
+                              <option value="quarter">Quarterly</option>
+                              <option value="year">Yearly</option>
+                            </select>
+                          </div>
+                        `
+                  }
 
-              <div class="grid-2" style="margin-bottom:10px">
-                ${this.draft.kind === 'transactions'
-                  ? html`
-                      <div class="field">
-                        <label for="te-rcfg-groupby">Group Transactions By</label>
-                        <select
-                          id="te-rcfg-groupby"
-                          class="te-input"
-                          data-testid="report-cfg-group-by"
-                          .value=${this.draft.groupBy}
-                          @change=${(e: Event) =>
-                            this.patchDraft({
-                              groupBy: (e.currentTarget as HTMLSelectElement)
-                                .value as TransactionReportGroupBy,
-                            })}
-                        >
-                          <option value="account">Account (with Running Balance)</option>
-                          <option value="category">Category</option>
-                          <option value="payee">Payee</option>
-                          <option value="tag">Tag</option>
-                          <option value="month">Month</option>
-                          <option value="reconcile-state">Reconcile State</option>
-                          <option value="none">None (Flat List)</option>
-                        </select>
-                      </div>
-                    `
-                  : html`
-                      <div class="field">
-                        <label for="te-rcfg-interval">Time Interval</label>
-                        <select
-                          id="te-rcfg-interval"
-                          class="te-input"
-                          .value=${this.draft.interval}
-                          @change=${(e: Event) =>
-                            this.patchDraft({
-                              interval: (e.currentTarget as HTMLSelectElement)
-                                .value as ReportInterval,
-                            })}
-                        >
-                          <option value="month">Monthly</option>
-                          <option value="quarter">Quarterly</option>
-                          <option value="year">Yearly</option>
-                        </select>
-                      </div>
-                    `}
-
-                <div class="field">
-                  <label for="te-rcfg-detail">Detail Level</label>
-                  <select
-                    id="te-rcfg-detail"
-                    class="te-input"
-                    .value=${this.draft.detailLevel}
-                    @change=${(e: Event) =>
-                      this.patchDraft({
-                        detailLevel: (e.currentTarget as HTMLSelectElement)
-                          .value as ReportDetailLevel,
-                      })}
-                  >
-                    <option value="all">All rows & subtotals</option>
-                    <option value="top-level">Top-level accounts/categories</option>
-                    <option value="groups">Group subtotals only</option>
-                    <option value="total">Grand total only</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="grid-2">
-                <div class="field">
-                  <label for="te-rcfg-chart">Chart Type</label>
-                  <select
-                    id="te-rcfg-chart"
-                    class="te-input"
-                    .value=${this.draft.chartType}
-                    @change=${(e: Event) =>
-                      this.patchDraft({
-                        chartType: (e.currentTarget as HTMLSelectElement)
-                          .value as ReportChartType,
-                      })}
-                  >
-                    <option value="none">None (Table only)</option>
-                    <option value="bar">Bar chart</option>
-                    <option value="stacked-bar">Stacked bar chart</option>
-                    <option value="line">Line chart</option>
-                    <option value="pie">Pie chart</option>
-                    <option value="ring">Ring chart</option>
-                  </select>
-                </div>
-                <div class="checks-col">
-                  <label class="check-item">
-                    <input
-                      type="checkbox"
-                      data-testid="report-cfg-favorite"
-                      .checked=${this.draft.favorite}
+                  <div class="field">
+                    <label for="te-rcfg-detail">Detail Level</label>
+                    <select
+                      id="te-rcfg-detail"
+                      class="te-input"
+                      .value=${this.draft.detailLevel}
                       @change=${(e: Event) =>
                         this.patchDraft({
-                          favorite: (e.currentTarget as HTMLInputElement).checked,
+                          detailLevel: (e.currentTarget as HTMLSelectElement)
+                            .value as ReportDetailLevel,
                         })}
-                    />
-                    ★ Pin to Favorites
-                  </label>
-                  <label class="check-item">
-                    <input
-                      type="checkbox"
-                      .checked=${this.draft.showChart}
-                      @change=${(e: Event) =>
-                        this.patchDraft({
-                          showChart: (e.currentTarget as HTMLInputElement).checked,
-                        })}
-                    />
-                    Show chart by default
-                  </label>
-                  <label class="check-item">
-                    <input
-                      type="checkbox"
-                      .checked=${this.draft.convertCurrency}
-                      @change=${(e: Event) =>
-                        this.patchDraft({
-                          convertCurrency: (e.currentTarget as HTMLInputElement).checked,
-                        })}
-                    />
-                    Convert values to base currency
-                  </label>
+                    >
+                      <option value="all">All rows & subtotals</option>
+                      <option value="top-level">Top-level accounts/categories</option>
+                      <option value="groups">Group subtotals only</option>
+                      <option value="total">Grand total only</option>
+                    </select>
+                  </div>
                 </div>
-              </div>
-            `
-          : html`
-              <te-transaction-filter-panel
-                .ledgerState=${this.ledgerState}
-                .filter=${this.draft.filter}
-                .referenceDate=${this.referenceDate}
-                @filter-change=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) =>
-                  this.patchDraft({ filter: e.detail.filter })}
-              ></te-transaction-filter-panel>
-            `}
 
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="te-rcfg-chart">Chart Type</label>
+                    <select
+                      id="te-rcfg-chart"
+                      class="te-input"
+                      .value=${this.draft.chartType}
+                      @change=${(e: Event) =>
+                        this.patchDraft({
+                          chartType: (e.currentTarget as HTMLSelectElement)
+                            .value as ReportChartType,
+                        })}
+                    >
+                      <option value="none">None (Table only)</option>
+                      <option value="bar">Bar chart</option>
+                      <option value="stacked-bar">Stacked bar chart</option>
+                      <option value="line">Line chart</option>
+                      <option value="pie">Pie chart</option>
+                      <option value="ring">Ring chart</option>
+                    </select>
+                  </div>
+                  <div class="checks-col">
+                    <label class="check-item">
+                      <input
+                        type="checkbox"
+                        data-testid="report-cfg-favorite"
+                        .checked=${this.draft.favorite}
+                        @change=${(e: Event) =>
+                          this.patchDraft({
+                            favorite: (e.currentTarget as HTMLInputElement).checked,
+                          })}
+                      />
+                      ★ Pin to Favorites
+                    </label>
+                    <label class="check-item">
+                      <input
+                        type="checkbox"
+                        .checked=${this.draft.showChart}
+                        @change=${(e: Event) =>
+                          this.patchDraft({
+                            showChart: (e.currentTarget as HTMLInputElement).checked,
+                          })}
+                      />
+                      Show chart by default
+                    </label>
+                    <label class="check-item">
+                      <input
+                        type="checkbox"
+                        .checked=${this.draft.convertCurrency}
+                        @change=${(e: Event) =>
+                          this.patchDraft({
+                            convertCurrency: (e.currentTarget as HTMLInputElement).checked,
+                          })}
+                      />
+                      Convert values to base currency
+                    </label>
+                  </div>
+                </div>
+              `
+            : html`
+                <te-transaction-filter-panel
+                  .ledgerState=${this.ledgerState}
+                  .filter=${this.draft.filter}
+                  .referenceDate=${this.referenceDate}
+                  @filter-change=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) =>
+                    this.patchDraft({ filter: e.detail.filter })}
+                ></te-transaction-filter-panel>
+              `
+        }
         ${this.validationError ? html`<div class="error-msg">${this.validationError}</div>` : nothing}
 
         <div class="footer">
@@ -479,16 +480,18 @@ export class TeReportConfigDialog extends LitElement {
             <button type="button" class="te-btn te-btn-sm" @click=${() => this.close()}>
               Cancel
             </button>
-            ${isExistingSaved
-              ? html`<button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  data-testid="report-cfg-save-copy-btn"
-                  @click=${() => this.emitSave(true)}
-                >
-                  Save As Copy…
-                </button>`
-              : nothing}
+            ${
+              isExistingSaved
+                ? html`<button
+                    type="button"
+                    class="te-btn te-btn-sm"
+                    data-testid="report-cfg-save-copy-btn"
+                    @click=${() => this.emitSave(true)}
+                  >
+                    Save As Copy…
+                  </button>`
+                : nothing
+            }
             <button
               type="button"
               class="te-btn te-btn-primary te-btn-sm"

@@ -168,16 +168,14 @@ export class TeLoanAmortizationPanel extends LitElement {
     const principal = parseAmountExpression(this.principalInput) ?? ZERO_RATIONAL;
     const rate = parseAmountExpression(this.rateInput) ?? ZERO_RATIONAL;
     const extra = parseAmountExpression(this.whatIfExtraPrincipalInput) ?? ZERO_RATIONAL;
-    const history =
-      Object.keys(this.rateHistory).length > 0 ? this.rateHistory : undefined;
+    const history = Object.keys(this.rateHistory).length > 0 ? this.rateHistory : undefined;
 
     const baseline = generateAmortizationSchedule({
       startingPrincipal: principal,
       annualRatePercent: rate,
       interestRateHistory: history,
       periodicPayment: this.periodicPayment,
-      finalPayment:
-        this.finalPayment && this.finalPayment.num > 0n ? this.finalPayment : undefined,
+      finalPayment: this.finalPayment && this.finalPayment.num > 0n ? this.finalPayment : undefined,
       startDate: this.startDate,
       frequency: this.frequency,
       smallestFraction: sf,
@@ -193,9 +191,7 @@ export class TeLoanAmortizationPanel extends LitElement {
             interestRateHistory: history,
             periodicPayment: this.periodicPayment,
             finalPayment:
-              this.finalPayment && this.finalPayment.num > 0n
-                ? this.finalPayment
-                : undefined,
+              this.finalPayment && this.finalPayment.num > 0n ? this.finalPayment : undefined,
             startDate: this.startDate,
             frequency: this.frequency,
             smallestFraction: sf,
@@ -212,9 +208,7 @@ export class TeLoanAmortizationPanel extends LitElement {
       <div class="dlg-form">
         <div class="grid-3">
           <div class="field">
-            <label class="field-label" for="loan-amort-principal">
-              Starting Principal
-            </label>
+            <label class="field-label" for="loan-amort-principal"> Starting Principal </label>
             <input
               id="loan-amort-principal"
               class="te-input te-num"
@@ -226,7 +220,7 @@ export class TeLoanAmortizationPanel extends LitElement {
                     detail: (e.currentTarget as HTMLInputElement).value,
                     bubbles: true,
                     composed: true,
-                  })
+                  }),
                 );
               }}
             />
@@ -247,7 +241,7 @@ export class TeLoanAmortizationPanel extends LitElement {
                     detail: (e.currentTarget as HTMLInputElement).value,
                     bubbles: true,
                     composed: true,
-                  })
+                  }),
                 );
               }}
             />
@@ -277,20 +271,22 @@ export class TeLoanAmortizationPanel extends LitElement {
           </div>
         </div>
 
-        ${extra.num > 0n && (interestSaved.num > 0n || paymentsSaved > 0)
-          ? html`
-              <div class="savings-banner" data-testid="loan-payoff-savings">
-                <span>
-                  Interest Saved:
-                  <strong class="te-num">${formatMoney(interestSaved, ccySpec, sf)}</strong>
-                </span>
-                <span>
-                  Payments Saved:
-                  <strong class="te-num">${paymentsSaved}</strong>
-                </span>
-              </div>
-            `
-          : nothing}
+        ${
+          extra.num > 0n && (interestSaved.num > 0n || paymentsSaved > 0)
+            ? html`
+                <div class="savings-banner" data-testid="loan-payoff-savings">
+                  <span>
+                    Interest Saved:
+                    <strong class="te-num">${formatMoney(interestSaved, ccySpec, sf)}</strong>
+                  </span>
+                  <span>
+                    Payments Saved:
+                    <strong class="te-num">${paymentsSaved}</strong>
+                  </span>
+                </div>
+              `
+            : nothing
+        }
 
         <div class="amort-wrap">
           <table class="amort-table">
@@ -302,9 +298,11 @@ export class TeLoanAmortizationPanel extends LitElement {
                 <th scope="col" class="te-num">Payment</th>
                 <th scope="col" class="te-num">Principal</th>
                 <th scope="col" class="te-num">Interest</th>
-                ${this.escrowPerPeriod.num > 0n
-                  ? html`<th scope="col" class="te-num">Escrow</th>`
-                  : nothing}
+                ${
+                  this.escrowPerPeriod.num > 0n
+                    ? html`<th scope="col" class="te-num">Escrow</th>`
+                    : nothing
+                }
                 <th scope="col" class="te-num">Balance</th>
               </tr>
             </thead>
@@ -320,12 +318,14 @@ export class TeLoanAmortizationPanel extends LitElement {
                     <td class="te-num">${formatMoney(row.payment, ccySpec, sf)}</td>
                     <td class="te-num">${formatMoney(row.principal, ccySpec, sf)}</td>
                     <td class="te-num">${formatMoney(row.interest, ccySpec, sf)}</td>
-                    ${this.escrowPerPeriod.num > 0n
-                      ? html`<td class="te-num">${formatMoney(row.escrow, ccySpec, sf)}</td>`
-                      : nothing}
+                    ${
+                      this.escrowPerPeriod.num > 0n
+                        ? html`<td class="te-num">${formatMoney(row.escrow, ccySpec, sf)}</td>`
+                        : nothing
+                    }
                     <td class="te-num">${formatMoney(row.endingBalance, ccySpec, sf)}</td>
                   </tr>
-                `
+                `,
               )}
             </tbody>
           </table>

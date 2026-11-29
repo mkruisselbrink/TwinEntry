@@ -22,10 +22,7 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import {
   countReferencedTransactions,
@@ -114,21 +111,14 @@ export class TeAccountDialog extends LitElement {
   public openNewAccount(defaultParentId: string = ''): void {
     this.editingAccountId = null;
     this.name = '';
-    const parentAcct = defaultParentId
-      ? this.ledgerState?.accounts[defaultParentId]
-      : undefined;
+    const parentAcct = defaultParentId ? this.ledgerState?.accounts[defaultParentId] : undefined;
     this.accountType =
-      parentAcct &&
-      !isStandardRootAccountId(parentAcct.id) &&
-      parentAcct.type !== 'investment'
+      parentAcct && !isStandardRootAccountId(parentAcct.id) && parentAcct.type !== 'investment'
         ? parentAcct.type
         : 'checking';
     this.parentId =
-      defaultParentId && !isStandardRootAccountId(defaultParentId)
-        ? defaultParentId
-        : '';
-    this.currencyId =
-      parentAcct?.currencyId ?? this.ledgerState?.fileMeta.baseCurrencyId ?? 'USD';
+      defaultParentId && !isStandardRootAccountId(defaultParentId) ? defaultParentId : '';
+    this.currencyId = parentAcct?.currencyId ?? this.ledgerState?.fileMeta.baseCurrencyId ?? 'USD';
     this.institutionId = parentAcct?.institutionId ?? '';
     this.brokerageAccountId = '';
     this.createMatchingBrokerage = true;
@@ -152,8 +142,7 @@ export class TeAccountDialog extends LitElement {
     this.editingAccountId = acct.id;
     this.name = acct.name;
     this.accountType = acct.type;
-    this.parentId =
-      acct.parentId && !isStandardRootAccountId(acct.parentId) ? acct.parentId : '';
+    this.parentId = acct.parentId && !isStandardRootAccountId(acct.parentId) ? acct.parentId : '';
     this.currencyId = acct.currencyId;
     this.institutionId = acct.institutionId ?? '';
     this.brokerageAccountId = acct.brokerageAccountId ?? '';
@@ -224,16 +213,10 @@ export class TeAccountDialog extends LitElement {
     const existing = this.editingAccountId
       ? this.ledgerState.accounts[this.editingAccountId]
       : undefined;
-    const txCount = existing
-      ? countReferencedTransactions(this.ledgerState, existing.id)
-      : 0;
-    const hasChildren = existing
-      ? hasChildAccounts(this.ledgerState, existing.id)
-      : false;
+    const txCount = existing ? countReferencedTransactions(this.ledgerState, existing.id) : 0;
+    const hasChildren = existing ? hasChildAccounts(this.ledgerState, existing.id) : false;
     const isStockOrLoan =
-      existing?.type === 'stock' ||
-      existing?.type === 'loan' ||
-      existing?.type === 'asset-loan';
+      existing?.type === 'stock' || existing?.type === 'loan' || existing?.type === 'asset-loan';
     const lockCurrency = Boolean(existing && (txCount > 0 || existing.type === 'stock'));
     const canDelete = Boolean(existing && txCount === 0 && !hasChildren);
 
@@ -264,7 +247,7 @@ export class TeAccountDialog extends LitElement {
           a.type !== 'investment' &&
           a.type !== 'stock' &&
           a.id !== this.editingAccountId &&
-          !a.closed
+          !a.closed,
       )
       .sort((a, b) => a.name.localeCompare(b.name));
 
@@ -296,9 +279,7 @@ export class TeAccountDialog extends LitElement {
             <label class="field">
               <span class="field-head">
                 <span class="field-label">Account Type</span>
-                ${isStockOrLoan
-                  ? html`<span class="field-hint">Managed type</span>`
-                  : nothing}
+                ${isStockOrLoan ? html`<span class="field-hint">Managed type</span>` : nothing}
               </span>
               <select
                 class="te-select"
@@ -308,8 +289,7 @@ export class TeAccountDialog extends LitElement {
                 .value=${this.accountType}
                 @change=${(e: Event) => {
                   const prevGroup = accountGroupForType(this.accountType);
-                  const nextType = (e.currentTarget as HTMLSelectElement)
-                    .value as AccountType;
+                  const nextType = (e.currentTarget as HTMLSelectElement).value as AccountType;
                   this.accountType = nextType;
                   if (accountGroupForType(nextType) !== prevGroup) {
                     this.parentId = '';
@@ -320,11 +300,13 @@ export class TeAccountDialog extends LitElement {
                   ([val, label]) =>
                     html`<option value=${val} ?selected=${this.accountType === val}>
                       ${label}
-                    </option>`
+                    </option>`,
                 )}
-                ${this.accountType === 'stock'
-                  ? html`<option value="stock" selected>Security Sub-account</option>`
-                  : nothing}
+                ${
+                  this.accountType === 'stock'
+                    ? html`<option value="stock" selected>Security Sub-account</option>`
+                    : nothing
+                }
               </select>
             </label>
           </div>
@@ -352,7 +334,7 @@ export class TeAccountDialog extends LitElement {
                       ?selected=${node.account.id === this.parentId}
                     >
                       ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -360,9 +342,11 @@ export class TeAccountDialog extends LitElement {
             <label class="field">
               <span class="field-head">
                 <span class="field-label">Currency</span>
-                ${lockCurrency
-                  ? html`<span class="field-hint">Locked (has activity)</span>`
-                  : nothing}
+                ${
+                  lockCurrency
+                    ? html`<span class="field-hint">Locked (has activity)</span>`
+                    : nothing
+                }
               </span>
               <select
                 class="te-select"
@@ -373,16 +357,18 @@ export class TeAccountDialog extends LitElement {
                   this.currencyId = (e.currentTarget as HTMLSelectElement).value;
                 }}
               >
-                ${existing?.type === 'stock'
-                  ? html`<option value=${existing.currencyId} selected>
-                      ${existing.currencyId}
-                    </option>`
-                  : Object.values(this.ledgerState.currencies).map(
-                      (c) =>
-                        html`<option value=${c.id} ?selected=${c.id === this.currencyId}>
-                          ${c.id} — ${c.name}
-                        </option>`
-                    )}
+                ${
+                  existing?.type === 'stock'
+                    ? html`<option value=${existing.currencyId} selected>
+                        ${existing.currencyId}
+                      </option>`
+                    : Object.values(this.ledgerState.currencies).map(
+                        (c) =>
+                          html`<option value=${c.id} ?selected=${c.id === this.currencyId}>
+                            ${c.id} — ${c.name}
+                          </option>`,
+                      )
+                }
               </select>
             </label>
           </div>
@@ -402,12 +388,9 @@ export class TeAccountDialog extends LitElement {
                 <option value="" ?selected=${!this.institutionId}>No Institution</option>
                 ${Object.values(this.ledgerState.institutions).map(
                   (inst) =>
-                    html`<option
-                      value=${inst.id}
-                      ?selected=${inst.id === this.institutionId}
-                    >
+                    html`<option value=${inst.id} ?selected=${inst.id === this.institutionId}>
                       ${inst.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -438,86 +421,84 @@ export class TeAccountDialog extends LitElement {
             </label>
           </div>
 
-          ${this.accountType === 'investment'
-            ? html`
-                <label class="field">
-                  <span class="field-label">
-                    Linked Brokerage / Cash Settlement Account
-                  </span>
-                  <select
-                    class="te-select"
-                    ?disabled=${!existing && this.createMatchingBrokerage}
-                    .value=${this.brokerageAccountId}
-                    @change=${(e: Event) => {
-                      this.brokerageAccountId = (
-                        e.currentTarget as HTMLSelectElement
-                      ).value;
-                    }}
-                  >
-                    <option value="" ?selected=${!this.brokerageAccountId}>None</option>
-                    ${cashAccountsForBrokerage.map(
-                      (ca) =>
-                        html`<option
-                          value=${ca.id}
-                          ?selected=${ca.id === this.brokerageAccountId}
-                        >
-                          ${ca.name} (${ca.currencyId})
-                        </option>`
-                    )}
-                  </select>
-                </label>
-                ${!existing
-                  ? html`
-                      <label
-                        style="display:inline-flex;align-items:center;gap:6px;font-size:12px"
-                      >
-                        <input
-                          type="checkbox"
-                          data-testid="account-auto-brokerage-checkbox"
-                          .checked=${this.createMatchingBrokerage}
-                          @change=${(e: Event) => {
-                            this.createMatchingBrokerage = (
-                              e.currentTarget as HTMLInputElement
-                            ).checked;
-                            if (this.createMatchingBrokerage) {
-                              this.brokerageAccountId = '';
-                            }
-                          }}
-                        />
-                        Create matching Brokerage account
-                        (${this.name.trim()
-                          ? `${this.name.trim()} (Brokerage)`
-                          : '<Name> (Brokerage)'})
-                      </label>
-                    `
-                  : nothing}
-              `
-            : !existing
+          ${
+            this.accountType === 'investment'
               ? html`
                   <label class="field">
-                    <span class="field-head">
-                      <span class="field-label">
-                        Opening Balance (${this.currencyId})
-                      </span>
-                      <span class="field-hint">
-                        Optional — creates an Opening Balances entry
-                      </span>
-                    </span>
-                    <input
-                      type="text"
-                      class="te-input te-num"
-                      data-testid="account-modal-opening-balance"
-                      placeholder="0.00"
-                      .value=${this.openingBalanceInput}
-                      @input=${(e: Event) => {
-                        this.openingBalanceInput = (
-                          e.currentTarget as HTMLInputElement
-                        ).value;
+                    <span class="field-label"> Linked Brokerage / Cash Settlement Account </span>
+                    <select
+                      class="te-select"
+                      ?disabled=${!existing && this.createMatchingBrokerage}
+                      .value=${this.brokerageAccountId}
+                      @change=${(e: Event) => {
+                        this.brokerageAccountId = (e.currentTarget as HTMLSelectElement).value;
                       }}
-                    />
+                    >
+                      <option value="" ?selected=${!this.brokerageAccountId}>None</option>
+                      ${cashAccountsForBrokerage.map(
+                        (ca) =>
+                          html`<option
+                            value=${ca.id}
+                            ?selected=${ca.id === this.brokerageAccountId}
+                          >
+                            ${ca.name} (${ca.currencyId})
+                          </option>`,
+                      )}
+                    </select>
                   </label>
+                  ${
+                    !existing
+                      ? html`
+                          <label
+                            style="display:inline-flex;align-items:center;gap:6px;font-size:12px"
+                          >
+                            <input
+                              type="checkbox"
+                              data-testid="account-auto-brokerage-checkbox"
+                              .checked=${this.createMatchingBrokerage}
+                              @change=${(e: Event) => {
+                                this.createMatchingBrokerage = (
+                                  e.currentTarget as HTMLInputElement
+                                ).checked;
+                                if (this.createMatchingBrokerage) {
+                                  this.brokerageAccountId = '';
+                                }
+                              }}
+                            />
+                            Create matching Brokerage account
+                            (${
+                              this.name.trim()
+                                ? `${this.name.trim()} (Brokerage)`
+                                : '<Name> (Brokerage)'
+                            })
+                          </label>
+                        `
+                      : nothing
+                  }
                 `
-              : nothing}
+              : !existing
+                ? html`
+                    <label class="field">
+                      <span class="field-head">
+                        <span class="field-label"> Opening Balance (${this.currencyId}) </span>
+                        <span class="field-hint">
+                          Optional — creates an Opening Balances entry
+                        </span>
+                      </span>
+                      <input
+                        type="text"
+                        class="te-input te-num"
+                        data-testid="account-modal-opening-balance"
+                        placeholder="0.00"
+                        .value=${this.openingBalanceInput}
+                        @input=${(e: Event) => {
+                          this.openingBalanceInput = (e.currentTarget as HTMLInputElement).value;
+                        }}
+                      />
+                    </label>
+                  `
+                : nothing
+          }
 
           <label class="field">
             <span class="field-label">Notes / Description</span>
@@ -543,55 +524,61 @@ export class TeAccountDialog extends LitElement {
               />
               Preferred account on Home Dashboard (★)
             </label>
-            ${existing
-              ? html`
-                  <label>
-                    <input
-                      type="checkbox"
-                      .checked=${this.closed}
-                      @change=${(e: Event) => {
-                        this.closed = (e.currentTarget as HTMLInputElement).checked;
-                      }}
-                    />
-                    Account is closed
-                  </label>
-                `
-              : nothing}
+            ${
+              existing
+                ? html`
+                    <label>
+                      <input
+                        type="checkbox"
+                        .checked=${this.closed}
+                        @change=${(e: Event) => {
+                          this.closed = (e.currentTarget as HTMLInputElement).checked;
+                        }}
+                      />
+                      Account is closed
+                    </label>
+                  `
+                : nothing
+            }
           </div>
 
-          ${this.formError
-            ? html`<div class="error-msg" role="alert">${this.formError}</div>`
-            : nothing}
+          ${
+            this.formError
+              ? html`<div class="error-msg" role="alert">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <div class="footer-group">
-              ${existing && canDelete
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn te-btn-danger"
-                      data-testid="account-modal-delete-btn"
-                      @click=${() => {
-                        const targetId = existing.id;
-                        const label = existing.name;
-                        requestActionConfirmation(this, {
-                          title: 'Delete Account',
-                          message: `Delete empty account "${label}"?`,
-                          confirmLabel: 'Delete Account',
-                          onConfirm: () => {
-                            const delOut = emitLedgerCommand(this, {
-                              type: 'delete-account',
-                              accountId: targetId,
-                            });
-                            if (delOut.ok) this.closeModal();
-                          },
-                        });
-                      }}
-                    >
-                      Delete Account
-                    </button>
-                  `
-                : nothing}
+              ${
+                existing && canDelete
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger"
+                        data-testid="account-modal-delete-btn"
+                        @click=${() => {
+                          const targetId = existing.id;
+                          const label = existing.name;
+                          requestActionConfirmation(this, {
+                            title: 'Delete Account',
+                            message: `Delete empty account "${label}"?`,
+                            confirmLabel: 'Delete Account',
+                            onConfirm: () => {
+                              const delOut = emitLedgerCommand(this, {
+                                type: 'delete-account',
+                                accountId: targetId,
+                              });
+                              if (delOut.ok) this.closeModal();
+                            },
+                          });
+                        }}
+                      >
+                        Delete Account
+                      </button>
+                    `
+                  : nothing
+              }
             </div>
 
             <div class="footer-group">

@@ -25,7 +25,7 @@ const PIE_PALETTE = [
 
 export function renderCategoryBarsChart(
   data: readonly ChartDatum[],
-  onDrilldown: (item: ChartDatum) => void
+  onDrilldown: (item: ChartDatum) => void,
 ): TemplateResult {
   const maxVal = Math.max(1, ...data.map((d) => Math.abs(d.primary)));
   return html`
@@ -68,7 +68,9 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
     .filter((x) => x.value > 0);
   const total = items.reduce((acc, x) => acc + x.value, 0);
   if (items.length === 0 || total <= 0) {
-    return html`<div style="padding:20px;text-align:center;color:var(--_te-text-muted);font-size:12px">
+    return html`<div
+      style="padding:20px;text-align:center;color:var(--_te-text-muted);font-size:12px"
+    >
       No positive totals in this date range.
     </div>`;
   }
@@ -129,7 +131,7 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
             >
               <title>${s.datum.label}: ${s.datum.formattedPrimary} (${(s.share * 100).toFixed(1)}%)</title>
             </path>
-          `
+          `,
         )}
       </svg>
       <div class="pie-legend">
@@ -153,7 +155,7 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
                 ${s.datum.formattedPrimary}
               </span>
             </button>
-          `
+          `,
         )}
       </div>
     </div>

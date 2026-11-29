@@ -91,7 +91,7 @@ export class TeLedgerUpcomingStrip extends LitElement {
       this.ledgerState,
       addDaysIso(ref, -365),
       addDaysIso(ref, 30),
-      ref
+      ref,
     ).filter((o) => o.touchedAccountIds.includes(this.account.id));
 
     return html`
@@ -102,95 +102,94 @@ export class TeLedgerUpcomingStrip extends LitElement {
             ${acctUpcoming.length})
           </span>
         </div>
-        ${acctUpcoming.length === 0
-          ? html`<div class="upcoming-strip-row" style="color:var(--_te-text-muted)">
-              No upcoming scheduled occurrences in the next 30 days.
-            </div>`
-          : acctUpcoming.map((occ) => {
-              const oSpec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
-              const oSf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
-              return html`
-                <div class="upcoming-strip-row">
-                  <span>
-                    <span class="te-num" style="margin-right:8px">
-                      ${occ.adjustedDueDate}
+        ${
+          acctUpcoming.length === 0
+            ? html`<div class="upcoming-strip-row" style="color:var(--_te-text-muted)">
+                No upcoming scheduled occurrences in the next 30 days.
+              </div>`
+            : acctUpcoming.map((occ) => {
+                const oSpec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
+                const oSf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
+                return html`
+                  <div class="upcoming-strip-row">
+                    <span>
+                      <span class="te-num" style="margin-right:8px"> ${occ.adjustedDueDate} </span>
+                      <strong>${occ.name}</strong>
+                      ${
+                        occ.isOverdue
+                          ? html`<span class="te-badge te-badge-danger" style="margin-left:6px">
+                              Overdue
+                            </span>`
+                          : html`<span class="te-badge" style="margin-left:6px"> Scheduled </span>`
+                      }
                     </span>
-                    <strong>${occ.name}</strong>
-                    ${occ.isOverdue
-                      ? html`<span
-                          class="te-badge te-badge-danger"
-                          style="margin-left:6px"
-                        >
-                          Overdue
-                        </span>`
-                      : html`<span class="te-badge" style="margin-left:6px">
-                          Scheduled
-                        </span>`}
-                  </span>
-                  <div class="upcoming-strip-actions">
-                    <span
-                      class="te-num ${isNegativeRational(occ.amount)
-                        ? 'te-neg'
-                        : 'te-pos'}"
-                      style="font-weight:600;margin-right:4px"
-                    >
-                      ${formatMoney(occ.amount, oSpec, oSf)}
-                    </span>
-                    <button
-                      type="button"
-                      class="te-btn te-btn-primary te-btn-sm"
-                      title=${occ.fixed
-                        ? 'Post this occurrence immediately with the scheduled date and amounts'
-                        : 'Review and enter the exact amount for this variable occurrence'}
-                      data-testid="ledger-enter-sched-${occ.scheduleId}"
-                      @click=${() =>
-                        this.dispatchEvent(
-                          new CustomEvent('enter-schedule', {
-                            detail: occ,
-                            bubbles: true,
-                            composed: true,
-                          })
-                        )}
-                    >
-                      ${occ.fixed ? 'Post' : 'Review & Post…'}
-                    </button>
-                    ${occ.fixed
-                      ? html`
-                          <button
-                            type="button"
-                            class="te-btn te-btn-sm"
-                            title="Adjust date, memo, or amounts before posting this occurrence"
-                            @click=${() =>
-                              this.dispatchEvent(
-                                new CustomEvent('enter-schedule-edit', {
-                                  detail: occ,
-                                  bubbles: true,
-                                  composed: true,
-                                })
-                              )}
-                          >
-                            Adjust…
-                          </button>
-                        `
-                      : nothing}
-                    <button
-                      type="button"
-                      class="te-btn te-btn-sm"
-                      @click=${() =>
-                        this.dispatchEvent(
-                          new CustomEvent('skip-schedule', {
-                            detail: occ,
-                            bubbles: true,
-                            composed: true,
-                          })
-                        )}
-                    >
-                      Skip
-                    </button>
+                    <div class="upcoming-strip-actions">
+                      <span
+                        class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}"
+                        style="font-weight:600;margin-right:4px"
+                      >
+                        ${formatMoney(occ.amount, oSpec, oSf)}
+                      </span>
+                      <button
+                        type="button"
+                        class="te-btn te-btn-primary te-btn-sm"
+                        title=${
+                          occ.fixed
+                            ? 'Post this occurrence immediately with the scheduled date and amounts'
+                            : 'Review and enter the exact amount for this variable occurrence'
+                        }
+                        data-testid="ledger-enter-sched-${occ.scheduleId}"
+                        @click=${() =>
+                          this.dispatchEvent(
+                            new CustomEvent('enter-schedule', {
+                              detail: occ,
+                              bubbles: true,
+                              composed: true,
+                            }),
+                          )}
+                      >
+                        ${occ.fixed ? 'Post' : 'Review & Post…'}
+                      </button>
+                      ${
+                        occ.fixed
+                          ? html`
+                              <button
+                                type="button"
+                                class="te-btn te-btn-sm"
+                                title="Adjust date, memo, or amounts before posting this occurrence"
+                                @click=${() =>
+                                  this.dispatchEvent(
+                                    new CustomEvent('enter-schedule-edit', {
+                                      detail: occ,
+                                      bubbles: true,
+                                      composed: true,
+                                    }),
+                                  )}
+                              >
+                                Adjust…
+                              </button>
+                            `
+                          : nothing
+                      }
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        @click=${() =>
+                          this.dispatchEvent(
+                            new CustomEvent('skip-schedule', {
+                              detail: occ,
+                              bubbles: true,
+                              composed: true,
+                            }),
+                          )}
+                      >
+                        Skip
+                      </button>
+                    </div>
                   </div>
-                </div>
-              `;
-            })}
+                `;
+              })
+        }
       </div>
     `;
   }

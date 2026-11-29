@@ -30,10 +30,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../components/te-upcoming-occurrences.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
 import './schedules/te-loan-dialog.js';
 import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
 import './schedules/te-schedule-calendar.js';
@@ -172,22 +169,20 @@ export class TeSchedulesView extends LitElement {
     const upcoming = getUpcomingScheduleOccurrences(
       this.ledgerState,
       this.referenceDate,
-      60
+      60,
     ).filter((u) => this.typeFilter === 'all' || u.type === this.typeFilter);
 
     const matchingTypeSchedules = Object.values(this.ledgerState.schedules).filter(
-      (s) => this.typeFilter === 'all' || s.type === this.typeFilter
+      (s) => this.typeFilter === 'all' || s.type === this.typeFilter,
     );
-    const finishedCount = matchingTypeSchedules.filter((s) =>
-      isScheduleFinished(s)
-    ).length;
+    const finishedCount = matchingTypeSchedules.filter((s) => isScheduleFinished(s)).length;
     const allSchedules = matchingTypeSchedules
       .filter((s) => this.showFinishedSchedules || !isScheduleFinished(s))
       .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate));
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
     const loanAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => !a.closed && (a.type === 'loan' || a.type === 'asset-loan')
+      (a) => !a.closed && (a.type === 'loan' || a.type === 'asset-loan'),
     );
 
     return html`
@@ -224,13 +219,15 @@ export class TeSchedulesView extends LitElement {
                     this.typeFilter = f;
                   }}
                 >
-                  ${f === 'all'
-                    ? 'All'
-                    : f === 'loan-payment'
-                      ? 'Loans'
-                      : f.charAt(0).toUpperCase() + f.slice(1) + 's'}
+                  ${
+                    f === 'all'
+                      ? 'All'
+                      : f === 'loan-payment'
+                        ? 'Loans'
+                        : f.charAt(0).toUpperCase() + f.slice(1) + 's'
+                  }
                 </button>
-              `
+              `,
             )}
             <button
               type="button"
@@ -257,163 +254,160 @@ export class TeSchedulesView extends LitElement {
           </div>
         </div>
 
-        ${this.viewMode === 'calendar'
-          ? html`
-              <te-schedule-calendar
-                .ledgerState=${this.ledgerState}
-                .referenceDate=${this.referenceDate}
-                .typeFilter=${this.typeFilter}
-              ></te-schedule-calendar>
-            `
-          : html`
-              <section class="card" data-doc-region="schedules-upcoming">
-                <div class="card-head">
-                  <h2 class="card-title">Due & Upcoming Occurrences (Next 60 Days)</h2>
-                </div>
-                <te-upcoming-occurrences
+        ${
+          this.viewMode === 'calendar'
+            ? html`
+                <te-schedule-calendar
                   .ledgerState=${this.ledgerState}
-                  .occurrences=${upcoming}
-                  .showCounterAccount=${true}
-                  enterButtonLabel="Post Now"
-                  enterTestIdPrefix="sched-enter-"
-                  emptyMessage="No scheduled occurrences due in the next 60 days."
-                  @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {
-                    emitLedgerCommand(this, {
-                      type: 'skip-schedule-occurrence',
-                      scheduleId: e.detail.scheduleId,
-                      rawDueDate: e.detail.rawDueDate,
-                    });
-                  }}
-                ></te-upcoming-occurrences>
-              </section>
-            `}
-
-        ${loanAccounts.length > 0
-          ? html`
-              <section class="card" data-doc-region="loans-summary">
-                <div class="card-head">
-                  <h2 class="card-title">Amortized Loans & Next Payment Split</h2>
-                </div>
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Loan Account</th>
-                      <th scope="col" class="te-num">Unpaid Principal</th>
-                      <th scope="col" class="te-num">Annual Rate</th>
-                      <th scope="col" class="te-num">Periodic Payment</th>
-                      <th scope="col" class="te-num">Next Principal</th>
-                      <th scope="col" class="te-num">Next Interest</th>
-                      <th scope="col" class="te-num">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${loanAccounts.map((la) => {
-                      const ccySpec = currencySpecForCommodity(
-                        this.ledgerState,
-                        la.currencyId
-                      );
-                      const sf = smallestFractionForCommodity(
-                        this.ledgerState,
-                        la.currencyId
-                      );
-                      const bal = summary.byAccount[la.id]?.nativeTotal ?? ZERO_RATIONAL;
-                      const rate = la.loan
-                        ? resolveLoanInterestRate(la.loan, this.referenceDate)
-                        : ZERO_RATIONAL;
-                      const rawPmt = la.loan?.periodicPayment;
-                      const pmt =
-                        rawPmt && !isKmyAutoCalcSentinel(rawPmt)
-                          ? rawPmt
-                          : la.loan?.termMonths && la.loan.termMonths > 0
-                            ? computeLoanPeriodicPayment(
-                                absRational(bal),
-                                rate,
-                                la.loan.termMonths,
-                                la.loan.compoundingFrequency ?? 12,
-                                sf,
-                                la.loan.finalPayment
-                              )
-                            : ZERO_RATIONAL;
-                      const split = computeLoanAmortizationBreakdown(
-                        bal,
-                        rate,
-                        pmt,
-                        la.loan?.compoundingFrequency ?? 12,
-                        sf
-                      );
-                      return html`
-                        <tr>
-                          <td>
-                            <strong>${la.name}</strong>
-                            ${la.type === 'asset-loan'
-                              ? html`<span class="te-badge" style="margin-left:6px">Lending</span>`
-                              : nothing}
-                          </td>
-                          <td class="te-num ${isNegativeRational(bal) ? 'te-neg' : 'te-pos'}">
-                            ${formatMoney(bal, ccySpec, sf)}
-                          </td>
-                          <td class="te-num">${formatDecimal(rate, 2)}%</td>
-                          <td class="te-num">${formatMoney(pmt, ccySpec, sf)}</td>
-                          <td class="te-num te-pos">
-                            ${formatMoney(split.principalPortion, ccySpec, sf)}
-                          </td>
-                          <td class="te-num te-neg">
-                            ${formatMoney(split.interestPortion, ccySpec, sf)}
-                          </td>
-                          <td class="te-num" style="white-space:nowrap">
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              data-testid="edit-loan-btn-${la.id}"
-                              @click=${() =>
-                                this.renderRoot
-                                  .querySelector<TeLoanDialog>('te-loan-dialog')
-                                  ?.openEdit(la.id, 'details')}
-                            >
-                              Edit Loan
-                            </button>
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              data-testid="amortization-loan-btn-${la.id}"
-                              @click=${() =>
-                                this.renderRoot
-                                  .querySelector<TeLoanDialog>('te-loan-dialog')
-                                  ?.openEdit(la.id, 'amortization')}
-                            >
-                              Amortization
-                            </button>
-                          </td>
-                        </tr>
-                      `;
-                    })}
-                  </tbody>
-                </table>
-              </section>
-            `
-          : nothing}
+                  .referenceDate=${this.referenceDate}
+                  .typeFilter=${this.typeFilter}
+                ></te-schedule-calendar>
+              `
+            : html`
+                <section class="card" data-doc-region="schedules-upcoming">
+                  <div class="card-head">
+                    <h2 class="card-title">Due & Upcoming Occurrences (Next 60 Days)</h2>
+                  </div>
+                  <te-upcoming-occurrences
+                    .ledgerState=${this.ledgerState}
+                    .occurrences=${upcoming}
+                    .showCounterAccount=${true}
+                    enterButtonLabel="Post Now"
+                    enterTestIdPrefix="sched-enter-"
+                    emptyMessage="No scheduled occurrences due in the next 60 days."
+                    @skip-schedule=${(e: CustomEvent<UpcomingScheduleOccurrence>) => {
+                      emitLedgerCommand(this, {
+                        type: 'skip-schedule-occurrence',
+                        scheduleId: e.detail.scheduleId,
+                        rawDueDate: e.detail.rawDueDate,
+                      });
+                    }}
+                  ></te-upcoming-occurrences>
+                </section>
+              `
+        }
+        ${
+          loanAccounts.length > 0
+            ? html`
+                <section class="card" data-doc-region="loans-summary">
+                  <div class="card-head">
+                    <h2 class="card-title">Amortized Loans & Next Payment Split</h2>
+                  </div>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">Loan Account</th>
+                        <th scope="col" class="te-num">Unpaid Principal</th>
+                        <th scope="col" class="te-num">Annual Rate</th>
+                        <th scope="col" class="te-num">Periodic Payment</th>
+                        <th scope="col" class="te-num">Next Principal</th>
+                        <th scope="col" class="te-num">Next Interest</th>
+                        <th scope="col" class="te-num">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${loanAccounts.map((la) => {
+                        const ccySpec = currencySpecForCommodity(this.ledgerState, la.currencyId);
+                        const sf = smallestFractionForCommodity(this.ledgerState, la.currencyId);
+                        const bal = summary.byAccount[la.id]?.nativeTotal ?? ZERO_RATIONAL;
+                        const rate = la.loan
+                          ? resolveLoanInterestRate(la.loan, this.referenceDate)
+                          : ZERO_RATIONAL;
+                        const rawPmt = la.loan?.periodicPayment;
+                        const pmt =
+                          rawPmt && !isKmyAutoCalcSentinel(rawPmt)
+                            ? rawPmt
+                            : la.loan?.termMonths && la.loan.termMonths > 0
+                              ? computeLoanPeriodicPayment(
+                                  absRational(bal),
+                                  rate,
+                                  la.loan.termMonths,
+                                  la.loan.compoundingFrequency ?? 12,
+                                  sf,
+                                  la.loan.finalPayment,
+                                )
+                              : ZERO_RATIONAL;
+                        const split = computeLoanAmortizationBreakdown(
+                          bal,
+                          rate,
+                          pmt,
+                          la.loan?.compoundingFrequency ?? 12,
+                          sf,
+                        );
+                        return html`
+                          <tr>
+                            <td>
+                              <strong>${la.name}</strong>
+                              ${
+                                la.type === 'asset-loan'
+                                  ? html`<span class="te-badge" style="margin-left:6px"
+                                      >Lending</span
+                                    >`
+                                  : nothing
+                              }
+                            </td>
+                            <td class="te-num ${isNegativeRational(bal) ? 'te-neg' : 'te-pos'}">
+                              ${formatMoney(bal, ccySpec, sf)}
+                            </td>
+                            <td class="te-num">${formatDecimal(rate, 2)}%</td>
+                            <td class="te-num">${formatMoney(pmt, ccySpec, sf)}</td>
+                            <td class="te-num te-pos">
+                              ${formatMoney(split.principalPortion, ccySpec, sf)}
+                            </td>
+                            <td class="te-num te-neg">
+                              ${formatMoney(split.interestPortion, ccySpec, sf)}
+                            </td>
+                            <td class="te-num" style="white-space:nowrap">
+                              <button
+                                type="button"
+                                class="te-btn te-btn-sm"
+                                data-testid="edit-loan-btn-${la.id}"
+                                @click=${() =>
+                                  this.renderRoot
+                                    .querySelector<TeLoanDialog>('te-loan-dialog')
+                                    ?.openEdit(la.id, 'details')}
+                              >
+                                Edit Loan
+                              </button>
+                              <button
+                                type="button"
+                                class="te-btn te-btn-sm"
+                                data-testid="amortization-loan-btn-${la.id}"
+                                @click=${() =>
+                                  this.renderRoot
+                                    .querySelector<TeLoanDialog>('te-loan-dialog')
+                                    ?.openEdit(la.id, 'amortization')}
+                              >
+                                Amortization
+                              </button>
+                            </td>
+                          </tr>
+                        `;
+                      })}
+                    </tbody>
+                  </table>
+                </section>
+              `
+            : nothing
+        }
 
         <section class="card" data-doc-region="schedules-directory">
           <div class="card-head">
-            <h2 class="card-title">
-              Recurring Schedule Definitions (${allSchedules.length})
-            </h2>
-            ${finishedCount > 0
-              ? html`<label
-                  style="display:inline-flex;align-items:center;gap:5px;font-size:12px"
-                >
-                  <input
-                    type="checkbox"
-                    .checked=${this.showFinishedSchedules}
-                    @change=${(e: Event) => {
-                      this.showFinishedSchedules = (
-                        e.currentTarget as HTMLInputElement
-                      ).checked;
-                    }}
-                  />
-                  Show finished (${finishedCount})
-                </label>`
-              : nothing}
+            <h2 class="card-title">Recurring Schedule Definitions (${allSchedules.length})</h2>
+            ${
+              finishedCount > 0
+                ? html`<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+                    <input
+                      type="checkbox"
+                      .checked=${this.showFinishedSchedules}
+                      @change=${(e: Event) => {
+                        this.showFinishedSchedules = (e.currentTarget as HTMLInputElement).checked;
+                      }}
+                    />
+                    Show finished (${finishedCount})
+                  </label>`
+                : nothing
+            }
           </div>
 
           <table>
@@ -431,38 +425,40 @@ export class TeSchedulesView extends LitElement {
             <tbody>
               ${allSchedules.map((sch) => {
                 const disp = extractSchedulePrimaryDisplay(this.ledgerState, sch);
-                const ccySpec = currencySpecForCommodity(
-                  this.ledgerState,
-                  disp.currencyId
-                );
-                const sf = smallestFractionForCommodity(
-                  this.ledgerState,
-                  disp.currencyId
-                );
+                const ccySpec = currencySpecForCommodity(this.ledgerState, disp.currencyId);
+                const sf = smallestFractionForCommodity(this.ledgerState, disp.currencyId);
                 return html`
                   <tr>
                     <td>
                       <strong>${sch.name}</strong>
-                      ${!sch.fixed
-                        ? html`<span class="te-badge" style="margin-left:6px">Variable</span>`
-                        : nothing}
-                      ${sch.autoEnter
-                        ? html`<span class="te-badge te-badge-ok" style="margin-left:4px">
-                            Auto
-                          </span>`
-                        : nothing}
+                      ${
+                        !sch.fixed
+                          ? html`<span class="te-badge" style="margin-left:6px">Variable</span>`
+                          : nothing
+                      }
+                      ${
+                        sch.autoEnter
+                          ? html`<span class="te-badge te-badge-ok" style="margin-left:4px">
+                              Auto
+                            </span>`
+                          : nothing
+                      }
                     </td>
                     <td><span class="te-badge">${sch.type}</span></td>
                     <td>
-                      ${sch.occurrenceMultiplier > 1
-                        ? `${sch.occurrenceMultiplier}× ${sch.occurrence}`
-                        : sch.occurrence}
+                      ${
+                        sch.occurrenceMultiplier > 1
+                          ? `${sch.occurrenceMultiplier}× ${sch.occurrence}`
+                          : sch.occurrence
+                      }
                     </td>
                     <td>${sch.weekendOption}</td>
                     <td>
-                      ${isScheduleFinished(sch)
-                        ? html`<span class="te-badge te-badge-ok">Finished</span>`
-                        : sch.nextDueDate}
+                      ${
+                        isScheduleFinished(sch)
+                          ? html`<span class="te-badge te-badge-ok">Finished</span>`
+                          : sch.nextDueDate
+                      }
                     </td>
                     <td class="te-num ${isNegativeRational(disp.amount) ? 'te-neg' : 'te-pos'}">
                       ${formatMoney(disp.amount, ccySpec, sf)}
@@ -474,9 +470,7 @@ export class TeSchedulesView extends LitElement {
                         data-testid="edit-schedule-btn-${sch.id}"
                         @click=${() => {
                           this.renderRoot
-                            .querySelector<TeScheduleEditorDialog>(
-                              'te-schedule-editor-dialog'
-                            )
+                            .querySelector<TeScheduleEditorDialog>('te-schedule-editor-dialog')
                             ?.openEdit(sch.id);
                         }}
                       >

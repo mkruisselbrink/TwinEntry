@@ -205,9 +205,9 @@ describe('computeReconciliationReport', () => {
     expect(marchReport.unclearedDisbursements[0].laterReconciledDate).toBe('2026-04-30');
     expect(marchReport.totalUncleared).toEqual(rational(-150, 1));
     expect(marchReport.registerEndingBalance).toEqual(rational(4450, 1));
-    expect(
-      addRational(marchReport.computedClearedBalance, marchReport.totalUncleared)
-    ).toEqual(marchReport.registerEndingBalance);
+    expect(addRational(marchReport.computedClearedBalance, marchReport.totalUncleared)).toEqual(
+      marchReport.registerEndingBalance,
+    );
 
     // Inspect April (2026-04-30) report: starts at $4,600, clears Check #102 (-$150) + $1,200 deposit = $5,650
     const aprilReport = computeReconciliationReport(state, 'A000001', '2026-04-30')!;

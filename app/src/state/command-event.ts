@@ -23,21 +23,19 @@ export interface LedgerCommandEnvelope {
   outcome?: CommandDispatchOutcome;
 }
 
-export function isLedgerCommandEnvelope(
-  detail: unknown
-): detail is LedgerCommandEnvelope {
+export function isLedgerCommandEnvelope(detail: unknown): detail is LedgerCommandEnvelope {
   return Boolean(
     detail &&
-      typeof detail === 'object' &&
-      '__teCommandEnvelope' in detail &&
-      (detail as LedgerCommandEnvelope).__teCommandEnvelope === true
+    typeof detail === 'object' &&
+    '__teCommandEnvelope' in detail &&
+    (detail as LedgerCommandEnvelope).__teCommandEnvelope === true,
   );
 }
 
 export function emitLedgerCommand(
   host: EventTarget & HTMLElement,
   command: LedgerCommand,
-  txKey?: string
+  txKey?: string,
 ): CommandDispatchOutcome {
   const envelope: LedgerCommandEnvelope = {
     __teCommandEnvelope: true,
@@ -49,7 +47,7 @@ export function emitLedgerCommand(
       detail: envelope,
       bubbles: true,
       composed: true,
-    })
+    }),
   );
   return (
     envelope.outcome ?? {
@@ -68,13 +66,13 @@ export interface ConfirmActionRequest {
 
 export function requestActionConfirmation(
   host: EventTarget & HTMLElement,
-  request: ConfirmActionRequest
+  request: ConfirmActionRequest,
 ): void {
   host.dispatchEvent(
     new CustomEvent<ConfirmActionRequest>('request-confirm', {
       detail: request,
       bubbles: true,
       composed: true,
-    })
+    }),
   );
 }

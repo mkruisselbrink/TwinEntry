@@ -35,9 +35,7 @@ function collectMarkdownFiles(dir: string): string[] {
   return out.sort();
 }
 
-export function parseAllMarkdownScreenshotSpecs(
-  repoRoot: string
-): MarkdownScreenshotSpec[] {
+export function parseAllMarkdownScreenshotSpecs(repoRoot: string): MarkdownScreenshotSpec[] {
   const mdFiles = [
     ...collectMarkdownFiles(path.join(repoRoot, 'app/docs')),
     ...collectMarkdownFiles(path.join(repoRoot, 'docs/tutorials')),
@@ -45,8 +43,7 @@ export function parseAllMarkdownScreenshotSpecs(
 
   const specs: MarkdownScreenshotSpec[] = [];
   const seenOutputs = new Set<string>();
-  const specBlockRegex =
-    /<!--\s*screenshot\r?\n([\s\S]*?)-->\s*\r?\n!\[[^\]]*\]\(([^)\s]+)\)/g;
+  const specBlockRegex = /<!--\s*screenshot\r?\n([\s\S]*?)-->\s*\r?\n!\[[^\]]*\]\(([^)\s]+)\)/g;
 
   for (const mdPath of mdFiles) {
     const raw = fs.readFileSync(mdPath, 'utf8');
@@ -82,9 +79,7 @@ export function parseAllMarkdownScreenshotSpecs(
 
       const outputAbsPath = path.resolve(path.dirname(mdPath), imageRelPath);
       if (seenOutputs.has(outputAbsPath)) {
-        throw new Error(
-          `${relMd} (${scene}): duplicate screenshot output path "${imageRelPath}"`
-        );
+        throw new Error(`${relMd} (${scene}): duplicate screenshot output path "${imageRelPath}"`);
       }
       seenOutputs.add(outputAbsPath);
 

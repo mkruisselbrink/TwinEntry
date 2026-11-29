@@ -29,16 +29,14 @@ function startPreviewServer(port: number): Promise<ChildProcess> {
     {
       cwd: path.join(REPO_ROOT, 'app'),
       stdio: ['ignore', 'pipe', 'pipe'],
-    }
+    },
   );
 
   return new Promise((resolve, reject) => {
     let stderrBuf = '';
     const timer = setTimeout(() => {
       proc.kill('SIGTERM');
-      reject(
-        new Error(`Timed out starting TwinEntry preview on port ${port}: ${stderrBuf}`)
-      );
+      reject(new Error(`Timed out starting TwinEntry preview on port ${port}: ${stderrBuf}`));
     }, 15000);
 
     proc.stdout?.on('data', (chunk: Buffer) => {
@@ -77,9 +75,7 @@ async function main(): Promise<void> {
   }
   for (const reg of ALL_REGISTERED_SCENE_IDS) {
     if (!specScenes.has(reg)) {
-      throw new Error(
-        `Registered scene "${reg}" has no Markdown <!-- screenshot --> spec`
-      );
+      throw new Error(`Registered scene "${reg}" has no Markdown <!-- screenshot --> spec`);
     }
   }
 
@@ -91,9 +87,7 @@ async function main(): Promise<void> {
   resetDirPngs(tutImgDir);
   resetDirPngs(pwaShotDir);
 
-  console.log(
-    `Starting Vite preview server on port ${PREVIEW_PORT} (${specs.length} scenes)...`
-  );
+  console.log(`Starting Vite preview server on port ${PREVIEW_PORT} (${specs.length} scenes)...`);
   const server = await startPreviewServer(PREVIEW_PORT);
   const baseUrl = `http://localhost:${PREVIEW_PORT}`;
 

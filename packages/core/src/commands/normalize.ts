@@ -23,15 +23,8 @@ import { buildInvestmentTrade } from '../investments.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
-import {
-  allocateEntityId,
-  normalizeSplits,
-  stripUndefinedProps,
-} from './helpers.js';
-import {
-  normalizeCreateAmortizedLoan,
-  normalizeUpdateAmortizedLoan,
-} from './normalize-loans.js';
+import { allocateEntityId, normalizeSplits, stripUndefinedProps } from './helpers.js';
+import { normalizeCreateAmortizedLoan, normalizeUpdateAmortizedLoan } from './normalize-loans.js';
 import { applyTransactionOrScheduleAtomicCommand } from './transaction-schedule-reducers.js';
 import {
   isResolvedLedgerCommand,
@@ -45,7 +38,7 @@ import {
 
 export function applyAtomicCommand(
   state: LedgerState,
-  command: ResolvedAtomicCommand
+  command: ResolvedAtomicCommand,
 ): LedgerState {
   const entityResult = applyEntityAtomicCommand(state, command);
   if (entityResult !== null) {
@@ -60,7 +53,7 @@ export function applyAtomicCommand(
  */
 export function applyResolvedLedgerCommand(
   state: LedgerState,
-  command: ResolvedLedgerCommand
+  command: ResolvedLedgerCommand,
 ): LedgerState {
   let nextState = state;
   for (const action of command.actions) {
@@ -83,7 +76,7 @@ export interface NormalizedCommandExecution {
 export function normalizeAndApplyLedgerCommand(
   initialState: LedgerState,
   input: LedgerCommand,
-  options: NormalizeCommandOptions = {}
+  options: NormalizeCommandOptions = {},
 ): NormalizedCommandExecution {
   if (isResolvedLedgerCommand(input)) {
     const nextState = applyResolvedLedgerCommand(initialState, input);
@@ -122,7 +115,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.account,
           'A',
           cmd.account.id,
-          cmd.account.uuid
+          cmd.account.uuid,
         );
         const resolved = stripUndefinedProps<Account>({
           ...alloc.existing,
@@ -163,7 +156,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.institution,
           'I',
           cmd.institution.id,
-          cmd.institution.uuid
+          cmd.institution.uuid,
         );
         const resolved = stripUndefinedProps<Institution>({
           ...alloc.existing,
@@ -186,7 +179,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.payee,
           'P',
           cmd.payee.id,
-          cmd.payee.uuid
+          cmd.payee.uuid,
         );
         const resolved = stripUndefinedProps<Payee>({
           ...alloc.existing,
@@ -205,7 +198,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.tag,
           'G',
           cmd.tag.id,
-          cmd.tag.uuid
+          cmd.tag.uuid,
         );
         const resolved = stripUndefinedProps<Tag>({
           ...alloc.existing,
@@ -224,7 +217,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.security,
           'E',
           cmd.security.id,
-          cmd.security.uuid
+          cmd.security.uuid,
         );
         const resolved = stripUndefinedProps<SecurityDef>({
           ...alloc.existing,
@@ -264,13 +257,11 @@ export function normalizeAndApplyLedgerCommand(
           'T',
           cmd.transaction.id,
           cmd.transaction.uuid,
-          18
+          18,
         );
 
         const splitsInput = autoPayeeId
-          ? cmd.transaction.splits.map((sp) =>
-              sp.payeeId ? sp : { ...sp, payeeId: autoPayeeId }
-            )
+          ? cmd.transaction.splits.map((sp) => (sp.payeeId ? sp : { ...sp, payeeId: autoPayeeId }))
           : cmd.transaction.splits;
 
         const resolvedTx = stripUndefinedProps<Transaction>({
@@ -279,9 +270,7 @@ export function normalizeAndApplyLedgerCommand(
           id: alloc.id,
           uuid: cmd.transaction.uuid ?? alloc.existing?.uuid ?? nextUuid(),
           entryDate:
-            cmd.transaction.entryDate ??
-            alloc.existing?.entryDate ??
-            cmd.transaction.postDate,
+            cmd.transaction.entryDate ?? alloc.existing?.entryDate ?? cmd.transaction.postDate,
           splits: normalizeSplits(splitsInput),
         });
 
@@ -300,7 +289,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.schedule,
           'SCH',
           cmd.schedule.id,
-          cmd.schedule.uuid
+          cmd.schedule.uuid,
         );
         const tmpl = cmd.schedule.templateTransaction;
         const normalizedTemplate = stripUndefinedProps<Transaction>({
@@ -330,14 +319,13 @@ export function normalizeAndApplyLedgerCommand(
         if (!sch) return;
 
         const hasAutoCalc = sch.templateTransaction.splits.some(
-          (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares)
+          (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares),
         );
         const dynamicLoanSplits =
           !cmd.overrideSplits && (sch.type === 'loan-payment' || hasAutoCalc)
             ? buildLoanPaymentSplits(workingState, sch, cmd.postDate, cmd.extraPrincipal)
             : null;
-        const rawSplits =
-          cmd.overrideSplits ?? dynamicLoanSplits ?? sch.templateTransaction.splits;
+        const rawSplits = cmd.overrideSplits ?? dynamicLoanSplits ?? sch.templateTransaction.splits;
 
         const allocTx = allocateEntityId(
           workingState.transactions,
@@ -345,7 +333,7 @@ export function normalizeAndApplyLedgerCommand(
           'T',
           undefined,
           undefined,
-          18
+          18,
         );
         const resolvedTx = stripUndefinedProps<Transaction>({
           id: allocTx.id,
@@ -359,7 +347,7 @@ export function normalizeAndApplyLedgerCommand(
               ...sp,
               reconcileState: 'not-reconciled',
               reconcileDate: undefined,
-            }))
+            })),
           ),
         });
 
@@ -380,7 +368,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.report,
           'R',
           cmd.report.id,
-          cmd.report.uuid
+          cmd.report.uuid,
         );
         const resolved = stripUndefinedProps<SavedReportConfig>({
           ...alloc.existing,
@@ -399,7 +387,7 @@ export function normalizeAndApplyLedgerCommand(
           workingState.fileMeta.nextCounters.budget,
           'B',
           cmd.budget.id,
-          cmd.budget.uuid
+          cmd.budget.uuid,
         );
         const resolved = stripUndefinedProps<Budget>({
           ...alloc.existing,
@@ -475,7 +463,7 @@ export function normalizeAndApplyLedgerCommand(
 }
 
 function extractCreatedIdsFromActions(
-  actions: readonly ResolvedAtomicCommand[]
+  actions: readonly ResolvedAtomicCommand[],
 ): CommandCreatedIds {
   let ids: CommandCreatedIds = {};
   for (const act of actions) {
@@ -518,7 +506,7 @@ function extractCreatedIdsFromActions(
 export function normalizeLedgerCommand(
   state: LedgerState,
   input: LedgerCommand,
-  options: NormalizeCommandOptions = {}
+  options: NormalizeCommandOptions = {},
 ): ResolvedLedgerCommand {
   return normalizeAndApplyLedgerCommand(state, input, options).command;
 }
@@ -530,7 +518,7 @@ export function normalizeLedgerCommand(
 export function applyLedgerCommand(
   state: LedgerState,
   command: LedgerCommand,
-  options?: NormalizeCommandOptions
+  options?: NormalizeCommandOptions,
 ): LedgerState {
   if (isResolvedLedgerCommand(command)) {
     return applyResolvedLedgerCommand(state, command);

@@ -29,13 +29,7 @@ import {
   type WeekendOption,
 } from './entities.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from './loans.js';
-import {
-  ZERO_RATIONAL,
-  absRational,
-  addRational,
-  negRational,
-  type Rational,
-} from './rational.js';
+import { ZERO_RATIONAL, absRational, addRational, negRational, type Rational } from './rational.js';
 import {
   isRegisterDataRow,
   type RegisterDisplayItem,
@@ -57,7 +51,7 @@ export function adjustForWeekend(iso: IsoDate, weekendOption: WeekendOption): Is
 function stepSingleHalfMonth(
   currentIso: IsoDate,
   anchorDay: number | undefined,
-  lastDayInMonth: boolean
+  lastDayInMonth: boolean,
 ): IsoDate {
   const p = parseIsoDateParts(currentIso);
   if (!p) throw new RangeError(`Invalid ISO date: "${currentIso}"`);
@@ -74,8 +68,7 @@ function stepSingleHalfMonth(
     if (p.day === 15 && lastDayInMonth) {
       return formatIsoDateParts({ year: p.year, month: p.month, day: maxDayThisMonth });
     }
-    const secondHalfTarget =
-      anchorDay !== undefined && anchorDay > 15 ? anchorDay : p.day + 15;
+    const secondHalfTarget = anchorDay !== undefined && anchorDay > 15 ? anchorDay : p.day + 15;
     return formatIsoDateParts({
       year: p.year,
       month: p.month,
@@ -84,8 +77,7 @@ function stepSingleHalfMonth(
   }
 
   const nextMonthTargetDay =
-    firstHalfAnchor ??
-    (lastDayInMonth ? 15 : Math.min(15, Math.max(1, p.day - 15)));
+    firstHalfAnchor ?? (lastDayInMonth ? 15 : Math.min(15, Math.max(1, p.day - 15)));
   return addMonthsIso(currentIso, 1, nextMonthTargetDay);
 }
 
@@ -94,7 +86,7 @@ export function advanceScheduleDate(
   occurrence: ScheduleFrequency,
   multiplier: number = 1,
   anchorDateIso?: IsoDate,
-  lastDayInMonth: boolean = false
+  lastDayInMonth: boolean = false,
 ): IsoDate | null {
   const mult = Math.max(1, Math.trunc(multiplier));
   const anchorParts = anchorDateIso
@@ -164,7 +156,7 @@ export interface UpcomingScheduleOccurrence {
 
 export function extractSchedulePrimaryDisplay(
   state: LedgerState,
-  schedule: ScheduledTransaction
+  schedule: ScheduledTransaction,
 ): {
   readonly primaryAccountId: string;
   readonly counterAccountLabel: string;
@@ -201,9 +193,7 @@ export function extractSchedulePrimaryDisplay(
         : '';
 
   const payeeId =
-    nonCategorySplit?.payeeId ||
-    splits.find((sp) => Boolean(sp.payeeId))?.payeeId ||
-    '';
+    nonCategorySplit?.payeeId || splits.find((sp) => Boolean(sp.payeeId))?.payeeId || '';
   const payeeName = payeeId ? (state.payees[payeeId]?.name ?? payeeId) : '';
 
   let amount = nonCategorySplit?.shares ?? ZERO_RATIONAL;
@@ -216,9 +206,7 @@ export function extractSchedulePrimaryDisplay(
     const kvpPmt = loanAcct?.loan?.periodicPayment;
     if (kvpPmt && !isKmyAutoCalcSentinel(kvpPmt)) {
       amount =
-        loanAcct?.type === 'asset-loan'
-          ? absRational(kvpPmt)
-          : negRational(absRational(kvpPmt));
+        loanAcct?.type === 'asset-loan' ? absRational(kvpPmt) : negRational(absRational(kvpPmt));
     } else {
       amount = ZERO_RATIONAL;
     }
@@ -236,14 +224,14 @@ export function extractSchedulePrimaryDisplay(
 
 export function computeNextScheduleDueDate(
   schedule: ScheduledTransaction,
-  completedRawDueDate: IsoDate
+  completedRawDueDate: IsoDate,
 ): { readonly nextDueDate: IsoDate; readonly finished: boolean } {
   const next = advanceScheduleDate(
     completedRawDueDate,
     schedule.occurrence,
     schedule.occurrenceMultiplier,
     schedule.startDate,
-    Boolean(schedule.lastDayInMonth)
+    Boolean(schedule.lastDayInMonth),
   );
   if (!next) {
     return { nextDueDate: completedRawDueDate, finished: true };
@@ -270,7 +258,7 @@ export function isScheduleFinished(sch: ScheduledTransaction): boolean {
 export function getUpcomingScheduleOccurrences(
   state: LedgerState,
   referenceDate: IsoDate,
-  horizonDays: number = 30
+  horizonDays: number = 30,
 ): UpcomingScheduleOccurrence[] {
   const cutoffDate = addDaysIso(referenceDate, Math.max(0, Math.trunc(horizonDays)));
   // Extend raw due-date scan by 3 days so weekend `move-before` occurrences whose raw date
@@ -328,7 +316,7 @@ export function getUpcomingScheduleOccurrences(
         sch.occurrence,
         sch.occurrenceMultiplier,
         sch.startDate,
-        Boolean(sch.lastDayInMonth)
+        Boolean(sch.lastDayInMonth),
       );
     }
 
@@ -383,7 +371,7 @@ export function getScheduleOccurrencesInRange(
   state: LedgerState,
   startDate: IsoDate,
   endDate: IsoDate,
-  referenceDate?: IsoDate
+  referenceDate?: IsoDate,
 ): ScheduledCalendarOccurrence[] {
   const ref = referenceDate ?? startDate;
   const rawScanLimit = addDaysIso(endDate, 3);
@@ -394,7 +382,7 @@ export function getScheduleOccurrencesInRange(
 
     const display = extractSchedulePrimaryDisplay(state, sch);
     const touchedAccountIds = Array.from(
-      new Set(sch.templateTransaction.splits.map((sp) => sp.accountId))
+      new Set(sch.templateTransaction.splits.map((sp) => sp.accountId)),
     );
     let cursor: IsoDate | null = sch.nextDueDate;
     let safety = 0;
@@ -404,10 +392,7 @@ export function getScheduleOccurrencesInRange(
 
       if (!sch.recordedDates.includes(cursor)) {
         const adjusted = adjustForWeekend(cursor, sch.weekendOption);
-        if (
-          compareIsoDates(adjusted, startDate) >= 0 &&
-          compareIsoDates(adjusted, endDate) <= 0
-        ) {
+        if (compareIsoDates(adjusted, startDate) >= 0 && compareIsoDates(adjusted, endDate) <= 0) {
           out.push({
             scheduleId: sch.id,
             name: sch.name,
@@ -428,7 +413,7 @@ export function getScheduleOccurrencesInRange(
         sch.occurrence,
         sch.occurrenceMultiplier,
         sch.startDate,
-        Boolean(sch.lastDayInMonth)
+        Boolean(sch.lastDayInMonth),
       );
     }
   }
@@ -447,7 +432,7 @@ export function getScheduleOccurrencesInRange(
 export function getOverdueAutoEnterOccurrences(
   state: LedgerState,
   referenceDate: IsoDate,
-  maxPerSchedule: number = 120
+  maxPerSchedule: number = 120,
 ): ScheduledCalendarOccurrence[] {
   const rawScanLimit = addDaysIso(referenceDate, 3);
   const out: ScheduledCalendarOccurrence[] = [];
@@ -457,7 +442,7 @@ export function getOverdueAutoEnterOccurrences(
 
     const display = extractSchedulePrimaryDisplay(state, sch);
     const touchedAccountIds = Array.from(
-      new Set(sch.templateTransaction.splits.map((sp) => sp.accountId))
+      new Set(sch.templateTransaction.splits.map((sp) => sp.accountId)),
     );
     let cursor: IsoDate | null = sch.nextDueDate;
     let count = 0;
@@ -495,7 +480,7 @@ export function getOverdueAutoEnterOccurrences(
         sch.occurrence,
         sch.occurrenceMultiplier,
         sch.startDate,
-        Boolean(sch.lastDayInMonth)
+        Boolean(sch.lastDayInMonth),
       );
     }
   }
@@ -516,7 +501,7 @@ export function appendDueScheduledRowsToRegister(
   state: LedgerState,
   account: Account,
   items: readonly RegisterDisplayItem[],
-  referenceDate: IsoDate
+  referenceDate: IsoDate,
 ): RegisterDisplayItem[] {
   if (!referenceDate) return [...items];
 
@@ -537,7 +522,7 @@ export function appendDueScheduledRowsToRegister(
     if (!tmplSplits.some((sp) => sp.accountId === account.id)) continue;
 
     const hasAutoCalc = tmplSplits.some(
-      (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares)
+      (sp) => isKmyAutoCalcSentinel(sp.value) || isKmyAutoCalcSentinel(sp.shares),
     );
     const effectiveSplits =
       sch.type === 'loan-payment' || hasAutoCalc
@@ -576,7 +561,7 @@ export function appendDueScheduledRowsToRegister(
   matching.sort(
     (a, b) =>
       compareIsoDates(a.occ.adjustedDueDate, b.occ.adjustedDueDate) ||
-      a.occ.name.localeCompare(b.occ.name)
+      a.occ.name.localeCompare(b.occ.name),
   );
 
   let running = ZERO_RATIONAL;

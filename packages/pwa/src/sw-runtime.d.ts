@@ -23,25 +23,25 @@ export declare function buildCacheName(prefix: string, versionHash: string): str
 export declare function selectObsoleteCaches(
   existingCacheNames: readonly string[],
   activeCacheName: string,
-  prefix: string
+  prefix: string,
 ): string[];
 
 export declare function installPrecache(
   cacheStorage: Pick<CacheStorage, 'open'>,
   cacheName: string,
-  urls: readonly string[]
+  urls: readonly string[],
 ): Promise<void>;
 
 export declare function cleanupOldCaches(
   cacheStorage: Pick<CacheStorage, 'keys' | 'delete'>,
   activeCacheName: string,
-  prefix: string
+  prefix: string,
 ): Promise<string[]>;
 
 export declare function shouldInterceptSameOriginGet(
   method: string,
   requestUrl: string,
-  selfOrigin: string
+  selfOrigin: string,
 ): boolean;
 
 export declare function handleServiceWorkerFetch(
@@ -49,12 +49,12 @@ export declare function handleServiceWorkerFetch(
   cacheStorage: Pick<CacheStorage, 'open'>,
   cacheName: string,
   fetchImpl?: typeof fetch,
-  indexShellPath?: string
+  indexShellPath?: string,
 ): Promise<Response>;
 
 export declare function resolveIndexShellPath(scopeUrl?: string): string;
 
 export declare function attachServiceWorkerListeners(
   swScope: ServiceWorkerScopeLike,
-  config: ServiceWorkerRuntimeConfig
+  config: ServiceWorkerRuntimeConfig,
 ): void;

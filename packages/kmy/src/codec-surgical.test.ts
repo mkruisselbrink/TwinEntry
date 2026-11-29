@@ -1,10 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import {
-  applyLedgerCommand,
-  rational,
-} from '@twinentry/core';
+import { applyLedgerCommand, rational } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import {
   SCHEDULE_OCCURRENCE_FROM_KMY,
@@ -103,12 +100,8 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     expect(state.payees['P000001'].email).toBe('billing@acme.invalid');
     expect(state.payees['P000001'].reference).toBe('CUST-90210');
     expect(state.currencies['USD'].roundingMethod).toBe(5);
-    expect(state.transactions['T000000000000000001'].splits[0].reconcileState).toBe(
-      'frozen'
-    );
-    expect(state.transactions['T000000000000000001'].splits[0].action).toBe(
-      'interest-income'
-    );
+    expect(state.transactions['T000000000000000001'].splits[0].reconcileState).toBe('frozen');
+    expect(state.transactions['T000000000000000001'].splits[0].action).toBe('interest-income');
     expect(state.fileMeta.passthroughBlocks).toHaveLength(2);
 
     // Unmodified round-trip: 0 AST diffs, no synthesized <!DOCTYPE>, no synthesized <TAGS count="0"/>, both <ONLINEJOBS> blocks preserved!
@@ -117,7 +110,7 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     expect(untouchedXml).not.toContain('<TAGS');
     expect(untouchedXml).toContain('<!-- Leading prolog comment -->');
     expect(
-      diffXmlElements(parseXmlDocument(richXml).root, parseXmlDocument(untouchedXml).root)
+      diffXmlElements(parseXmlDocument(richXml).root, parseXmlDocument(untouchedXml).root),
     ).toEqual([]);
 
     // Surgical edit: modify ONLY T000000000000000002's memo, plus update fileMeta.lastModifiedDate & userName
@@ -141,7 +134,7 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     const surgicalXml = serializeLedgerToKmyXml(edited);
     const surgicalDiffs = diffXmlElements(
       parseXmlDocument(richXml).root,
-      parseXmlDocument(surgicalXml).root
+      parseXmlDocument(surgicalXml).root,
     );
     expect(surgicalDiffs).toEqual([
       '/KMYMONEY-FILE/FILEINFO[0]/LAST_MODIFIED_DATE[1]@date: "2026-04-01" != "2026-04-15"',
@@ -172,9 +165,7 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     await expect(decodeKmyBytes(corruptGzip)).rejects.toThrow();
 
     // Out-of-range character reference
-    expect(() =>
-      parseXmlDocument('<KMYMONEY-FILE memo="&#xFFFFFF;"/>')
-    ).toThrow(SyntaxError);
+    expect(() => parseXmlDocument('<KMYMONEY-FILE memo="&#xFFFFFF;"/>')).toThrow(SyntaxError);
 
     // Corrupt split rational value must throw SyntaxError rather than silently turning into 0/1
     const badRationalXml = `<?xml version="1.0" encoding="utf-8"?>
@@ -190,7 +181,8 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     expect(() => parseKmyXmlString(badRationalXml)).toThrow(/Invalid rational attribute/);
 
     // Non-UTF-8 ISO-8859-1 XML declaration decodes Café cleanly
-    const latin1Xml = '<?xml version="1.0" encoding="ISO-8859-1"?>\n<KMYMONEY-FILE>\n <PAYEES count="1">\n  <PAYEE id="P000001" name="Caf';
+    const latin1Xml =
+      '<?xml version="1.0" encoding="ISO-8859-1"?>\n<KMYMONEY-FILE>\n <PAYEES count="1">\n  <PAYEE id="P000001" name="Caf';
     const latin1Tail = '"/>\n </PAYEES>\n</KMYMONEY-FILE>\n';
     const latin1Bytes = new Uint8Array(latin1Xml.length + 1 + latin1Tail.length);
     for (let i = 0; i < latin1Xml.length; i++) latin1Bytes[i] = latin1Xml.charCodeAt(i);
@@ -220,14 +212,12 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     const xmlAfterDelete = serializeLedgerToKmyXml(afterDelete);
     const reparsedAfterDelete = parseKmyXmlString(xmlAfterDelete);
     expect(reparsedAfterDelete.accounts['A000001'].lastReconciledDate).toBeUndefined();
+    expect(reparsedAfterDelete.accounts['A000001'].reconciliationHistory).toBeUndefined();
     expect(
-      reparsedAfterDelete.accounts['A000001'].reconciliationHistory
+      reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['reconciliationHistory'],
     ).toBeUndefined();
     expect(
-      reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['reconciliationHistory']
-    ).toBeUndefined();
-    expect(
-      reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['lastStatementBalance']
+      reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['lastStatementBalance'],
     ).toBeUndefined();
   });
 });

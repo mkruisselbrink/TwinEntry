@@ -88,11 +88,7 @@ export function daysBetweenIso(startIso: IsoDate, endIso: IsoDate): number {
   return toUtcEpochDays(endIso) - toUtcEpochDays(startIso);
 }
 
-export function addMonthsIso(
-  iso: IsoDate,
-  deltaMonths: number,
-  anchorDay?: number
-): IsoDate {
+export function addMonthsIso(iso: IsoDate, deltaMonths: number, anchorDay?: number): IsoDate {
   const p = parseIsoDateParts(iso);
   if (!p) throw new RangeError(`Invalid ISO date: "${iso}"`);
   const totalMonths = p.year * 12 + (p.month - 1) + Math.trunc(deltaMonths);

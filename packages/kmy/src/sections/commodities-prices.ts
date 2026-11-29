@@ -29,7 +29,7 @@ import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from '.
 import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
 
 export function parseCurrenciesSection(
-  currenciesEl: RawXmlElement | undefined
+  currenciesEl: RawXmlElement | undefined,
 ): Record<string, CurrencyDef> {
   const currencies: Record<string, CurrencyDef> = {};
   if (!currenciesEl) {
@@ -63,7 +63,7 @@ export function parseCurrenciesSection(
 
 export function serializeCurrenciesSection(
   currencies: Readonly<Record<string, CurrencyDef>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const curIds = Object.keys(currencies);
   return {
@@ -101,7 +101,7 @@ export function serializeCurrenciesSection(
 
 export function parseSecuritiesSection(
   securitiesEl: RawXmlElement | undefined,
-  baseCurrencyId: string
+  baseCurrencyId: string,
 ): { readonly securities: Record<string, SecurityDef>; readonly maxSecurity: number } {
   const securities: Record<string, SecurityDef> = {};
   let maxSecurity = 0;
@@ -135,7 +135,7 @@ export function parseSecuritiesSection(
 
 export function serializeSecuritiesSection(
   securities: Readonly<Record<string, SecurityDef>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const secIds = Object.keys(securities);
   return {
@@ -175,7 +175,7 @@ export function serializeSecuritiesSection(
 
 export function parsePricesSection(
   pricesEl: RawXmlElement | undefined,
-  createdDate: IsoDate
+  createdDate: IsoDate,
 ): PriceEntry[] {
   const prices: PriceEntry[] = [];
   if (!pricesEl) return prices;
@@ -188,7 +188,7 @@ export function parsePricesSection(
       const date = normalizeIsoPrefix(getAttr(pEl, 'date'), createdDate);
       const rate = parseStrictRationalAttr(
         getAttr(pEl, 'price'),
-        `price ${fromId}->${toId} (${date})`
+        `price ${fromId}->${toId} (${date})`,
       );
       prices.push({
         fromId,
@@ -205,12 +205,9 @@ export function parsePricesSection(
 
 export function serializePricesSection(
   prices: readonly PriceEntry[],
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
-  const pairGroups = new Map<
-    string,
-    { fromId: string; toId: string; entries: PriceEntry[] }
-  >();
+  const pairGroups = new Map<string, { fromId: string; toId: string; entries: PriceEntry[] }>();
   for (const p of prices) {
     const key = `${p.fromId}\u0000${p.toId}`;
     let grp = pairGroups.get(key);
@@ -235,10 +232,7 @@ export function serializePricesSection(
         kind: 'element',
         tag: tTag('PRICE', dialect),
         attrs: mergeRawAttrs(e.kmyMeta?.rawAttrs, [
-          [
-            'date',
-            preserveDateAttrIfEquivalent(e.date, e.kmyMeta?.rawAttrs, 'date') ?? e.date,
-          ],
+          ['date', preserveDateAttrIfEquivalent(e.date, e.kmyMeta?.rawAttrs, 'date') ?? e.date],
           ['price', formatPreservingRational(e.rate, e.kmyMeta?.rawAttrs, 'price')],
           ['source', e.source],
         ]),

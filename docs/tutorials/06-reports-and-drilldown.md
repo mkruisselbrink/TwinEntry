@@ -7,6 +7,7 @@ scene: t06-reports-drilldown
 theme: dark
 pwaCopy: 02-investments-and-reports.png
 -->
+
 ![Categorized Reports Hub — Income vs. Expenses](./images/t06-reports-drilldown.png)
 
 ---
@@ -37,6 +38,7 @@ pwaCopy: 02-investments-and-reports.png
 scene: t06-itemized-transactions
 theme: light
 -->
+
 ![Itemized Transactions Report Grouped by Account with Running Balance](./images/t06-itemized-transactions.png)
 
 ---
@@ -44,7 +46,7 @@ theme: light
 ## 3. Configuring & Saving Custom Reports
 
 1. Click **`Configure…`** (or **`Save As…`**) in the report header to open the **Configure Report** modal.
-2. On the **Filters (8 Dimensions)** tab, combine criteria across **Text, Date & Amount** (supports case-sensitive, regex, and *Does not contain*), **Accounts**, **Categories**, **Payees & Tags** (including *No payee*), and **State & Type** (`Not reconciled` / `Cleared` / `Reconciled` / `Frozen`; `Payments` / `Deposits` / `Transfers`; balanced vs. unbalanced).
+2. On the **Filters (8 Dimensions)** tab, combine criteria across **Text, Date & Amount** (supports case-sensitive, regex, and _Does not contain_), **Accounts**, **Categories**, **Payees & Tags** (including _No payee_), and **State & Type** (`Not reconciled` / `Cleared` / `Reconciled` / `Frozen`; `Payments` / `Deposits` / `Transfers`; balanced vs. unbalanced).
 3. Switch to **Report Layout & Chart** to give the report a name, optional comment, grouping, detail level, chart preference, and **★ Pin to Favorites & Saved**.
 4. Click **Apply (Preview)** to test without saving, or **Save Report** / **Save As Copy…** to store it in `<REPORTS>`.
 
@@ -52,6 +54,7 @@ theme: light
 scene: t06-report-configure
 theme: light
 -->
+
 ![Configure Report Modal with 8-Dimension Filter Panel](./images/t06-report-configure.png)
 
 ---
@@ -66,6 +69,7 @@ theme: light
 scene: t06-find-transactions
 theme: light
 -->
+
 ![Global Find Transactions Modal with Live Results](./images/t06-find-transactions.png)
 
 ---
@@ -76,10 +80,12 @@ theme: light
 scene: t06-capital-gains-report
 theme: light
 -->
+
 ![Capital Gains & Lot Cost Basis Report](./images/t06-capital-gains-report.png)
 
 <!-- screenshot
 scene: t06-budget-vs-actual
 theme: light
 -->
+
 ![Budget vs. Actual Report](./images/t06-budget-vs-actual.png)

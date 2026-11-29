@@ -10,10 +10,7 @@
 import type { ResolvedLedgerCommand } from '@twinentry/core';
 
 export type StorageBackendKind =
-  | 'local-file-handle'
-  | 'manual-file'
-  | 'cloud-file'
-  | 'custom-server';
+  'local-file-handle' | 'manual-file' | 'cloud-file' | 'custom-server';
 
 export interface StorageRevision {
   readonly etag: string;
@@ -52,7 +49,7 @@ export interface StorageBackend {
     options?: {
       readonly expectedRevision?: StorageRevision;
       readonly forceOverwrite?: boolean;
-    }
+    },
   ): Promise<StorageSaveOutcome>;
   checkRemoteRevision?(): Promise<StorageRevision | null>;
   acquireLease?(holderLabel: string, ttlMs?: number): Promise<StorageLease | null>;
@@ -73,10 +70,7 @@ export interface CommandPushOutcome {
 export interface CommandSyncBackend {
   readonly kind: 'command-sync';
   readonly displayName: string;
-  push(
-    commands: readonly ResolvedLedgerCommand[],
-    baseSeq: number
-  ): Promise<CommandPushOutcome>;
+  push(commands: readonly ResolvedLedgerCommand[], baseSeq: number): Promise<CommandPushOutcome>;
   pull(sinceSeq: number): Promise<{
     readonly headSeq: number;
     readonly commands: readonly SyncedCommandEnvelope[];
@@ -111,18 +105,18 @@ function buildLocalFileRevision(lastModified: number, size: number): StorageRevi
 export function supportsFileSystemAccessApi(win: unknown = globalThis): boolean {
   return Boolean(
     win &&
-      typeof win === 'object' &&
-      'showOpenFilePicker' in win &&
-      typeof (win as { showOpenFilePicker?: unknown }).showOpenFilePicker === 'function'
+    typeof win === 'object' &&
+    'showOpenFilePicker' in win &&
+    typeof (win as { showOpenFilePicker?: unknown }).showOpenFilePicker === 'function',
   );
 }
 
 export function supportsSaveFilePickerApi(win: unknown = globalThis): boolean {
   return Boolean(
     win &&
-      typeof win === 'object' &&
-      'showSaveFilePicker' in win &&
-      typeof (win as { showSaveFilePicker?: unknown }).showSaveFilePicker === 'function'
+    typeof win === 'object' &&
+    'showSaveFilePicker' in win &&
+    typeof (win as { showSaveFilePicker?: unknown }).showSaveFilePicker === 'function',
   );
 }
 
@@ -203,7 +197,7 @@ export class LocalFileHandleBackend implements StorageBackend {
     options: {
       readonly expectedRevision?: StorageRevision;
       readonly forceOverwrite?: boolean;
-    } = {}
+    } = {},
   ): Promise<StorageSaveOutcome> {
     const permitted = await this.requestAccessPermission('readwrite');
     if (!permitted) {

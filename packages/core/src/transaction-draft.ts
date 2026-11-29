@@ -66,7 +66,7 @@ export interface BuiltRegisterTransaction {
 
 export function buildTransactionFromDraft(
   state: LedgerState,
-  draft: RegisterTransactionDraft
+  draft: RegisterTransactionDraft,
 ): BuiltRegisterTransaction {
   const primaryAcct = state.accounts[draft.primaryAccountId];
   if (!primaryAcct) {
@@ -170,11 +170,11 @@ export function buildTransactionFromDraft(
           state,
           primaryAcct.currencyId,
           targetAcct.currencyId,
-          draft.postDate
+          draft.postDate,
         );
         if (!knownRate) {
           throw new Error(
-            `Enter a target ${targetAcct.currencyId} amount or exchange rate for ${targetAcct.name}.`
+            `Enter a target ${targetAcct.currencyId} amount or exchange rate for ${targetAcct.name}.`,
           );
         }
         targetShares = quantizeRational(mulRational(val, knownRate), targetSf);
@@ -214,7 +214,7 @@ export function buildTransactionFromDraft(
   const remainder = subRational(negRational(quantizedPrimary), counterValueSum);
   if (remainder.num !== 0n) {
     throw new Error(
-      `Splits have an unassigned remainder of ${formatMoney(remainder, primaryAcct.currencyId, primarySf)}.`
+      `Splits have an unassigned remainder of ${formatMoney(remainder, primaryAcct.currencyId, primarySf)}.`,
     );
   }
 

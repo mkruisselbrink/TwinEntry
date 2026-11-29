@@ -81,7 +81,7 @@ export interface ReconciliationStatementReport {
 export function computeReconciliationReport(
   state: LedgerState,
   accountId: string,
-  statementDate: IsoDate
+  statementDate: IsoDate,
 ): ReconciliationStatementReport | null {
   const account = state.accounts[accountId];
   if (!account) return null;
@@ -91,9 +91,7 @@ export function computeReconciliationReport(
     .filter((e) => e.statementDate !== null)
     .reverse();
 
-  const targetIdx = datedChronological.findIndex(
-    (e) => e.statementDate === statementDate
-  );
+  const targetIdx = datedChronological.findIndex((e) => e.statementDate === statementDate);
   if (targetIdx < 0) return null;
 
   const targetEntry = datedChronological[targetIdx];
@@ -177,9 +175,7 @@ export function computeReconciliationReport(
     if (row.postDate <= statementDate) {
       const laterDate =
         laterStatementBySplitKey.get(compositeKey) ??
-        (sp?.reconcileState === 'reconciled' &&
-        sp.reconcileDate &&
-        sp.reconcileDate > statementDate
+        (sp?.reconcileState === 'reconciled' && sp.reconcileDate && sp.reconcileDate > statementDate
           ? sp.reconcileDate
           : undefined);
       const line: ReconciliationReportLineItem = {
@@ -195,10 +191,7 @@ export function computeReconciliationReport(
       };
       if (isNegativeRational(row.amount)) {
         unclearedDisbursements.push(line);
-        totalUnclearedDisbursements = addRational(
-          totalUnclearedDisbursements,
-          row.amount
-        );
+        totalUnclearedDisbursements = addRational(totalUnclearedDisbursements, row.amount);
       } else {
         unclearedDeposits.push(line);
         totalUnclearedDeposits = addRational(totalUnclearedDeposits, row.amount);
@@ -209,21 +202,11 @@ export function computeReconciliationReport(
   const statementBeginningBalance = prevEntry
     ? (prevEntry.endingBalance ?? priorComputedSum)
     : priorComputedSum;
-  const netClearedChange = addRational(
-    totalClearedDeposits,
-    totalClearedDisbursements
-  );
-  const computedClearedBalance = addRational(
-    statementBeginningBalance,
-    netClearedChange
-  );
-  const statementEndingBalance =
-    targetEntry.endingBalance ?? computedClearedBalance;
+  const netClearedChange = addRational(totalClearedDeposits, totalClearedDisbursements);
+  const computedClearedBalance = addRational(statementBeginningBalance, netClearedChange);
+  const statementEndingBalance = targetEntry.endingBalance ?? computedClearedBalance;
   const discrepancy = subRational(statementEndingBalance, computedClearedBalance);
-  const totalUncleared = addRational(
-    totalUnclearedDeposits,
-    totalUnclearedDisbursements
-  );
+  const totalUncleared = addRational(totalUnclearedDeposits, totalUnclearedDisbursements);
 
   const balSnap = computeAccountBalances(state, statementDate);
   const registerEndingBalance =

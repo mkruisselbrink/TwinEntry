@@ -6,6 +6,7 @@ TwinEntry eliminates KMyMoney's multi-dialog friction when recording stock/ETF t
 scene: t05-investments-portfolio
 theme: light
 -->
+
 ![Investments Portfolio & Single-Screen Activity Form](./images/t05-investments-portfolio.png)
 
 ---
@@ -23,12 +24,14 @@ theme: light
 scene: t05-investment-trade
 theme: light
 -->
+
 ![Investment Transaction Modal with Linked Brokerage Settlement Account](./images/t05-investment-trade.png)
 
 <!-- screenshot
 scene: t05-open-tax-lots
 theme: light
 -->
+
 ![Open Tax Lots & Cost Basis Breakdown](./images/t05-open-tax-lots.png)
 
 ---
@@ -41,8 +44,10 @@ theme: light
 region: ledger-entry-bar
 padding: 10
 -->
+
 ![Two-Way Multi-Currency Conversion Bar](./images/t05-fx-converter.png)
 
 Whenever you select a category or transfer account denominated in another currency (such as transferring `USD` into a `EUR` travel account):
+
 - TwinEntry reveals the inline **Currency Conversion** bar prefilled with the latest rate from **Prices / FX**.
 - Edit either the **Target Amount** or the **Exchange Rate** — the other field updates instantaneously using exact rational math, and keeping **Save rate to Price Table** checked records the rate for historical net-worth reports.

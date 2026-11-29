@@ -127,7 +127,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     const lowerXml = SAMPLE_KMY_51_XML.replace('<ACCOUNTS count="6">', '<ACCOUNTS count="7">')
       .replace('<!DOCTYPE KMYMONEY-FILE>', '<!DOCTYPE kmymoney-file>')
       .replace(/<\/?([A-Z_-]+)(\s|>|\/)/g, (_m, tag: string, tail: string) =>
-        _m.startsWith('</') ? `</${tag.toLowerCase()}${tail}` : `<${tag.toLowerCase()}${tail}`
+        _m.startsWith('</') ? `</${tag.toLowerCase()}${tail}` : `<${tag.toLowerCase()}${tail}`,
       );
     const state = parseKmyXmlString(lowerXml);
     expect(state.fileMeta.xmlDialect).toBe('kmy-5.2-lower');
@@ -135,7 +135,9 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     const outXml = serializeLedgerToKmyXml(state);
     expect(outXml).toContain('<kmymoney-file>');
     expect(outXml).toContain('<!DOCTYPE kmymoney-file>');
-    expect(diffXmlElements(parseXmlDocument(lowerXml).root, parseXmlDocument(outXml).root)).toEqual([]);
+    expect(diffXmlElements(parseXmlDocument(lowerXml).root, parseXmlDocument(outXml).root)).toEqual(
+      [],
+    );
   });
 
   it('encodes and decodes gzipped .kmy binary files for the full Household Demo Ledger identically', async () => {
@@ -150,29 +152,26 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
 
     const afterBalances = computeAccountBalances(decoded.state, '2026-04-15');
     expect(formatDecimal(afterBalances.netWorth, 2)).toBe(
-      formatDecimal(beforeBalances.netWorth, 2)
+      formatDecimal(beforeBalances.netWorth, 2),
     );
     expect(formatDecimal(afterBalances.totalAssets, 2)).toBe(
-      formatDecimal(beforeBalances.totalAssets, 2)
+      formatDecimal(beforeBalances.totalAssets, 2),
     );
     expect(formatDecimal(afterBalances.totalLiabilities, 2)).toBe(
-      formatDecimal(beforeBalances.totalLiabilities, 2)
+      formatDecimal(beforeBalances.totalLiabilities, 2),
     );
 
     // Second pass XML round-trip must produce 0 AST diffs
     const secondXml = serializeLedgerToKmyXml(decoded.state);
     expect(
-      diffXmlElements(
-        parseXmlDocument(decoded.xmlText).root,
-        parseXmlDocument(secondXml).root
-      )
+      diffXmlElements(parseXmlDocument(decoded.xmlText).root, parseXmlDocument(secondXml).root),
     ).toEqual([]);
   });
 
   it('marks Once schedules with lastPayment, empty-postdate schedules, and past-endDate schedules as finished', () => {
     const withSchedules = SAMPLE_KMY_51_XML.replace(
       '<ACCOUNTS count="6">',
-      '<ACCOUNTS count="7">'
+      '<ACCOUNTS count="7">',
     ).replace(
       '<SCHEDULES count="0"/>',
       `<SCHEDULES count="3">
@@ -203,7 +202,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     </SPLITS>
    </TRANSACTION>
   </SCHEDULED_TX>
- </SCHEDULES>`
+ </SCHEDULES>`,
     );
 
     const parsed = parseKmyXmlString(withSchedules);
@@ -214,10 +213,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
 
     const reserialized = serializeLedgerToKmyXml(parsed);
     expect(
-      diffXmlElements(
-        parseXmlDocument(withSchedules).root,
-        parseXmlDocument(reserialized).root
-      )
+      diffXmlElements(parseXmlDocument(withSchedules).root, parseXmlDocument(reserialized).root),
     ).toEqual([]);
   });
 
@@ -237,7 +233,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     <PAIR key="term" value="60"/>
    </KEYVALUEPAIRS>
   </ACCOUNT>
- </ACCOUNTS>`
+ </ACCOUNTS>`,
     );
 
     const parsed = parseKmyXmlString(withLoan);
@@ -246,10 +242,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(loan!.interestRateType).toBe('variable');
     expect(loan!.interestCalculation).toBe('payment-due');
     expect(loan!.finalPayment?.num).toBe(50000n);
-    expect(Object.keys(loan!.interestRateHistory ?? {})).toEqual([
-      '2024-01-01',
-      '2026-01-01',
-    ]);
+    expect(Object.keys(loan!.interestRateHistory ?? {})).toEqual(['2024-01-01', '2026-01-01']);
 
     const reserialized = serializeLedgerToKmyXml(parsed);
     const reparsed = parseKmyXmlString(reserialized);
@@ -264,7 +257,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
   it('round-trips <BUDGETS> with monthly, yearly, monthbymonth, and budgetsubaccounts allocations', () => {
     const withFullBudget = SAMPLE_KMY_51_XML.replace(
       '<ACCOUNTS count="6">',
-      '<ACCOUNTS count="7">'
+      '<ACCOUNTS count="7">',
     ).replace(
       '<BUDGET id="B000001" name="2026 Household" start="2026-01-01" version="2"/>',
       `<BUDGET id="B000001" name="FY 2026-27 PTA" start="2026-07-01" version="2">
@@ -272,7 +265,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     <PERIOD amount="250/1" start="2026-07-01"/>
     <PERIOD amount="400/1" start="2026-08-01"/>
    </ACCOUNT>
-  </BUDGET>`
+  </BUDGET>`,
     );
 
     const parsed = parseKmyXmlString(withFullBudget);
@@ -286,17 +279,14 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
 
     const reserialized = serializeLedgerToKmyXml(parsed);
     expect(
-      diffXmlElements(
-        parseXmlDocument(withFullBudget).root,
-        parseXmlDocument(reserialized).root
-      )
+      diffXmlElements(parseXmlDocument(withFullBudget).root, parseXmlDocument(reserialized).root),
     ).toEqual([]);
   });
 
   it('round-trips <REPORTS> with KMyMoney filter child elements and layout attributes', () => {
     const withFilteredReport = SAMPLE_KMY_51_XML.replace(
       '<ACCOUNTS count="6">',
-      '<ACCOUNTS count="7">'
+      '<ACCOUNTS count="7">',
     ).replace(
       '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
       `<REPORT id="R000001" name="Dining Audit" group="Transactions" type="querytable 1.15" comment="Q2 check" favorite="1" rowtype="account" detail="all" charttype="none" chartbydefault="0" convertcurrency="1">
@@ -311,7 +301,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
    <ACCOUNT id="A000001"/>
    <CATEGORY id="A000002"/>
    <DATES from="2026-04-01" to="2026-06-30"/>
-  </REPORT>`
+  </REPORT>`,
     );
 
     const parsed = parseKmyXmlString(withFilteredReport);
@@ -343,20 +333,20 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(
       diffXmlElements(
         parseXmlDocument(withFilteredReport).root,
-        parseXmlDocument(reserialized).root
-      )
+        parseXmlDocument(reserialized).root,
+      ),
     ).toEqual([]);
   });
 
   it('parses versioned KMyMoney type="querytable 1.15" and datelock attributes', () => {
     const withVersionedReport = SAMPLE_KMY_51_XML.replace(
       '<ACCOUNTS count="6">',
-      '<ACCOUNTS count="7">'
+      '<ACCOUNTS count="7">',
     ).replace(
       '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
       `<REPORT id="R000001" name="Last Year Dining" group="Transactions" type="querytable 1.15" datelock="lastyear" rowtype="topcategory" favorite="0">
    <CATEGORY id="A000002"/>
-  </REPORT>`
+  </REPORT>`,
     );
 
     const parsed = parseKmyXmlString(withVersionedReport);
@@ -371,20 +361,20 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(
       diffXmlElements(
         parseXmlDocument(withVersionedReport).root,
-        parseXmlDocument(reserialized).root
-      )
+        parseXmlDocument(reserialized).root,
+      ),
     ).toEqual([]);
   });
 
   it('parses KMyMoney Expense Pie Chart pivottable with ACCOUNTGROUP, columntype, and includestransfers', () => {
     const withPieReport = SAMPLE_KMY_51_XML.replace(
       '<ACCOUNTS count="6">',
-      '<ACCOUNTS count="7">'
+      '<ACCOUNTS count="7">',
     ).replace(
       '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
       `<REPORT id="R000001" name="Expenses Pie Chart" group="Income and Expenses" type="pivottable 1.16" datelock="currentFiscalYear" rowtype="expenseincome" columntype="quarters" charttype="pie" chartbydefault="1" includestransfers="0">
    <ACCOUNTGROUP group="expense"/>
-  </REPORT>`
+  </REPORT>`,
     );
 
     const parsed = parseKmyXmlString(withPieReport);
@@ -401,10 +391,10 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
   it('routes KMyMoney Investment Holdings Pie (investments="1" + rowtype="assetliability") to investment-worth with pie chart', () => {
     const withInvPie = SAMPLE_KMY_51_XML.replace(
       '<ACCOUNTS count="6">',
-      '<ACCOUNTS count="7">'
+      '<ACCOUNTS count="7">',
     ).replace(
       '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
-      `<REPORT id="R000012" name="Investment Holdings Pie (Customized)" group="Investments" type="pivottable 1.15" investments="1" datelock="today" charttype="pie" chartbydefault="1" rowtype="assetliability" includestransfers="0"/>`
+      `<REPORT id="R000012" name="Investment Holdings Pie (Customized)" group="Investments" type="pivottable 1.15" investments="1" datelock="today" charttype="pie" chartbydefault="1" rowtype="assetliability" includestransfers="0"/>`,
     );
 
     const parsed = parseKmyXmlString(withInvPie);
@@ -417,7 +407,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
   it('normalizes ISO-8859-1 XML declarations to UTF-8 on save so non-ASCII characters never mojibake', async () => {
     const latin1Xml = SAMPLE_KMY_51_XML.replace(
       'encoding="utf-8"',
-      'encoding="ISO-8859-1"'
+      'encoding="ISO-8859-1"',
     ).replace('Corner &amp; Bakery', 'Café &amp; Bakery');
     const latin1Bytes = Uint8Array.from(latin1Xml, (ch) => ch.charCodeAt(0));
 

@@ -34,10 +34,7 @@ import type {
   TeFinnhubSettingsDialog,
 } from '../components/te-finnhub-settings-dialog.js';
 import { emitLedgerCommand } from '../state/command-event.js';
-import {
-  fetchFinnhubSecurityQuotes,
-  loadFinnhubApiKey,
-} from '../state/quote-provider.js';
+import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-provider.js';
 import './investments/te-investment-lots-panel.js';
 import { resolveLinkedBrokerageAccountId } from './investments/investment-dialog-helpers.js';
 import './investments/te-investment-transaction-dialog.js';
@@ -194,14 +191,12 @@ export class TeInvestmentsView extends LitElement {
 
   private get tradeDialog(): TeInvestmentTransactionDialog | null {
     return this.renderRoot.querySelector<TeInvestmentTransactionDialog>(
-      'te-investment-transaction-dialog'
+      'te-investment-transaction-dialog',
     );
   }
 
   private get finnhubDialog(): TeFinnhubSettingsDialog | null {
-    return this.renderRoot.querySelector<TeFinnhubSettingsDialog>(
-      'te-finnhub-settings-dialog'
-    );
+    return this.renderRoot.querySelector<TeFinnhubSettingsDialog>('te-finnhub-settings-dialog');
   }
 
   private async handleUpdateQuotes(explicitKey?: string): Promise<void> {
@@ -243,7 +238,7 @@ export class TeInvestmentsView extends LitElement {
   protected willUpdate(): void {
     if (!this.ledgerState) return;
     const invAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => a.type === 'investment' && !a.closed
+      (a) => a.type === 'investment' && !a.closed,
     );
     if (!this.selectedInvestmentAccountId && invAccounts[0]) {
       this.selectedInvestmentAccountId = invAccounts[0].id;
@@ -254,13 +249,13 @@ export class TeInvestmentsView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const invAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => a.type === 'investment' && !a.closed
+      (a) => a.type === 'investment' && !a.closed,
     );
     const activeInv = this.ledgerState.accounts[this.selectedInvestmentAccountId];
     const holdings = computeInvestmentHoldings(
       this.ledgerState,
       this.selectedInvestmentAccountId || undefined,
-      this.referenceDate
+      this.referenceDate,
     );
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
@@ -281,7 +276,7 @@ export class TeInvestmentsView extends LitElement {
           brokerageNative,
           brokerageAcct.currencyId,
           baseCcy,
-          this.referenceDate
+          this.referenceDate,
         )
       : ZERO_RATIONAL;
 
@@ -299,10 +294,9 @@ export class TeInvestmentsView extends LitElement {
         .filter(
           (a) =>
             a.type === 'stock' &&
-            (!this.selectedInvestmentAccountId ||
-              a.parentId === this.selectedInvestmentAccountId)
+            (!this.selectedInvestmentAccountId || a.parentId === this.selectedInvestmentAccountId),
         )
-        .map((a) => a.id)
+        .map((a) => a.id),
     );
     const { sortedTransactions } = getLedgerIndex(this.ledgerState);
     const recentInvTxs = [];
@@ -323,19 +317,14 @@ export class TeInvestmentsView extends LitElement {
               aria-label="Investment account"
               .value=${this.selectedInvestmentAccountId}
               @change=${(e: Event) => {
-                this.selectedInvestmentAccountId = (
-                  e.currentTarget as HTMLSelectElement
-                ).value;
+                this.selectedInvestmentAccountId = (e.currentTarget as HTMLSelectElement).value;
               }}
             >
               ${invAccounts.map(
                 (a) =>
-                  html`<option
-                    value=${a.id}
-                    ?selected=${a.id === this.selectedInvestmentAccountId}
-                  >
+                  html`<option value=${a.id} ?selected=${a.id === this.selectedInvestmentAccountId}>
                     ${a.name}
-                  </option>`
+                  </option>`,
               )}
             </select>
           </div>
@@ -396,39 +385,40 @@ export class TeInvestmentsView extends LitElement {
           </div>
         </div>
 
-        ${this.quoteStatusMsg
-          ? html`<div
-              role="status"
-              class="te-badge ${this.quoteStatusTone === 'warn'
-                ? 'te-badge-warn'
-                : 'te-badge-ok'}"
-              style="align-self:start;padding:4px 10px"
-            >
-              ${this.quoteStatusMsg}
-            </div>`
-          : nothing}
-
-        ${this.showNewSecurity
-          ? html`
-              <te-new-security-form
-                .defaultCurrencyId=${baseCcy}
-                .currencies=${this.ledgerState.currencies}
-                @security-created=${(e: CustomEvent<{ securityId?: string }>) => {
-                  if (e.detail.securityId) {
-                    this.preferredSecurityId = e.detail.securityId;
-                  }
-                  this.showNewSecurity = false;
-                }}
-              ></te-new-security-form>
-            `
-          : nothing}
+        ${
+          this.quoteStatusMsg
+            ? html`<div
+                role="status"
+                class="te-badge ${
+                  this.quoteStatusTone === 'warn' ? 'te-badge-warn' : 'te-badge-ok'
+                }"
+                style="align-self:start;padding:4px 10px"
+              >
+                ${this.quoteStatusMsg}
+              </div>`
+            : nothing
+        }
+        ${
+          this.showNewSecurity
+            ? html`
+                <te-new-security-form
+                  .defaultCurrencyId=${baseCcy}
+                  .currencies=${this.ledgerState.currencies}
+                  @security-created=${(e: CustomEvent<{ securityId?: string }>) => {
+                    if (e.detail.securityId) {
+                      this.preferredSecurityId = e.detail.securityId;
+                    }
+                    this.showNewSecurity = false;
+                  }}
+                ></te-new-security-form>
+              `
+            : nothing
+        }
 
         <div class="kpi-row">
           <div class="kpi-box">
             <div class="kpi-lbl">Holdings Market Value (${baseCcy})</div>
-            <div class="kpi-val te-pos">
-              ${formatMoney(totalMarketBase, baseSpec, baseSf)}
-            </div>
+            <div class="kpi-val te-pos">${formatMoney(totalMarketBase, baseSpec, baseSf)}</div>
           </div>
           <div class="kpi-box">
             <div class="kpi-lbl">Brokerage Settlement Cash</div>
@@ -442,25 +432,29 @@ export class TeInvestmentsView extends LitElement {
           </div>
           <div class="kpi-box">
             <div class="kpi-lbl">Total Return (incl. Divs)</div>
-            <div
-              class="kpi-val ${isNegativeRational(totalReturnBase) ? 'te-neg' : 'te-pos'}"
-            >
+            <div class="kpi-val ${isNegativeRational(totalReturnBase) ? 'te-neg' : 'te-pos'}">
               ${formatMoney(totalReturnBase, baseSpec, baseSf)}
             </div>
           </div>
         </div>
 
-        ${this.activeTab === 'lots'
-          ? html`
-              <te-investment-lots-panel
-                .ledgerState=${this.ledgerState}
-                investmentAccountId=${this.selectedInvestmentAccountId}
-                referenceDate=${this.referenceDate}
-              ></te-investment-lots-panel>
-            `
-          : nothing}
+        ${
+          this.activeTab === 'lots'
+            ? html`
+                <te-investment-lots-panel
+                  .ledgerState=${this.ledgerState}
+                  investmentAccountId=${this.selectedInvestmentAccountId}
+                  referenceDate=${this.referenceDate}
+                ></te-investment-lots-panel>
+              `
+            : nothing
+        }
 
-        <section class="card" data-doc-region="investments-holdings" ?hidden=${this.activeTab === 'lots'}>
+        <section
+          class="card"
+          data-doc-region="investments-holdings"
+          ?hidden=${this.activeTab === 'lots'}
+        >
           <div class="card-head">
             <h2 class="card-title">Portfolio Holdings</h2>
           </div>
@@ -480,39 +474,34 @@ export class TeInvestmentsView extends LitElement {
             </thead>
             <tbody>
               ${holdings.map((h) => {
-                const trSpec = currencySpecForCommodity(
-                  this.ledgerState,
-                  h.tradingCurrency
-                );
+                const trSpec = currencySpecForCommodity(this.ledgerState, h.tradingCurrency);
                 return html`
                   <tr>
                     <td>
                       <strong>${h.symbol}</strong>
-                      ${h.unpriced
-                        ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                        : nothing}
+                      ${
+                        h.unpriced
+                          ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
+                          : nothing
+                      }
                     </td>
                     <td>${h.name}</td>
                     <td class="te-num">
                       ${formatDecimal(h.shares, 4, { trimTrailingZeros: true })}
                     </td>
-                    <td class="te-num">
-                      ${h.unpriced ? '—' : formatMoney(h.latestPrice, trSpec)}
-                    </td>
+                    <td class="te-num">${h.unpriced ? '—' : formatMoney(h.latestPrice, trSpec)}</td>
                     <td class="te-num">${formatMoney(h.netInvestedTrading, trSpec)}</td>
                     <td class="te-num" style="font-weight:600">
                       ${formatMoney(h.marketValueTrading, trSpec)}
                     </td>
                     <td
-                      class="te-num ${isNegativeRational(h.unrealizedGainTrading)
-                        ? 'te-neg'
-                        : 'te-pos'}"
+                      class="te-num ${
+                        isNegativeRational(h.unrealizedGainTrading) ? 'te-neg' : 'te-pos'
+                      }"
                     >
                       ${formatMoney(h.unrealizedGainTrading, trSpec)}
                     </td>
-                    <td class="te-num te-pos">
-                      ${formatMoney(h.dividendsTrading, trSpec)}
-                    </td>
+                    <td class="te-num te-pos">${formatMoney(h.dividendsTrading, trSpec)}</td>
                     <td class="te-num">
                       <button
                         type="button"
@@ -564,8 +553,8 @@ export class TeInvestmentsView extends LitElement {
                       (s) =>
                         s.id !== sp.id &&
                         !isCategoryAccountType(
-                          this.ledgerState.accounts[s.accountId]?.type ?? 'asset'
-                        )
+                          this.ledgerState.accounts[s.accountId]?.type ?? 'asset',
+                        ),
                     )
                   : undefined;
                 const displayVal = isCashDiv
@@ -586,14 +575,10 @@ export class TeInvestmentsView extends LitElement {
                       </span>
                     </td>
                     <td class="te-num">
-                      ${isCashDiv
-                        ? '—'
-                        : formatDecimal(sp.shares, 4, { trimTrailingZeros: true })}
+                      ${isCashDiv ? '—' : formatDecimal(sp.shares, 4, { trimTrailingZeros: true })}
                     </td>
                     <td class="te-num">${formatMoney(displayVal, txSpec)}</td>
-                    <td style="color:var(--_te-text-muted)">
-                      ${sp.memo || tx.memo || '—'}
-                    </td>
+                    <td style="color:var(--_te-text-muted)">${sp.memo || tx.memo || '—'}</td>
                     <td class="te-num">
                       <button
                         type="button"

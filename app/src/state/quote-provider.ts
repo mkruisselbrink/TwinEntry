@@ -44,7 +44,7 @@ export function loadFinnhubApiKey(storage?: Pick<StorageLike, 'getItem'> | null)
 
 export function saveFinnhubApiKey(
   apiKey: string,
-  storage?: Partial<Pick<StorageLike, 'setItem' | 'removeItem'>> | null
+  storage?: Partial<Pick<StorageLike, 'setItem' | 'removeItem'>> | null,
 ): void {
   const target = storage === undefined ? defaultStorage() : storage;
   if (!target) return;
@@ -93,7 +93,7 @@ export function selectQuoteableSecurities(ledgerState: LedgerState): SecurityDef
 
 export type FetchLike = (
   input: string,
-  init?: RequestInit
+  init?: RequestInit,
 ) => Promise<{
   readonly ok: boolean;
   readonly status: number;
@@ -209,7 +209,7 @@ export async function fetchFinnhubSecurityQuotes(params: {
             source: 'Finnhub',
           } satisfies PriceEntry,
         };
-      })
+      }),
     );
 
     for (const item of results) {

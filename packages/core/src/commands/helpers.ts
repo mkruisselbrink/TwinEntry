@@ -6,18 +6,9 @@
  * double-entry split validation, and JSON-canonical property stripping.
  */
 
-import {
-  formatKmyId,
-  parseNumericIdSuffix,
-  type KmyEntityPrefix,
-} from '../defaults.js';
+import { formatKmyId, parseNumericIdSuffix, type KmyEntityPrefix } from '../defaults.js';
 import type { Split } from '../entities.js';
-import {
-  ZERO_RATIONAL,
-  addRational,
-  formatRational,
-  type Rational,
-} from '../rational.js';
+import { ZERO_RATIONAL, addRational, formatRational, type Rational } from '../rational.js';
 import type { SplitInput } from './types.js';
 
 export function stripUndefinedProps<T extends object>(obj: T): T {
@@ -36,7 +27,7 @@ export function allocateEntityId<T extends { readonly id: string; readonly uuid:
   prefix: KmyEntityPrefix,
   requestedId: string | undefined,
   requestedUuid: string | undefined,
-  padWidth?: number
+  padWidth?: number,
 ): {
   readonly id: string;
   readonly existing: T | undefined;
@@ -88,7 +79,7 @@ export function allocateEntityId<T extends { readonly id: string; readonly uuid:
 export function advanceCounterIfInserted(
   currentCounter: number,
   id: string,
-  isInsert: boolean
+  isInsert: boolean,
 ): number {
   if (!isInsert) return currentCounter;
   const numericSuffix = parseNumericIdSuffix(id);
@@ -133,7 +124,7 @@ export function normalizeSplits(rawSplits: readonly SplitInput[]): Split[] {
 }
 
 export function validateTransactionSplits(
-  splits: ReadonlyArray<{ readonly value: Rational; readonly action?: string }>
+  splits: ReadonlyArray<{ readonly value: Rational; readonly action?: string }>,
 ): { readonly valid: boolean; readonly imbalance: Rational; readonly reason?: string } {
   if (splits.length === 0) {
     return {

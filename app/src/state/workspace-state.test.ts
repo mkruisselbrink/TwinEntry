@@ -29,9 +29,7 @@ describe('Privacy-safe URL view state & Finnhub client-side quote fetcher', () =
       demoDate: '2026-04-15',
     });
     expect(resolveReferenceDate(parsed, '2026-11-23')).toBe('2026-04-15');
-    expect(serializeUrlViewState(parsed)).toBe(
-      '?view=ledgers&acct=A000001&demoDate=2026-04-15'
-    );
+    expect(serializeUrlViewState(parsed)).toBe('?view=ledgers&acct=A000001&demoDate=2026-04-15');
 
     const sanitized = parseUrlViewState('?view=unknown&acct=My%20Secret%20Checking');
     expect(sanitized.view).toBe('home');

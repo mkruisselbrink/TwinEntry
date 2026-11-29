@@ -1,11 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import {
-  STANDARD_ACCOUNT_IDS,
-  createEmptyLedgerState,
-  rational,
-} from '@twinentry/core';
+import { STANDARD_ACCOUNT_IDS, createEmptyLedgerState, rational } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import {
   IdbRepository,
@@ -108,9 +104,7 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     };
     const replay = session.replayPendingOntoRemote(cleanRemote, { etag: 'rev-2' });
     expect(replay.appliedCount).toBe(1);
-    expect(Object.keys(session.state.transactions)).toEqual([
-      tx1.createdIds.transactionId!,
-    ]);
+    expect(Object.keys(session.state.transactions)).toEqual([tx1.createdIds.transactionId!]);
   });
 
   it('synthesizes compensating delete command when undoing past markSynced()', () => {
@@ -312,7 +306,7 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     });
 
     await expect(repo.put('sessions', { id: 's1', data: 'abc' })).rejects.toThrow(
-      StoragePersistenceError
+      StoragePersistenceError,
     );
     expect(reported?.isQuotaExceeded).toBe(true);
   });

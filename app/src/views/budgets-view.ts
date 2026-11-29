@@ -29,10 +29,7 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
 import './budgets/te-budget-allocation-editor.js';
 import './budgets/te-new-budget-dialog.js';
 import type { TeNewBudgetDialog } from './budgets/te-new-budget-dialog.js';
@@ -289,7 +286,7 @@ export class TeBudgetsView extends LitElement {
   private handleSaveAllocation(
     budget: Budget,
     accountId: string,
-    allocation: BudgetAccountAllocation
+    allocation: BudgetAccountAllocation,
   ): void {
     emitLedgerCommand(this, {
       type: 'upsert-budget',
@@ -321,7 +318,7 @@ export class TeBudgetsView extends LitElement {
         detail: { budgetId },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -329,11 +326,9 @@ export class TeBudgetsView extends LitElement {
     if (!this.ledgerState) return nothing;
     const budgetsMap = this.ledgerState.budgets ?? {};
     const budgets = Object.values(budgetsMap).sort((a, b) =>
-      b.startDate.localeCompare(a.startDate)
+      b.startDate.localeCompare(a.startDate),
     );
-    const activeBudget = this.selectedBudgetId
-      ? budgetsMap[this.selectedBudgetId] ?? null
-      : null;
+    const activeBudget = this.selectedBudgetId ? (budgetsMap[this.selectedBudgetId] ?? null) : null;
     const baseId = this.ledgerState.fileMeta.baseCurrencyId;
     const spec = currencySpecForCommodity(this.ledgerState, baseId);
 
@@ -346,7 +341,7 @@ export class TeBudgetsView extends LitElement {
     const q = this.filterQuery.trim().toLowerCase();
     const visibleNodes = q
       ? allNodes.filter((n) =>
-          formatAccountPath(this.ledgerState.accounts, n.account.id).toLowerCase().includes(q)
+          formatAccountPath(this.ledgerState.accounts, n.account.id).toLowerCase().includes(q),
         )
       : allNodes;
 
@@ -369,7 +364,7 @@ export class TeBudgetsView extends LitElement {
     }
     const netBudget = subRational(totalIncome, totalExpense);
     const selectedAccount = this.selectedAccountId
-      ? this.ledgerState.accounts[this.selectedAccountId] ?? null
+      ? (this.ledgerState.accounts[this.selectedAccountId] ?? null)
       : null;
 
     const renderGroupRows = (nodes: typeof incomeNodes) =>
@@ -412,56 +407,58 @@ export class TeBudgetsView extends LitElement {
       <div class="wrap" data-testid="budgets-workspace">
         <div class="toolbar">
           <div class="tool-group">
-            ${activeBudget && !this.renaming
-              ? html`
-                  <select
-                    class="te-select"
-                    aria-label="Active budget"
-                    data-testid="budget-selector"
-                    .value=${activeBudget.id}
-                    @change=${(e: Event) => {
-                      this.selectedBudgetId = (e.target as HTMLSelectElement).value;
-                    }}
-                  >
-                    ${budgets.map(
-                      (b) => html`<option value=${b.id}>${b.name} (${b.startDate})</option>`
-                    )}
-                  </select>
-                `
-              : activeBudget && this.renaming
+            ${
+              activeBudget && !this.renaming
                 ? html`
-                    <span class="rename-inline">
-                      <input
-                        class="te-input"
-                        type="text"
-                        .value=${this.renameDraft}
-                        @input=${(e: Event) => {
-                          this.renameDraft = (e.target as HTMLInputElement).value;
-                        }}
-                        @keydown=${(e: KeyboardEvent) => {
-                          if (e.key === 'Enter') this.commitRename(activeBudget);
-                          if (e.key === 'Escape') this.renaming = false;
-                        }}
-                      />
-                      <button
-                        type="button"
-                        class="te-btn te-btn-primary"
-                        @click=${() => this.commitRename(activeBudget)}
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        class="te-btn"
-                        @click=${() => {
-                          this.renaming = false;
-                        }}
-                      >
-                        Cancel
-                      </button>
-                    </span>
+                    <select
+                      class="te-select"
+                      aria-label="Active budget"
+                      data-testid="budget-selector"
+                      .value=${activeBudget.id}
+                      @change=${(e: Event) => {
+                        this.selectedBudgetId = (e.target as HTMLSelectElement).value;
+                      }}
+                    >
+                      ${budgets.map(
+                        (b) => html`<option value=${b.id}>${b.name} (${b.startDate})</option>`,
+                      )}
+                    </select>
                   `
-                : html`<strong>Budgets</strong>`}
+                : activeBudget && this.renaming
+                  ? html`
+                      <span class="rename-inline">
+                        <input
+                          class="te-input"
+                          type="text"
+                          .value=${this.renameDraft}
+                          @input=${(e: Event) => {
+                            this.renameDraft = (e.target as HTMLInputElement).value;
+                          }}
+                          @keydown=${(e: KeyboardEvent) => {
+                            if (e.key === 'Enter') this.commitRename(activeBudget);
+                            if (e.key === 'Escape') this.renaming = false;
+                          }}
+                        />
+                        <button
+                          type="button"
+                          class="te-btn te-btn-primary"
+                          @click=${() => this.commitRename(activeBudget)}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          class="te-btn"
+                          @click=${() => {
+                            this.renaming = false;
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </span>
+                    `
+                  : html`<strong>Budgets</strong>`
+            }
 
             <button
               type="button"
@@ -471,130 +468,143 @@ export class TeBudgetsView extends LitElement {
             >
               + New Budget
             </button>
-            ${activeBudget && !this.renaming
+            ${
+              activeBudget && !this.renaming
+                ? html`
+                    <button
+                      type="button"
+                      class="te-btn"
+                      @click=${() => this.startRename(activeBudget)}
+                    >
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      class="te-btn te-btn-danger"
+                      @click=${() => this.requestDeleteBudget(activeBudget)}
+                    >
+                      Delete
+                    </button>
+                  `
+                : nothing
+            }
+          </div>
+
+          ${
+            activeBudget
               ? html`
                   <button
                     type="button"
                     class="te-btn"
-                    @click=${() => this.startRename(activeBudget)}
+                    data-testid="open-budget-report-btn"
+                    @click=${() => this.openBudgetReport(activeBudget.id)}
                   >
-                    Rename
-                  </button>
-                  <button
-                    type="button"
-                    class="te-btn te-btn-danger"
-                    @click=${() => this.requestDeleteBudget(activeBudget)}
-                  >
-                    Delete
+                    Budget vs. Actual Report →
                   </button>
                 `
-              : nothing}
-          </div>
-
-          ${activeBudget
-            ? html`
-                <button
-                  type="button"
-                  class="te-btn"
-                  data-testid="open-budget-report-btn"
-                  @click=${() => this.openBudgetReport(activeBudget.id)}
-                >
-                  Budget vs. Actual Report →
-                </button>
-              `
-            : nothing}
+              : nothing
+          }
         </div>
 
-        ${!activeBudget
-          ? html`
-              <div class="empty-state">
-                <h2>No Budgets Yet</h2>
-                <p>
-                  Create a 12-month calendar or fiscal-year budget from scratch, or seed one
-                  automatically from your prior-year actuals.
-                </p>
-                <button
-                  type="button"
-                  class="te-btn te-btn-primary"
-                  @click=${() => this.openNewBudgetDialog()}
-                >
-                  + Create Your First Budget
-                </button>
-              </div>
-            `
-          : html`
-              <div class="kpi-row">
-                <div class="kpi-card">
-                  <div class="kpi-lbl">Budget Period</div>
-                  <div class="kpi-val" style="font-size: 14px;">
-                    ${activeBudget.startDate} → ${budgetEndDate(activeBudget.startDate)}
+        ${
+          !activeBudget
+            ? html`
+                <div class="empty-state">
+                  <h2>No Budgets Yet</h2>
+                  <p>
+                    Create a 12-month calendar or fiscal-year budget from scratch, or seed one
+                    automatically from your prior-year actuals.
+                  </p>
+                  <button
+                    type="button"
+                    class="te-btn te-btn-primary"
+                    @click=${() => this.openNewBudgetDialog()}
+                  >
+                    + Create Your First Budget
+                  </button>
+                </div>
+              `
+            : html`
+                <div class="kpi-row">
+                  <div class="kpi-card">
+                    <div class="kpi-lbl">Budget Period</div>
+                    <div class="kpi-val" style="font-size: 14px;">
+                      ${activeBudget.startDate} → ${budgetEndDate(activeBudget.startDate)}
+                    </div>
                   </div>
-                </div>
-                <div class="kpi-card">
-                  <div class="kpi-lbl">Annual Budgeted Income</div>
-                  <div class="kpi-val te-pos">${formatMoney(totalIncome, spec)}</div>
-                </div>
-                <div class="kpi-card">
-                  <div class="kpi-lbl">Annual Budgeted Expenses</div>
-                  <div class="kpi-val">${formatMoney(totalExpense, spec)}</div>
-                </div>
-                <div class="kpi-card">
-                  <div class="kpi-lbl">Projected Net</div>
-                  <div class="kpi-val ${netBudget.num < 0n ? 'te-neg' : 'te-pos'}">
-                    ${formatMoney(netBudget, spec)}
+                  <div class="kpi-card">
+                    <div class="kpi-lbl">Annual Budgeted Income</div>
+                    <div class="kpi-val te-pos">${formatMoney(totalIncome, spec)}</div>
                   </div>
-                </div>
-              </div>
-
-              <div class="split">
-                <div class="tree-card">
-                  <div class="tree-head">
-                    <strong>Categories</strong>
-                    <input
-                      class="te-input"
-                      type="search"
-                      placeholder="Filter categories…"
-                      .value=${this.filterQuery}
-                      @input=${(e: Event) => {
-                        this.filterQuery = (e.target as HTMLInputElement).value;
-                      }}
-                    />
+                  <div class="kpi-card">
+                    <div class="kpi-lbl">Annual Budgeted Expenses</div>
+                    <div class="kpi-val">${formatMoney(totalExpense, spec)}</div>
                   </div>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Category</th>
-                        <th class="te-num">Annual Budget</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr class="group-row">
-                        <td colspan="2">Income (${incomeNodes.length})</td>
-                      </tr>
-                      ${renderGroupRows(incomeNodes)}
-                      <tr class="group-row">
-                        <td colspan="2">Expenses (${expenseNodes.length})</td>
-                      </tr>
-                      ${renderGroupRows(expenseNodes)}
-                    </tbody>
-                  </table>
+                  <div class="kpi-card">
+                    <div class="kpi-lbl">Projected Net</div>
+                    <div class="kpi-val ${netBudget.num < 0n ? 'te-neg' : 'te-pos'}">
+                      ${formatMoney(netBudget, spec)}
+                    </div>
+                  </div>
                 </div>
 
-                <te-budget-allocation-editor
-                  .ledgerState=${this.ledgerState}
-                  .budget=${activeBudget}
-                  .account=${selectedAccount}
-                  .accountPath=${selectedAccount
-                    ? formatAccountPath(this.ledgerState.accounts, selectedAccount.id)
-                    : ''}
-                  @save-allocation=${(
-                    e: CustomEvent<{ accountId: string; allocation: BudgetAccountAllocation }>
-                  ) => this.handleSaveAllocation(activeBudget, e.detail.accountId, e.detail.allocation)}
-                  @clear-allocation=${(e: CustomEvent<{ accountId: string }>) =>
-                    this.handleClearAllocation(activeBudget, e.detail.accountId)}
-                ></te-budget-allocation-editor>
-              </div>
-            `}
+                <div class="split">
+                  <div class="tree-card">
+                    <div class="tree-head">
+                      <strong>Categories</strong>
+                      <input
+                        class="te-input"
+                        type="search"
+                        placeholder="Filter categories…"
+                        .value=${this.filterQuery}
+                        @input=${(e: Event) => {
+                          this.filterQuery = (e.target as HTMLInputElement).value;
+                        }}
+                      />
+                    </div>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Category</th>
+                          <th class="te-num">Annual Budget</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr class="group-row">
+                          <td colspan="2">Income (${incomeNodes.length})</td>
+                        </tr>
+                        ${renderGroupRows(incomeNodes)}
+                        <tr class="group-row">
+                          <td colspan="2">Expenses (${expenseNodes.length})</td>
+                        </tr>
+                        ${renderGroupRows(expenseNodes)}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <te-budget-allocation-editor
+                    .ledgerState=${this.ledgerState}
+                    .budget=${activeBudget}
+                    .account=${selectedAccount}
+                    .accountPath=${
+                      selectedAccount
+                        ? formatAccountPath(this.ledgerState.accounts, selectedAccount.id)
+                        : ''
+                    }
+                    @save-allocation=${(
+                      e: CustomEvent<{ accountId: string; allocation: BudgetAccountAllocation }>,
+                    ) =>
+                      this.handleSaveAllocation(
+                        activeBudget,
+                        e.detail.accountId,
+                        e.detail.allocation,
+                      )}
+                    @clear-allocation=${(e: CustomEvent<{ accountId: string }>) =>
+                      this.handleClearAllocation(activeBudget, e.detail.accountId)}
+                  ></te-budget-allocation-editor>
+                </div>
+              `
+        }
 
         <te-new-budget-dialog
           .ledgerState=${this.ledgerState}

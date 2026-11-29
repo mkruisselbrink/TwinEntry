@@ -35,7 +35,10 @@ function collectFiles(dir: string, ext: string, ignoreDirs: ReadonlySet<string>)
 }
 
 function stripCodeBlocksAndSpans(markdown: string): string {
-  const withoutFenced = markdown.replace(/^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})\s*$/gm, '');
+  const withoutFenced = markdown.replace(
+    /^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})\s*$/gm,
+    '',
+  );
   return withoutFenced.replace(/`[^`\n]+`/g, '');
 }
 
@@ -108,10 +111,7 @@ const IGNORE_DIRS = new Set([
 
 describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity', () => {
   const allMarkdownFiles = collectFiles(REPO_ROOT, '.md', IGNORE_DIRS);
-  const docRoots = [
-    path.join(REPO_ROOT, 'docs'),
-    path.join(REPO_ROOT, 'app/docs'),
-  ];
+  const docRoots = [path.join(REPO_ROOT, 'docs'), path.join(REPO_ROOT, 'app/docs')];
   const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'] as const;
 
   it('resolves every relative Markdown link, image embed, and #heading anchor across the monorepo', () => {
@@ -154,7 +154,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
           const slugs = extractHeadingSlugs(resolvedFile, headingCache);
           if (!slugs.has(fragment.toLowerCase())) {
             broken.push(
-              `${relSource} -> missing #${fragment} in ${path.relative(REPO_ROOT, resolvedFile)}`
+              `${relSource} -> missing #${fragment} in ${path.relative(REPO_ROOT, resolvedFile)}`,
             );
           }
         }
@@ -179,7 +179,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     }
 
     const docImages = docRoots.flatMap((root) =>
-      IMAGE_EXTENSIONS.flatMap((ext) => collectFiles(root, ext, IGNORE_DIRS))
+      IMAGE_EXTENSIONS.flatMap((ext) => collectFiles(root, ext, IGNORE_DIRS)),
     );
 
     const issues: string[] = [];
@@ -258,13 +258,19 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
         if (inFence) {
           if (fenceLang === 'mermaid') {
             if (line.includes('\\"')) {
-              syntaxIssues.push(`${relSource}:${lineNo}: Mermaid block contains backslash-escaped quote`);
+              syntaxIssues.push(
+                `${relSource}:${lineNo}: Mermaid block contains backslash-escaped quote`,
+              );
             }
             if (line.includes('\\n')) {
-              syntaxIssues.push(`${relSource}:${lineNo}: Mermaid block contains literal \\n in label`);
+              syntaxIssues.push(
+                `${relSource}:${lineNo}: Mermaid block contains literal \\n in label`,
+              );
             }
             if (/<\s*br\s*\/?\s*>/i.test(line)) {
-              syntaxIssues.push(`${relSource}:${lineNo}: Mermaid block contains HTML <br> tag in label`);
+              syntaxIssues.push(
+                `${relSource}:${lineNo}: Mermaid block contains HTML <br> tag in label`,
+              );
             }
           }
           continue;
@@ -272,7 +278,9 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
 
         const alertMatch = /^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](.*)$/.exec(line);
         if (alertMatch && alertMatch[2].trim().length > 0) {
-          syntaxIssues.push(`${relSource}:${lineNo}: GitHub alert [!] must be followed by a newline`);
+          syntaxIssues.push(
+            `${relSource}:${lineNo}: GitHub alert [!] must be followed by a newline`,
+          );
         }
 
         const trimmed = line.trim();
@@ -282,7 +290,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
             expectedTableCols = cols;
           } else if (cols !== expectedTableCols) {
             syntaxIssues.push(
-              `${relSource}:${lineNo}: GFM table column mismatch (expected ${expectedTableCols}, got ${cols})`
+              `${relSource}:${lineNo}: GFM table column mismatch (expected ${expectedTableCols}, got ${cols})`,
             );
           }
         } else {
@@ -313,8 +321,6 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     const specs = parseAllMarkdownScreenshotSpecs(REPO_ROOT);
     expect(specs.length).toBeGreaterThanOrEqual(10);
     const specScenes = new Set(specs.map((s) => s.scene));
-    expect(Array.from(specScenes).sort()).toEqual(
-      Array.from(ALL_REGISTERED_SCENE_IDS).sort()
-    );
+    expect(Array.from(specScenes).sort()).toEqual(Array.from(ALL_REGISTERED_SCENE_IDS).sort());
   });
 });

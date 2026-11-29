@@ -105,7 +105,7 @@ export interface GenerateAmortizationScheduleOptions {
  */
 export function resolveLoanInterestRate(
   loan: Pick<LoanMetadata, 'interestRatePercent' | 'interestRateHistory'>,
-  asOfDate: IsoDate
+  asOfDate: IsoDate,
 ): Rational {
   const history = loan.interestRateHistory;
   if (!history) return loan.interestRatePercent;
@@ -171,15 +171,14 @@ export function computeLoanPeriodicPayment(
   termMonths: number,
   paymentsPerYear: number = 12,
   smallestFraction: number = 100,
-  finalPayment?: Rational
+  finalPayment?: Rational,
 ): Rational {
   const absPrincipal = absRational(principalAmount);
   if (absPrincipal.num === 0n) return ZERO_RATIONAL;
 
   const absFinal =
     finalPayment && finalPayment.num !== 0n ? absRational(finalPayment) : ZERO_RATIONAL;
-  const effectiveFinal =
-    cmpRational(absFinal, absPrincipal) >= 0 ? absPrincipal : absFinal;
+  const effectiveFinal = cmpRational(absFinal, absPrincipal) >= 0 ? absPrincipal : absFinal;
 
   const py = Math.max(1, Math.trunc(paymentsPerYear));
   const periods = Math.max(1, Math.round((Math.max(1, Math.trunc(termMonths)) * py) / 12));
@@ -193,7 +192,7 @@ export function computeLoanPeriodicPayment(
   const factor = powRational(addRational(ONE_RATIONAL, ratePerPeriod), periods);
   const numerator = mulRational(
     subRational(mulRational(absPrincipal, factor), effectiveFinal),
-    ratePerPeriod
+    ratePerPeriod,
   );
   if (numerator.num <= 0n) return ZERO_RATIONAL;
   const denominator = subRational(factor, ONE_RATIONAL);
@@ -211,7 +210,7 @@ export function computeLoanAmortizationBreakdown(
   scheduledPeriodicPayment: Rational,
   paymentsPerYear: number = 12,
   smallestFraction: number = 100,
-  extraPrincipal?: Rational
+  extraPrincipal?: Rational,
 ): LoanAmortizationBreakdown {
   const unpaid = absRational(currentPrincipalBalance);
   if (unpaid.num === 0n) {
@@ -230,10 +229,7 @@ export function computeLoanAmortizationBreakdown(
   const interestPortion = quantizeRational(rawInterest, smallestFraction);
 
   const desiredPayment = absRational(scheduledPeriodicPayment);
-  const maxNeededPayment = quantizeRational(
-    addRational(unpaid, interestPortion),
-    smallestFraction
-  );
+  const maxNeededPayment = quantizeRational(addRational(unpaid, interestPortion), smallestFraction);
 
   const basePayment =
     cmpRational(desiredPayment, maxNeededPayment) > 0 ? maxNeededPayment : desiredPayment;
@@ -245,8 +241,7 @@ export function computeLoanAmortizationBreakdown(
       : quantizeRational(rawBasePrincipal, smallestFraction);
 
   const remainingAfterBase = subRational(unpaid, basePrincipal);
-  const safeRemainingAfterBase =
-    remainingAfterBase.num < 0n ? ZERO_RATIONAL : remainingAfterBase;
+  const safeRemainingAfterBase = remainingAfterBase.num < 0n ? ZERO_RATIONAL : remainingAfterBase;
 
   const requestedExtra =
     extraPrincipal && extraPrincipal.num > 0n
@@ -278,7 +273,7 @@ export function computeLoanAmortizationBreakdown(
  * recurring `escrowPerPeriod`, and optional `extraPrincipalPerPeriod` payoff simulation.
  */
 export function generateAmortizationSchedule(
-  options: GenerateAmortizationScheduleOptions
+  options: GenerateAmortizationScheduleOptions,
 ): AmortizationScheduleSummary {
   const sf = options.smallestFraction ?? 100;
   const freq = options.frequency ?? 'monthly';
@@ -311,7 +306,7 @@ export function generateAmortizationSchedule(
         interestRatePercent: options.annualRatePercent,
         interestRateHistory: options.interestRateHistory,
       },
-      cursorDate
+      cursorDate,
     );
 
     const isBalloonPeriod = hasBalloon && termPeriods !== undefined && period === termPeriods;
@@ -321,7 +316,7 @@ export function generateAmortizationSchedule(
       options.periodicPayment,
       py,
       sf,
-      extra
+      extra,
     );
 
     if (isBalloonPeriod && breakdown.remainingPrincipal.num > 0n) {
@@ -409,7 +404,7 @@ export function classifyLoanTemplateSplits(
   state: LedgerState,
   schedule: ScheduledTransaction,
   loanAccountId: string,
-  interestCategoryId?: string
+  interestCategoryId?: string,
 ): {
   readonly paySplit?: Split;
   readonly loanSplit?: Split;
@@ -434,9 +429,7 @@ export function classifyLoanTemplateSplits(
       return acct?.type === expectedInterestType;
     });
 
-  const remaining = splits.filter(
-    (s) => s.id !== loanSplit?.id && s.id !== interestSplit?.id
-  );
+  const remaining = splits.filter((s) => s.id !== loanSplit?.id && s.id !== interestSplit?.id);
 
   // Prefer a payment account (checking/savings/cash/credit-card/money-market), then first non-category, then first remaining.
   const paySplit =
@@ -465,10 +458,10 @@ export function buildLoanPaymentSplits(
   state: LedgerState,
   schedule: ScheduledTransaction,
   postDate: IsoDate,
-  extraPrincipal?: Rational
+  extraPrincipal?: Rational,
 ): ReadonlyArray<Omit<Split, 'id'> & { readonly id?: string }> | null {
   const hasAutoCalc = schedule.templateTransaction.splits.some(
-    (s) => isKmyAutoCalcSentinel(s.value) || isKmyAutoCalcSentinel(s.shares)
+    (s) => isKmyAutoCalcSentinel(s.value) || isKmyAutoCalcSentinel(s.shares),
   );
   if (schedule.type !== 'loan-payment' && !hasAutoCalc) return null;
 
@@ -485,10 +478,9 @@ export function buildLoanPaymentSplits(
     state,
     schedule,
     loanAcct.id,
-    loanAcct.loan?.interestCategoryId
+    loanAcct.loan?.interestCategoryId,
   );
-  const resolvedInterestCategoryId =
-    loanAcct.loan?.interestCategoryId ?? interestSplit?.accountId;
+  const resolvedInterestCategoryId = loanAcct.loan?.interestCategoryId ?? interestSplit?.accountId;
   if (!paySplit || !loanSplit || !resolvedInterestCategoryId) {
     return null;
   }
@@ -535,7 +527,7 @@ export function buildLoanPaymentSplits(
     periodicPayment,
     py,
     sf,
-    extraPrincipal
+    extraPrincipal,
   );
 
   const isAssetLoan = loanAcct.type === 'asset-loan';

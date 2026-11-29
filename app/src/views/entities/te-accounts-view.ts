@@ -53,9 +53,7 @@ export class TeAccountsView extends LitElement {
   }
 
   private get reconciliationsDialog(): TeReconciliationsDialog | null {
-    return this.renderRoot.querySelector<TeReconciliationsDialog>(
-      'te-reconciliations-dialog'
-    );
+    return this.renderRoot.querySelector<TeReconciliationsDialog>('te-reconciliations-dialog');
   }
 
   private get loanDialog(): TeLoanDialog | null {
@@ -126,7 +124,7 @@ export class TeAccountsView extends LitElement {
               class="te-btn te-btn-sm"
               @click=${() => {
                 this.collapsedAccountIds = new Set(
-                  allCollapsibleIds.filter((id) => !isStandardRootAccountId(id))
+                  allCollapsibleIds.filter((id) => !isStandardRootAccountId(id)),
                 );
               }}
             >
@@ -192,11 +190,7 @@ export class TeAccountsView extends LitElement {
                       <td>${summary.baseCurrencyId}</td>
                       <td class="te-num">—</td>
                       <td class="te-num">—</td>
-                      <td
-                        class="te-num ${isNegativeRational(bal.rollupBaseTotal)
-                          ? 'te-neg'
-                          : ''}"
-                      >
+                      <td class="te-num ${isNegativeRational(bal.rollupBaseTotal) ? 'te-neg' : ''}">
                         ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
                       </td>
                       <td></td>
@@ -217,9 +211,11 @@ export class TeAccountsView extends LitElement {
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
-                        aria-label="${a.favorite
-                          ? `Remove ${a.name} from preferred accounts`
-                          : `Mark ${a.name} as preferred account`}"
+                        aria-label="${
+                          a.favorite
+                            ? `Remove ${a.name} from preferred accounts`
+                            : `Mark ${a.name} as preferred account`
+                        }"
                         title="Toggle preferred on Home Dashboard"
                         @click=${() =>
                           emitLedgerCommand(this, {
@@ -232,27 +228,27 @@ export class TeAccountsView extends LitElement {
                     </td>
                     <td style="padding-inline-start:${12 + indentPx}px">
                       <span class="tree-cell">
-                        ${node.hasVisibleChildren
-                          ? html`<button
-                              type="button"
-                              class="tree-toggle"
-                              data-testid="acct-tree-toggle-${a.id}"
-                              aria-expanded=${node.isCollapsed ? 'false' : 'true'}
-                              aria-label="${node.isCollapsed ? 'Expand' : 'Collapse'} ${a.name}"
-                              @click=${() => this.toggleCollapsedAccount(a.id)}
-                            >
-                              ${node.isCollapsed ? '▸' : '▾'}
-                            </button>`
-                          : html`<span class="tree-spacer"></span>`}
-                        ${node.depth > 1
-                          ? html`<span class="tree-branch">└</span>`
-                          : nothing}
+                        ${
+                          node.hasVisibleChildren
+                            ? html`<button
+                                type="button"
+                                class="tree-toggle"
+                                data-testid="acct-tree-toggle-${a.id}"
+                                aria-expanded=${node.isCollapsed ? 'false' : 'true'}
+                                aria-label="${node.isCollapsed ? 'Expand' : 'Collapse'} ${a.name}"
+                                @click=${() => this.toggleCollapsedAccount(a.id)}
+                              >
+                                ${node.isCollapsed ? '▸' : '▾'}
+                              </button>`
+                            : html`<span class="tree-spacer"></span>`
+                        }
+                        ${node.depth > 1 ? html`<span class="tree-branch">└</span>` : nothing}
                         <button
                           type="button"
                           class="ledger-link"
-                          style="color:var(--_te-text);font-weight:${node.hasVisibleChildren
-                            ? '700'
-                            : '600'}"
+                          style="color:var(--_te-text);font-weight:${
+                            node.hasVisibleChildren ? '700' : '600'
+                          }"
                           @click=${() => emitOpenAccountLedger(this, a.id)}
                         >
                           ${a.name}
@@ -264,20 +260,18 @@ export class TeAccountsView extends LitElement {
                     <td>${instName || '—'}</td>
                     <td>${a.currencyId}</td>
                     <td class="te-num">${bal.transactionCount}</td>
-                    <td
-                      class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}"
-                    >
+                    <td class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}">
                       ${formatMoney(bal.nativeTotal, ccySpec, sf)}
                     </td>
                     <td
-                      class="te-num ${isNegativeRational(bal.rollupBaseTotal)
-                        ? 'te-neg'
-                        : ''}"
+                      class="te-num ${isNegativeRational(bal.rollupBaseTotal) ? 'te-neg' : ''}"
                       style="font-weight:600"
                     >
-                      ${bal.unpriced && !node.hasVisibleChildren
-                        ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                        : formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
+                      ${
+                        bal.unpriced && !node.hasVisibleChildren
+                          ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
+                          : formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)
+                      }
                     </td>
                     <td class="te-num" style="white-space:nowrap">
                       <button
@@ -288,33 +282,36 @@ export class TeAccountsView extends LitElement {
                       >
                         Ledger
                       </button>
-                      ${!isCategoryAccountType(a.type) &&
-                      a.type !== 'investment' &&
-                      a.type !== 'stock'
-                        ? html`
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              data-testid="account-reconciliations-btn-${a.id}"
-                              @click=${() =>
-                                this.reconciliationsDialog?.openForAccount(a.id)}
-                            >
-                              Reconciliations
-                            </button>
-                          `
-                        : nothing}
-                      ${a.type === 'loan' || a.type === 'asset-loan'
-                        ? html`
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              data-testid="account-loan-details-btn-${a.id}"
-                              @click=${() => this.loanDialog?.openEdit(a.id)}
-                            >
-                              Loan Details
-                            </button>
-                          `
-                        : nothing}
+                      ${
+                        !isCategoryAccountType(a.type) &&
+                        a.type !== 'investment' &&
+                        a.type !== 'stock'
+                          ? html`
+                              <button
+                                type="button"
+                                class="te-btn te-btn-sm"
+                                data-testid="account-reconciliations-btn-${a.id}"
+                                @click=${() => this.reconciliationsDialog?.openForAccount(a.id)}
+                              >
+                                Reconciliations
+                              </button>
+                            `
+                          : nothing
+                      }
+                      ${
+                        a.type === 'loan' || a.type === 'asset-loan'
+                          ? html`
+                              <button
+                                type="button"
+                                class="te-btn te-btn-sm"
+                                data-testid="account-loan-details-btn-${a.id}"
+                                @click=${() => this.loanDialog?.openEdit(a.id)}
+                              >
+                                Loan Details
+                              </button>
+                            `
+                          : nothing
+                      }
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
@@ -336,9 +333,7 @@ export class TeAccountsView extends LitElement {
         .ledgerState=${this.ledgerState}
         .referenceDate=${this.referenceDate}
       ></te-account-dialog>
-      <te-reconciliations-dialog
-        .ledgerState=${this.ledgerState}
-      ></te-reconciliations-dialog>
+      <te-reconciliations-dialog .ledgerState=${this.ledgerState}></te-reconciliations-dialog>
       <te-loan-dialog
         .ledgerState=${this.ledgerState}
         .referenceDate=${this.referenceDate}

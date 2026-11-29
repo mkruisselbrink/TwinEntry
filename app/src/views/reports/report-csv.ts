@@ -31,7 +31,7 @@ function escapeCsvCell(raw: string): string {
 export function downloadTextFile(
   filename: string,
   content: string,
-  mime = 'text/csv;charset=utf-8'
+  mime = 'text/csv;charset=utf-8',
 ): void {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -55,7 +55,7 @@ export function buildSummaryReportCsv(params: {
 }): string | null {
   const { state, kind, startDate, endDate, interval, fiscalStartMonth, filter } = params;
   const dec = decimalsForSmallestFraction(
-    smallestFractionForCommodity(state, state.fileMeta.baseCurrencyId)
+    smallestFractionForCommodity(state, state.fileMeta.baseCurrencyId),
   );
   const fmtCsvNum = (r: Parameters<typeof formatDecimal>[0]) =>
     formatDecimal(r, dec, { groupThousands: false });
@@ -69,7 +69,7 @@ export function buildSummaryReportCsv(params: {
       endDate,
       interval,
       fiscalStartMonth,
-      filter
+      filter,
     )) {
       lines.push(
         [
@@ -79,7 +79,7 @@ export function buildSummaryReportCsv(params: {
           fmtCsvNum(r.income),
           fmtCsvNum(r.expense),
           fmtCsvNum(r.netSavings),
-        ].join(',')
+        ].join(','),
       );
     }
   } else if (kind === 'net-worth') {
@@ -90,7 +90,7 @@ export function buildSummaryReportCsv(params: {
       endDate,
       interval,
       fiscalStartMonth,
-      filter
+      filter,
     )) {
       lines.push(
         [
@@ -99,7 +99,7 @@ export function buildSummaryReportCsv(params: {
           fmtCsvNum(p.assets),
           fmtCsvNum(p.liabilities),
           fmtCsvNum(p.netWorth),
-        ].join(',')
+        ].join(','),
       );
     }
   } else if (kind === 'category-breakdown') {
@@ -111,21 +111,21 @@ export function buildSummaryReportCsv(params: {
           r.group,
           String(r.transactionCount),
           fmtCsvNum(r.total),
-        ].join(',')
+        ].join(','),
       );
     }
   } else if (kind === 'payee-summary') {
     lines.push('Payee,Transactions,Net');
     for (const r of computePayeeSummary(state, startDate, endDate, filter)) {
       lines.push(
-        [escapeCsvCell(r.name), String(r.transactionCount), fmtCsvNum(r.netOutflow)].join(',')
+        [escapeCsvCell(r.name), String(r.transactionCount), fmtCsvNum(r.netOutflow)].join(','),
       );
     }
   } else if (kind === 'tag-summary') {
     lines.push('Tag,Transactions,Net');
     for (const r of computeTagSummary(state, startDate, endDate, filter)) {
       lines.push(
-        [escapeCsvCell(r.name), String(r.transactionCount), fmtCsvNum(r.netOutflow)].join(',')
+        [escapeCsvCell(r.name), String(r.transactionCount), fmtCsvNum(r.netOutflow)].join(','),
       );
     }
   }

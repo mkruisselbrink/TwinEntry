@@ -8,23 +8,10 @@
 
 import type { IsoDate } from '../calendar.js';
 import { formatKmyId } from '../defaults.js';
-import type {
-  LedgerState,
-  ScheduledTransaction,
-  Transaction,
-} from '../entities.js';
-import {
-  applySplitToShareBalance,
-  sortTransactionsChronologically,
-} from '../index-cache.js';
+import type { LedgerState, ScheduledTransaction, Transaction } from '../entities.js';
+import { applySplitToShareBalance, sortTransactionsChronologically } from '../index-cache.js';
 import { smallestFractionForCommodity } from '../lookup.js';
-import {
-  ZERO_RATIONAL,
-  eqRational,
-  formatMoney,
-  subRational,
-  type Rational,
-} from '../rational.js';
+import { ZERO_RATIONAL, eqRational, formatMoney, subRational, type Rational } from '../rational.js';
 import { computeAccountReconciliationEntries } from '../reconciliation.js';
 import { computeNextScheduleDueDate } from '../schedules.js';
 import {
@@ -37,7 +24,7 @@ import type { ResolvedAtomicCommand } from './types.js';
 function upsertResolvedTransaction(
   state: LedgerState,
   incoming: Transaction,
-  isInsert: boolean
+  isInsert: boolean,
 ): LedgerState {
   const check = validateTransactionSplits(incoming.splits);
   if (!check.valid) {
@@ -96,7 +83,7 @@ function upsertResolvedTransaction(
 
 function advanceSchedulePastRecorded(
   sch: ScheduledTransaction,
-  newlyRecordedRawDate: IsoDate
+  newlyRecordedRawDate: IsoDate,
 ): {
   readonly nextDueDate: IsoDate;
   readonly finished: boolean;
@@ -122,7 +109,7 @@ function advanceSchedulePastRecorded(
 
 export function applyTransactionOrScheduleAtomicCommand(
   state: LedgerState,
-  command: ResolvedAtomicCommand
+  command: ResolvedAtomicCommand,
 ): LedgerState {
   switch (command.type) {
     case 'upsert-transaction':
@@ -145,13 +132,11 @@ export function applyTransactionOrScheduleAtomicCommand(
         throw new Error('Cannot alter reconcile state of a frozen split');
       }
       if (target.reconcileState === 'reconciled') {
-        throw new Error(
-          'Cannot un-reconcile a split directly; delete the reconciliation instead'
-        );
+        throw new Error('Cannot un-reconcile a split directly; delete the reconciliation instead');
       }
       if (command.reconcileState === 'reconciled') {
         throw new Error(
-          'Cannot mark a split reconciled directly; use statement reconciliation instead'
+          'Cannot mark a split reconciled directly; use statement reconciliation instead',
         );
       }
       if (target.reconcileState === command.reconcileState) {
@@ -164,7 +149,7 @@ export function applyTransactionOrScheduleAtomicCommand(
               reconcileState: command.reconcileState,
               reconcileDate: undefined,
             })
-          : s
+          : s,
       );
       return {
         ...state,
@@ -183,7 +168,7 @@ export function applyTransactionOrScheduleAtomicCommand(
       }
       if (account.lastReconciledDate && statementDate <= account.lastReconciledDate) {
         throw new Error(
-          `Statement date (${statementDate}) must be after the last reconciled date (${account.lastReconciledDate}). Delete the latest reconciliation first to redo an earlier statement.`
+          `Statement date (${statementDate}) must be after the last reconciled date (${account.lastReconciledDate}). Delete the latest reconciliation first to redo an earlier statement.`,
         );
       }
 
@@ -209,7 +194,7 @@ export function applyTransactionOrScheduleAtomicCommand(
         const sf = smallestFractionForCommodity(state, account.currencyId);
         const diff = subRational(endingBalance, clearedAsOfStatement);
         throw new Error(
-          `Cannot finish reconciliation: cleared balance (${formatMoney(clearedAsOfStatement, account.currencyId, sf)}) differs from statement ending balance (${formatMoney(endingBalance, account.currencyId, sf)}) by ${formatMoney(diff, account.currencyId, sf)}`
+          `Cannot finish reconciliation: cleared balance (${formatMoney(clearedAsOfStatement, account.currencyId, sf)}) differs from statement ending balance (${formatMoney(endingBalance, account.currencyId, sf)}) by ${formatMoney(diff, account.currencyId, sf)}`,
         );
       }
 
@@ -220,7 +205,7 @@ export function applyTransactionOrScheduleAtomicCommand(
           continue;
         }
         const hasClearedTarget = tx.splits.some(
-          (sp) => sp.accountId === accountId && sp.reconcileState === 'cleared'
+          (sp) => sp.accountId === accountId && sp.reconcileState === 'cleared',
         );
         nextTransactions[txId] = hasClearedTarget
           ? {
@@ -232,7 +217,7 @@ export function applyTransactionOrScheduleAtomicCommand(
                       reconcileState: 'reconciled',
                       reconcileDate: statementDate,
                     }
-                  : sp
+                  : sp,
               ),
             }
           : tx;
@@ -285,7 +270,7 @@ export function applyTransactionOrScheduleAtomicCommand(
                       reconcileState: 'cleared',
                       reconcileDate: undefined,
                     })
-                  : sp
+                  : sp,
               ),
             }
           : tx;
@@ -308,8 +293,7 @@ export function applyTransactionOrScheduleAtomicCommand(
       const updatedAccount = stripUndefinedProps({
         ...account,
         lastReconciledDate: nextLastReconciledDate,
-        reconciliationHistory:
-          Object.keys(nextHistory).length > 0 ? nextHistory : undefined,
+        reconciliationHistory: Object.keys(nextHistory).length > 0 ? nextHistory : undefined,
       });
 
       return {
@@ -323,9 +307,7 @@ export function applyTransactionOrScheduleAtomicCommand(
     }
 
     case 'upsert-schedule': {
-      const byUuid = Object.values(state.schedules).find(
-        (s) => s.uuid === command.schedule.uuid
-      );
+      const byUuid = Object.values(state.schedules).find((s) => s.uuid === command.schedule.uuid);
       let targetId = byUuid ? byUuid.id : command.schedule.id;
       let nextCounter = state.fileMeta.nextCounters.schedule;
       const colliding = state.schedules[targetId];
@@ -373,7 +355,7 @@ export function applyTransactionOrScheduleAtomicCommand(
       // Idempotency guard: if this rawDueDate was already recorded or transaction UUID already exists, skip duplicate insert
       const alreadyRecorded = sch.recordedDates.includes(command.rawDueDate);
       const txAlreadyExists = Object.values(state.transactions).some(
-        (t) => t.uuid === command.transaction.uuid
+        (t) => t.uuid === command.transaction.uuid,
       );
 
       const withTx =
@@ -383,7 +365,7 @@ export function applyTransactionOrScheduleAtomicCommand(
 
       const { nextDueDate, finished, recordedDates } = advanceSchedulePastRecorded(
         sch,
-        command.rawDueDate
+        command.rawDueDate,
       );
 
       return {
@@ -410,7 +392,7 @@ export function applyTransactionOrScheduleAtomicCommand(
 
       const { nextDueDate, finished, recordedDates } = advanceSchedulePastRecorded(
         sch,
-        command.rawDueDate
+        command.rawDueDate,
       );
 
       return {

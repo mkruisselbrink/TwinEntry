@@ -13,7 +13,7 @@ export function diffXmlElements(
   expected: RawXmlElement,
   actual: RawXmlElement,
   pathPrefix: string = `/${expected.tag}`,
-  maxDiffs: number = Number.POSITIVE_INFINITY
+  maxDiffs: number = Number.POSITIVE_INFINITY,
 ): string[] {
   const diffs: string[] = [];
   if (expected.tag !== actual.tag) {
@@ -55,9 +55,7 @@ export function diffXmlElements(
   const actEls = actual.children.filter((c): c is RawXmlElement => c.kind === 'element');
 
   if (expEls.length !== actEls.length) {
-    diffs.push(
-      `${pathPrefix}: child element count ${expEls.length} != ${actEls.length}`
-    );
+    diffs.push(`${pathPrefix}: child element count ${expEls.length} != ${actEls.length}`);
     return diffs;
   }
 
@@ -66,9 +64,7 @@ export function diffXmlElements(
     const seg = childId ? `${expEls[i].tag}[id=${childId}]` : `${expEls[i].tag}[${i}]`;
     const remaining = maxDiffs - diffs.length;
     if (remaining <= 0) break;
-    diffs.push(
-      ...diffXmlElements(expEls[i], actEls[i], `${pathPrefix}/${seg}`, remaining)
-    );
+    diffs.push(...diffXmlElements(expEls[i], actEls[i], `${pathPrefix}/${seg}`, remaining));
   }
 
   return diffs;

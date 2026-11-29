@@ -36,10 +36,7 @@ import { emitLedgerCommand } from '../state/command-event.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
 import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
-import {
-  computeFilteredRegisterRows,
-  type RegisterStatusFilter,
-} from './ledger/register-query.js';
+import { computeFilteredRegisterRows, type RegisterStatusFilter } from './ledger/register-query.js';
 import './ledger/te-ledger-upcoming-strip.js';
 import './ledger/te-reconcile-bar.js';
 import './ledger/te-reconcile-setup-dialog.js';
@@ -265,7 +262,7 @@ export class TeLedgerPane extends LitElement {
               this.ledgerState,
               acct,
               withDividers,
-              this.referenceDate
+              this.referenceDate,
             )
           : withDividers;
     }
@@ -297,7 +294,7 @@ export class TeLedgerPane extends LitElement {
         detail: { accountId: nextAccountId },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -315,26 +312,20 @@ export class TeLedgerPane extends LitElement {
   }
 
   private get reconcileSetupDialog(): TeReconcileSetupDialog | null {
-    return this.renderRoot.querySelector<TeReconcileSetupDialog>(
-      'te-reconcile-setup-dialog'
-    );
+    return this.renderRoot.querySelector<TeReconcileSetupDialog>('te-reconcile-setup-dialog');
   }
 
   private get reconciliationsDialog(): TeReconciliationsDialog | null {
-    return this.renderRoot.querySelector<TeReconciliationsDialog>(
-      'te-reconciliations-dialog'
-    );
+    return this.renderRoot.querySelector<TeReconciliationsDialog>('te-reconciliations-dialog');
   }
 
   private get transactionForm(): TeTransactionEntryForm | null {
-    return this.renderRoot.querySelector<TeTransactionEntryForm>(
-      'te-transaction-entry-form'
-    );
+    return this.renderRoot.querySelector<TeTransactionEntryForm>('te-transaction-entry-form');
   }
 
   private get investmentDialog(): TeInvestmentTransactionDialog | null {
     return this.renderRoot.querySelector<TeInvestmentTransactionDialog>(
-      'te-investment-transaction-dialog'
+      'te-investment-transaction-dialog',
     );
   }
 
@@ -408,11 +399,11 @@ export class TeLedgerPane extends LitElement {
 
     const hasActiveDrilldown = Boolean(
       this.externalFilter.categoryId ||
-        this.externalFilter.payeeId ||
-        this.externalFilter.tagId ||
-        this.externalFilter.startDate ||
-        this.externalFilter.endDate ||
-        this.externalFilter.reconcileStatementFilter
+      this.externalFilter.payeeId ||
+      this.externalFilter.tagId ||
+      this.externalFilter.startDate ||
+      this.externalFilter.endDate ||
+      this.externalFilter.reconcileStatementFilter,
     );
 
     return html`
@@ -430,7 +421,7 @@ export class TeLedgerPane extends LitElement {
                 html`<option value=${node.account.id} ?selected=${node.account.id === acct.id}>
                   ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
                   (${node.account.currencyId})
-                </option>`
+                </option>`,
             )}
           </optgroup>
           <optgroup label="Categories">
@@ -439,7 +430,7 @@ export class TeLedgerPane extends LitElement {
                 html`<option value=${node.account.id} ?selected=${node.account.id === acct.id}>
                   ${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}
                   (${node.account.currencyId})
-                </option>`
+                </option>`,
             )}
           </optgroup>
         </select>
@@ -464,18 +455,11 @@ export class TeLedgerPane extends LitElement {
               .value as RegisterStatusFilter;
           }}
         >
-          <option value="all" ?selected=${this.statusFilter === 'all'}>
-            All Statuses
-          </option>
-          <option
-            value="unreconciled"
-            ?selected=${this.statusFilter === 'unreconciled'}
-          >
+          <option value="all" ?selected=${this.statusFilter === 'all'}>All Statuses</option>
+          <option value="unreconciled" ?selected=${this.statusFilter === 'unreconciled'}>
             Unreconciled & Cleared
           </option>
-          <option value="cleared" ?selected=${this.statusFilter === 'cleared'}>
-            Cleared Only
-          </option>
+          <option value="cleared" ?selected=${this.statusFilter === 'cleared'}>Cleared Only</option>
         </select>
 
         <label
@@ -492,143 +476,143 @@ export class TeLedgerPane extends LitElement {
           All accounts
         </label>
 
-        ${!isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
-          ? html`
-              <label
-                class="secondary-toggle"
-                style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
-                title="Show statement reconciliation divider rows in the register"
+        ${
+          !isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
+            ? html`
+                <label
+                  class="secondary-toggle"
+                  style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
+                  title="Show statement reconciliation divider rows in the register"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-rec-dividers-checkbox"
+                    .checked=${this.showReconciliationDividers}
+                    @change=${(e: Event) => {
+                      this.dispatchEvent(
+                        new CustomEvent('toggle-reconciliation-dividers', {
+                          detail: {
+                            checked: (e.currentTarget as HTMLInputElement).checked,
+                          },
+                          bubbles: true,
+                          composed: true,
+                        }),
+                      );
+                    }}
+                  />
+                  Statements
+                </label>
+                <label
+                  class="secondary-toggle"
+                  style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
+                  title="Preview upcoming scheduled transactions touching this account (next 30 days)"
+                >
+                  <input
+                    type="checkbox"
+                    data-testid="toggle-upcoming-schedules-checkbox"
+                    .checked=${this.showUpcomingSchedules}
+                    @change=${(e: Event) => {
+                      this.showUpcomingSchedules = (e.currentTarget as HTMLInputElement).checked;
+                    }}
+                  />
+                  Upcoming
+                </label>
+              `
+            : nothing
+        }
+        ${
+          hasActiveDrilldown
+            ? html`<button
+                type="button"
+                class="te-btn te-btn-sm"
+                style="flex-shrink:0"
+                @click=${() =>
+                  this.dispatchEvent(
+                    new CustomEvent('clear-drilldown-filter', {
+                      bubbles: true,
+                      composed: true,
+                    }),
+                  )}
               >
-                <input
-                  type="checkbox"
-                  data-testid="toggle-rec-dividers-checkbox"
-                  .checked=${this.showReconciliationDividers}
-                  @change=${(e: Event) => {
-                    this.dispatchEvent(
-                      new CustomEvent('toggle-reconciliation-dividers', {
-                        detail: {
-                          checked: (e.currentTarget as HTMLInputElement).checked,
-                        },
-                        bubbles: true,
-                        composed: true,
-                      })
-                    );
-                  }}
-                />
-                Statements
-              </label>
-              <label
-                class="secondary-toggle"
-                style="display:inline-flex;align-items:center;gap:4px;font-size:12px;flex-shrink:0"
-                title="Preview upcoming scheduled transactions touching this account (next 30 days)"
-              >
-                <input
-                  type="checkbox"
-                  data-testid="toggle-upcoming-schedules-checkbox"
-                  .checked=${this.showUpcomingSchedules}
-                  @change=${(e: Event) => {
-                    this.showUpcomingSchedules = (
-                      e.currentTarget as HTMLInputElement
-                    ).checked;
-                  }}
-                />
-                Upcoming
-              </label>
-            `
-          : nothing}
-
-        ${hasActiveDrilldown
-          ? html`<button
-              type="button"
-              class="te-btn te-btn-sm"
-              style="flex-shrink:0"
-              @click=${() =>
-                this.dispatchEvent(
-                  new CustomEvent('clear-drilldown-filter', {
-                    bubbles: true,
-                    composed: true,
-                  })
-                )}
-            >
-              Clear Filter ×
-            </button>`
-          : nothing}
+                Clear Filter ×
+              </button>`
+            : nothing
+        }
 
         <div class="toolbar-spacer"></div>
 
         <span class="bal-summary">
-          ${isPortfolioContainer
-            ? html`
-                Market Value:
-                <strong class="te-num">
-                  ${formatMoney(
-                    acctBal?.rollupBaseTotal ?? ZERO_RATIONAL,
-                    baseSpec,
-                    baseSf
-                  )}
-                </strong>
-              `
-            : html`
-                <span class="cleared-part">
-                  Cleared:
+          ${
+            isPortfolioContainer
+              ? html`
+                  Market Value:
                   <strong class="te-num">
-                    ${formatMoney(acctBal?.nativeCleared ?? ZERO_RATIONAL, ccySpec, sf)}
+                    ${formatMoney(acctBal?.rollupBaseTotal ?? ZERO_RATIONAL, baseSpec, baseSf)}
                   </strong>
-                  ·
-                </span>
-                Balance:
-                <strong class="te-num">
-                  ${formatMoney(acctBal?.nativeTotal ?? ZERO_RATIONAL, ccySpec, sf)}
-                </strong>
-              `}
+                `
+              : html`
+                  <span class="cleared-part">
+                    Cleared:
+                    <strong class="te-num">
+                      ${formatMoney(acctBal?.nativeCleared ?? ZERO_RATIONAL, ccySpec, sf)}
+                    </strong>
+                    ·
+                  </span>
+                  Balance:
+                  <strong class="te-num">
+                    ${formatMoney(acctBal?.nativeTotal ?? ZERO_RATIONAL, ccySpec, sf)}
+                  </strong>
+                `
+          }
         </span>
 
-        ${acct.type === 'loan' || acct.type === 'asset-loan'
-          ? html`
-              <button
-                type="button"
-                class="te-btn"
-                style="flex-shrink:0"
-                data-testid="ledger-loan-details-btn"
-                title="Edit loan terms, record rate changes, or inspect amortization schedule"
-                @click=${() => {
-                  this.renderRoot
-                    .querySelector<TeLoanDialog>('te-loan-dialog')
-                    ?.openEdit(acct.id);
-                }}
-              >
-                Loan Details…
-              </button>
-            `
-          : nothing}
-
-        ${!isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
-          ? html`
-              <button
-                type="button"
-                class="te-btn history-toolbar-btn"
-                style="flex-shrink:0"
-                data-testid="open-reconciliations-btn"
-                title="View previous statement reconciliations"
-                @click=${() => this.reconciliationsDialog?.openForAccount(acct.id)}
-              >
-                History
-              </button>
-              <button
-                type="button"
-                class="te-btn"
-                style="flex-shrink:0"
-                data-testid="start-reconcile-btn"
-                @click=${() => {
-                  this.reconcileSetupDialog?.openSetup(
-                    this.activeReconciliation ?? undefined
-                  );
-                }}
-              >
-                ${this.activeReconciliation ? 'Statement Info…' : 'Reconcile…'}
-              </button>
-            `
-          : nothing}
+        ${
+          acct.type === 'loan' || acct.type === 'asset-loan'
+            ? html`
+                <button
+                  type="button"
+                  class="te-btn"
+                  style="flex-shrink:0"
+                  data-testid="ledger-loan-details-btn"
+                  title="Edit loan terms, record rate changes, or inspect amortization schedule"
+                  @click=${() => {
+                    this.renderRoot
+                      .querySelector<TeLoanDialog>('te-loan-dialog')
+                      ?.openEdit(acct.id);
+                  }}
+                >
+                  Loan Details…
+                </button>
+              `
+            : nothing
+        }
+        ${
+          !isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
+            ? html`
+                <button
+                  type="button"
+                  class="te-btn history-toolbar-btn"
+                  style="flex-shrink:0"
+                  data-testid="open-reconciliations-btn"
+                  title="View previous statement reconciliations"
+                  @click=${() => this.reconciliationsDialog?.openForAccount(acct.id)}
+                >
+                  History
+                </button>
+                <button
+                  type="button"
+                  class="te-btn"
+                  style="flex-shrink:0"
+                  data-testid="start-reconcile-btn"
+                  @click=${() => {
+                    this.reconcileSetupDialog?.openSetup(this.activeReconciliation ?? undefined);
+                  }}
+                >
+                  ${this.activeReconciliation ? 'Statement Info…' : 'Reconcile…'}
+                </button>
+              `
+            : nothing
+        }
 
         <button
           type="button"
@@ -657,29 +641,29 @@ export class TeLedgerPane extends LitElement {
         </button>
       </div>
 
-      ${this.activeReconciliation
-        ? html`
-            <te-reconcile-bar
-              .ledgerState=${this.ledgerState}
-              .account=${acct}
-              .statementDate=${this.activeReconciliation.statementDate}
-              .endingBalance=${this.activeReconciliation.endingBalance}
-              .hideReconciled=${this.hideReconciledDuringReconcile}
-              @toggle-hide-reconciled=${(e: CustomEvent<{ checked: boolean }>) => {
-                this.hideReconciledDuringReconcile = e.detail.checked;
-              }}
-              @edit-reconcile-setup=${() => {
-                this.reconcileSetupDialog?.openSetup(
-                  this.activeReconciliation ?? undefined
-                );
-              }}
-              @close-reconcile=${() => {
-                this.activeReconciliation = null;
-                this.hideReconciledDuringReconcile = false;
-              }}
-            ></te-reconcile-bar>
-          `
-        : nothing}
+      ${
+        this.activeReconciliation
+          ? html`
+              <te-reconcile-bar
+                .ledgerState=${this.ledgerState}
+                .account=${acct}
+                .statementDate=${this.activeReconciliation.statementDate}
+                .endingBalance=${this.activeReconciliation.endingBalance}
+                .hideReconciled=${this.hideReconciledDuringReconcile}
+                @toggle-hide-reconciled=${(e: CustomEvent<{ checked: boolean }>) => {
+                  this.hideReconciledDuringReconcile = e.detail.checked;
+                }}
+                @edit-reconcile-setup=${() => {
+                  this.reconcileSetupDialog?.openSetup(this.activeReconciliation ?? undefined);
+                }}
+                @close-reconcile=${() => {
+                  this.activeReconciliation = null;
+                  this.hideReconciledDuringReconcile = false;
+                }}
+              ></te-reconcile-bar>
+            `
+          : nothing
+      }
 
       <div class="ledger-wrap" data-doc-region="ledger-grid">
         <te-virtual-ledger
@@ -702,30 +686,26 @@ export class TeLedgerPane extends LitElement {
             this.handleToggleRowReconcile(e.detail);
           }}
           @navigate-counter-account=${(
-            e: CustomEvent<{ accountId: string; transactionId: string; splitId: string }>
+            e: CustomEvent<{ accountId: string; transactionId: string; splitId: string }>,
           ) => {
             this.dispatchEvent(
               new CustomEvent('open-account-ledger', {
                 detail: e.detail,
                 bubbles: true,
                 composed: true,
-              })
+              }),
             );
           }}
-          @navigate-payee=${(
-            e: CustomEvent<{ payeeId: string; transactionId: string }>
-          ) => {
+          @navigate-payee=${(e: CustomEvent<{ payeeId: string; transactionId: string }>) => {
             this.dispatchEvent(
               new CustomEvent('open-payee', {
                 detail: e.detail,
                 bubbles: true,
                 composed: true,
-              })
+              }),
             );
           }}
-          @select-reconcile-divider=${(
-            e: CustomEvent<{ statementDate: IsoDate }>
-          ) => {
+          @select-reconcile-divider=${(e: CustomEvent<{ statementDate: IsoDate }>) => {
             this.dispatchEvent(
               new CustomEvent('open-reconciliation-report', {
                 detail: {
@@ -734,21 +714,23 @@ export class TeLedgerPane extends LitElement {
                 },
                 bubbles: true,
                 composed: true,
-              })
+              }),
             );
           }}
         ></te-virtual-ledger>
       </div>
 
-      ${this.showUpcomingSchedules
-        ? html`
-            <te-ledger-upcoming-strip
-              .ledgerState=${this.ledgerState}
-              .account=${acct}
-              .referenceDate=${this.referenceDate}
-            ></te-ledger-upcoming-strip>
-          `
-        : nothing}
+      ${
+        this.showUpcomingSchedules
+          ? html`
+              <te-ledger-upcoming-strip
+                .ledgerState=${this.ledgerState}
+                .account=${acct}
+                .referenceDate=${this.referenceDate}
+              ></te-ledger-upcoming-strip>
+            `
+          : nothing
+      }
 
       <te-transaction-entry-form
         .ledgerState=${this.ledgerState}
@@ -758,11 +740,13 @@ export class TeLedgerPane extends LitElement {
 
       <te-investment-transaction-dialog
         .ledgerState=${this.ledgerState}
-        .defaultInvestmentAccountId=${acct.type === 'investment'
-          ? acct.id
-          : acct.type === 'stock' && acct.parentId
-            ? acct.parentId
-            : ''}
+        .defaultInvestmentAccountId=${
+          acct.type === 'investment'
+            ? acct.id
+            : acct.type === 'stock' && acct.parentId
+              ? acct.parentId
+              : ''
+        }
         .preferredSecurityId=${acct.type === 'stock' ? acct.currencyId : ''}
         .referenceDate=${this.referenceDate}
       ></te-investment-transaction-dialog>

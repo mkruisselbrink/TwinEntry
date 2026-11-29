@@ -109,7 +109,7 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
             },
           ],
         },
-      })
+      }),
     ).toThrow(/balance to zero/);
 
     // Deposit $3,000 salary (cleared)
@@ -358,7 +358,7 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
       rational(300_000, 1),
       rational(6, 1),
       pmt,
-      12
+      12,
     );
     expect(formatDecimal(breakdown.interestPortion, 2)).toBe('1,500.00');
     expect(formatDecimal(breakdown.principalPortion, 2)).toBe('298.65');
@@ -406,7 +406,7 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
       },
     };
     const roundTrippedCmd = deserializeWithRationals<LedgerCommand>(
-      serializeWithRationals(scheduleCmd)
+      serializeWithRationals(scheduleCmd),
     );
     state = applyLedgerCommand(state, roundTrippedCmd);
 
@@ -680,12 +680,12 @@ describe('LedgerCommand reducers, balances, stock splits, schedules, loans & rep
     const sumA = summarizeTransactionForEntityView(
       state,
       state.transactions['T000000000000000001'],
-      { payeeId: 'P000001' }
+      { payeeId: 'P000001' },
     );
     const sumB = summarizeTransactionForEntityView(
       state,
       state.transactions['T000000000000000002'],
-      { payeeId: 'P000001' }
+      { payeeId: 'P000001' },
     );
 
     expect(sumA.accountLinks.map((l) => l.label)).toEqual(['Visa Card']);

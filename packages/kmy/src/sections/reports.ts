@@ -155,7 +155,7 @@ function parseReportFilter(rEl: RawXmlElement): TransactionFilterSpec | undefine
 function emptyTag(
   tagName: string,
   attrs: [string, string][],
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   return {
     kind: 'element',
@@ -168,7 +168,7 @@ function emptyTag(
 
 function serializeReportFilterChildren(
   filter: TransactionFilterSpec | undefined,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement[] {
   if (!filter) return [];
   const children: RawXmlElement[] = [];
@@ -192,7 +192,11 @@ function serializeReportFilterChildren(
   }
   if (filter.validity && filter.validity !== 'any') {
     children.push(
-      emptyTag('VALIDITY', [['validity', filter.validity === 'valid' ? 'valid' : 'invalid']], dialect)
+      emptyTag(
+        'VALIDITY',
+        [['validity', filter.validity === 'valid' ? 'valid' : 'invalid']],
+        dialect,
+      ),
     );
   }
   if (filter.minAmount || filter.maxAmount) {
@@ -228,10 +232,7 @@ function serializeReportFilterChildren(
   return children;
 }
 
-export function parseReportElement(
-  rEl: RawXmlElement,
-  fallbackId?: string
-): SavedReportConfig {
+export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): SavedReportConfig {
   const id = getAttr(rEl, 'id') ?? fallbackId ?? 'R000001';
   const groupAttr = getAttr(rEl, 'group') ?? '';
   const typeAttr = getAttr(rEl, 'type') ?? '';
@@ -245,7 +246,7 @@ export function parseReportElement(
     rowTypeAttr,
     chartTypeAttr,
     columnTypeAttr,
-    investmentsOnly
+    investmentsOnly,
   );
   const filter = parseReportFilter(rEl);
   const favAttr = getAttr(rEl, 'favorite');
@@ -255,11 +256,10 @@ export function parseReportElement(
   const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
   const convertCurrencyAttr = getAttr(rEl, 'convertcurrency');
   const parsedDetail =
-    parseReportDetailLevel(getAttr(rEl, 'detail')) ??
-    (hideTransactions ? 'groups' : undefined);
+    parseReportDetailLevel(getAttr(rEl, 'detail')) ?? (hideTransactions ? 'groups' : undefined);
   const extraChildren = rEl.children.filter(
     (c): c is RawXmlElement =>
-      c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase())
+      c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase()),
   );
 
   return {
@@ -301,9 +301,7 @@ export function parseReportElement(
  * verbatim in `kmyMeta.extraChildren[0]` before filter/datelock parsing was added.
  */
 export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportConfig {
-  const legacyRaw = rep.kmyMeta?.extraChildren?.find(
-    (c) => c.tag.toUpperCase() === 'REPORT'
-  );
+  const legacyRaw = rep.kmyMeta?.extraChildren?.find((c) => c.tag.toUpperCase() === 'REPORT');
   if (legacyRaw) {
     const parsed = parseReportElement(legacyRaw, rep.id);
     return {
@@ -317,9 +315,10 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
   return rep;
 }
 
-export function parseReportsSection(
-  reportsEl: RawXmlElement | undefined
-): { readonly reports: Record<string, SavedReportConfig>; readonly maxReport: number } {
+export function parseReportsSection(reportsEl: RawXmlElement | undefined): {
+  readonly reports: Record<string, SavedReportConfig>;
+  readonly maxReport: number;
+} {
   const reports: Record<string, SavedReportConfig> = {};
   let maxReport = 0;
   if (!reportsEl) return { reports, maxReport };
@@ -344,7 +343,7 @@ const REPORT_REMOVABLE_ATTRS = new Set([
 
 export function serializeReportsSection(
   reports: Readonly<Record<string, SavedReportConfig>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const repIds = Object.keys(reports);
   return {
@@ -355,7 +354,7 @@ export function serializeReportsSection(
       const rep = hydrateSavedReportConfig(reports[id]);
       const filterChildren = serializeReportFilterChildren(rep.filter, dialect);
       const extraChildren = (rep.kmyMeta?.extraChildren ?? []).filter(
-        (c) => c.tag.toUpperCase() !== 'REPORT'
+        (c) => c.tag.toUpperCase() !== 'REPORT',
       );
       const children: RawXmlChild[] = [...filterChildren, ...extraChildren];
 
@@ -367,7 +366,7 @@ export function serializeReportsSection(
           findRawAttrValue(raw, 'rowtype') ?? '',
           findRawAttrValue(raw, 'charttype') ?? '',
           findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '',
-          findRawAttrValue(raw, 'investments') === '1'
+          findRawAttrValue(raw, 'investments') === '1',
         );
         const updates: [string, string | undefined][] = [
           ['id', rep.id],

@@ -32,10 +32,7 @@ import '@twinentry/ui';
 import { buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import {
-  emitLedgerCommand,
-  requestActionConfirmation,
-} from '../../state/command-event.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import {
   INVESTMENT_ACTIVITY_OPTIONS,
@@ -131,7 +128,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     const invId = resolveDefaultInvestmentAccountId(
       this.ledgerState,
       this.defaultInvestmentAccountId,
-      options?.investmentAccountId
+      options?.investmentAccountId,
     );
     const firstSec = Object.keys(this.ledgerState?.securities ?? {})[0] ?? '';
 
@@ -143,7 +140,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
       this.ledgerState,
       invId,
-      this.tradeSecurityId || undefined
+      this.tradeSecurityId || undefined,
     );
     this.tradeIncomeCategoryId = resolveDefaultDividendCategoryId(this.ledgerState);
     this.tradeFeeCategoryId = resolveDefaultCommissionCategoryId(this.ledgerState);
@@ -168,7 +165,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     const sec = this.ledgerState.securities[parsed.securityId];
     const tradingCcy = sec?.tradingCurrency || this.ledgerState.fileMeta.baseCurrencyId;
     const cashDec = decimalsForSmallestFraction(
-      smallestFractionForCommodity(this.ledgerState, tradingCcy)
+      smallestFractionForCommodity(this.ledgerState, tradingCcy),
     );
     const priceDec = Math.max(cashDec, sec?.pricePrecision ?? 4);
 
@@ -226,9 +223,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
       void this.updateComplete.then(() => {
         const target =
           this.renderRoot.querySelector<HTMLElement>('[data-testid="inv-shares-input"]') ??
-          this.renderRoot.querySelector<HTMLElement>(
-            '[data-testid="inv-dividend-amount-input"]'
-          ) ??
+          this.renderRoot.querySelector<HTMLElement>('[data-testid="inv-dividend-amount-input"]') ??
           this.renderRoot.querySelector<HTMLElement>('[data-testid="inv-action-select"]');
         target?.focus();
       });
@@ -249,10 +244,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     }
   }
 
-  private commitTradeSpec(
-    spec: InvestmentTradeSpec,
-    keepOpenForAnother: boolean
-  ): void {
+  private commitTradeSpec(spec: InvestmentTradeSpec, keepOpenForAnother: boolean): void {
     const outcome = emitLedgerCommand(this, {
       type: 'record-investment-trade',
       spec,
@@ -315,12 +307,12 @@ export class TeInvestmentTransactionDialog extends LitElement {
       try {
         const previewBuilt = buildInvestmentTrade(this.ledgerState, spec);
         const previewTx = previewBuilt.buildTransaction(
-          previewBuilt.existingStockAccountId ?? '__new_stock__'
+          previewBuilt.existingStockAccountId ?? '__new_stock__',
         );
         const recWarning = detectReconciledSplitImpact(
           this.ledgerState,
           this.editingTransactionId,
-          previewTx
+          previewTx,
         );
         if (recWarning) {
           requestActionConfirmation(this, {
@@ -354,17 +346,16 @@ export class TeInvestmentTransactionDialog extends LitElement {
     }
 
     const invAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => a.type === 'investment' && (!a.closed || a.id === this.investmentAccountId)
+      (a) => a.type === 'investment' && (!a.closed || a.id === this.investmentAccountId),
     );
     const activeSec = this.ledgerState.securities[this.tradeSecurityId];
-    const tradingCurrency =
-      activeSec?.tradingCurrency || this.ledgerState.fileMeta.baseCurrencyId;
+    const tradingCurrency = activeSec?.tradingCurrency || this.ledgerState.fileMeta.baseCurrencyId;
     const latestKnownRate = activeSec
       ? findExchangeRate(
           this.ledgerState,
           activeSec.id,
           tradingCurrency,
-          this.tradeDate || this.referenceDate
+          this.tradeDate || this.referenceDate,
         )
       : null;
 
@@ -394,11 +385,8 @@ export class TeInvestmentTransactionDialog extends LitElement {
     const needsPrice = isBuySell || this.tradeAction === 'reinvest';
     const needsBrokerage = isBuySell || isCashDiv;
     const needsIncomeCat =
-      (isCashDiv && this.tradeAction !== 'return-of-capital') ||
-      this.tradeAction === 'reinvest';
-    const parsedFee = this.tradeFeeInput.trim()
-      ? parseAmountExpression(this.tradeFeeInput)
-      : null;
+      (isCashDiv && this.tradeAction !== 'return-of-capital') || this.tradeAction === 'reinvest';
+    const parsedFee = this.tradeFeeInput.trim() ? parseAmountExpression(this.tradeFeeInput) : null;
 
     const previewSummary = computeInvestmentTradePreview({
       ledgerState: this.ledgerState,
@@ -410,8 +398,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
       dividendCashInput: this.tradeDividendCashInput,
     });
 
-    const activeInvName =
-      this.ledgerState.accounts[this.investmentAccountId]?.name ?? 'Portfolio';
+    const activeInvName = this.ledgerState.accounts[this.investmentAccountId]?.name ?? 'Portfolio';
     const modalTitle = this.editingTransactionId
       ? `Edit Investment Transaction — ${activeInvName}`
       : `New Investment Transaction — ${activeInvName}`;
@@ -466,7 +453,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
                   ([val, label]) =>
                     html`<option value=${val} ?selected=${this.tradeAction === val}>
                       ${label}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -484,19 +471,16 @@ export class TeInvestmentTransactionDialog extends LitElement {
                     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
                       this.ledgerState,
                       nextId,
-                      this.tradeSecurityId || undefined
+                      this.tradeSecurityId || undefined,
                     );
                   }
                 }}
               >
                 ${invAccounts.map(
                   (a) =>
-                    html`<option
-                      value=${a.id}
-                      ?selected=${a.id === this.investmentAccountId}
-                    >
+                    html`<option value=${a.id} ?selected=${a.id === this.investmentAccountId}>
                       ${a.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -516,48 +500,94 @@ export class TeInvestmentTransactionDialog extends LitElement {
               >
                 ${Object.values(this.ledgerState.securities).map(
                   (s) =>
-                    html`<option
-                      value=${s.id}
-                      ?selected=${s.id === this.tradeSecurityId}
-                    >
+                    html`<option value=${s.id} ?selected=${s.id === this.tradeSecurityId}>
                       ${s.symbol} — ${s.name} (${s.tradingCurrency})
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
 
-            ${needsBrokerage
-              ? html`
-                  <div class="field">
-                    <span class="field-label">Brokerage / Settlement Account</span>
-                    <te-account-picker
-                      .options=${buildAccountPickerOptions(this.ledgerState, {
-                        mode: 'payment-accounts',
-                        accounts: cashAccountNodes.map((n) => n.account),
-                        selectedAccountId: this.tradeBrokerageAccountId,
-                        primaryCurrencyId: tradingCurrency,
-                      })}
-                      .value=${this.tradeBrokerageAccountId}
-                      ariaLabel="Brokerage or settlement account"
-                      inputTestId="inv-brokerage-select"
-                      placeholder="Type to search settlement account…"
-                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                        this.tradeBrokerageAccountId = e.detail.value;
-                      }}
-                    ></te-account-picker>
-                  </div>
-                `
-              : needsIncomeCat
+            ${
+              needsBrokerage
                 ? html`
                     <div class="field">
-                      <span class="field-label">Dividend / Income Category</span>
+                      <span class="field-label">Brokerage / Settlement Account</span>
+                      <te-account-picker
+                        .options=${buildAccountPickerOptions(this.ledgerState, {
+                          mode: 'payment-accounts',
+                          accounts: cashAccountNodes.map((n) => n.account),
+                          selectedAccountId: this.tradeBrokerageAccountId,
+                          primaryCurrencyId: tradingCurrency,
+                        })}
+                        .value=${this.tradeBrokerageAccountId}
+                        ariaLabel="Brokerage or settlement account"
+                        inputTestId="inv-brokerage-select"
+                        placeholder="Type to search settlement account…"
+                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                          this.tradeBrokerageAccountId = e.detail.value;
+                        }}
+                      ></te-account-picker>
+                    </div>
+                  `
+                : needsIncomeCat
+                  ? html`
+                      <div class="field">
+                        <span class="field-label">Dividend / Income Category</span>
+                        <te-account-picker
+                          .options=${buildAccountPickerOptions(this.ledgerState, {
+                            mode: 'income-categories',
+                            selectedAccountId: this.tradeIncomeCategoryId,
+                          })}
+                          .value=${this.tradeIncomeCategoryId}
+                          ariaLabel="Dividend or income category"
+                          inputTestId="inv-income-category-select"
+                          placeholder="Type to search income category…"
+                          @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                            this.tradeIncomeCategoryId = e.detail.value;
+                          }}
+                        ></te-account-picker>
+                      </div>
+                    `
+                  : html`
+                      <label class="field">
+                        <span class="field-label">Number / Reference</span>
+                        <input
+                          type="text"
+                          class="te-input"
+                          placeholder="Optional #"
+                          .value=${this.tradeNumber}
+                          @input=${(e: Event) => {
+                            this.tradeNumber = (e.currentTarget as HTMLInputElement).value;
+                          }}
+                        />
+                      </label>
+                    `
+            }
+          </div>
+
+          ${
+            isCashDiv
+              ? html`
+                  <div class="grid-2">
+                    <div class="field">
+                      <span class="field-label">
+                        ${
+                          this.tradeAction === 'yield'
+                            ? 'Yield Category'
+                            : this.tradeAction === 'interest-income'
+                              ? 'Interest Income Category'
+                              : this.tradeAction === 'return-of-capital'
+                                ? 'Return of Capital Category'
+                                : 'Dividend Category'
+                        }
+                      </span>
                       <te-account-picker
                         .options=${buildAccountPickerOptions(this.ledgerState, {
                           mode: 'income-categories',
                           selectedAccountId: this.tradeIncomeCategoryId,
                         })}
                         .value=${this.tradeIncomeCategoryId}
-                        ariaLabel="Dividend or income category"
+                        ariaLabel="Income category"
                         inputTestId="inv-income-category-select"
                         placeholder="Type to search income category…"
                         @account-pick=${(e: CustomEvent<{ value: string }>) => {
@@ -565,195 +595,154 @@ export class TeInvestmentTransactionDialog extends LitElement {
                         }}
                       ></te-account-picker>
                     </div>
-                  `
-                : html`
-                    <label class="field">
-                      <span class="field-label">Number / Reference</span>
-                      <input
-                        type="text"
-                        class="te-input"
-                        placeholder="Optional #"
-                        .value=${this.tradeNumber}
-                        @input=${(e: Event) => {
-                          this.tradeNumber = (e.currentTarget as HTMLInputElement).value;
-                        }}
-                      />
-                    </label>
-                  `}
-          </div>
-
-          ${isCashDiv
-            ? html`
-                <div class="grid-2">
-                  <div class="field">
-                    <span class="field-label">
-                      ${this.tradeAction === 'yield'
-                        ? 'Yield Category'
-                        : this.tradeAction === 'interest-income'
-                          ? 'Interest Income Category'
-                          : this.tradeAction === 'return-of-capital'
-                            ? 'Return of Capital Category'
-                            : 'Dividend Category'}
-                    </span>
-                    <te-account-picker
-                      .options=${buildAccountPickerOptions(this.ledgerState, {
-                        mode: 'income-categories',
-                        selectedAccountId: this.tradeIncomeCategoryId,
-                      })}
-                      .value=${this.tradeIncomeCategoryId}
-                      ariaLabel="Income category"
-                      inputTestId="inv-income-category-select"
-                      placeholder="Type to search income category…"
-                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                        this.tradeIncomeCategoryId = e.detail.value;
-                      }}
-                    ></te-account-picker>
-                  </div>
-
-                  <label class="field">
-                    <span class="field-label">
-                      ${this.tradeAction === 'yield'
-                        ? 'Yield'
-                        : this.tradeAction === 'interest-income'
-                          ? 'Interest Income'
-                          : this.tradeAction === 'return-of-capital'
-                            ? 'Return of Capital'
-                            : 'Dividend'}
-                      Amount (${tradingCurrency})
-                    </span>
-                    <input
-                      type="text"
-                      class="te-input te-num"
-                      autofocus
-                      placeholder="0.00"
-                      data-testid="inv-dividend-amount-input"
-                      .value=${this.tradeDividendCashInput}
-                      @input=${(e: Event) => {
-                        this.tradeDividendCashInput = (
-                          e.currentTarget as HTMLInputElement
-                        ).value;
-                        this.formError = '';
-                      }}
-                    />
-                  </label>
-                </div>
-              `
-            : needsPrice
-              ? html`
-                  <div class=${isBuySell ? 'grid-3' : 'grid-2'}>
-                    <label class="field">
-                      <span class="field-label">Shares</span>
-                      <input
-                        type="text"
-                        class="te-input te-num"
-                        autofocus
-                        placeholder="10"
-                        data-testid="inv-shares-input"
-                        .value=${this.tradeSharesInput}
-                        @input=${(e: Event) => {
-                          this.tradeSharesInput = (
-                            e.currentTarget as HTMLInputElement
-                          ).value;
-                          this.formError = '';
-                        }}
-                      />
-                    </label>
 
                     <label class="field">
-                      <span class="field-head">
-                        <span class="field-label">
-                          Price per Share (${tradingCurrency})
-                        </span>
-                        ${latestKnownRate
-                          ? html`<span class="field-hint">
-                              Last: ${formatDecimal(latestKnownRate, 2)}
-                            </span>`
-                          : nothing}
+                      <span class="field-label">
+                        ${
+                          this.tradeAction === 'yield'
+                            ? 'Yield'
+                            : this.tradeAction === 'interest-income'
+                              ? 'Interest Income'
+                              : this.tradeAction === 'return-of-capital'
+                                ? 'Return of Capital'
+                                : 'Dividend'
+                        }
+                        Amount (${tradingCurrency})
                       </span>
                       <input
                         type="text"
                         class="te-input te-num"
-                        placeholder=${latestKnownRate
-                          ? formatDecimal(latestKnownRate, 2, { groupThousands: false })
-                          : '0.00'}
-                        data-testid="inv-price-input"
-                        .value=${this.tradePriceInput}
+                        autofocus
+                        placeholder="0.00"
+                        data-testid="inv-dividend-amount-input"
+                        .value=${this.tradeDividendCashInput}
                         @input=${(e: Event) => {
-                          this.tradePriceInput = (
-                            e.currentTarget as HTMLInputElement
-                          ).value;
+                          this.tradeDividendCashInput = (e.currentTarget as HTMLInputElement).value;
                           this.formError = '';
                         }}
                       />
                     </label>
-
-                    ${isBuySell
-                      ? html`
-                          <label class="field">
-                            <span class="field-label">
-                              Commission / Fee (${tradingCurrency})
-                            </span>
-                            <input
-                              type="text"
-                              class="te-input te-num"
-                              placeholder="0.00"
-                              data-testid="inv-fee-input"
-                              .value=${this.tradeFeeInput}
-                              @input=${(e: Event) => {
-                                this.tradeFeeInput = (
-                                  e.currentTarget as HTMLInputElement
-                                ).value;
-                              }}
-                            />
-                          </label>
-                        `
-                      : nothing}
                   </div>
-
-                  ${isBuySell && parsedFee && parsedFee.num > 0n
-                    ? html`
-                        <div class="field">
-                          <span class="field-label">Fee / Commission Category</span>
-                          <te-account-picker
-                            .options=${buildAccountPickerOptions(this.ledgerState, {
-                              mode: 'expense-categories',
-                              selectedAccountId: this.tradeFeeCategoryId,
-                            })}
-                            .value=${this.tradeFeeCategoryId}
-                            ariaLabel="Fee or commission category"
-                            inputTestId="inv-fee-category-select"
-                            placeholder="Type to search expense category…"
-                            @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                              this.tradeFeeCategoryId = e.detail.value;
-                            }}
-                          ></te-account-picker>
-                        </div>
-                      `
-                    : nothing}
                 `
-              : html`
-                  <label class="field">
-                    <span class="field-label">
-                      ${this.tradeAction === 'stock-split'
-                        ? 'Split Ratio (e.g. 2/1 for 2-for-1 split)'
-                        : 'Shares'}
-                    </span>
-                    <input
-                      type="text"
-                      class="te-input te-num"
-                      autofocus
-                      placeholder=${this.tradeAction === 'stock-split' ? '2/1' : '10'}
-                      data-testid="inv-shares-input"
-                      .value=${this.tradeSharesInput}
-                      @input=${(e: Event) => {
-                        this.tradeSharesInput = (
-                          e.currentTarget as HTMLInputElement
-                        ).value;
-                        this.formError = '';
-                      }}
-                    />
-                  </label>
-                `}
+              : needsPrice
+                ? html`
+                    <div class=${isBuySell ? 'grid-3' : 'grid-2'}>
+                      <label class="field">
+                        <span class="field-label">Shares</span>
+                        <input
+                          type="text"
+                          class="te-input te-num"
+                          autofocus
+                          placeholder="10"
+                          data-testid="inv-shares-input"
+                          .value=${this.tradeSharesInput}
+                          @input=${(e: Event) => {
+                            this.tradeSharesInput = (e.currentTarget as HTMLInputElement).value;
+                            this.formError = '';
+                          }}
+                        />
+                      </label>
+
+                      <label class="field">
+                        <span class="field-head">
+                          <span class="field-label"> Price per Share (${tradingCurrency}) </span>
+                          ${
+                            latestKnownRate
+                              ? html`<span class="field-hint">
+                                  Last: ${formatDecimal(latestKnownRate, 2)}
+                                </span>`
+                              : nothing
+                          }
+                        </span>
+                        <input
+                          type="text"
+                          class="te-input te-num"
+                          placeholder=${
+                            latestKnownRate
+                              ? formatDecimal(latestKnownRate, 2, { groupThousands: false })
+                              : '0.00'
+                          }
+                          data-testid="inv-price-input"
+                          .value=${this.tradePriceInput}
+                          @input=${(e: Event) => {
+                            this.tradePriceInput = (e.currentTarget as HTMLInputElement).value;
+                            this.formError = '';
+                          }}
+                        />
+                      </label>
+
+                      ${
+                        isBuySell
+                          ? html`
+                              <label class="field">
+                                <span class="field-label">
+                                  Commission / Fee (${tradingCurrency})
+                                </span>
+                                <input
+                                  type="text"
+                                  class="te-input te-num"
+                                  placeholder="0.00"
+                                  data-testid="inv-fee-input"
+                                  .value=${this.tradeFeeInput}
+                                  @input=${(e: Event) => {
+                                    this.tradeFeeInput = (
+                                      e.currentTarget as HTMLInputElement
+                                    ).value;
+                                  }}
+                                />
+                              </label>
+                            `
+                          : nothing
+                      }
+                    </div>
+
+                    ${
+                      isBuySell && parsedFee && parsedFee.num > 0n
+                        ? html`
+                            <div class="field">
+                              <span class="field-label">Fee / Commission Category</span>
+                              <te-account-picker
+                                .options=${buildAccountPickerOptions(this.ledgerState, {
+                                  mode: 'expense-categories',
+                                  selectedAccountId: this.tradeFeeCategoryId,
+                                })}
+                                .value=${this.tradeFeeCategoryId}
+                                ariaLabel="Fee or commission category"
+                                inputTestId="inv-fee-category-select"
+                                placeholder="Type to search expense category…"
+                                @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                                  this.tradeFeeCategoryId = e.detail.value;
+                                }}
+                              ></te-account-picker>
+                            </div>
+                          `
+                        : nothing
+                    }
+                  `
+                : html`
+                    <label class="field">
+                      <span class="field-label">
+                        ${
+                          this.tradeAction === 'stock-split'
+                            ? 'Split Ratio (e.g. 2/1 for 2-for-1 split)'
+                            : 'Shares'
+                        }
+                      </span>
+                      <input
+                        type="text"
+                        class="te-input te-num"
+                        autofocus
+                        placeholder=${this.tradeAction === 'stock-split' ? '2/1' : '10'}
+                        data-testid="inv-shares-input"
+                        .value=${this.tradeSharesInput}
+                        @input=${(e: Event) => {
+                          this.tradeSharesInput = (e.currentTarget as HTMLInputElement).value;
+                          this.formError = '';
+                        }}
+                      />
+                    </label>
+                  `
+          }
 
           <div class="grid-2">
             <label class="field">
@@ -770,7 +759,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
                   (t) =>
                     html`<option value=${t.id} ?selected=${t.id === this.tradeTagId}>
                       ${t.name}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -790,54 +779,57 @@ export class TeInvestmentTransactionDialog extends LitElement {
             </label>
           </div>
 
-          ${previewSummary
-            ? html`<div class="checks-row" style="font-weight:600">
-                ${previewSummary}
-              </div>`
-            : nothing}
-
-          ${this.formError
-            ? html`<div class="error-msg" role="alert">${this.formError}</div>`
-            : nothing}
+          ${
+            previewSummary
+              ? html`<div class="checks-row" style="font-weight:600">${previewSummary}</div>`
+              : nothing
+          }
+          ${
+            this.formError
+              ? html`<div class="error-msg" role="alert">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <div class="footer-group">
-              ${this.editingTransactionId
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn te-btn-danger"
-                      data-testid="inv-delete-btn"
-                      @click=${() => {
-                        const txId = this.editingTransactionId;
-                        if (!txId) return;
-                        const recWarning = detectReconciledSplitImpact(
-                          this.ledgerState,
-                          txId,
-                          null
-                        );
-                        requestActionConfirmation(this, {
-                          title: recWarning
-                            ? 'Delete Reconciled Investment Transaction'
-                            : 'Delete Investment Transaction',
-                          message:
-                            recWarning ??
-                            'Delete this investment transaction and remove all of its splits from the ledger?',
-                          confirmLabel: 'Delete Transaction',
-                          onConfirm: () => {
-                            const out = emitLedgerCommand(this, {
-                              type: 'delete-transaction',
-                              transactionId: txId,
-                            });
-                            if (out.ok) this.closeModal();
-                          },
-                        });
-                      }}
-                    >
-                      Delete Transaction
-                    </button>
-                  `
-                : nothing}
+              ${
+                this.editingTransactionId
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger"
+                        data-testid="inv-delete-btn"
+                        @click=${() => {
+                          const txId = this.editingTransactionId;
+                          if (!txId) return;
+                          const recWarning = detectReconciledSplitImpact(
+                            this.ledgerState,
+                            txId,
+                            null,
+                          );
+                          requestActionConfirmation(this, {
+                            title: recWarning
+                              ? 'Delete Reconciled Investment Transaction'
+                              : 'Delete Investment Transaction',
+                            message:
+                              recWarning ??
+                              'Delete this investment transaction and remove all of its splits from the ledger?',
+                            confirmLabel: 'Delete Transaction',
+                            onConfirm: () => {
+                              const out = emitLedgerCommand(this, {
+                                type: 'delete-transaction',
+                                transactionId: txId,
+                              });
+                              if (out.ok) this.closeModal();
+                            },
+                          });
+                        }}
+                      >
+                        Delete Transaction
+                      </button>
+                    `
+                  : nothing
+              }
             </div>
 
             <div class="footer-group">
@@ -849,23 +841,21 @@ export class TeInvestmentTransactionDialog extends LitElement {
               >
                 Cancel
               </button>
-              ${!this.editingTransactionId
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn"
-                      data-testid="inv-save-and-new-btn"
-                      @click=${() => this.submitTrade(true)}
-                    >
-                      Save & New
-                    </button>
-                  `
-                : nothing}
-              <button
-                type="submit"
-                class="te-btn te-btn-primary"
-                data-testid="inv-submit-btn"
-              >
+              ${
+                !this.editingTransactionId
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn"
+                        data-testid="inv-save-and-new-btn"
+                        @click=${() => this.submitTrade(true)}
+                      >
+                        Save & New
+                      </button>
+                    `
+                  : nothing
+              }
+              <button type="submit" class="te-btn te-btn-primary" data-testid="inv-submit-btn">
                 ${this.editingTransactionId ? 'Save Changes' : 'Record Activity'}
               </button>
             </div>

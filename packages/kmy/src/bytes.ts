@@ -48,7 +48,7 @@ export async function decodeKmyBytes(bytes: Uint8Array): Promise<{
 
 export async function encodeKmyBytes(
   state: LedgerState,
-  options: { readonly compress?: boolean } = {}
+  options: { readonly compress?: boolean } = {},
 ): Promise<Uint8Array> {
   const xmlText = serializeLedgerToKmyXml(state);
   const rawBytes = new TextEncoder().encode(xmlText);

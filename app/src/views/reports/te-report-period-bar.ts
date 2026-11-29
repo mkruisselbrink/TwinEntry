@@ -138,7 +138,7 @@ export class TeReportPeriodBar extends LitElement {
     const currentEffectiveYear =
       this.selectedYearStart ??
       parseIsoDateParts(
-        fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth)
+        fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth),
       )?.year ??
       maxYear;
     const resolvedIntervalName =
@@ -162,7 +162,7 @@ export class TeReportPeriodBar extends LitElement {
                 >
                   ${rp.label}
                 </button>
-              `
+              `,
             )}
           </div>
 
@@ -182,9 +182,11 @@ export class TeReportPeriodBar extends LitElement {
               class="te-select"
               aria-label="Select specific year or fiscal year"
               data-testid="report-year-select"
-              .value=${this.activePreset === 'year' && this.selectedYearStart !== null
-                ? String(this.selectedYearStart)
-                : ''}
+              .value=${
+                this.activePreset === 'year' && this.selectedYearStart !== null
+                  ? String(this.selectedYearStart)
+                  : ''
+              }
               @change=${(e: Event) => {
                 const val = Number((e.currentTarget as HTMLSelectElement).value);
                 if (Number.isInteger(val) && val > 0) {
@@ -205,7 +207,7 @@ export class TeReportPeriodBar extends LitElement {
                     ?selected=${this.activePreset === 'year' && this.selectedYearStart === y}
                   >
                     ${this.formatYearLabel(y)}
-                  </option>`
+                  </option>`,
               )}
             </select>
             <button
@@ -222,7 +224,9 @@ export class TeReportPeriodBar extends LitElement {
 
             <span class="divider" aria-hidden="true"></span>
 
-            <label style="display:inline-flex;align-items:center;gap:4px;color:var(--_te-text-muted)">
+            <label
+              style="display:inline-flex;align-items:center;gap:4px;color:var(--_te-text-muted)"
+            >
               Year Starts:
               <select
                 class="te-select"
@@ -241,7 +245,7 @@ export class TeReportPeriodBar extends LitElement {
                       ?selected=${this.fiscalStartMonth === idx + 1}
                     >
                       ${idx === 0 ? 'Jan (Calendar)' : `${name} (Fiscal)`}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </label>
@@ -278,38 +282,37 @@ export class TeReportPeriodBar extends LitElement {
             </label>
           </div>
 
-          ${this.showsInterval
-            ? html`<label
-                style="display:inline-flex;align-items:center;gap:5px;color:var(--_te-text-muted)"
-              >
-                Interval:
-                <select
-                  class="te-select"
-                  aria-label="Report bucketing interval"
-                  data-testid="report-interval-select"
-                  .value=${this.intervalChoice}
-                  @change=${(e: Event) =>
-                    this.emit('interval-change', {
-                      interval: (e.currentTarget as HTMLSelectElement).value as
-                        | 'auto'
-                        | ReportInterval,
-                    })}
+          ${
+            this.showsInterval
+              ? html`<label
+                  style="display:inline-flex;align-items:center;gap:5px;color:var(--_te-text-muted)"
                 >
-                  <option value="auto" ?selected=${this.intervalChoice === 'auto'}>
-                    Auto (${resolvedIntervalName})
-                  </option>
-                  <option value="month" ?selected=${this.intervalChoice === 'month'}>
-                    Monthly
-                  </option>
-                  <option value="quarter" ?selected=${this.intervalChoice === 'quarter'}>
-                    Quarterly
-                  </option>
-                  <option value="year" ?selected=${this.intervalChoice === 'year'}>
-                    Yearly
-                  </option>
-                </select>
-              </label>`
-            : nothing}
+                  Interval:
+                  <select
+                    class="te-select"
+                    aria-label="Report bucketing interval"
+                    data-testid="report-interval-select"
+                    .value=${this.intervalChoice}
+                    @change=${(e: Event) =>
+                      this.emit('interval-change', {
+                        interval: (e.currentTarget as HTMLSelectElement).value as
+                          'auto' | ReportInterval,
+                      })}
+                  >
+                    <option value="auto" ?selected=${this.intervalChoice === 'auto'}>
+                      Auto (${resolvedIntervalName})
+                    </option>
+                    <option value="month" ?selected=${this.intervalChoice === 'month'}>
+                      Monthly
+                    </option>
+                    <option value="quarter" ?selected=${this.intervalChoice === 'quarter'}>
+                      Quarterly
+                    </option>
+                    <option value="year" ?selected=${this.intervalChoice === 'year'}>Yearly</option>
+                  </select>
+                </label>`
+              : nothing
+          }
         </div>
       </div>
     `;

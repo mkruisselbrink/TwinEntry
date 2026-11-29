@@ -34,7 +34,7 @@ export interface RegisterQueryOptions {
 
 export function computeFilteredRegisterRows(
   state: LedgerState,
-  options: RegisterQueryOptions
+  options: RegisterQueryOptions,
 ): RegisterRow[] {
   let rows: RegisterRow[] = [];
 
@@ -44,7 +44,7 @@ export function computeFilteredRegisterRows(
         !isStandardRootAccountId(a.id) &&
         !isCategoryAccountType(a.type) &&
         a.type !== 'investment' &&
-        !a.closed
+        !a.closed,
     );
     for (const acct of registerAccounts) {
       rows.push(...computeAccountRegisterRows(state, acct.id));
@@ -54,7 +54,7 @@ export function computeFilteredRegisterRows(
         ? a.postDate.localeCompare(b.postDate)
         : a.transactionId !== b.transactionId
           ? a.transactionId.localeCompare(b.transactionId)
-          : a.splitId.localeCompare(b.splitId)
+          : a.splitId.localeCompare(b.splitId),
     );
   } else {
     rows = computeAccountRegisterRows(state, options.accountId);
@@ -64,8 +64,8 @@ export function computeFilteredRegisterRows(
   const statementAllowedKeys = options.reconcileStatementFilter
     ? new Set(
         computeAccountReconciliationEntries(state, options.accountId).find(
-          (e) => e.filterToken === options.reconcileStatementFilter
-        )?.splitKeys ?? []
+          (e) => e.filterToken === options.reconcileStatementFilter,
+        )?.splitKeys ?? [],
       )
     : null;
 

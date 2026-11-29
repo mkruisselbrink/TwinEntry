@@ -7,11 +7,7 @@
  * and `<!DOCTYPE>` declarations without coercing numeric strings.
  */
 
-import type {
-  RawXmlChild,
-  RawXmlComment,
-  RawXmlElement,
-} from '@twinentry/core';
+import type { RawXmlChild, RawXmlComment, RawXmlElement } from '@twinentry/core';
 
 export interface XmlDocument {
   readonly xmlDeclaration: string;
@@ -60,10 +56,7 @@ export function decodeXmlEntities(text: string): string {
 }
 
 export function encodeXmlText(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 export function encodeXmlAttr(value: string): string {
@@ -146,9 +139,7 @@ export function parseXmlDocument(source: string): XmlDocument {
       skipWhitespace();
       const quote = input[pos];
       if (quote !== '"' && quote !== "'") {
-        throw new SyntaxError(
-          `Expected quoted attribute value for "${attrName}" at offset ${pos}`
-        );
+        throw new SyntaxError(`Expected quoted attribute value for "${attrName}" at offset ${pos}`);
       }
       pos++;
       const valStart = pos;
@@ -169,7 +160,7 @@ export function parseXmlDocument(source: string): XmlDocument {
         skipWhitespace();
         if (closeTag !== tag || input[pos] !== '>') {
           throw new SyntaxError(
-            `Mismatched closing tag </${closeTag}> for <${tag}> at offset ${pos}`
+            `Mismatched closing tag </${closeTag}> for <${tag}> at offset ${pos}`,
           );
         }
         pos++;
@@ -258,9 +249,7 @@ export function parseXmlDocument(source: string): XmlDocument {
 }
 
 function serializeElement(el: RawXmlElement, indent: string, lines: string[]): void {
-  const attrStr = el.attrs
-    .map(([k, v]) => ` ${k}="${encodeXmlAttr(v)}"`)
-    .join('');
+  const attrStr = el.attrs.map(([k, v]) => ` ${k}="${encodeXmlAttr(v)}"`).join('');
 
   if (el.children.length === 0) {
     lines.push(`${indent}<${el.tag}${attrStr}/>`);
@@ -268,9 +257,7 @@ function serializeElement(el: RawXmlElement, indent: string, lines: string[]): v
   }
 
   if (el.children.length === 1 && el.children[0].kind === 'text') {
-    lines.push(
-      `${indent}<${el.tag}${attrStr}>${encodeXmlText(el.children[0].text)}</${el.tag}>`
-    );
+    lines.push(`${indent}<${el.tag}${attrStr}>${encodeXmlText(el.children[0].text)}</${el.tag}>`);
     return;
   }
 
@@ -300,10 +287,7 @@ export function serializeXmlDocument(doc: XmlDocument): string {
   return `${lines.join('\n')}\n`;
 }
 
-export function getAttr(
-  el: RawXmlElement,
-  name: string
-): string | undefined {
+export function getAttr(el: RawXmlElement, name: string): string | undefined {
   const lower = name.toLowerCase();
   for (const [k, v] of el.attrs) {
     if (k === name || k.toLowerCase() === lower) {
@@ -313,10 +297,7 @@ export function getAttr(
   return undefined;
 }
 
-export function childElements(
-  el: RawXmlElement,
-  tagName?: string
-): RawXmlElement[] {
+export function childElements(el: RawXmlElement, tagName?: string): RawXmlElement[] {
   const targetLower = tagName?.toLowerCase();
   const out: RawXmlElement[] = [];
   for (const child of el.children) {
@@ -328,9 +309,6 @@ export function childElements(
   return out;
 }
 
-export function firstChildElement(
-  el: RawXmlElement,
-  tagName: string
-): RawXmlElement | undefined {
+export function firstChildElement(el: RawXmlElement, tagName: string): RawXmlElement | undefined {
   return childElements(el, tagName)[0];
 }

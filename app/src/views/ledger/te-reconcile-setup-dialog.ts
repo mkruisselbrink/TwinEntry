@@ -122,9 +122,8 @@ export class TeReconcileSetupDialog extends LitElement {
   private resolveDefaultInterestCategoryId(): string {
     const accounts = Object.values(this.ledgerState?.accounts ?? {});
     return (
-      accounts.find(
-        (a) => a.type === 'income' && !a.closed && /interest|dividend/i.test(a.name)
-      )?.id ??
+      accounts.find((a) => a.type === 'income' && !a.closed && /interest|dividend/i.test(a.name))
+        ?.id ??
       accounts.find((a) => a.type === 'income' && !a.closed)?.id ??
       STANDARD_ACCOUNT_IDS.income
     );
@@ -135,9 +134,7 @@ export class TeReconcileSetupDialog extends LitElement {
     return (
       accounts.find(
         (a) =>
-          a.type === 'expense' &&
-          !a.closed &&
-          /bank|fee|charge|service|interest/i.test(a.name)
+          a.type === 'expense' && !a.closed && /bank|fee|charge|service|interest/i.test(a.name),
       )?.id ??
       accounts.find((a) => a.type === 'expense' && !a.closed)?.id ??
       STANDARD_ACCOUNT_IDS.expense
@@ -187,7 +184,7 @@ export class TeReconcileSetupDialog extends LitElement {
     queueMicrotask(() => {
       void this.updateComplete.then(() => {
         const input = this.renderRoot.querySelector<HTMLInputElement>(
-          '[data-testid="reconcile-ending-input"]'
+          '[data-testid="reconcile-ending-input"]',
         );
         input?.focus();
         input?.select();
@@ -229,10 +226,7 @@ export class TeReconcileSetupDialog extends LitElement {
       this.formError = 'Enter a valid YYYY-MM-DD statement date.';
       return;
     }
-    if (
-      this.account.lastReconciledDate &&
-      this.statementDate <= this.account.lastReconciledDate
-    ) {
+    if (this.account.lastReconciledDate && this.statementDate <= this.account.lastReconciledDate) {
       this.formError = `Statement date must be after Last Reconciled (${this.account.lastReconciledDate}). Open History… to delete the latest reconciliation if you need to redo it.`;
       return;
     }
@@ -274,9 +268,7 @@ export class TeReconcileSetupDialog extends LitElement {
       : '';
     const instPayee = instName ? findPayeeByName(this.ledgerState, instName) : undefined;
     const txKey =
-      qInterest.num > 0n && qCharge.num > 0n
-        ? `reconcile-adj-${Date.now()}`
-        : undefined;
+      qInterest.num > 0n && qCharge.num > 0n ? `reconcile-adj-${Date.now()}` : undefined;
 
     if (qInterest.num > 0n) {
       const targetIncomeId = this.interestCategoryId || STANDARD_ACCOUNT_IDS.income;
@@ -310,7 +302,7 @@ export class TeReconcileSetupDialog extends LitElement {
             ],
           },
         },
-        txKey
+        txKey,
       );
       if (!out.ok) {
         this.formError = out.error;
@@ -350,7 +342,7 @@ export class TeReconcileSetupDialog extends LitElement {
             ],
           },
         },
-        txKey
+        txKey,
       );
       if (!out.ok) {
         this.formError = out.error;
@@ -367,7 +359,7 @@ export class TeReconcileSetupDialog extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -403,9 +395,9 @@ export class TeReconcileSetupDialog extends LitElement {
     const projectedCleared = subRational(
       addRational(
         currentCleared,
-        previewInterest.num > 0n ? quantizeRational(previewInterest, sf) : ZERO_RATIONAL
+        previewInterest.num > 0n ? quantizeRational(previewInterest, sf) : ZERO_RATIONAL,
       ),
-      previewCharge.num > 0n ? quantizeRational(previewCharge, sf) : ZERO_RATIONAL
+      previewCharge.num > 0n ? quantizeRational(previewCharge, sf) : ZERO_RATIONAL,
     );
 
     const parsedEnding = this.endingBalanceInput.trim()
@@ -451,7 +443,7 @@ export class TeReconcileSetupDialog extends LitElement {
                     new CustomEvent('open-reconciliations-history', {
                       bubbles: true,
                       composed: true,
-                    })
+                    }),
                   );
                 }}
               >
@@ -460,9 +452,7 @@ export class TeReconcileSetupDialog extends LitElement {
             </span>
             <span>
               Starting Balance:
-              <strong class="te-num">
-                ${formatMoney(startingReconciled, ccySpec, sf)}
-              </strong>
+              <strong class="te-num"> ${formatMoney(startingReconciled, ccySpec, sf)} </strong>
             </span>
           </div>
 
@@ -475,9 +465,11 @@ export class TeReconcileSetupDialog extends LitElement {
               <input
                 type="date"
                 class="te-input"
-                min=${this.account.lastReconciledDate
-                  ? addDaysIso(this.account.lastReconciledDate, 1)
-                  : ''}
+                min=${
+                  this.account.lastReconciledDate
+                    ? addDaysIso(this.account.lastReconciledDate, 1)
+                    : ''
+                }
                 data-testid="reconcile-statement-date-input"
                 .value=${this.statementDate}
                 @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}
@@ -522,9 +514,7 @@ export class TeReconcileSetupDialog extends LitElement {
                   data-testid="reconcile-interest-amount-input"
                   .value=${this.interestAmountInput}
                   @input=${(e: Event) => {
-                    this.interestAmountInput = (
-                      e.currentTarget as HTMLInputElement
-                    ).value;
+                    this.interestAmountInput = (e.currentTarget as HTMLInputElement).value;
                     this.formError = '';
                   }}
                 />
@@ -558,9 +548,7 @@ export class TeReconcileSetupDialog extends LitElement {
                   data-testid="reconcile-charge-amount-input"
                   .value=${this.chargeAmountInput}
                   @input=${(e: Event) => {
-                    this.chargeAmountInput = (
-                      e.currentTarget as HTMLInputElement
-                    ).value;
+                    this.chargeAmountInput = (e.currentTarget as HTMLInputElement).value;
                     this.formError = '';
                   }}
                 />
@@ -590,20 +578,22 @@ export class TeReconcileSetupDialog extends LitElement {
               Cleared as of ${effectiveDate}:
               <strong class="te-num">${formatMoney(projectedCleared, ccySpec, sf)}</strong>
             </span>
-            ${projectedDiff !== null
-              ? html`<span
-                  class="te-badge ${projectedDiff.num === 0n
-                    ? 'te-badge-ok'
-                    : 'te-badge-warn'}"
-                >
-                  To Clear in Register: ${formatMoney(projectedDiff, ccySpec, sf)}
-                </span>`
-              : nothing}
+            ${
+              projectedDiff !== null
+                ? html`<span
+                    class="te-badge ${projectedDiff.num === 0n ? 'te-badge-ok' : 'te-badge-warn'}"
+                  >
+                    To Clear in Register: ${formatMoney(projectedDiff, ccySpec, sf)}
+                  </span>`
+                : nothing
+            }
           </div>
 
-          ${this.formError
-            ? html`<div class="error-msg" role="alert">${this.formError}</div>`
-            : nothing}
+          ${
+            this.formError
+              ? html`<div class="error-msg" role="alert">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <div></div>

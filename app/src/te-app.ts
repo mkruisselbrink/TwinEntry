@@ -24,10 +24,7 @@ import {
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
-import {
-  observeWindowControlsOverlay,
-  registerOfflineServiceWorker,
-} from '@twinentry/pwa/client';
+import { observeWindowControlsOverlay, registerOfflineServiceWorker } from '@twinentry/pwa/client';
 import {
   COLOR_SCHEME_STORAGE_KEY,
   applyThemePreferenceToDocument,
@@ -75,10 +72,7 @@ import './views/ledger-pane.js';
 import type { TeLedgerPane } from './views/ledger-pane.js';
 import './views/prices-view.js';
 import './views/reports-view.js';
-import type {
-  BudgetReportTarget,
-  ReconciliationReportTarget,
-} from './views/reports-view.js';
+import type { BudgetReportTarget, ReconciliationReportTarget } from './views/reports-view.js';
 import './views/schedules-view.js';
 import './views/schedules/te-enter-schedule-dialog.js';
 import type { TeEnterScheduleDialog } from './views/schedules/te-enter-schedule-dialog.js';
@@ -189,7 +183,7 @@ export class TeApp extends LitElement {
   constructor() {
     super();
     const initialUrl = parseUrlViewState(
-      typeof window !== 'undefined' ? window.location.search : ''
+      typeof window !== 'undefined' ? window.location.search : '',
     );
     this.activeView = initialUrl.view;
     this.demoDateParam = initialUrl.demoDate;
@@ -259,7 +253,7 @@ export class TeApp extends LitElement {
     this.addEventListener('request-confirm', this.handleRequestConfirm as EventListener);
     this.addEventListener(
       'open-reconciliation-report',
-      this.handleOpenReconciliationReport as EventListener
+      this.handleOpenReconciliationReport as EventListener,
     );
   }
 
@@ -271,17 +265,11 @@ export class TeApp extends LitElement {
     window.removeEventListener('keydown', this.handleGlobalKeyDown);
     window.removeEventListener('popstate', this.handlePopState);
     window.removeEventListener('storage', this.handleCrossTabStorage);
-    this.removeEventListener(
-      'ledger-command',
-      this.handleChildLedgerCommand as EventListener
-    );
-    this.removeEventListener(
-      'request-confirm',
-      this.handleRequestConfirm as EventListener
-    );
+    this.removeEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
+    this.removeEventListener('request-confirm', this.handleRequestConfirm as EventListener);
     this.removeEventListener(
       'open-reconciliation-report',
-      this.handleOpenReconciliationReport as EventListener
+      this.handleOpenReconciliationReport as EventListener,
     );
   }
 
@@ -300,11 +288,11 @@ export class TeApp extends LitElement {
     // Ensure activeAccountId points to a valid payment/register account in the loaded book
     if (!this.ledgerState.accounts[this.prefs.activeAccountId]) {
       const fallbackAcct = Object.values(this.ledgerState.accounts).find(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed,
       );
       if (fallbackAcct) {
-        const validTabs = this.prefs.openAccountTabs.filter(
-          (id) => Boolean(this.ledgerState.accounts[id])
+        const validTabs = this.prefs.openAccountTabs.filter((id) =>
+          Boolean(this.ledgerState.accounts[id]),
         );
         this.updatePrefs({
           activeAccountId: fallbackAcct.id,
@@ -324,7 +312,7 @@ export class TeApp extends LitElement {
   }
 
   private handleChildLedgerCommand = (
-    ev: CustomEvent<LedgerCommandEnvelope | LedgerCommand>
+    ev: CustomEvent<LedgerCommandEnvelope | LedgerCommand>,
   ): void => {
     ev.stopPropagation();
     const detail = ev.detail;
@@ -348,7 +336,7 @@ export class TeApp extends LitElement {
   };
 
   private handleOpenReconciliationReport = (
-    ev: CustomEvent<{ accountId: string; statementDate: IsoDate }>
+    ev: CustomEvent<{ accountId: string; statementDate: IsoDate }>,
   ): void => {
     ev.stopPropagation();
     this.reconciliationReportTarget = {
@@ -426,11 +414,7 @@ export class TeApp extends LitElement {
     });
   };
 
-  private navigateTo(
-    view: NavSection,
-    accountId?: string,
-    clearDrilldown: boolean = true
-  ): void {
+  private navigateTo(view: NavSection, accountId?: string, clearDrilldown: boolean = true): void {
     this.activeView = view;
     if (view !== 'reports') {
       this.pendingReportFilter = undefined;
@@ -449,20 +433,15 @@ export class TeApp extends LitElement {
     syncBrowserQueryString(
       serializeUrlViewState({
         view,
-        accountId:
-          view === 'ledgers' ? (accountId ?? this.prefs.activeAccountId) : undefined,
+        accountId: view === 'ledgers' ? (accountId ?? this.prefs.activeAccountId) : undefined,
         demoDate: this.demoDateParam,
         demo: this.demoFlagParam,
       }),
-      'push'
+      'push',
     );
   }
 
-  private openAccountLedgerAt(
-    accountId: string,
-    transactionId?: string,
-    splitId?: string
-  ): void {
+  private openAccountLedgerAt(accountId: string, transactionId?: string, splitId?: string): void {
     if (transactionId) {
       this.drilldownFilter = {
         focusTransactionId: transactionId,
@@ -482,8 +461,7 @@ export class TeApp extends LitElement {
     this.updatePrefs({
       openAccountTabs: remaining,
       activeAccountId: nextActive,
-      splitAccountId:
-        this.prefs.splitAccountId === tabId ? null : this.prefs.splitAccountId,
+      splitAccountId: this.prefs.splitAccountId === tabId ? null : this.prefs.splitAccountId,
     });
   }
 
@@ -497,7 +475,7 @@ export class TeApp extends LitElement {
       UpcomingScheduleOccurrence | ScheduledCalendarOccurrence,
       'scheduleId' | 'name' | 'rawDueDate' | 'adjustedDueDate'
     >,
-    forceEditDialog: boolean = false
+    forceEditDialog: boolean = false,
   ): void {
     const sch = this.ledgerState.schedules[occ.scheduleId];
     if (forceEditDialog || (sch && !sch.fixed)) {
@@ -524,7 +502,7 @@ export class TeApp extends LitElement {
   }
 
   private handleBatchEnterOverdueAutoSchedules(
-    overdue: readonly ScheduledCalendarOccurrence[]
+    overdue: readonly ScheduledCalendarOccurrence[],
   ): void {
     if (overdue.length === 0) return;
     const ok = this.executeCommand({
@@ -545,11 +523,7 @@ export class TeApp extends LitElement {
 
   private cycleTheme(): void {
     const next: ThemePreference =
-      this.themePref === 'system'
-        ? 'light'
-        : this.themePref === 'light'
-          ? 'dark'
-          : 'system';
+      this.themePref === 'system' ? 'light' : this.themePref === 'light' ? 'dark' : 'system';
     this.themePref = next;
     applyThemePreferenceToDocument(next);
   }
@@ -565,7 +539,7 @@ export class TeApp extends LitElement {
         (id) =>
           !isStandardRootAccountId(id) &&
           !isCategoryAccountType(this.ledgerState.accounts[id].type) &&
-          id !== this.prefs.activeAccountId
+          id !== this.prefs.activeAccountId,
       ) ??
       this.prefs.activeAccountId;
     this.updatePrefs({ splitAccountId: candidate });
@@ -581,7 +555,7 @@ export class TeApp extends LitElement {
       () => {
         window.location.reload();
       },
-      { once: true }
+      { once: true },
     );
     this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING' });
   }
@@ -594,8 +568,13 @@ export class TeApp extends LitElement {
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
             @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
-            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
             @navigate-view=${(e: CustomEvent<{ view: NavSection }>) =>
               this.navigateTo(e.detail.view)}
           ></te-home-view>
@@ -611,16 +590,14 @@ export class TeApp extends LitElement {
                   .referenceDate=${this.referenceDate}
                   .externalFilter=${this.drilldownFilter}
                   .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-                  @toggle-reconciliation-dividers=${(
-                    e: CustomEvent<{ checked: boolean }>
-                  ) => {
+                  @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
                     this.updatePrefs({ showReconciliationDividers: e.detail.checked });
                   }}
                   @filter-account-reconciliation=${(
                     e: CustomEvent<{
                       accountId: string;
                       filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-                    }>
+                    }>,
                   ) => {
                     this.drilldownFilter = {
                       reconcileStatementFilter: e.detail.filterToken,
@@ -633,12 +610,12 @@ export class TeApp extends LitElement {
                   @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                     this.navigateTo('ledgers', e.detail.accountId)}
                   @open-account-ledger=${(
-                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
                   ) =>
                     this.openAccountLedgerAt(
                       e.detail.accountId,
                       e.detail.transactionId,
-                      e.detail.splitId
+                      e.detail.splitId,
                     )}
                   @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
                     this.focusedPayeeId = e.detail.payeeId;
@@ -650,16 +627,14 @@ export class TeApp extends LitElement {
                   .accountId=${this.prefs.splitAccountId}
                   .referenceDate=${this.referenceDate}
                   .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-                  @toggle-reconciliation-dividers=${(
-                    e: CustomEvent<{ checked: boolean }>
-                  ) => {
+                  @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
                     this.updatePrefs({ showReconciliationDividers: e.detail.checked });
                   }}
                   @filter-account-reconciliation=${(
                     e: CustomEvent<{
                       accountId: string;
                       filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-                    }>
+                    }>,
                   ) => {
                     this.drilldownFilter = {
                       reconcileStatementFilter: e.detail.filterToken,
@@ -669,7 +644,7 @@ export class TeApp extends LitElement {
                   @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                     this.updatePrefs({ splitAccountId: e.detail.accountId })}
                   @open-account-ledger=${(
-                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
                   ) => {
                     this.updatePrefs({ splitAccountId: e.detail.accountId });
                   }}
@@ -687,16 +662,14 @@ export class TeApp extends LitElement {
                 .referenceDate=${this.referenceDate}
                 .externalFilter=${this.drilldownFilter}
                 .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-                @toggle-reconciliation-dividers=${(
-                  e: CustomEvent<{ checked: boolean }>
-                ) => {
+                @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
                   this.updatePrefs({ showReconciliationDividers: e.detail.checked });
                 }}
                 @filter-account-reconciliation=${(
                   e: CustomEvent<{
                     accountId: string;
                     filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-                  }>
+                  }>,
                 ) => {
                   this.drilldownFilter = {
                     reconcileStatementFilter: e.detail.filterToken,
@@ -709,12 +682,12 @@ export class TeApp extends LitElement {
                 @account-change=${(e: CustomEvent<{ accountId: string }>) =>
                   this.navigateTo('ledgers', e.detail.accountId)}
                 @open-account-ledger=${(
-                  e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
+                  e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
                 ) =>
                   this.openAccountLedgerAt(
                     e.detail.accountId,
                     e.detail.transactionId,
-                    e.detail.splitId
+                    e.detail.splitId,
                   )}
                 @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
                   this.focusedPayeeId = e.detail.payeeId;
@@ -729,13 +702,18 @@ export class TeApp extends LitElement {
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
             @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
-            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
             @filter-account-reconciliation=${(
               e: CustomEvent<{
                 accountId: string;
                 filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-              }>
+              }>,
             ) => {
               this.drilldownFilter = {
                 reconcileStatementFilter: e.detail.filterToken,
@@ -756,8 +734,13 @@ export class TeApp extends LitElement {
             .ledgerState=${this.ledgerState}
             .referenceDate=${this.referenceDate}
             @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
-            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
           ></te-categories-view>
         `;
 
@@ -767,8 +750,13 @@ export class TeApp extends LitElement {
             .ledgerState=${this.ledgerState}
             .initialPayeeId=${this.focusedPayeeId}
             @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
-            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
           ></te-payees-view>
         `;
 
@@ -777,8 +765,13 @@ export class TeApp extends LitElement {
           <te-tags-view
             .ledgerState=${this.ledgerState}
             @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
-            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
           ></te-tags-view>
         `;
 
@@ -834,22 +827,27 @@ export class TeApp extends LitElement {
               this.navigateTo('ledgers', this.prefs.activeAccountId, false);
             }}
             @jump-to-transaction=${(
-              e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>
+              e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
             ) => {
               this.openAccountLedgerAt(
                 e.detail.accountId,
                 e.detail.transactionId,
-                e.detail.splitId
+                e.detail.splitId,
               );
             }}
             @open-account-ledger=${(
-              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>
-            ) => this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
             @filter-account-reconciliation=${(
               e: CustomEvent<{
                 accountId: string;
                 filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-              }>
+              }>,
             ) => {
               this.drilldownFilter = {
                 reconcileStatementFilter: e.detail.filterToken,
@@ -862,10 +860,7 @@ export class TeApp extends LitElement {
   }
 
   protected render() {
-    const overdueAuto = getOverdueAutoEnterOccurrences(
-      this.ledgerState,
-      this.referenceDate
-    );
+    const overdueAuto = getOverdueAutoEnterOccurrences(this.ledgerState, this.referenceDate);
     const showAutoBanner =
       overdueAuto.length > 0 && this.autoEnterBannerDismissedForBook !== this.bookName;
 
@@ -918,93 +913,97 @@ export class TeApp extends LitElement {
       ></te-topbar>
 
       <div class="body-shell">
-        ${!this.isHydrated
-          ? html`<main class="workspace" aria-busy="true"></main>`
-          : !this.hasActiveBook
-            ? html`
-                <main class="workspace">
-                  <te-welcome-screen
-                    @open-kmy=${() => void this.persistence.openLocalKmyFile()}
-                    @create-new-book=${() => void this.persistence.createNewBlankBook()}
-                    @load-demo-book=${() => void this.persistence.loadDemoBook()}
-                  ></te-welcome-screen>
-                </main>
-              `
-            : html`
-                <te-nav-rail
-                  .activeView=${this.activeView}
-                  .collapsed=${this.prefs.navCollapsed}
-                  @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
-                    this.navigateTo(e.detail.view)}
-                ></te-nav-rail>
+        ${
+          !this.isHydrated
+            ? html`<main class="workspace" aria-busy="true"></main>`
+            : !this.hasActiveBook
+              ? html`
+                  <main class="workspace">
+                    <te-welcome-screen
+                      @open-kmy=${() => void this.persistence.openLocalKmyFile()}
+                      @create-new-book=${() => void this.persistence.createNewBlankBook()}
+                      @load-demo-book=${() => void this.persistence.loadDemoBook()}
+                    ></te-welcome-screen>
+                  </main>
+                `
+              : html`
+                  <te-nav-rail
+                    .activeView=${this.activeView}
+                    .collapsed=${this.prefs.navCollapsed}
+                    @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
+                      this.navigateTo(e.detail.view)}
+                  ></te-nav-rail>
 
-                <main
-                  class="workspace"
-                  @enter-schedule=${(
-                    e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
-                  ) => {
-                    e.stopPropagation();
-                    this.handleEnterScheduleOccurrence(e.detail, false);
-                  }}
-                  @enter-schedule-edit=${(
-                    e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
-                  ) => {
-                    e.stopPropagation();
-                    this.handleEnterScheduleOccurrence(e.detail, true);
-                  }}
-                  @skip-schedule=${(
-                    e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>
-                  ) => {
-                    e.stopPropagation();
-                    this.executeCommand({
-                      type: 'skip-schedule-occurrence',
-                      scheduleId: e.detail.scheduleId,
-                      rawDueDate: e.detail.rawDueDate,
-                    });
-                  }}
-                >
-                  ${showAutoBanner
-                    ? html`
-                        <div class="auto-enter-banner" data-testid="overdue-autoenter-banner">
-                          <span>
-                            <strong>${overdueAuto.length}</strong>
-                            overdue auto-enter
-                            ${overdueAuto.length === 1 ? 'schedule is' : 'schedules are'}
-                            ready to post as of ${this.referenceDate}.
-                          </span>
-                          <div class="auto-enter-actions">
-                            <button
-                              type="button"
-                              class="te-btn te-btn-primary te-btn-sm"
-                              data-testid="enter-overdue-autoenter-btn"
-                              @click=${() =>
-                                this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
-                            >
-                              Enter ${overdueAuto.length} Overdue
-                            </button>
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              @click=${() => this.navigateTo('scheduled')}
-                            >
-                              Review in Scheduled
-                            </button>
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              @click=${() => {
-                                this.autoEnterBannerDismissedForBook = this.bookName;
-                              }}
-                            >
-                              Dismiss
-                            </button>
-                          </div>
-                        </div>
-                      `
-                    : nothing}
-                  <div class="workspace-content">${this.renderMainView()}</div>
-                </main>
-              `}
+                  <main
+                    class="workspace"
+                    @enter-schedule=${(
+                      e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
+                    ) => {
+                      e.stopPropagation();
+                      this.handleEnterScheduleOccurrence(e.detail, false);
+                    }}
+                    @enter-schedule-edit=${(
+                      e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
+                    ) => {
+                      e.stopPropagation();
+                      this.handleEnterScheduleOccurrence(e.detail, true);
+                    }}
+                    @skip-schedule=${(
+                      e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
+                    ) => {
+                      e.stopPropagation();
+                      this.executeCommand({
+                        type: 'skip-schedule-occurrence',
+                        scheduleId: e.detail.scheduleId,
+                        rawDueDate: e.detail.rawDueDate,
+                      });
+                    }}
+                  >
+                    ${
+                      showAutoBanner
+                        ? html`
+                            <div class="auto-enter-banner" data-testid="overdue-autoenter-banner">
+                              <span>
+                                <strong>${overdueAuto.length}</strong>
+                                overdue auto-enter
+                                ${overdueAuto.length === 1 ? 'schedule is' : 'schedules are'} ready
+                                to post as of ${this.referenceDate}.
+                              </span>
+                              <div class="auto-enter-actions">
+                                <button
+                                  type="button"
+                                  class="te-btn te-btn-primary te-btn-sm"
+                                  data-testid="enter-overdue-autoenter-btn"
+                                  @click=${() =>
+                                    this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
+                                >
+                                  Enter ${overdueAuto.length} Overdue
+                                </button>
+                                <button
+                                  type="button"
+                                  class="te-btn te-btn-sm"
+                                  @click=${() => this.navigateTo('scheduled')}
+                                >
+                                  Review in Scheduled
+                                </button>
+                                <button
+                                  type="button"
+                                  class="te-btn te-btn-sm"
+                                  @click=${() => {
+                                    this.autoEnterBannerDismissedForBook = this.bookName;
+                                  }}
+                                >
+                                  Dismiss
+                                </button>
+                              </div>
+                            </div>
+                          `
+                        : nothing
+                    }
+                    <div class="workspace-content">${this.renderMainView()}</div>
+                  </main>
+                `
+        }
       </div>
 
       <te-quick-switcher
@@ -1041,7 +1040,7 @@ export class TeApp extends LitElement {
           this.findTransactionsOpen = false;
         }}
         @jump-to-transaction=${(
-          e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>
+          e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
         ) => {
           this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
         }}
@@ -1079,9 +1078,7 @@ export class TeApp extends LitElement {
         }}
       ></te-confirm-dialog>
 
-      <te-enter-schedule-dialog
-        .ledgerState=${this.ledgerState}
-      ></te-enter-schedule-dialog>
+      <te-enter-schedule-dialog .ledgerState=${this.ledgerState}></te-enter-schedule-dialog>
 
       <te-toast .message=${this.toastMessage} .tone=${this.toastTone}></te-toast>
     `;

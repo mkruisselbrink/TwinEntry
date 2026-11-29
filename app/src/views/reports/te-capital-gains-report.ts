@@ -175,8 +175,7 @@ export class TeCapitalGainsReport extends LitElement {
       endDate: this.endDate || undefined,
       asOfDate: this.endDate || undefined,
     });
-    const escapeCsv = (s: string) =>
-      /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    const escapeCsv = (s: string) => (/[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
     const header = [
       'Symbol',
       'Security',
@@ -207,7 +206,7 @@ export class TeCapitalGainsReport extends LitElement {
           formatDecimal(r.gainLoss, 2, { groupThousands: false }),
           r.tradingCurrency,
           r.eventKind,
-        ].join(',')
+        ].join(','),
       );
     }
     const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
@@ -253,9 +252,7 @@ export class TeCapitalGainsReport extends LitElement {
           </button>
           <button
             type="button"
-            class="te-btn te-btn-sm ${this.method === 'average-cost'
-              ? 'te-btn-primary'
-              : ''}"
+            class="te-btn te-btn-sm ${this.method === 'average-cost' ? 'te-btn-primary' : ''}"
             data-testid="cg-method-avg"
             @click=${() => {
               this.method = 'average-cost';
@@ -277,7 +274,7 @@ export class TeCapitalGainsReport extends LitElement {
               (a) =>
                 html`<option value=${a.id} ?selected=${a.id === this.investmentAccountId}>
                   ${a.name}
-                </option>`
+                </option>`,
             )}
           </select>
         </div>
@@ -291,11 +288,7 @@ export class TeCapitalGainsReport extends LitElement {
           >
             Export CSV
           </button>
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            @click=${() => window.print()}
-          >
+          <button type="button" class="te-btn te-btn-sm" @click=${() => window.print()}>
             Print / Save PDF
           </button>
         </div>
@@ -305,29 +298,23 @@ export class TeCapitalGainsReport extends LitElement {
         <div class="kpi-card">
           <div class="kpi-lbl">Short-Term Realized (≤ 1yr)</div>
           <div
-            class="kpi-val ${isNegativeRational(report.shortTermGainBase)
-              ? 'te-neg'
-              : 'te-pos'}"
+            class="kpi-val ${isNegativeRational(report.shortTermGainBase) ? 'te-neg' : 'te-pos'}"
           >
             ${formatMoney(report.shortTermGainBase, baseSpec, baseSf)}
           </div>
         </div>
         <div class="kpi-card">
           <div class="kpi-lbl">Long-Term Realized (> 1yr)</div>
-          <div
-            class="kpi-val ${isNegativeRational(report.longTermGainBase)
-              ? 'te-neg'
-              : 'te-pos'}"
-          >
+          <div class="kpi-val ${isNegativeRational(report.longTermGainBase) ? 'te-neg' : 'te-pos'}">
             ${formatMoney(report.longTermGainBase, baseSpec, baseSf)}
           </div>
         </div>
         <div class="kpi-card">
           <div class="kpi-lbl">Total Realized (${report.method.toUpperCase()})</div>
           <div
-            class="kpi-val ${isNegativeRational(report.totalRealizedGainBase)
-              ? 'te-neg'
-              : 'te-pos'}"
+            class="kpi-val ${
+              isNegativeRational(report.totalRealizedGainBase) ? 'te-neg' : 'te-pos'
+            }"
           >
             ${formatMoney(report.totalRealizedGainBase, baseSpec, baseSf)}
           </div>
@@ -335,9 +322,9 @@ export class TeCapitalGainsReport extends LitElement {
         <div class="kpi-card">
           <div class="kpi-lbl">Unrealized Open Lots</div>
           <div
-            class="kpi-val ${isNegativeRational(report.totalUnrealizedGainBase)
-              ? 'te-neg'
-              : 'te-pos'}"
+            class="kpi-val ${
+              isNegativeRational(report.totalUnrealizedGainBase) ? 'te-neg' : 'te-pos'
+            }"
           >
             ${formatMoney(report.totalUnrealizedGainBase, baseSpec, baseSf)}
           </div>
@@ -346,89 +333,83 @@ export class TeCapitalGainsReport extends LitElement {
 
       <section class="card" data-testid="capital-gains-table">
         <div class="card-head">
-          <span>
-            Realized Capital Gains & Losses (${report.realizedGains.length})
-          </span>
+          <span> Realized Capital Gains & Losses (${report.realizedGains.length}) </span>
           <span style="font-size:11px;font-weight:500;color:var(--_te-text-muted)">
             ${this.startDate || 'Start'} → ${this.endDate || report.asOfDate}
           </span>
         </div>
-        ${report.realizedGains.length === 0
-          ? html`<div class="empty">
-              No realized sales or excess Return of Capital events in this date range.
-            </div>`
-          : html`
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Security</th>
-                    <th scope="col">Acquired</th>
-                    <th scope="col">Sold</th>
-                    <th scope="col">Term</th>
-                    <th scope="col" class="te-num">Shares</th>
-                    <th scope="col" class="te-num">Proceeds</th>
-                    <th scope="col" class="te-num">Cost Basis</th>
-                    <th scope="col" class="te-num">Gain / (Loss)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${report.realizedGains.map((r) => {
-                    const trSpec = currencySpecForCommodity(
-                      this.ledgerState,
-                      r.tradingCurrency
-                    );
-                    const trSf = smallestFractionForCommodity(
-                      this.ledgerState,
-                      r.tradingCurrency
-                    );
-                    const sec = this.ledgerState.securities[r.securityId];
-                    const shDec = decimalsForSmallestFraction(
-                      sec?.smallestAccountFraction ?? 10000
-                    );
-                    return html`
-                      <tr>
-                        <td>
-                          <strong>${r.symbol}</strong>
-                          ${r.eventKind === 'return-of-capital-excess'
-                            ? html`<span class="te-badge" style="margin-left:6px">
-                                ROC Excess
-                              </span>`
-                            : nothing}
-                          ${r.isZeroBasis
-                            ? html`<span
-                                class="te-badge te-badge-warn"
-                                style="margin-left:4px"
-                              >
-                                Zero Basis
-                              </span>`
-                            : nothing}
-                        </td>
-                        <td class="te-num" style="text-align:left">${r.acquiredDate}</td>
-                        <td class="te-num" style="text-align:left">${r.soldDate}</td>
-                        <td>
-                          <span
-                            class="te-badge ${r.term === 'long-term' ? 'te-badge-ok' : ''}"
+        ${
+          report.realizedGains.length === 0
+            ? html`<div class="empty">
+                No realized sales or excess Return of Capital events in this date range.
+              </div>`
+            : html`
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Security</th>
+                      <th scope="col">Acquired</th>
+                      <th scope="col">Sold</th>
+                      <th scope="col">Term</th>
+                      <th scope="col" class="te-num">Shares</th>
+                      <th scope="col" class="te-num">Proceeds</th>
+                      <th scope="col" class="te-num">Cost Basis</th>
+                      <th scope="col" class="te-num">Gain / (Loss)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${report.realizedGains.map((r) => {
+                      const trSpec = currencySpecForCommodity(this.ledgerState, r.tradingCurrency);
+                      const trSf = smallestFractionForCommodity(
+                        this.ledgerState,
+                        r.tradingCurrency,
+                      );
+                      const sec = this.ledgerState.securities[r.securityId];
+                      const shDec = decimalsForSmallestFraction(
+                        sec?.smallestAccountFraction ?? 10000,
+                      );
+                      return html`
+                        <tr>
+                          <td>
+                            <strong>${r.symbol}</strong>
+                            ${
+                              r.eventKind === 'return-of-capital-excess'
+                                ? html`<span class="te-badge" style="margin-left:6px">
+                                    ROC Excess
+                                  </span>`
+                                : nothing
+                            }
+                            ${
+                              r.isZeroBasis
+                                ? html`<span class="te-badge te-badge-warn" style="margin-left:4px">
+                                    Zero Basis
+                                  </span>`
+                                : nothing
+                            }
+                          </td>
+                          <td class="te-num" style="text-align:left">${r.acquiredDate}</td>
+                          <td class="te-num" style="text-align:left">${r.soldDate}</td>
+                          <td>
+                            <span class="te-badge ${r.term === 'long-term' ? 'te-badge-ok' : ''}">
+                              ${r.term === 'long-term' ? 'Long-Term' : 'Short-Term'}
+                            </span>
+                          </td>
+                          <td class="te-num">${formatDecimal(r.sharesSold, shDec)}</td>
+                          <td class="te-num">${formatMoney(r.proceeds, trSpec, trSf)}</td>
+                          <td class="te-num">${formatMoney(r.costBasis, trSpec, trSf)}</td>
+                          <td
+                            class="te-num ${isNegativeRational(r.gainLoss) ? 'te-neg' : 'te-pos'}"
+                            style="font-weight:700"
                           >
-                            ${r.term === 'long-term' ? 'Long-Term' : 'Short-Term'}
-                          </span>
-                        </td>
-                        <td class="te-num">${formatDecimal(r.sharesSold, shDec)}</td>
-                        <td class="te-num">${formatMoney(r.proceeds, trSpec, trSf)}</td>
-                        <td class="te-num">${formatMoney(r.costBasis, trSpec, trSf)}</td>
-                        <td
-                          class="te-num ${isNegativeRational(r.gainLoss)
-                            ? 'te-neg'
-                            : 'te-pos'}"
-                          style="font-weight:700"
-                        >
-                          ${formatMoney(r.gainLoss, trSpec, trSf)}
-                        </td>
-                      </tr>
-                    `;
-                  })}
-                </tbody>
-              </table>
-            `}
+                            ${formatMoney(r.gainLoss, trSpec, trSf)}
+                          </td>
+                        </tr>
+                      `;
+                    })}
+                  </tbody>
+                </table>
+              `
+        }
       </section>
     `;
   }

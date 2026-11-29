@@ -23,7 +23,7 @@ export function buildPayeePickerOptions(
     readonly allowEmpty?: boolean;
     readonly emptyLabel?: string;
     readonly excludePayeeId?: string;
-  }
+  },
 ): PayeePickerOption[] {
   const list: PayeePickerOption[] = Object.values(state.payees)
     .filter((p) => !options?.excludePayeeId || p.id !== options.excludePayeeId)
@@ -71,7 +71,7 @@ export class TePayeePicker extends TeComboboxBase {
         detail: { payeeId: option.id, name: option.id ? option.label : '' },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
     if (this.allowNew) {
       this.dispatchEvent(
@@ -79,7 +79,7 @@ export class TePayeePicker extends TeComboboxBase {
           detail: { name: option.label, payeeId: option.id || undefined },
           bubbles: true,
           composed: true,
-        })
+        }),
       );
     }
     this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
@@ -87,22 +87,20 @@ export class TePayeePicker extends TeComboboxBase {
 
   protected override onFreeTextChange(text: string): void {
     this.value = text;
-    const matched = this.options.find(
-      (o) => o.label.toLowerCase() === text.trim().toLowerCase()
-    );
+    const matched = this.options.find((o) => o.label.toLowerCase() === text.trim().toLowerCase());
     this.dispatchEvent(
       new CustomEvent<{ name: string; payeeId?: string }>('payee-input', {
         detail: { name: text, payeeId: matched?.id },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
   protected override onInputBlur(ev: FocusEvent): void {
     if (!this.allowNew) return;
     const matched = this.options.find(
-      (o) => o.label.toLowerCase() === this.value.trim().toLowerCase()
+      (o) => o.label.toLowerCase() === this.value.trim().toLowerCase(),
     );
     this.dispatchEvent(
       new CustomEvent<{
@@ -117,7 +115,7 @@ export class TePayeePicker extends TeComboboxBase {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 }

@@ -143,7 +143,7 @@ describe('buildTransactionFromDraft', () => {
     });
 
     expect(formatDecimal(built.transaction.splits[1].shares, 0, { groupThousands: false })).toBe(
-      '14856'
+      '14856',
     );
     expect(built.impliedPrices).toHaveLength(1);
     expect(built.impliedPrices[0].fromId).toBe('USD');

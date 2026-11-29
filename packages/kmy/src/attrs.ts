@@ -28,14 +28,14 @@ export function extractIsoDatePrefix(raw: string | undefined): IsoDate | undefin
 
 export function normalizeIsoPrefix(
   raw: string | undefined,
-  fallback: IsoDate = '1970-01-01'
+  fallback: IsoDate = '1970-01-01',
 ): IsoDate {
   return extractIsoDatePrefix(raw) ?? fallback;
 }
 
 export function findRawAttrValue(
   rawAttrs: ReadonlyArray<readonly [string, string]> | undefined,
-  attrName: string
+  attrName: string,
 ): string | undefined {
   if (!rawAttrs) return undefined;
   const lower = attrName.toLowerCase();
@@ -51,7 +51,7 @@ export function preserveDateAttrIfEquivalent(
   currentDate: IsoDate | undefined,
   rawAttrs: ReadonlyArray<readonly [string, string]> | undefined,
   attrName: string,
-  emptyDefault: string | undefined = ''
+  emptyDefault: string | undefined = '',
 ): string | undefined {
   const orig = findRawAttrValue(rawAttrs, attrName);
   if (!currentDate) {
@@ -67,7 +67,7 @@ export function preserveDateAttrIfEquivalent(
 export function parseStrictRationalAttr(
   raw: string | undefined,
   contextLabel: string,
-  allowEmptyZero: boolean = false
+  allowEmptyZero: boolean = false,
 ): Rational {
   if (raw === undefined || raw.trim() === '') {
     if (allowEmptyZero) {
@@ -78,16 +78,14 @@ export function parseStrictRationalAttr(
   try {
     return parseRational(raw);
   } catch {
-    throw new SyntaxError(
-      `Invalid rational attribute "${raw}" in ${contextLabel}`
-    );
+    throw new SyntaxError(`Invalid rational attribute "${raw}" in ${contextLabel}`);
   }
 }
 
 export function formatPreservingRational(
   current: Rational,
   rawAttrs: ReadonlyArray<readonly [string, string]> | undefined,
-  attrName: string
+  attrName: string,
 ): string {
   const orig = findRawAttrValue(rawAttrs, attrName);
   if (orig !== undefined) {
@@ -102,7 +100,7 @@ export function formatPreservingRational(
 export function mergeRawAttrs(
   rawAttrs: ReadonlyArray<readonly [string, string]> | undefined,
   updates: ReadonlyArray<readonly [string, string | undefined]>,
-  omitIfMissingInRaw: ReadonlySet<string> = new Set()
+  omitIfMissingInRaw: ReadonlySet<string> = new Set(),
 ): Array<readonly [string, string]> {
   const updateMap = new Map<string, string | undefined>();
   for (const [k, v] of updates) {

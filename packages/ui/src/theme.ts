@@ -14,12 +14,10 @@ const LEGACY_STORAGE_KEY = 'color-scheme';
 export function readThemePreference(
   storage: Pick<Storage, 'getItem'> | null = typeof localStorage !== 'undefined'
     ? localStorage
-    : null
+    : null,
 ): ThemePreference {
   try {
-    const raw =
-      storage?.getItem(COLOR_SCHEME_STORAGE_KEY) ??
-      storage?.getItem(LEGACY_STORAGE_KEY);
+    const raw = storage?.getItem(COLOR_SCHEME_STORAGE_KEY) ?? storage?.getItem(LEGACY_STORAGE_KEY);
     if (raw === 'light' || raw === 'dark') return raw;
   } catch {
     // Ignore storage read restrictions
@@ -32,7 +30,7 @@ export function applyThemePreferenceToDocument(
   doc: Document | undefined = typeof document !== 'undefined' ? document : undefined,
   storage: Pick<Storage, 'setItem' | 'removeItem'> | null = typeof localStorage !== 'undefined'
     ? localStorage
-    : null
+    : null,
 ): void {
   const metaContent = pref === 'system' ? 'light dark' : pref;
   if (doc) {
@@ -62,7 +60,7 @@ export function applyThemePreferenceToDocument(
 
 export function resolveEffectiveColorScheme(
   pref: ThemePreference,
-  win: Pick<Window, 'matchMedia'> | undefined = typeof window !== 'undefined' ? window : undefined
+  win: Pick<Window, 'matchMedia'> | undefined = typeof window !== 'undefined' ? window : undefined,
 ): 'light' | 'dark' {
   if (pref === 'light' || pref === 'dark') return pref;
   return win?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';

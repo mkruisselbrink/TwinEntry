@@ -38,7 +38,7 @@ import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
 
 export function parseAccountsSection(
   accountsEl: RawXmlElement | undefined,
-  baseCurrencyId: string
+  baseCurrencyId: string,
 ): { readonly accounts: Record<string, Account>; readonly maxAccount: number } {
   const accounts: Record<string, Account> = {};
   let maxAccount = 0;
@@ -59,9 +59,7 @@ export function parseAccountsSection(
       : [];
 
     const extraChildren = childElements(aEl).filter(
-      (c) =>
-        c.tag.toUpperCase() !== 'SUBACCOUNTS' &&
-        c.tag.toUpperCase() !== 'KEYVALUEPAIRS'
+      (c) => c.tag.toUpperCase() !== 'SUBACCOUNTS' && c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
     );
     const typeCode = getAttr(aEl, 'type') ?? '9';
     const type: AccountType = ACCOUNT_TYPE_FROM_KMY[typeCode] ?? 'asset';
@@ -83,16 +81,13 @@ export function parseAccountsSection(
       favorite: (aKvp['PreferredAccount'] ?? '').toLowerCase() === 'yes',
       brokerageAccountId: aKvp['kmm-brokerage-account'] || undefined,
       lastReconciledDate: extractIsoDatePrefix(getAttr(aEl, 'lastreconciled')),
-      reconciliationHistory: parseReconciliationHistoryKvp(
-        aKvp['reconciliationHistory']
-      ),
+      reconciliationHistory: parseReconciliationHistoryKvp(aKvp['reconciliationHistory']),
       loan: type === 'loan' || type === 'asset-loan' ? parseLoanFromKvp(aKvp) : undefined,
       kmyMeta: {
         rawAttrs: aEl.attrs,
         kvp: Object.keys(aKvp).length > 0 ? aKvp : undefined,
         extraChildren: extraChildren.length > 0 ? extraChildren : undefined,
-        codecHints:
-          origSubOrder.length > 0 ? { subAccountOrder: origSubOrder } : undefined,
+        codecHints: origSubOrder.length > 0 ? { subAccountOrder: origSubOrder } : undefined,
       },
     };
   }
@@ -103,7 +98,7 @@ export function serializeAccountsSection(
   accounts: Readonly<Record<string, Account>>,
   subAccountsMap: ReadonlyMap<string, readonly string[]>,
   createdDate: IsoDate,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const accountIds = Object.keys(accounts);
   return {
@@ -133,10 +128,7 @@ export function serializeAccountsSection(
       }
 
       const origRecHistRaw = acct.kmyMeta?.kvp?.['reconciliationHistory'];
-      const recHistStr = formatReconciliationHistoryKvp(
-        acct.reconciliationHistory,
-        origRecHistRaw
-      );
+      const recHistStr = formatReconciliationHistoryKvp(acct.reconciliationHistory, origRecHistRaw);
       if (recHistStr) {
         kvp['reconciliationHistory'] = recHistStr;
       } else {
@@ -192,12 +184,7 @@ export function serializeAccountsSection(
           ['parentaccount', acct.parentId ?? ''],
           [
             'lastreconciled',
-            preserveDateAttrIfEquivalent(
-              acct.lastReconciledDate,
-              rawAttrs,
-              'lastreconciled',
-              ''
-            ),
+            preserveDateAttrIfEquivalent(acct.lastReconciledDate, rawAttrs, 'lastreconciled', ''),
           ],
           ['lastmodified', findRawAttrValue(rawAttrs, 'lastmodified') ?? ''],
           ['institution', acct.institutionId ?? ''],

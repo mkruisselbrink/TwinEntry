@@ -67,11 +67,7 @@ export const COMMON_CURRENCIES: readonly CurrencyDef[] = Object.freeze([
 
 export type KmyEntityPrefix = 'I' | 'A' | 'T' | 'P' | 'G' | 'E' | 'SCH' | 'R' | 'B' | 'S';
 
-export function formatKmyId(
-  prefix: KmyEntityPrefix,
-  index: number,
-  padWidth?: number
-): string {
+export function formatKmyId(prefix: KmyEntityPrefix, index: number, padWidth?: number): string {
   const defaultWidth = prefix === 'T' ? 18 : prefix === 'S' ? 4 : 6;
   const width = padWidth ?? defaultWidth;
   return `${prefix}${String(Math.max(1, Math.trunc(index))).padStart(width, '0')}`;
@@ -96,7 +92,7 @@ export function generateEntityUuid(): string {
 
 export function createEmptyLedgerState(
   baseCurrencyId: string = 'USD',
-  createdDate: IsoDate = '2026-01-01'
+  createdDate: IsoDate = '2026-01-01',
 ): LedgerState {
   const currencies: Record<string, CurrencyDef> = {};
   for (const c of COMMON_CURRENCIES) {

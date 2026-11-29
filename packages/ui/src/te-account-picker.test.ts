@@ -7,10 +7,7 @@ import {
   normalizeAndApplyLedgerCommand,
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
-import {
-  buildAccountPickerOptions,
-  filterAccountPickerOptions,
-} from './te-account-picker.js';
+import { buildAccountPickerOptions, filterAccountPickerOptions } from './te-account-picker.js';
 
 describe('te-account-picker option building & substring filtering', () => {
   it('builds grouped hierarchical paths and filters by multi-token substring with leaf matches first', () => {
@@ -19,7 +16,7 @@ describe('te-account-picker option building & substring filtering', () => {
       name: string,
       type: 'checking' | 'expense' | 'income',
       parentId: string,
-      currencyId = 'USD'
+      currencyId = 'USD',
     ) => {
       const res = normalizeAndApplyLedgerCommand(state, {
         type: 'upsert-account',

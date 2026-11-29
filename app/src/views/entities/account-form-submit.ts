@@ -38,10 +38,7 @@ export interface AccountDialogDraft {
   readonly closed: boolean;
 }
 
-export function countReferencedTransactions(
-  ledgerState: LedgerState,
-  accountId: string
-): number {
+export function countReferencedTransactions(ledgerState: LedgerState, accountId: string): number {
   let count = 0;
   for (const tx of Object.values(ledgerState.transactions)) {
     if (tx.splits.some((s) => s.accountId === accountId)) {
@@ -64,7 +61,7 @@ export function submitAccountDialogDraft(
   host: HTMLElement,
   ledgerState: LedgerState,
   referenceDate: IsoDate,
-  draft: AccountDialogDraft
+  draft: AccountDialogDraft,
 ): string | null {
   const trimmedName = draft.name.trim();
   if (!trimmedName) {
@@ -74,20 +71,14 @@ export function submitAccountDialogDraft(
   const existing = draft.editingAccountId
     ? ledgerState.accounts[draft.editingAccountId]
     : undefined;
-  const targetParentId =
-    draft.parentId || defaultParentForAccountType(draft.accountType);
+  const targetParentId = draft.parentId || defaultParentForAccountType(draft.accountType);
 
-  if (
-    existing &&
-    hasAccountParentCycle(ledgerState.accounts, existing.id, targetParentId)
-  ) {
+  if (existing && hasAccountParentCycle(ledgerState.accounts, existing.id, targetParentId)) {
     return 'Cannot move an account or category inside itself.';
   }
 
   const parsedOpeningBal =
-    !draft.editingAccountId &&
-    !draft.categoryMode &&
-    draft.openingBalanceInput.trim()
+    !draft.editingAccountId && !draft.categoryMode && draft.openingBalanceInput.trim()
       ? parseAmountExpression(draft.openingBalanceInput)
       : null;
   if (
@@ -134,7 +125,7 @@ export function submitAccountDialogDraft(
           favorite: false,
         },
       },
-      txKey
+      txKey,
     );
     if (!brokOut.ok) {
       return brokOut.error;
@@ -151,8 +142,7 @@ export function submitAccountDialogDraft(
     openingDate: effectiveOpeningDate,
     number: draft.categoryMode ? undefined : draft.accountNumber.trim() || undefined,
     description: draft.description.trim() || undefined,
-    brokerageAccountId:
-      draft.accountType === 'investment' ? resolvedBrokerageId : undefined,
+    brokerageAccountId: draft.accountType === 'investment' ? resolvedBrokerageId : undefined,
     favorite: draft.categoryMode ? false : draft.favorite,
     closed: draft.closed,
   };
@@ -163,26 +153,19 @@ export function submitAccountDialogDraft(
       type: 'upsert-account',
       account: existing ? { ...existing, ...sharedPatch } : sharedPatch,
     },
-    txKey
+    txKey,
   );
 
   if (!out.ok) {
     return out.error;
   }
 
-  if (
-    parsedOpeningBal &&
-    parsedOpeningBal.num !== 0n &&
-    out.result.createdIds.accountId
-  ) {
+  if (parsedOpeningBal && parsedOpeningBal.num !== 0n && out.result.createdIds.accountId) {
     const createdAccountId = out.result.createdIds.accountId;
     const latestState = out.result.state;
     let equityAcctId = Object.values(latestState.accounts).find(
       (a) =>
-        !isStandardRootAccountId(a.id) &&
-        a.type === 'equity' &&
-        a.currencyId === ccy &&
-        !a.closed
+        !isStandardRootAccountId(a.id) && a.type === 'equity' && a.currencyId === ccy && !a.closed,
     )?.id;
 
     if (!equityAcctId) {
@@ -204,7 +187,7 @@ export function submitAccountDialogDraft(
             favorite: false,
           },
         },
-        txKey
+        txKey,
       );
       if (eqOut.ok && eqOut.result.createdIds.accountId) {
         equityAcctId = eqOut.result.createdIds.accountId;
@@ -244,7 +227,7 @@ export function submitAccountDialogDraft(
             ],
           },
         },
-        txKey
+        txKey,
       );
       if (!txOut.ok) {
         return txOut.error;

@@ -62,9 +62,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     page,
   }) => {
     const baseState = createHouseholdDemoLedger();
-    const baseXml = new TextDecoder().decode(
-      await encodeKmyBytes(baseState, { compress: false })
-    );
+    const baseXml = new TextDecoder().decode(await encodeKmyBytes(baseState, { compress: false }));
 
     const amt = parseAmountExpression('42.00')!;
     const negAmt = { num: -amt.num, denom: amt.denom };
@@ -95,7 +93,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
       },
     });
     const remoteXml = new TextDecoder().decode(
-      await encodeKmyBytes(remoteState, { compress: false })
+      await encodeKmyBytes(remoteState, { compress: false }),
     );
 
     const driver = new TwinEntryPageDriver(page);
@@ -129,7 +127,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
             async arrayBuffer() {
               return encoded.buffer.slice(
                 encoded.byteOffset,
-                encoded.byteOffset + encoded.byteLength
+                encoded.byteOffset + encoded.byteLength,
               );
             },
           };
@@ -206,7 +204,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(page.getByTestId('unsaved-badge')).toHaveCount(0);
 
     const savedDiskXml = await page.evaluate(
-      () => (window as unknown as { __mockDisk: { content: string } }).__mockDisk.content
+      () => (window as unknown as { __mockDisk: { content: string } }).__mockDisk.content,
     );
     expect(savedDiskXml).toContain('Desktop KMyMoney External Entry');
     expect(savedDiskXml).toContain('Keep Local Entry');
@@ -229,7 +227,9 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     // Switch to High-Yield Savings (A000002), mark its counter-split Cleared ('C'), and reconcile statement
-    await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000002');
+    await page
+      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      .selectOption('A000002');
     await driver.waitForUiSettled();
 
     const savingsRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
@@ -257,7 +257,9 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(recBtn).toBeDisabled();
 
     // Switch back to Checking (A000001), verify Cancel discards unsaved edits, then edit memo safely (no prompt)
-    await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000001');
+    await page
+      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      .selectOption('A000001');
     await driver.waitForUiSettled();
 
     const checkingRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
@@ -290,7 +292,9 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     // Verify High-Yield Savings counter-split kept its Reconciled ('R') status, and deleting the reconciliation reverts it to 'C'
-    await page.locator('te-ledger-pane select[aria-label="Active ledger account"]').selectOption('A000002');
+    await page
+      .locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      .selectOption('A000002');
     await driver.waitForUiSettled();
     const updatedSavingsRow = page.locator('tr.data-row', {
       hasText: 'Transfer Reconcile Guard Updated',
@@ -324,7 +328,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
 
     // Both the amortized loan card and scheduled loan payment exist
     await expect(page.locator('[data-doc-region="loans-summary"]')).toContainText(
-      'Solar Roof Loan'
+      'Solar Roof Loan',
     );
     await expect(page.getByText('Solar Roof Loan Payment').first()).toBeVisible();
 
@@ -355,14 +359,14 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(page.locator('te-ledger-pane')).toHaveCount(1);
     await expect(page.getByRole('tab', { name: 'Solar Roof Loan' })).toHaveAttribute(
       'aria-selected',
-      'true'
+      'true',
     );
 
     // Toggle Upcoming scheduled preview on the Loan Ledger
     await page.getByTestId('toggle-upcoming-schedules-checkbox').check();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('ledger-upcoming-strip')).toContainText(
-      'Solar Roof Loan Payment'
+      'Solar Roof Loan Payment',
     );
 
     // Open Loan Details from the Loan Ledger header & inspect Amortization tab
@@ -424,9 +428,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
         },
       });
     }
-    const bulkXml = new TextDecoder().decode(
-      await encodeKmyBytes(bulkState, { compress: false })
-    );
+    const bulkXml = new TextDecoder().decode(await encodeKmyBytes(bulkState, { compress: false }));
 
     const driver = new TwinEntryPageDriver(page);
     await driver.gotoDemo('', 'home', '2026-04-15');
@@ -449,7 +451,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
             async arrayBuffer() {
               return encoded.buffer.slice(
                 encoded.byteOffset,
-                encoded.byteOffset + encoded.byteLength
+                encoded.byteOffset + encoded.byteLength,
               );
             },
           };
@@ -518,28 +520,22 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
 
     // Now viewing Groceries & Household category ledger with Historical Row #001 selected
     await expect(
-      page.locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      page.locator('te-ledger-pane select[aria-label="Active ledger account"]'),
     ).toHaveValue('A000025');
     await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
 
     // Click counter-link (Pacific Checking) inside Category ledger to jump back to Pacific Checking
-    await page
-      .locator('tr.data-row.selected [data-testid^="ledger-counter-link-"]')
-      .click();
+    await page.locator('tr.data-row.selected [data-testid^="ledger-counter-link-"]').click();
     await driver.waitForUiSettled();
     await expect(
-      page.locator('te-ledger-pane select[aria-label="Active ledger account"]')
+      page.locator('te-ledger-pane select[aria-label="Active ledger account"]'),
     ).toHaveValue('A000001');
     await expect(page.locator('tr.data-row.selected')).toContainText('Historical Row #001');
 
     // Click Payee link inside Ledger to jump straight to Ballard Town Market on Payees screen
-    await page
-      .locator('tr.data-row.selected [data-testid^="ledger-payee-link-"]')
-      .click();
+    await page.locator('tr.data-row.selected [data-testid^="ledger-payee-link-"]').click();
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('active-payee-name-input')).toHaveValue(
-      'Ballard Town Market'
-    );
+    await expect(page.getByTestId('active-payee-name-input')).toHaveValue('Ballard Town Market');
 
     // Accounts & Categories render collapsible trees (e.g. Vanguard Taxable Portfolio -> VTI & VXUS)
     await driver.navigate('accounts');
@@ -568,7 +564,9 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     // Undo coalesces both new account creation AND its opening balance transaction in a single Cmd/Ctrl+Z step
     await page.keyboard.press('ControlOrMeta+z');
     await driver.waitForUiSettled();
-    await expect(page.getByRole('button', { name: 'Vacation Reserve', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Vacation Reserve', exact: true })).toHaveCount(
+      0,
+    );
 
     // Edit existing account via modal (Cancel discards, Save persists)
     await page.getByTestId('edit-account-btn-A000002').click();
@@ -583,16 +581,16 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await page.getByTestId('account-modal-name-input').fill('Emergency Reserve Savings');
     await page.getByTestId('account-modal-save-btn').click();
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('acct-tree-row-A000002')).toContainText('Emergency Reserve Savings');
+    await expect(page.getByTestId('acct-tree-row-A000002')).toContainText(
+      'Emergency Reserve Savings',
+    );
 
     // Open Reconciliations modal from Accounts: verify zero horizontal clipping and jump to multi-page PDF report
     await page.getByTestId('account-reconciliations-btn-A000001').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('reconciliations-modal')).toBeVisible();
     const recTableScroll = page.locator('te-reconciliations-dialog .table-wrap');
-    const hasHorizOverflow = await recTableScroll.evaluate(
-      (el) => el.scrollWidth > el.clientWidth
-    );
+    const hasHorizOverflow = await recTableScroll.evaluate((el) => el.scrollWidth > el.clientWidth);
     expect(hasHorizOverflow).toBe(false);
 
     await page.getByTestId('open-reconciliation-report-btn-2026-03-31').click();
@@ -601,9 +599,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(page.getByText('Historical Row #090')).toBeVisible();
 
     const pdfBuffer = await page.pdf({ format: 'Letter' });
-    const pdfPageCount = (
-      pdfBuffer.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []
-    ).length;
+    const pdfPageCount = (pdfBuffer.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length;
     expect(pdfPageCount).toBeGreaterThanOrEqual(2);
 
     // Reports All Time Net Worth & Fiscal Year stepper

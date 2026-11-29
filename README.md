@@ -11,14 +11,14 @@ Client-only, offline-capable double-entry personal finance web application (`GPL
 
 ## Workspace Packages (`@twinentry/*`)
 
-| Package | Responsibility |
-| :--- | :--- |
-| [`packages/core`](packages/core/README.md) (`@twinentry/core`) | Zero-DOM `BigInt` rational math, civil `YYYY-MM-DD` calendar, normalized `LedgerState`, `LedgerCommand` reducers, balances, schedules, loans, and reports |
-| [`packages/kmy`](packages/kmy/README.md) (`@twinentry/kmy`) | Zero-DOM lossless KMyMoney 5.x `.kmy` (gzip) / `.xml` codec with `kmyMeta` passthrough |
-| [`packages/state`](packages/state/README.md) (`@twinentry/state`) | `ReactiveUndoStore`, `IdbRepository`, `LedgerSessionStore` (`pendingCommands` conflict replay), and pluggable `StorageBackend` |
-| [`packages/pwa`](packages/pwa/README.md) (`@twinentry/pwa`) | Offline Network-First Service Worker, `window-controls-overlay` observer, and Vite precache build plugin |
-| [`packages/ui`](packages/ui/README.md) (`@twinentry/ui`) | Light/Dark `light-dark()` CSS tokens, virtualized ledger register, modal/popover primitives, and Shadow-DOM shortcut router |
-| [`packages/charts`](packages/charts/README.md) (`@twinentry/charts`) | Interactive SVG + HiDPI Canvas2D financial charts with click-to-drilldown |
+| Package                                                              | Responsibility                                                                                                                                            |
+| :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/core`](packages/core/README.md) (`@twinentry/core`)       | Zero-DOM `BigInt` rational math, civil `YYYY-MM-DD` calendar, normalized `LedgerState`, `LedgerCommand` reducers, balances, schedules, loans, and reports |
+| [`packages/kmy`](packages/kmy/README.md) (`@twinentry/kmy`)          | Zero-DOM lossless KMyMoney 5.x `.kmy` (gzip) / `.xml` codec with `kmyMeta` passthrough                                                                    |
+| [`packages/state`](packages/state/README.md) (`@twinentry/state`)    | `ReactiveUndoStore`, `IdbRepository`, `LedgerSessionStore` (`pendingCommands` conflict replay), and pluggable `StorageBackend`                            |
+| [`packages/pwa`](packages/pwa/README.md) (`@twinentry/pwa`)          | Offline Network-First Service Worker, `window-controls-overlay` observer, and Vite precache build plugin                                                  |
+| [`packages/ui`](packages/ui/README.md) (`@twinentry/ui`)             | Light/Dark `light-dark()` CSS tokens, virtualized ledger register, modal/popover primitives, and Shadow-DOM shortcut router                               |
+| [`packages/charts`](packages/charts/README.md) (`@twinentry/charts`) | Interactive SVG + HiDPI Canvas2D financial charts with click-to-drilldown                                                                                 |
 
 ## Quickstart
 

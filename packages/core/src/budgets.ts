@@ -69,24 +69,20 @@ export function budgetEndDate(budgetStart: IsoDate): IsoDate {
 export function monthlyBudgetAmountForAllocation(
   allocation: BudgetAccountAllocation,
   budgetStart: IsoDate,
-  monthStart: IsoDate
+  monthStart: IsoDate,
 ): Rational {
   const normalizedStart = startOfMonthIso(budgetStart);
   const normalizedMonth = startOfMonthIso(monthStart);
 
   if (allocation.level === 'monthly') {
     return (
-      allocation.periods[normalizedStart] ??
-      Object.values(allocation.periods)[0] ??
-      ZERO_RATIONAL
+      allocation.periods[normalizedStart] ?? Object.values(allocation.periods)[0] ?? ZERO_RATIONAL
     );
   }
 
   if (allocation.level === 'yearly') {
     const annual =
-      allocation.periods[normalizedStart] ??
-      Object.values(allocation.periods)[0] ??
-      ZERO_RATIONAL;
+      allocation.periods[normalizedStart] ?? Object.values(allocation.periods)[0] ?? ZERO_RATIONAL;
     return divRational(annual, TWELVE);
   }
 
@@ -97,21 +93,17 @@ export function monthlyBudgetAmountForAllocation(
 /** Computes the exact 12-month annual budgeted total for an allocation. */
 export function annualBudgetAmountForAllocation(
   allocation: BudgetAccountAllocation,
-  budgetStart: IsoDate
+  budgetStart: IsoDate,
 ): Rational {
   const normalizedStart = startOfMonthIso(budgetStart);
   if (allocation.level === 'monthly') {
     const monthly =
-      allocation.periods[normalizedStart] ??
-      Object.values(allocation.periods)[0] ??
-      ZERO_RATIONAL;
+      allocation.periods[normalizedStart] ?? Object.values(allocation.periods)[0] ?? ZERO_RATIONAL;
     return mulRational(monthly, TWELVE);
   }
   if (allocation.level === 'yearly') {
     return (
-      allocation.periods[normalizedStart] ??
-      Object.values(allocation.periods)[0] ??
-      ZERO_RATIONAL
+      allocation.periods[normalizedStart] ?? Object.values(allocation.periods)[0] ?? ZERO_RATIONAL
     );
   }
   let total = ZERO_RATIONAL;
@@ -127,7 +119,7 @@ function rangeBudgetAmountForAllocation(
   budgetStart: IsoDate,
   months: readonly IsoDate[],
   startIdx: number,
-  endIdx: number
+  endIdx: number,
 ): Rational {
   if (startIdx > endIdx) return ZERO_RATIONAL;
   if (startIdx === 0 && endIdx === 11) {
@@ -137,7 +129,7 @@ function rangeBudgetAmountForAllocation(
   for (let i = startIdx; i <= endIdx; i++) {
     total = addRational(
       total,
-      monthlyBudgetAmountForAllocation(allocation, budgetStart, months[i])
+      monthlyBudgetAmountForAllocation(allocation, budgetStart, months[i]),
     );
   }
   return total;
@@ -268,7 +260,7 @@ function resolveMonthIndexForDate(months: readonly IsoDate[], date: IsoDate): nu
 function resolveBudgetOwnerAccountId(
   state: LedgerState,
   budget: Budget,
-  accountId: string
+  accountId: string,
 ): string | null {
   if (budget.allocations[accountId]) return accountId;
   let cursor: Account | undefined = state.accounts[accountId];
@@ -298,7 +290,7 @@ function accountDepth(state: LedgerState, accountId: string): number {
 function collectActualsByAccount(
   state: LedgerState,
   startDate: IsoDate,
-  endDate: IsoDate
+  endDate: IsoDate,
 ): Map<string, Rational> {
   const actuals = new Map<string, Rational>();
   if (compareIsoDates(startDate, endDate) > 0) return actuals;
@@ -314,13 +306,7 @@ function collectActualsByAccount(
       const group = accountGroupForType(acct.type);
       if (group !== 'income' && group !== 'expense') continue;
 
-      const baseVal = convertCommodityAmount(
-        state,
-        sp.value,
-        tx.commodity,
-        baseId,
-        tx.postDate
-      );
+      const baseVal = convertCommodityAmount(state, sp.value, tx.commodity, baseId, tx.postDate);
       const signedPositive = group === 'income' ? negRational(baseVal) : baseVal;
       actuals.set(acct.id, addRational(actuals.get(acct.id) ?? ZERO_RATIONAL, signedPositive));
     }
@@ -334,7 +320,7 @@ function collectActualsByAccount(
 export function computeBudgetVsActual(
   state: LedgerState,
   budgetId: string,
-  options: ComputeBudgetVsActualOptions = {}
+  options: ComputeBudgetVsActualOptions = {},
 ): BudgetVsActualReport | null {
   const budget = state.budgets[budgetId];
   if (!budget) return null;
@@ -346,19 +332,13 @@ export function computeBudgetVsActual(
   const includeUnbudgeted = options.includeUnbudgeted ?? true;
 
   const periodSel: BudgetPeriodSelection = options.period ?? { mode: 'full-year' };
-  const effectiveAsOf =
-    options.asOfDate ??
-    (periodSel.mode === 'ytd' ? periodSel.asOfDate : bEnd);
+  const effectiveAsOf = options.asOfDate ?? (periodSel.mode === 'ytd' ? periodSel.asOfDate : bEnd);
 
   // Determine YTD window (clamped to budget year)
   const ytdMonthIdx = resolveMonthIndexForDate(months, effectiveAsOf);
   const ytdStart = bStart;
   const ytdEnd =
-    ytdMonthIdx < 0
-      ? bStart
-      : compareIsoDates(effectiveAsOf, bEnd) > 0
-        ? bEnd
-        : effectiveAsOf;
+    ytdMonthIdx < 0 ? bStart : compareIsoDates(effectiveAsOf, bEnd) > 0 ? bEnd : effectiveAsOf;
 
   // Determine selected period window
   let periodStartIdx = 0;
@@ -393,10 +373,7 @@ export function computeBudgetVsActual(
   const ytdRolled = new Map<string, Rational>();
   const unbudgetedAccountIds = new Set<string>();
 
-  const rollInto = (
-    raw: Map<string, Rational>,
-    target: Map<string, Rational>
-  ): void => {
+  const rollInto = (raw: Map<string, Rational>, target: Map<string, Rational>): void => {
     for (const [acctId, amount] of raw) {
       if (isZeroRational(amount)) continue;
       const owner = resolveBudgetOwnerAccountId(state, budget, acctId);
@@ -431,9 +408,7 @@ export function computeBudgetVsActual(
 
     const alloc = budget.allocations[acctId];
     const hasAllocation = Boolean(alloc);
-    const annualBudget = alloc
-      ? annualBudgetAmountForAllocation(alloc, bStart)
-      : ZERO_RATIONAL;
+    const annualBudget = alloc ? annualBudgetAmountForAllocation(alloc, bStart) : ZERO_RATIONAL;
     const periodBudget = alloc
       ? rangeBudgetAmountForAllocation(alloc, bStart, months, periodStartIdx, periodEndIdx)
       : ZERO_RATIONAL;
@@ -449,9 +424,7 @@ export function computeBudgetVsActual(
         ? subRational(periodActual, periodBudget)
         : subRational(periodBudget, periodActual);
     const ytdVariance =
-      group === 'income'
-        ? subRational(ytdActual, ytdBudget)
-        : subRational(ytdBudget, ytdActual);
+      group === 'income' ? subRational(ytdActual, ytdBudget) : subRational(ytdBudget, ytdActual);
 
     const percentUsed = isZeroRational(periodBudget)
       ? null
@@ -532,7 +505,7 @@ export function computeBudgetVsActual(
 export function cloneBudgetForNewPeriod(
   source: Budget,
   newName: string,
-  newStartDate: IsoDate
+  newStartDate: IsoDate,
 ): Omit<Budget, 'id' | 'uuid'> {
   const oldMonths = budgetMonthStarts(source.startDate);
   const newMonths = budgetMonthStarts(newStartDate);
@@ -549,10 +522,7 @@ export function cloneBudgetForNewPeriod(
         }
       }
     } else {
-      const val =
-        alloc.periods[oldMonths[0]] ??
-        Object.values(alloc.periods)[0] ??
-        ZERO_RATIONAL;
+      const val = alloc.periods[oldMonths[0]] ?? Object.values(alloc.periods)[0] ?? ZERO_RATIONAL;
       newPeriods[normalizedNewStart] = val;
     }
 
@@ -585,7 +555,7 @@ export function buildSeededBudgetFromActuals(
   name: string,
   targetStartDate: IsoDate,
   sourceStartDate: IsoDate,
-  level: 'monthly' | 'month-by-month' = 'monthly'
+  level: 'monthly' | 'month-by-month' = 'monthly',
 ): Omit<Budget, 'id' | 'uuid'> {
   const sourceMonths = budgetMonthStarts(sourceStartDate);
   const targetMonths = budgetMonthStarts(targetStartDate);
@@ -601,7 +571,7 @@ export function buildSeededBudgetFromActuals(
       const mActuals = collectActualsByAccount(
         state,
         sourceMonths[i],
-        endOfMonthIso(sourceMonths[i])
+        endOfMonthIso(sourceMonths[i]),
       );
       for (const [acctId, amount] of mActuals) {
         if (cmpRational(amount, ZERO_RATIONAL) <= 0) continue;
@@ -625,7 +595,7 @@ export function buildSeededBudgetFromActuals(
     const annualActuals = collectActualsByAccount(
       state,
       sourceMonths[0],
-      endOfMonthIso(sourceMonths[11])
+      endOfMonthIso(sourceMonths[11]),
     );
     for (const [acctId, annual] of annualActuals) {
       if (cmpRational(annual, ZERO_RATIONAL) <= 0) continue;

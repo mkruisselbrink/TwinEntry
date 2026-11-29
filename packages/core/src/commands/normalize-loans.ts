@@ -7,11 +7,7 @@
  */
 
 import { computeAccountBalances } from '../balances.js';
-import {
-  STANDARD_ACCOUNT_IDS,
-  type LedgerState,
-  type LoanMetadata,
-} from '../entities.js';
+import { STANDARD_ACCOUNT_IDS, type LedgerState, type LoanMetadata } from '../entities.js';
 import {
   classifyLoanTemplateSplits,
   computeLoanAmortizationBreakdown,
@@ -37,7 +33,7 @@ export interface LoanNormalizeContext {
 
 export function normalizeCreateAmortizedLoan(
   spec: CreateAmortizedLoanSpec,
-  ctx: LoanNormalizeContext
+  ctx: LoanNormalizeContext,
 ): void {
   const workingState = ctx.getState();
   const name = spec.name.trim();
@@ -57,7 +53,7 @@ export function normalizeCreateAmortizedLoan(
     spec.termMonths,
     py,
     sf,
-    spec.finalPayment
+    spec.finalPayment,
   );
   const periodicPayment =
     spec.periodicPaymentOverride && spec.periodicPaymentOverride.num > 0n
@@ -68,7 +64,7 @@ export function normalizeCreateAmortizedLoan(
     spec.annualRatePercent,
     periodicPayment,
     py,
-    sf
+    sf,
   );
 
   const loanAlloc = allocateEntityId(
@@ -76,14 +72,14 @@ export function normalizeCreateAmortizedLoan(
     workingState.fileMeta.nextCounters.account,
     'A',
     undefined,
-    undefined
+    undefined,
   );
   const schAlloc = allocateEntityId(
     workingState.schedules,
     workingState.fileMeta.nextCounters.schedule,
     'SCH',
     undefined,
-    undefined
+    undefined,
   );
 
   ctx.normalizeSubCommand({
@@ -92,9 +88,7 @@ export function normalizeCreateAmortizedLoan(
       id: loanAlloc.id,
       name,
       type: acctType,
-      parentId: isAssetLoan
-        ? STANDARD_ACCOUNT_IDS.asset
-        : STANDARD_ACCOUNT_IDS.liability,
+      parentId: isAssetLoan ? STANDARD_ACCOUNT_IDS.asset : STANDARD_ACCOUNT_IDS.liability,
       institutionId: spec.institutionId ?? null,
       currencyId: ccy,
       openingDate: spec.openingDate,
@@ -158,9 +152,7 @@ export function normalizeCreateAmortizedLoan(
   const additionalTemplateSplits = (spec.additionalSplits ?? [])
     .filter((a) => a.accountId && a.amount.num !== 0n)
     .map((a, idx) => {
-      const signedVal = isAssetLoan
-        ? negRational(absRational(a.amount))
-        : absRational(a.amount);
+      const signedVal = isAssetLoan ? negRational(absRational(a.amount)) : absRational(a.amount);
       return stripUndefinedProps({
         id: `S${String(idx + 4).padStart(4, '0')}`,
         accountId: a.accountId,
@@ -172,11 +164,7 @@ export function normalizeCreateAmortizedLoan(
       });
     });
   const payVal = negRational(
-    sumRationals([
-      principalVal,
-      interestVal,
-      ...additionalTemplateSplits.map((sp) => sp.value),
-    ])
+    sumRationals([principalVal, interestVal, ...additionalTemplateSplits.map((sp) => sp.value)]),
   );
 
   ctx.normalizeSubCommand({
@@ -237,7 +225,7 @@ export function normalizeCreateAmortizedLoan(
 
 export function normalizeUpdateAmortizedLoan(
   spec: UpdateAmortizedLoanSpec,
-  ctx: LoanNormalizeContext
+  ctx: LoanNormalizeContext,
 ): void {
   const workingState = ctx.getState();
   const existingAcct = workingState.accounts[spec.accountId];
@@ -256,7 +244,7 @@ export function normalizeUpdateAmortizedLoan(
     : Object.values(workingState.schedules).find(
         (sch) =>
           sch.type === 'loan-payment' &&
-          sch.templateTransaction.splits.some((sp) => sp.accountId === existingAcct.id)
+          sch.templateTransaction.splits.some((sp) => sp.accountId === existingAcct.id),
       );
 
   const freq = spec.paymentFrequency ?? existingSchedule?.occurrence ?? 'monthly';
@@ -298,8 +286,7 @@ export function normalizeUpdateAmortizedLoan(
             ? absRational(spec.finalPayment)
             : undefined,
         compoundingFrequency: py,
-        interestCalculation:
-          spec.interestCalculation ?? existingAcct.loan?.interestCalculation,
+        interestCalculation: spec.interestCalculation ?? existingAcct.loan?.interestCalculation,
         interestCategoryId: spec.interestCategoryId,
         scheduleId: existingSchedule?.id ?? existingAcct.loan?.scheduleId,
         borrower:
@@ -317,7 +304,7 @@ export function normalizeUpdateAmortizedLoan(
     nextState,
     existingSchedule,
     existingAcct.id,
-    existingAcct.loan?.interestCategoryId
+    existingAcct.loan?.interestCategoryId,
   );
   const paymentAccountId = spec.paymentAccountId ?? classified.paySplit?.accountId;
   if (!paymentAccountId) return;
@@ -330,7 +317,7 @@ export function normalizeUpdateAmortizedLoan(
     effectiveRate,
     absRational(spec.periodicPayment),
     py,
-    sf
+    sf,
   );
   const principalVal = isAssetLoan
     ? negRational(breakdown.principalPortion)
@@ -364,7 +351,7 @@ export function normalizeUpdateAmortizedLoan(
         }));
 
   const payVal = negRational(
-    sumRationals([principalVal, interestVal, ...additionalSplits.map((sp) => sp.value)])
+    sumRationals([principalVal, interestVal, ...additionalSplits.map((sp) => sp.value)]),
   );
 
   ctx.normalizeSubCommand({

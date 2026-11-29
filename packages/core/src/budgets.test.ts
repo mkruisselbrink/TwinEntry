@@ -33,7 +33,7 @@ function createFixtureLedger(): {
   const addAcct = (
     name: string,
     type: 'checking' | 'income' | 'expense',
-    parentId: string
+    parentId: string,
   ): string => {
     const res = normalizeAndApplyLedgerCommand(state, {
       type: 'upsert-account',
@@ -129,7 +129,7 @@ describe('budgets engine & commands', () => {
       periods: { '2026-01-01': rational(500n, 1n) },
     };
     expect(monthlyBudgetAmountForAllocation(monthly, '2026-01-01', '2026-05-01')).toEqual(
-      rational(500n, 1n)
+      rational(500n, 1n),
     );
     expect(annualBudgetAmountForAllocation(monthly, '2026-01-01')).toEqual(rational(6000n, 1n));
 
@@ -141,7 +141,7 @@ describe('budgets engine & commands', () => {
     };
     // Exact 1000 / 12 = 250 / 3
     expect(monthlyBudgetAmountForAllocation(yearly, '2026-01-01', '2026-03-01')).toEqual(
-      rational(250n, 3n)
+      rational(250n, 3n),
     );
     expect(annualBudgetAmountForAllocation(yearly, '2026-01-01')).toEqual(rational(1000n, 1n));
 
@@ -155,10 +155,10 @@ describe('budgets engine & commands', () => {
       },
     };
     expect(monthlyBudgetAmountForAllocation(mbm, '2026-01-01', '2026-01-01')).toEqual(
-      rational(100n, 1n)
+      rational(100n, 1n),
     );
     expect(monthlyBudgetAmountForAllocation(mbm, '2026-01-01', '2026-03-01')).toEqual(
-      rational(0n, 1n)
+      rational(0n, 1n),
     );
     expect(annualBudgetAmountForAllocation(mbm, '2026-01-01')).toEqual(rational(350n, 1n));
   });
@@ -278,8 +278,8 @@ describe('budgets engine & commands', () => {
       rational(
         feb.incomeTotals.periodVariance.num * feb.expenseTotals.periodVariance.denom +
           feb.expenseTotals.periodVariance.num * feb.incomeTotals.periodVariance.denom,
-        feb.incomeTotals.periodVariance.denom * feb.expenseTotals.periodVariance.denom
-      )
+        feb.incomeTotals.periodVariance.denom * feb.expenseTotals.periodVariance.denom,
+      ),
     );
   });
 
@@ -315,11 +315,11 @@ describe('budgets engine & commands', () => {
       'FY 2026-27 Seeded',
       '2026-07-01',
       '2025-07-01',
-      'monthly'
+      'monthly',
     );
     // $1,450 / 12 = $120.8333... → quantized to $120.83
     expect(seededMonthly.allocations[fx.groceriesId].periods['2026-07-01']).toEqual(
-      rational(12083n, 100n)
+      rational(12083n, 100n),
     );
 
     const seededSeasonal = buildSeededBudgetFromActuals(
@@ -327,13 +327,13 @@ describe('budgets engine & commands', () => {
       'FY 2026-27 Seasonal',
       '2026-07-01',
       '2025-07-01',
-      'month-by-month'
+      'month-by-month',
     );
     expect(seededSeasonal.allocations[fx.groceriesId].periods['2026-08-01']).toEqual(
-      rational(400n, 1n)
+      rational(400n, 1n),
     );
     expect(seededSeasonal.allocations[fx.groceriesId].periods['2027-01-01']).toEqual(
-      rational(450n, 1n)
+      rational(450n, 1n),
     );
   });
 });

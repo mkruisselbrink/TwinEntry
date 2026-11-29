@@ -83,7 +83,7 @@ export class TeReconciliationReport extends LitElement {
     if (!this.selectedAccountId || !this.ledgerState.accounts[this.selectedAccountId]) {
       const reconcilable = this.getReconcilableAccounts();
       const withHistory = reconcilable.find(
-        (a) => this.getDatedStatementsForAccount(a.id).length > 0
+        (a) => this.getDatedStatementsForAccount(a.id).length > 0,
       );
       const picked = withHistory?.id ?? reconcilable[0]?.id ?? '';
       this.selectedAccountId = picked;
@@ -146,7 +146,7 @@ export class TeReconciliationReport extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -159,7 +159,7 @@ export class TeReconciliationReport extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -189,75 +189,81 @@ export class TeReconciliationReport extends LitElement {
         <h3 class="section-heading">
           <span>${title} (${items.length})</span>
         </h3>
-        ${items.length === 0
-          ? html`
-              <div class="empty-sec">
-                <span>None</span>
-                <span class="te-num">Total: <strong>${totalMagnitude}</strong></span>
-              </div>
-            `
-          : html`
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col" style="width:105px">Date</th>
-                      <th scope="col" style="width:80px">Number</th>
-                      <th scope="col" style="width:26%">Payee</th>
-                      <th scope="col">Category / Description</th>
-                      <th scope="col" class="te-num" style="width:125px">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${items.map(
-                      (item) => html`
-                        <tr
-                          tabindex="0"
-                          class="drill-row"
-                          @click=${() => this.emitOpenTransaction(accountId, item)}
-                          @keydown=${(e: KeyboardEvent) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                              e.preventDefault();
-                              this.emitOpenTransaction(accountId, item);
-                            }
-                          }}
-                        >
-                          <td class="te-num">${item.postDate}</td>
-                          <td>${item.number || '—'}</td>
-                          <td>${item.payeeName || '—'}</td>
-                          <td>
-                            <span>${item.categoryOrTransferLabel}</span>
-                            ${item.memo
-                              ? html`<span style="color:var(--_te-text-muted)">
-                                  · ${item.memo}
-                                </span>`
-                              : nothing}
-                            ${item.laterReconciledDate
-                              ? html`<span
-                                  class="te-badge"
-                                  style="margin-inline-start:6px"
-                                  title="Cleared on a subsequent statement"
-                                >
-                                  Cleared ${item.laterReconciledDate}
-                                </span>`
-                              : nothing}
-                          </td>
-                          <td class="te-num">
-                            ${formatMoney(absRational(item.amount), ccySpec, sf)}
-                          </td>
-                        </tr>
-                      `
-                    )}
-                  </tbody>
-                  <tfoot>
-                    <tr>
-                      <td colspan="4">Total ${title}</td>
-                      <td class="te-num">${totalMagnitude}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            `}
+        ${
+          items.length === 0
+            ? html`
+                <div class="empty-sec">
+                  <span>None</span>
+                  <span class="te-num">Total: <strong>${totalMagnitude}</strong></span>
+                </div>
+              `
+            : html`
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col" style="width:105px">Date</th>
+                        <th scope="col" style="width:80px">Number</th>
+                        <th scope="col" style="width:26%">Payee</th>
+                        <th scope="col">Category / Description</th>
+                        <th scope="col" class="te-num" style="width:125px">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${items.map(
+                        (item) => html`
+                          <tr
+                            tabindex="0"
+                            class="drill-row"
+                            @click=${() => this.emitOpenTransaction(accountId, item)}
+                            @keydown=${(e: KeyboardEvent) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                this.emitOpenTransaction(accountId, item);
+                              }
+                            }}
+                          >
+                            <td class="te-num">${item.postDate}</td>
+                            <td>${item.number || '—'}</td>
+                            <td>${item.payeeName || '—'}</td>
+                            <td>
+                              <span>${item.categoryOrTransferLabel}</span>
+                              ${
+                                item.memo
+                                  ? html`<span style="color:var(--_te-text-muted)">
+                                      · ${item.memo}
+                                    </span>`
+                                  : nothing
+                              }
+                              ${
+                                item.laterReconciledDate
+                                  ? html`<span
+                                      class="te-badge"
+                                      style="margin-inline-start:6px"
+                                      title="Cleared on a subsequent statement"
+                                    >
+                                      Cleared ${item.laterReconciledDate}
+                                    </span>`
+                                  : nothing
+                              }
+                            </td>
+                            <td class="te-num">
+                              ${formatMoney(absRational(item.amount), ccySpec, sf)}
+                            </td>
+                          </tr>
+                        `,
+                      )}
+                    </tbody>
+                    <tfoot>
+                      <tr>
+                        <td colspan="4">Total ${title}</td>
+                        <td class="te-num">${totalMagnitude}</td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              `
+        }
       </div>
     `;
   }
@@ -275,15 +281,13 @@ export class TeReconciliationReport extends LitElement {
         ? computeReconciliationReport(
             this.ledgerState,
             this.selectedAccountId,
-            this.selectedStatementDate
+            this.selectedStatementDate,
           )
         : null;
 
     const acct = this.ledgerState.accounts[this.selectedAccountId];
     const isLiability = acct ? accountGroupForType(acct.type) === 'liability' : false;
-    const outflowLabel = isLiability
-      ? 'Charges & Debits'
-      : 'Payments & Disbursements';
+    const outflowLabel = isLiability ? 'Charges & Debits' : 'Payments & Disbursements';
     const inflowLabel = isLiability ? 'Payments & Credits' : 'Deposits & Receipts';
 
     return html`
@@ -331,20 +335,20 @@ export class TeReconciliationReport extends LitElement {
               ?disabled=${dates.length === 0}
               .value=${this.selectedStatementDate}
               @change=${(e: Event) => {
-                this.selectedStatementDate = (
-                  e.currentTarget as HTMLSelectElement
-                ).value;
+                this.selectedStatementDate = (e.currentTarget as HTMLSelectElement).value;
               }}
             >
-              ${dates.length === 0
-                ? html`<option value="">No statements reconciled</option>`
-                : dates.map(
-                    (d) => html`
-                      <option value=${d} ?selected=${d === this.selectedStatementDate}>
-                        ${d}
-                      </option>
-                    `
-                  )}
+              ${
+                dates.length === 0
+                  ? html`<option value="">No statements reconciled</option>`
+                  : dates.map(
+                      (d) => html`
+                        <option value=${d} ?selected=${d === this.selectedStatementDate}>
+                          ${d}
+                        </option>
+                      `,
+                    )
+              }
             </select>
             <button
               type="button"
@@ -360,47 +364,50 @@ export class TeReconciliationReport extends LitElement {
         </div>
 
         <div class="toolbar-group">
-          ${report
-            ? html`
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  data-testid="rec-report-view-ledger-btn"
-                  @click=${() =>
-                    this.emitViewSplitsInLedger(report.accountId, report.statementDate)}
-                >
-                  View Splits in Ledger
-                </button>
-                <button
-                  type="button"
-                  class="te-btn te-btn-primary te-btn-sm"
-                  data-testid="rec-report-print-btn"
-                  @click=${() => window.print()}
-                >
-                  Print / Save PDF
-                </button>
-              `
-            : nothing}
+          ${
+            report
+              ? html`
+                  <button
+                    type="button"
+                    class="te-btn te-btn-sm"
+                    data-testid="rec-report-view-ledger-btn"
+                    @click=${() =>
+                      this.emitViewSplitsInLedger(report.accountId, report.statementDate)}
+                  >
+                    View Splits in Ledger
+                  </button>
+                  <button
+                    type="button"
+                    class="te-btn te-btn-primary te-btn-sm"
+                    data-testid="rec-report-print-btn"
+                    @click=${() => window.print()}
+                  >
+                    Print / Save PDF
+                  </button>
+                `
+              : nothing
+          }
         </div>
       </div>
 
-      ${!report
-        ? html`
-            <div class="empty-card" data-testid="rec-report-empty">
-              No completed statement reconciliations found for
-              <strong>${acct?.name ?? 'this account'}</strong>. Reconcile a statement in
-              <strong>Ledgers → Reconcile…</strong> to generate a statement reconciliation
-              report.
-            </div>
-          `
-        : this.renderSheet(report, outflowLabel, inflowLabel)}
+      ${
+        !report
+          ? html`
+              <div class="empty-card" data-testid="rec-report-empty">
+                No completed statement reconciliations found for
+                <strong>${acct?.name ?? 'this account'}</strong>. Reconcile a statement in
+                <strong>Ledgers → Reconcile…</strong> to generate a statement reconciliation report.
+              </div>
+            `
+          : this.renderSheet(report, outflowLabel, inflowLabel)
+      }
     `;
   }
 
   private renderSheet(
     report: NonNullable<ReturnType<typeof computeReconciliationReport>>,
     outflowLabel: string,
-    inflowLabel: string
+    inflowLabel: string,
   ) {
     const ccySpec = currencySpecForCommodity(this.ledgerState, report.currencyId);
     const sf = smallestFractionForCommodity(this.ledgerState, report.currencyId);
@@ -410,13 +417,13 @@ export class TeReconciliationReport extends LitElement {
       <article class="statement-sheet" data-testid="reconciliation-report-sheet">
         <header class="sheet-header">
           <div>
-            ${report.institutionName
-              ? html`<div class="inst-name">${report.institutionName}</div>`
-              : nothing}
+            ${
+              report.institutionName
+                ? html`<div class="inst-name">${report.institutionName}</div>`
+                : nothing
+            }
             <h2 class="acct-title">
-              ${report.accountName}${report.accountNumber
-                ? ` · ${report.accountNumber}`
-                : ''}
+              ${report.accountName}${report.accountNumber ? ` · ${report.accountNumber}` : ''}
             </h2>
           </div>
 
@@ -426,9 +433,11 @@ export class TeReconciliationReport extends LitElement {
               Statement Date: <strong>${report.statementDate}</strong>
               ·
               <span class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-danger'}">
-                ${isBalanced
-                  ? 'Balanced ✓'
-                  : `Discrepancy: ${formatMoney(report.discrepancy, ccySpec, sf)}`}
+                ${
+                  isBalanced
+                    ? 'Balanced ✓'
+                    : `Discrepancy: ${formatMoney(report.discrepancy, ccySpec, sf)}`
+                }
               </span>
             </div>
           </div>
@@ -438,9 +447,8 @@ export class TeReconciliationReport extends LitElement {
           <div class="summary-col">
             <div class="sum-row" style="font-weight:700">
               <span>
-                Statement Beginning Balance${report.previousStatementDate
-                  ? ` (${report.previousStatementDate})`
-                  : ''}
+                Statement Beginning
+                Balance${report.previousStatementDate ? ` (${report.previousStatementDate})` : ''}
               </span>
               <span class="te-num" data-testid="rec-report-beginning-bal">
                 ${formatMoney(report.statementBeginningBalance, ccySpec, sf)}
@@ -458,16 +466,12 @@ export class TeReconciliationReport extends LitElement {
             </div>
             <div class="sum-row indent">
               <span>${inflowLabel} (${report.clearedDeposits.length})</span>
-              <span class="te-num">
-                ${formatMoney(report.totalClearedDeposits, ccySpec, sf)}
-              </span>
+              <span class="te-num"> ${formatMoney(report.totalClearedDeposits, ccySpec, sf)} </span>
             </div>
 
             <div class="sum-row subtotal">
               <span>Total Cleared Transactions</span>
-              <span class="te-num">
-                ${formatMoney(report.netClearedChange, ccySpec, sf)}
-              </span>
+              <span class="te-num"> ${formatMoney(report.netClearedChange, ccySpec, sf)} </span>
             </div>
 
             <div class="sum-row grand">
@@ -504,17 +508,13 @@ export class TeReconciliationReport extends LitElement {
 
             <div class="sum-row subtotal">
               <span>Total Uncleared Transactions</span>
-              <span class="te-num">
-                ${formatMoney(report.totalUncleared, ccySpec, sf)}
-              </span>
+              <span class="te-num"> ${formatMoney(report.totalUncleared, ccySpec, sf)} </span>
             </div>
 
             <div class="sum-row grand">
               <span>Register Ending Balance</span>
               <span
-                class="te-num ${isNegativeRational(report.registerEndingBalance)
-                  ? 'te-neg'
-                  : ''}"
+                class="te-num ${isNegativeRational(report.registerEndingBalance) ? 'te-neg' : ''}"
                 data-testid="rec-report-register-bal"
               >
                 ${formatMoney(report.registerEndingBalance, ccySpec, sf)}
@@ -527,54 +527,35 @@ export class TeReconciliationReport extends LitElement {
           title: `Cleared ${outflowLabel}`,
           accountId: report.accountId,
           items: report.clearedDisbursements,
-          totalMagnitude: formatMoney(
-            absRational(report.totalClearedDisbursements),
-            ccySpec,
-            sf
-          ),
+          totalMagnitude: formatMoney(absRational(report.totalClearedDisbursements), ccySpec, sf),
           ccySpec,
           sf,
           testId: 'rec-report-cleared-disbursements',
         })}
-
         ${this.renderLineItemsSection({
           title: `Cleared ${inflowLabel}`,
           accountId: report.accountId,
           items: report.clearedDeposits,
-          totalMagnitude: formatMoney(
-            absRational(report.totalClearedDeposits),
-            ccySpec,
-            sf
-          ),
+          totalMagnitude: formatMoney(absRational(report.totalClearedDeposits), ccySpec, sf),
           ccySpec,
           sf,
           testId: 'rec-report-cleared-deposits',
         })}
-
         ${this.renderLineItemsSection({
           title: `Uncleared ${outflowLabel}`,
           accountId: report.accountId,
           items: report.unclearedDisbursements,
-          totalMagnitude: formatMoney(
-            absRational(report.totalUnclearedDisbursements),
-            ccySpec,
-            sf
-          ),
+          totalMagnitude: formatMoney(absRational(report.totalUnclearedDisbursements), ccySpec, sf),
           ccySpec,
           sf,
           testId: 'rec-report-uncleared-disbursements',
           collapseWhenEmpty: true,
         })}
-
         ${this.renderLineItemsSection({
           title: `Uncleared ${inflowLabel}`,
           accountId: report.accountId,
           items: report.unclearedDeposits,
-          totalMagnitude: formatMoney(
-            absRational(report.totalUnclearedDeposits),
-            ccySpec,
-            sf
-          ),
+          totalMagnitude: formatMoney(absRational(report.totalUnclearedDeposits), ccySpec, sf),
           ccySpec,
           sf,
           testId: 'rec-report-uncleared-deposits',

@@ -45,9 +45,7 @@ describe('custom element template tag integrity', () => {
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
       // Strip block comments and line comments so JSDoc mentions don't cause false positives
-      const stripped = text
-        .replace(/\/\*[\s\S]*?\*\//g, '')
-        .replace(/^\s*\/\/.*$/gm, '');
+      const stripped = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
       const rel = path.relative(REPO_ROOT, file);
       for (const m of stripped.matchAll(tagRegex)) {
         const tag = m[1];

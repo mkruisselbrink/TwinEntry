@@ -215,7 +215,7 @@ export class TeLoanDialog extends LitElement {
       : Object.values(this.ledgerState.schedules).find(
           (sch) =>
             sch.type === 'loan-payment' &&
-            sch.templateTransaction.splits.some((sp) => sp.accountId === acct.id)
+            sch.templateTransaction.splits.some((sp) => sp.accountId === acct.id),
         );
 
     this.frequency = linkedSchedule?.occurrence ?? 'monthly';
@@ -226,9 +226,7 @@ export class TeLoanDialog extends LitElement {
     this.principalInput = formatDecimal(unpaid, 2);
 
     const loan = acct.loan;
-    const activeRate = loan
-      ? resolveLoanInterestRate(loan, this.defaultDate)
-      : ZERO_RATIONAL;
+    const activeRate = loan ? resolveLoanInterestRate(loan, this.defaultDate) : ZERO_RATIONAL;
     this.rateInput = formatDecimal(activeRate, 4).replace(/(\.\d{2})0+$/, '$1');
     this.interestRateType = loan?.interestRateType ?? 'fixed';
     this.rateHistory = loan?.interestRateHistory
@@ -238,11 +236,9 @@ export class TeLoanDialog extends LitElement {
     this.newRateInput = '';
     this.termMonthsInput = String(loan?.termMonths ?? 360);
     this.finalPaymentInput =
-      loan?.finalPayment && loan.finalPayment.num > 0n
-        ? formatDecimal(loan.finalPayment, 2)
-        : '';
+      loan?.finalPayment && loan.finalPayment.num > 0n ? formatDecimal(loan.finalPayment, 2) : '';
     const hasValidPeriodicPayment = Boolean(
-      loan?.periodicPayment && !isKmyAutoCalcSentinel(loan.periodicPayment)
+      loan?.periodicPayment && !isKmyAutoCalcSentinel(loan.periodicPayment),
     );
     this.periodicPaymentInput = hasValidPeriodicPayment
       ? formatDecimal(absRational(loan!.periodicPayment!), 2)
@@ -257,10 +253,9 @@ export class TeLoanDialog extends LitElement {
         this.ledgerState,
         linkedSchedule,
         acct.id,
-        loan?.interestCategoryId
+        loan?.interestCategoryId,
       );
-      this.paymentAccountId =
-        classified.paySplit?.accountId ?? this.defaultPaymentAccountId();
+      this.paymentAccountId = classified.paySplit?.accountId ?? this.defaultPaymentAccountId();
       this.additionalSplits = classified.additionalSplits.map((sp) => ({
         accountId: sp.accountId,
         amountInput: formatDecimal(absRational(sp.value), 2),
@@ -294,7 +289,7 @@ export class TeLoanDialog extends LitElement {
       this.mode,
       this.editingAccountId,
       this.termMonthsInput,
-      this.frequency
+      this.frequency,
     );
   }
 
@@ -318,11 +313,7 @@ export class TeLoanDialog extends LitElement {
   }
 
   private handleAddRateChange(): void {
-    const res = addLoanRateHistoryEntry(
-      this.rateHistory,
-      this.newRateDate,
-      this.newRateInput
-    );
+    const res = addLoanRateHistoryEntry(this.rateHistory, this.newRateDate, this.newRateInput);
     if (!res.ok) {
       this.formError = res.error;
       return;
@@ -346,7 +337,7 @@ export class TeLoanDialog extends LitElement {
 
   private handleAddEscrowSplit(): void {
     const firstCat = Object.values(this.ledgerState.accounts).find(
-      (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed
+      (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed,
     );
     this.additionalSplits = [
       ...this.additionalSplits,
@@ -398,17 +389,14 @@ export class TeLoanDialog extends LitElement {
 
   private renderAmortizationTab() {
     const payment =
-      parseAmountExpression(this.periodicPaymentInput) ??
-      this.computeCalculatedPeriodicPayment();
+      parseAmountExpression(this.periodicPaymentInput) ?? this.computeCalculatedPeriodicPayment();
     const balloon = parseAmountExpression(this.finalPaymentInput) ?? undefined;
     const escrowTotal = sumRationals(
       this.additionalSplits.map((s) =>
-        absRational(parseAmountExpression(s.amountInput) ?? ZERO_RATIONAL)
-      )
+        absRational(parseAmountExpression(s.amountInput) ?? ZERO_RATIONAL),
+      ),
     );
-    const startDate = isValidIsoDate(this.firstDueDate)
-      ? this.firstDueDate
-      : this.defaultDate;
+    const startDate = isValidIsoDate(this.firstDueDate) ? this.firstDueDate : this.defaultDate;
 
     return html`
       <te-loan-amortization-panel
@@ -449,13 +437,13 @@ export class TeLoanDialog extends LitElement {
       .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
       .sort((a, b) => a.name.localeCompare(b.name));
     const paymentAccounts = allOpenAccounts.filter(
-      (a) => !isCategoryAccountType(a.type) && a.type !== 'loan' && a.type !== 'asset-loan'
+      (a) => !isCategoryAccountType(a.type) && a.type !== 'loan' && a.type !== 'asset-loan',
     );
     const interestCategories = allOpenAccounts.filter((a) =>
-      this.accountType === 'asset-loan' ? a.type === 'income' : a.type === 'expense'
+      this.accountType === 'asset-loan' ? a.type === 'income' : a.type === 'expense',
     );
     const institutions = Object.values(this.ledgerState.institutions).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name),
     );
 
     const ccySpec = currencySpecForCommodity(this.ledgerState, this.activeCurrencyId);
@@ -464,9 +452,7 @@ export class TeLoanDialog extends LitElement {
     const sortedRateDates = Object.keys(this.rateHistory).sort();
 
     const title =
-      this.mode === 'create'
-        ? 'New Amortized Loan'
-        : `Loan Details — ${this.loanName || 'Loan'}`;
+      this.mode === 'create' ? 'New Amortized Loan' : `Loan Details — ${this.loanName || 'Loan'}`;
 
     return html`
       <te-modal
@@ -506,533 +492,538 @@ export class TeLoanDialog extends LitElement {
             </button>
           </div>
 
-          ${this.activeTab === 'amortization'
-            ? this.renderAmortizationTab()
-            : html`
-                <form
-                  id="loan-dialog-form"
-                  class="dlg-form"
-                  @submit=${this.handleSubmit}
-                >
-                  ${this.mode === 'create'
-                    ? html`
-                        <fieldset class="dir-fieldset">
-                          <legend class="field-label">Loan Direction</legend>
-                          <div class="seg-group">
-                            <label class="seg-opt">
-                              <input
-                                type="radio"
-                                name="loan-direction"
-                                value="loan"
-                                .checked=${this.accountType === 'loan'}
-                                @change=${() => {
-                                  this.accountType = 'loan';
-                                  this.interestCategoryId =
-                                    this.defaultInterestCategoryId('loan');
-                                }}
-                              />
-                              <span>Borrowing (Liability Loan)</span>
-                            </label>
-                            <label class="seg-opt">
-                              <input
-                                type="radio"
-                                name="loan-direction"
-                                value="asset-loan"
-                                .checked=${this.accountType === 'asset-loan'}
-                                @change=${() => {
-                                  this.accountType = 'asset-loan';
-                                  this.interestCategoryId =
-                                    this.defaultInterestCategoryId('asset-loan');
-                                }}
-                              />
-                              <span>Lending (Asset Loan)</span>
-                            </label>
-                          </div>
-                        </fieldset>
-                      `
-                    : html`
-                        <div class="hint-note">
-                          Type:
-                          <strong>
-                            ${this.accountType === 'asset-loan'
-                              ? 'Asset Loan (Lending)'
-                              : 'Liability Loan (Borrowing)'}
-                          </strong>
-                          · Current Unpaid Principal:
-                          <strong class="te-num">
-                            ${formatMoney(
-                              parseAmountExpression(this.principalInput) ?? ZERO_RATIONAL,
-                              ccySpec,
-                              sf
-                            )}
-                          </strong>
-                          · Changes apply to future payments only (posted transactions are
-                          untouched).
-                        </div>
-                      `}
+          ${
+            this.activeTab === 'amortization'
+              ? this.renderAmortizationTab()
+              : html`
+                  <form id="loan-dialog-form" class="dlg-form" @submit=${this.handleSubmit}>
+                    ${
+                      this.mode === 'create'
+                        ? html`
+                            <fieldset class="dir-fieldset">
+                              <legend class="field-label">Loan Direction</legend>
+                              <div class="seg-group">
+                                <label class="seg-opt">
+                                  <input
+                                    type="radio"
+                                    name="loan-direction"
+                                    value="loan"
+                                    .checked=${this.accountType === 'loan'}
+                                    @change=${() => {
+                                      this.accountType = 'loan';
+                                      this.interestCategoryId =
+                                        this.defaultInterestCategoryId('loan');
+                                    }}
+                                  />
+                                  <span>Borrowing (Liability Loan)</span>
+                                </label>
+                                <label class="seg-opt">
+                                  <input
+                                    type="radio"
+                                    name="loan-direction"
+                                    value="asset-loan"
+                                    .checked=${this.accountType === 'asset-loan'}
+                                    @change=${() => {
+                                      this.accountType = 'asset-loan';
+                                      this.interestCategoryId =
+                                        this.defaultInterestCategoryId('asset-loan');
+                                    }}
+                                  />
+                                  <span>Lending (Asset Loan)</span>
+                                </label>
+                              </div>
+                            </fieldset>
+                          `
+                        : html`
+                            <div class="hint-note">
+                              Type:
+                              <strong>
+                                ${
+                                  this.accountType === 'asset-loan'
+                                    ? 'Asset Loan (Lending)'
+                                    : 'Liability Loan (Borrowing)'
+                                }
+                              </strong>
+                              · Current Unpaid Principal:
+                              <strong class="te-num">
+                                ${formatMoney(
+                                  parseAmountExpression(this.principalInput) ?? ZERO_RATIONAL,
+                                  ccySpec,
+                                  sf,
+                                )}
+                              </strong>
+                              · Changes apply to future payments only (posted transactions are
+                              untouched).
+                            </div>
+                          `
+                    }
 
-                  <div class="grid-3">
-                    <div class="field">
-                      <label class="field-label" for="loan-name">Loan Name</label>
-                      <input
-                        id="loan-name"
-                        class="te-input"
-                        data-testid="loan-name-input"
-                        placeholder="e.g. Primary Mortgage"
-                        required
-                        .value=${this.loanName}
-                        @input=${(e: Event) => {
-                          this.loanName = (e.currentTarget as HTMLInputElement).value;
-                        }}
-                      />
-                    </div>
-                    <div class="field">
-                      <label class="field-label" for="loan-institution">Institution</label>
-                      <select
-                        id="loan-institution"
-                        class="te-select"
-                        .value=${this.institutionId}
-                        @change=${(e: Event) => {
-                          this.institutionId = (e.currentTarget as HTMLSelectElement).value;
-                        }}
-                      >
-                        <option value="">(None)</option>
-                        ${institutions.map(
-                          (inst) =>
-                            html`<option value=${inst.id} ?selected=${inst.id === this.institutionId}>
-                              ${inst.name}
-                            </option>`
-                        )}
-                      </select>
-                    </div>
-                    <div class="field">
-                      <label class="field-label" for="loan-borrower">
-                        ${this.accountType === 'asset-loan' ? 'Borrower' : 'Lender / Payee'}
-                      </label>
-                      <input
-                        id="loan-borrower"
-                        class="te-input"
-                        placeholder="Optional"
-                        .value=${this.borrower}
-                        @input=${(e: Event) => {
-                          this.borrower = (e.currentTarget as HTMLInputElement).value;
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div class="grid-3">
-                    ${this.mode === 'create'
-                      ? html`
-                          <div class="field">
-                            <label class="field-label" for="loan-principal">
-                              Initial Principal
-                            </label>
-                            <input
-                              id="loan-principal"
-                              class="te-input te-num"
-                              data-testid="loan-principal-input"
-                              required
-                              .value=${this.principalInput}
-                              @input=${(e: Event) => {
-                                this.principalInput = (
-                                  e.currentTarget as HTMLInputElement
-                                ).value;
-                                this.recomputePeriodicPayment();
-                              }}
-                            />
-                          </div>
-                        `
-                      : nothing}
-                    <div class="field">
-                      <label class="field-label" for="loan-rate">
-                        Annual Interest Rate (%)
-                      </label>
-                      <input
-                        id="loan-rate"
-                        class="te-input te-num"
-                        data-testid="loan-rate-input"
-                        required
-                        .value=${this.rateInput}
-                        @input=${(e: Event) => {
-                          this.rateInput = (e.currentTarget as HTMLInputElement).value;
-                          this.recomputePeriodicPayment();
-                        }}
-                      />
-                    </div>
-                    <div class="field">
-                      <label class="field-label" for="loan-term">Term (Months)</label>
-                      <input
-                        id="loan-term"
-                        type="number"
-                        min="1"
-                        max="600"
-                        class="te-input te-num"
-                        data-testid="loan-term-input"
-                        required
-                        .value=${this.termMonthsInput}
-                        @input=${(e: Event) => {
-                          this.termMonthsInput = (e.currentTarget as HTMLInputElement).value;
-                          this.recomputePeriodicPayment();
-                        }}
-                      />
-                    </div>
-                    <div class="field">
-                      <label class="field-label" for="loan-balloon">
-                        Balloon / Final Payment
-                      </label>
-                      <input
-                        id="loan-balloon"
-                        class="te-input te-num"
-                        data-testid="loan-balloon-input"
-                        placeholder="0.00 (optional)"
-                        .value=${this.finalPaymentInput}
-                        @input=${(e: Event) => {
-                          this.finalPaymentInput = (
-                            e.currentTarget as HTMLInputElement
-                          ).value;
-                          this.recomputePeriodicPayment();
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  <div class="grid-3">
-                    <div class="field">
-                      <div class="field-head">
-                        <label class="field-label" for="loan-periodic-pmt">
-                          Periodic P&I Payment
+                    <div class="grid-3">
+                      <div class="field">
+                        <label class="field-label" for="loan-name">Loan Name</label>
+                        <input
+                          id="loan-name"
+                          class="te-input"
+                          data-testid="loan-name-input"
+                          placeholder="e.g. Primary Mortgage"
+                          required
+                          .value=${this.loanName}
+                          @input=${(e: Event) => {
+                            this.loanName = (e.currentTarget as HTMLInputElement).value;
+                          }}
+                        />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="loan-institution">Institution</label>
+                        <select
+                          id="loan-institution"
+                          class="te-select"
+                          .value=${this.institutionId}
+                          @change=${(e: Event) => {
+                            this.institutionId = (e.currentTarget as HTMLSelectElement).value;
+                          }}
+                        >
+                          <option value="">(None)</option>
+                          ${institutions.map(
+                            (inst) =>
+                              html`<option
+                                value=${inst.id}
+                                ?selected=${inst.id === this.institutionId}
+                              >
+                                ${inst.name}
+                              </option>`,
+                          )}
+                        </select>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="loan-borrower">
+                          ${this.accountType === 'asset-loan' ? 'Borrower' : 'Lender / Payee'}
                         </label>
+                        <input
+                          id="loan-borrower"
+                          class="te-input"
+                          placeholder="Optional"
+                          .value=${this.borrower}
+                          @input=${(e: Event) => {
+                            this.borrower = (e.currentTarget as HTMLInputElement).value;
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid-3">
+                      ${
+                        this.mode === 'create'
+                          ? html`
+                              <div class="field">
+                                <label class="field-label" for="loan-principal">
+                                  Initial Principal
+                                </label>
+                                <input
+                                  id="loan-principal"
+                                  class="te-input te-num"
+                                  data-testid="loan-principal-input"
+                                  required
+                                  .value=${this.principalInput}
+                                  @input=${(e: Event) => {
+                                    this.principalInput = (
+                                      e.currentTarget as HTMLInputElement
+                                    ).value;
+                                    this.recomputePeriodicPayment();
+                                  }}
+                                />
+                              </div>
+                            `
+                          : nothing
+                      }
+                      <div class="field">
+                        <label class="field-label" for="loan-rate">
+                          Annual Interest Rate (%)
+                        </label>
+                        <input
+                          id="loan-rate"
+                          class="te-input te-num"
+                          data-testid="loan-rate-input"
+                          required
+                          .value=${this.rateInput}
+                          @input=${(e: Event) => {
+                            this.rateInput = (e.currentTarget as HTMLInputElement).value;
+                            this.recomputePeriodicPayment();
+                          }}
+                        />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="loan-term">Term (Months)</label>
+                        <input
+                          id="loan-term"
+                          type="number"
+                          min="1"
+                          max="600"
+                          class="te-input te-num"
+                          data-testid="loan-term-input"
+                          required
+                          .value=${this.termMonthsInput}
+                          @input=${(e: Event) => {
+                            this.termMonthsInput = (e.currentTarget as HTMLInputElement).value;
+                            this.recomputePeriodicPayment();
+                          }}
+                        />
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="loan-balloon">
+                          Balloon / Final Payment
+                        </label>
+                        <input
+                          id="loan-balloon"
+                          class="te-input te-num"
+                          data-testid="loan-balloon-input"
+                          placeholder="0.00 (optional)"
+                          .value=${this.finalPaymentInput}
+                          @input=${(e: Event) => {
+                            this.finalPaymentInput = (e.currentTarget as HTMLInputElement).value;
+                            this.recomputePeriodicPayment();
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    <div class="grid-3">
+                      <div class="field">
+                        <div class="field-head">
+                          <label class="field-label" for="loan-periodic-pmt">
+                            Periodic P&I Payment
+                          </label>
+                          <button
+                            type="button"
+                            class="te-btn te-btn-sm"
+                            style="padding:1px 6px;font-size:10px"
+                            @click=${() => {
+                              this.manualPaymentOverride = false;
+                              this.recomputePeriodicPayment(true);
+                            }}
+                          >
+                            Calc (${formatMoney(calculatedPmt, ccySpec, sf)})
+                          </button>
+                        </div>
+                        <input
+                          id="loan-periodic-pmt"
+                          class="te-input te-num"
+                          data-testid="loan-payment-input"
+                          required
+                          .value=${this.periodicPaymentInput}
+                          @input=${(e: Event) => {
+                            this.periodicPaymentInput = (e.currentTarget as HTMLInputElement).value;
+                            this.manualPaymentOverride = true;
+                          }}
+                        />
+                      </div>
+
+                      <div class="field">
+                        <label class="field-label" for="loan-freq">Payment Frequency</label>
+                        <select
+                          id="loan-freq"
+                          class="te-select"
+                          .value=${this.frequency}
+                          @change=${(e: Event) => {
+                            this.frequency = (e.currentTarget as HTMLSelectElement)
+                              .value as ScheduleFrequency;
+                            this.recomputePeriodicPayment();
+                          }}
+                        >
+                          ${LOAN_FREQUENCIES.map(
+                            (f) =>
+                              html`<option value=${f.value} ?selected=${f.value === this.frequency}>
+                                ${f.label}
+                              </option>`,
+                          )}
+                        </select>
+                      </div>
+
+                      <div class="field">
+                        <label class="field-label" for="loan-rate-type">Rate Type</label>
+                        <select
+                          id="loan-rate-type"
+                          class="te-select"
+                          .value=${this.interestRateType}
+                          @change=${(e: Event) => {
+                            this.interestRateType = (e.currentTarget as HTMLSelectElement).value as
+                              'fixed' | 'variable';
+                          }}
+                        >
+                          <option value="fixed" ?selected=${this.interestRateType === 'fixed'}>
+                            Fixed Rate
+                          </option>
+                          <option
+                            value="variable"
+                            ?selected=${this.interestRateType === 'variable'}
+                          >
+                            Variable / ARM
+                          </option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div class="grid-3">
+                      <div class="field">
+                        <span class="field-label">Payment Account</span>
+                        <te-account-picker
+                          .options=${buildAccountPickerOptions(this.ledgerState, {
+                            mode: 'payment-accounts',
+                            accounts: paymentAccounts,
+                            selectedAccountId: this.paymentAccountId,
+                          })}
+                          .value=${this.paymentAccountId}
+                          ariaLabel="Payment account"
+                          inputTestId="loan-pay-acct"
+                          placeholder="Type to search payment account…"
+                          @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                            this.paymentAccountId = e.detail.value;
+                          }}
+                        ></te-account-picker>
+                      </div>
+                      <div class="field">
+                        <span class="field-label">
+                          ${
+                            this.accountType === 'asset-loan'
+                              ? 'Interest Income Category'
+                              : 'Interest Expense Category'
+                          }
+                        </span>
+                        <te-account-picker
+                          .options=${buildAccountPickerOptions(this.ledgerState, {
+                            mode:
+                              this.accountType === 'asset-loan'
+                                ? 'income-categories'
+                                : 'expense-categories',
+                            selectedAccountId: this.interestCategoryId,
+                          })}
+                          .value=${this.interestCategoryId}
+                          ariaLabel="Interest category"
+                          inputTestId="loan-int-cat"
+                          placeholder="Type to search category…"
+                          @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                            this.interestCategoryId = e.detail.value;
+                          }}
+                        ></te-account-picker>
+                      </div>
+                      <div class="field">
+                        <label class="field-label" for="loan-next-due">
+                          ${this.mode === 'create' ? 'First Due Date' : 'Next Due Date'}
+                        </label>
+                        <input
+                          id="loan-next-due"
+                          type="date"
+                          class="te-input"
+                          .value=${this.firstDueDate}
+                          @input=${(e: Event) => {
+                            this.firstDueDate = (e.currentTarget as HTMLInputElement).value;
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    ${
+                      this.mode === 'create'
+                        ? html`
+                            <div class="grid-2">
+                              <div class="field">
+                                <label class="field-label" for="loan-open-date">
+                                  Opening Date
+                                </label>
+                                <input
+                                  id="loan-open-date"
+                                  type="date"
+                                  class="te-input"
+                                  .value=${this.openingDate}
+                                  @input=${(e: Event) => {
+                                    this.openingDate = (e.currentTarget as HTMLInputElement).value;
+                                  }}
+                                />
+                              </div>
+                              <div class="field">
+                                <span class="field-label">
+                                  Initial Disbursement Account (optional)
+                                </span>
+                                <te-account-picker
+                                  .options=${buildAccountPickerOptions(this.ledgerState, {
+                                    mode: 'payment-accounts',
+                                    accounts: paymentAccounts,
+                                    selectedAccountId: this.disbursementAccountId,
+                                    allowEmpty: true,
+                                    emptyLabel: '(None — record principal later)',
+                                  })}
+                                  .value=${this.disbursementAccountId}
+                                  ariaLabel="Initial disbursement account"
+                                  inputTestId="loan-disb-acct"
+                                  placeholder="(None — record principal later)"
+                                  @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                                    this.disbursementAccountId = e.detail.value;
+                                  }}
+                                ></te-account-picker>
+                              </div>
+                            </div>
+                          `
+                        : html`
+                            <div class="section-box">
+                              <div class="section-head">
+                                <span>Interest Rate History (ir-YYYY-MM-DD)</span>
+                                <span class="field-hint">
+                                  Adding a rate change recalculates P&I from remaining balance
+                                </span>
+                              </div>
+                              ${sortedRateDates.map(
+                                (d) => html`
+                                  <div class="rate-row">
+                                    <span class="te-num">Effective ${d}</span>
+                                    <strong class="te-num">
+                                      ${formatDecimal(this.rateHistory[d], 4).replace(
+                                        /(\.\d{2})0+$/,
+                                        '$1',
+                                      )}%
+                                    </strong>
+                                    ${
+                                      sortedRateDates.length > 1
+                                        ? html`
+                                            <button
+                                              type="button"
+                                              class="te-btn te-btn-sm"
+                                              @click=${() => this.handleRemoveRateDate(d)}
+                                            >
+                                              Remove
+                                            </button>
+                                          `
+                                        : html`<span></span>`
+                                    }
+                                  </div>
+                                `,
+                              )}
+                              <div class="rate-row">
+                                <input
+                                  type="date"
+                                  class="te-input"
+                                  aria-label="New rate effective date"
+                                  data-testid="loan-new-rate-date"
+                                  .value=${this.newRateDate}
+                                  @input=${(e: Event) => {
+                                    this.newRateDate = (e.currentTarget as HTMLInputElement).value;
+                                  }}
+                                />
+                                <input
+                                  class="te-input te-num"
+                                  aria-label="New annual interest rate percent"
+                                  data-testid="loan-new-rate-input"
+                                  placeholder="New rate %"
+                                  .value=${this.newRateInput}
+                                  @input=${(e: Event) => {
+                                    this.newRateInput = (e.currentTarget as HTMLInputElement).value;
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  class="te-btn te-btn-sm"
+                                  data-testid="loan-add-rate-btn"
+                                  @click=${this.handleAddRateChange}
+                                >
+                                  + Record Rate Change
+                                </button>
+                              </div>
+                            </div>
+                          `
+                    }
+
+                    <div class="section-box">
+                      <div class="section-head">
+                        <span>Escrow & Additional Recurring Fees</span>
                         <button
                           type="button"
                           class="te-btn te-btn-sm"
-                          style="padding:1px 6px;font-size:10px"
-                          @click=${() => {
-                            this.manualPaymentOverride = false;
-                            this.recomputePeriodicPayment(true);
-                          }}
+                          data-testid="loan-add-escrow-btn"
+                          @click=${this.handleAddEscrowSplit}
                         >
-                          Calc (${formatMoney(calculatedPmt, ccySpec, sf)})
+                          + Add Escrow / Fee
                         </button>
                       </div>
-                      <input
-                        id="loan-periodic-pmt"
-                        class="te-input te-num"
-                        data-testid="loan-payment-input"
-                        required
-                        .value=${this.periodicPaymentInput}
-                        @input=${(e: Event) => {
-                          this.periodicPaymentInput = (
-                            e.currentTarget as HTMLInputElement
-                          ).value;
-                          this.manualPaymentOverride = true;
-                        }}
-                      />
+                      ${
+                        this.additionalSplits.length === 0
+                          ? html`<div class="hint-note">
+                              Optional: bundle property tax, insurance, or PMI splits into each
+                              scheduled loan payment.
+                            </div>`
+                          : this.additionalSplits.map(
+                              (row, idx) => html`
+                                <div class="sub-row">
+                                  <te-account-picker
+                                    .options=${buildAccountPickerOptions(this.ledgerState, {
+                                      mode: 'categories-and-transfers',
+                                      accounts: allOpenAccounts,
+                                      selectedAccountId: row.accountId,
+                                    })}
+                                    .value=${row.accountId}
+                                    ariaLabel="Escrow or fee category"
+                                    placeholder="Type to search category or account…"
+                                    @account-pick=${(e: CustomEvent<{ value: string }>) => {
+                                      const next = [...this.additionalSplits];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        accountId: e.detail.value,
+                                      };
+                                      this.additionalSplits = next;
+                                    }}
+                                  ></te-account-picker>
+                                  <input
+                                    class="te-input te-num"
+                                    placeholder="Amount"
+                                    aria-label="Escrow or fee amount"
+                                    .value=${row.amountInput}
+                                    @input=${(e: Event) => {
+                                      const next = [...this.additionalSplits];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        amountInput: (e.currentTarget as HTMLInputElement).value,
+                                      };
+                                      this.additionalSplits = next;
+                                    }}
+                                  />
+                                  <input
+                                    class="te-input"
+                                    placeholder="Memo (e.g. Property Tax)"
+                                    aria-label="Escrow or fee memo"
+                                    .value=${row.memo}
+                                    @input=${(e: Event) => {
+                                      const next = [...this.additionalSplits];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        memo: (e.currentTarget as HTMLInputElement).value,
+                                      };
+                                      this.additionalSplits = next;
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    class="te-btn te-btn-sm"
+                                    aria-label="Remove escrow split"
+                                    @click=${() => {
+                                      this.additionalSplits = this.additionalSplits.filter(
+                                        (_, i) => i !== idx,
+                                      );
+                                    }}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              `,
+                            )
+                      }
                     </div>
 
-                    <div class="field">
-                      <label class="field-label" for="loan-freq">Payment Frequency</label>
-                      <select
-                        id="loan-freq"
-                        class="te-select"
-                        .value=${this.frequency}
-                        @change=${(e: Event) => {
-                          this.frequency = (e.currentTarget as HTMLSelectElement)
-                            .value as ScheduleFrequency;
-                          this.recomputePeriodicPayment();
-                        }}
-                      >
-                        ${LOAN_FREQUENCIES.map(
-                          (f) =>
-                            html`<option value=${f.value} ?selected=${f.value === this.frequency}>
-                              ${f.label}
-                            </option>`
-                        )}
-                      </select>
-                    </div>
-
-                    <div class="field">
-                      <label class="field-label" for="loan-rate-type">Rate Type</label>
-                      <select
-                        id="loan-rate-type"
-                        class="te-select"
-                        .value=${this.interestRateType}
-                        @change=${(e: Event) => {
-                          this.interestRateType = (e.currentTarget as HTMLSelectElement)
-                            .value as 'fixed' | 'variable';
-                        }}
-                      >
-                        <option value="fixed" ?selected=${this.interestRateType === 'fixed'}>
-                          Fixed Rate
-                        </option>
-                        <option
-                          value="variable"
-                          ?selected=${this.interestRateType === 'variable'}
-                        >
-                          Variable / ARM
-                        </option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div class="grid-3">
-                    <div class="field">
-                      <span class="field-label">Payment Account</span>
-                      <te-account-picker
-                        .options=${buildAccountPickerOptions(this.ledgerState, {
-                          mode: 'payment-accounts',
-                          accounts: paymentAccounts,
-                          selectedAccountId: this.paymentAccountId,
-                        })}
-                        .value=${this.paymentAccountId}
-                        ariaLabel="Payment account"
-                        inputTestId="loan-pay-acct"
-                        placeholder="Type to search payment account…"
-                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                          this.paymentAccountId = e.detail.value;
-                        }}
-                      ></te-account-picker>
-                    </div>
-                    <div class="field">
-                      <span class="field-label">
-                        ${this.accountType === 'asset-loan'
-                          ? 'Interest Income Category'
-                          : 'Interest Expense Category'}
-                      </span>
-                      <te-account-picker
-                        .options=${buildAccountPickerOptions(this.ledgerState, {
-                          mode:
-                            this.accountType === 'asset-loan'
-                              ? 'income-categories'
-                              : 'expense-categories',
-                          selectedAccountId: this.interestCategoryId,
-                        })}
-                        .value=${this.interestCategoryId}
-                        ariaLabel="Interest category"
-                        inputTestId="loan-int-cat"
-                        placeholder="Type to search category…"
-                        @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                          this.interestCategoryId = e.detail.value;
-                        }}
-                      ></te-account-picker>
-                    </div>
-                    <div class="field">
-                      <label class="field-label" for="loan-next-due">
-                        ${this.mode === 'create' ? 'First Due Date' : 'Next Due Date'}
-                      </label>
-                      <input
-                        id="loan-next-due"
-                        type="date"
-                        class="te-input"
-                        .value=${this.firstDueDate}
-                        @input=${(e: Event) => {
-                          this.firstDueDate = (e.currentTarget as HTMLInputElement).value;
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  ${this.mode === 'create'
-                    ? html`
-                        <div class="grid-2">
-                          <div class="field">
-                            <label class="field-label" for="loan-open-date">
-                              Opening Date
-                            </label>
-                            <input
-                              id="loan-open-date"
-                              type="date"
-                              class="te-input"
-                              .value=${this.openingDate}
-                              @input=${(e: Event) => {
-                                this.openingDate = (
-                                  e.currentTarget as HTMLInputElement
-                                ).value;
-                              }}
-                            />
-                          </div>
-                          <div class="field">
-                            <span class="field-label">
-                              Initial Disbursement Account (optional)
-                            </span>
-                            <te-account-picker
-                              .options=${buildAccountPickerOptions(this.ledgerState, {
-                                mode: 'payment-accounts',
-                                accounts: paymentAccounts,
-                                selectedAccountId: this.disbursementAccountId,
-                                allowEmpty: true,
-                                emptyLabel: '(None — record principal later)',
-                              })}
-                              .value=${this.disbursementAccountId}
-                              ariaLabel="Initial disbursement account"
-                              inputTestId="loan-disb-acct"
-                              placeholder="(None — record principal later)"
-                              @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                                this.disbursementAccountId = e.detail.value;
-                              }}
-                            ></te-account-picker>
-                          </div>
-                        </div>
-                      `
-                    : html`
-                        <div class="section-box">
-                          <div class="section-head">
-                            <span>Interest Rate History (ir-YYYY-MM-DD)</span>
-                            <span class="field-hint">
-                              Adding a rate change recalculates P&I from remaining balance
-                            </span>
-                          </div>
-                          ${sortedRateDates.map(
-                            (d) => html`
-                              <div class="rate-row">
-                                <span class="te-num">Effective ${d}</span>
-                                <strong class="te-num">
-                                  ${formatDecimal(this.rateHistory[d], 4).replace(
-                                    /(\.\d{2})0+$/,
-                                    '$1'
-                                  )}%
-                                </strong>
-                                ${sortedRateDates.length > 1
-                                  ? html`
-                                      <button
-                                        type="button"
-                                        class="te-btn te-btn-sm"
-                                        @click=${() => this.handleRemoveRateDate(d)}
-                                      >
-                                        Remove
-                                      </button>
-                                    `
-                                  : html`<span></span>`}
-                              </div>
-                            `
-                          )}
-                          <div class="rate-row">
-                            <input
-                              type="date"
-                              class="te-input"
-                              aria-label="New rate effective date"
-                              data-testid="loan-new-rate-date"
-                              .value=${this.newRateDate}
-                              @input=${(e: Event) => {
-                                this.newRateDate = (
-                                  e.currentTarget as HTMLInputElement
-                                ).value;
-                              }}
-                            />
-                            <input
-                              class="te-input te-num"
-                              aria-label="New annual interest rate percent"
-                              data-testid="loan-new-rate-input"
-                              placeholder="New rate %"
-                              .value=${this.newRateInput}
-                              @input=${(e: Event) => {
-                                this.newRateInput = (
-                                  e.currentTarget as HTMLInputElement
-                                ).value;
-                              }}
-                            />
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              data-testid="loan-add-rate-btn"
-                              @click=${this.handleAddRateChange}
-                            >
-                              + Record Rate Change
-                            </button>
-                          </div>
-                        </div>
-                      `}
-
-                  <div class="section-box">
-                    <div class="section-head">
-                      <span>Escrow & Additional Recurring Fees</span>
-                      <button
-                        type="button"
-                        class="te-btn te-btn-sm"
-                        data-testid="loan-add-escrow-btn"
-                        @click=${this.handleAddEscrowSplit}
-                      >
-                        + Add Escrow / Fee
-                      </button>
-                    </div>
-                    ${this.additionalSplits.length === 0
-                      ? html`<div class="hint-note">
-                          Optional: bundle property tax, insurance, or PMI splits into each
-                          scheduled loan payment.
-                        </div>`
-                      : this.additionalSplits.map(
-                          (row, idx) => html`
-                            <div class="sub-row">
-                              <te-account-picker
-                                .options=${buildAccountPickerOptions(this.ledgerState, {
-                                  mode: 'categories-and-transfers',
-                                  accounts: allOpenAccounts,
-                                  selectedAccountId: row.accountId,
-                                })}
-                                .value=${row.accountId}
-                                ariaLabel="Escrow or fee category"
-                                placeholder="Type to search category or account…"
-                                @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                                  const next = [...this.additionalSplits];
-                                  next[idx] = {
-                                    ...next[idx],
-                                    accountId: e.detail.value,
-                                  };
-                                  this.additionalSplits = next;
-                                }}
-                              ></te-account-picker>
-                              <input
-                                class="te-input te-num"
-                                placeholder="Amount"
-                                aria-label="Escrow or fee amount"
-                                .value=${row.amountInput}
-                                @input=${(e: Event) => {
-                                  const next = [...this.additionalSplits];
-                                  next[idx] = {
-                                    ...next[idx],
-                                    amountInput: (e.currentTarget as HTMLInputElement).value,
-                                  };
-                                  this.additionalSplits = next;
-                                }}
-                              />
-                              <input
-                                class="te-input"
-                                placeholder="Memo (e.g. Property Tax)"
-                                aria-label="Escrow or fee memo"
-                                .value=${row.memo}
-                                @input=${(e: Event) => {
-                                  const next = [...this.additionalSplits];
-                                  next[idx] = {
-                                    ...next[idx],
-                                    memo: (e.currentTarget as HTMLInputElement).value,
-                                  };
-                                  this.additionalSplits = next;
-                                }}
-                              />
-                              <button
-                                type="button"
-                                class="te-btn te-btn-sm"
-                                aria-label="Remove escrow split"
-                                @click=${() => {
-                                  this.additionalSplits = this.additionalSplits.filter(
-                                    (_, i) => i !== idx
-                                  );
-                                }}
-                              >
-                                ×
-                              </button>
-                            </div>
-                          `
-                        )}
-                  </div>
-
-                  ${this.formError
-                    ? html`<div class="te-neg" style="font-size:12px">
-                        ${this.formError}
-                      </div>`
-                    : nothing}
-                </form>
-              `}
+                    ${
+                      this.formError
+                        ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
+                        : nothing
+                    }
+                  </form>
+                `
+          }
         </div>
 
         <div class="modal-footer" style="margin-top:12px">
@@ -1045,20 +1036,20 @@ export class TeLoanDialog extends LitElement {
           >
             ${this.activeTab === 'amortization' ? 'Close' : 'Cancel'}
           </button>
-          ${this.activeTab === 'details'
-            ? html`
-                <button
-                  type="submit"
-                  form="loan-dialog-form"
-                  class="te-btn te-btn-primary"
-                  data-testid="create-loan-submit-btn"
-                >
-                  ${this.mode === 'create'
-                    ? 'Create Loan & Schedule'
-                    : 'Save Loan Changes'}
-                </button>
-              `
-            : nothing}
+          ${
+            this.activeTab === 'details'
+              ? html`
+                  <button
+                    type="submit"
+                    form="loan-dialog-form"
+                    class="te-btn te-btn-primary"
+                    data-testid="create-loan-submit-btn"
+                  >
+                    ${this.mode === 'create' ? 'Create Loan & Schedule' : 'Save Loan Changes'}
+                  </button>
+                `
+              : nothing
+          }
         </div>
       </te-modal>
     `;

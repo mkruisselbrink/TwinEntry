@@ -53,7 +53,7 @@ export class FilePersistenceController {
       readonly isDemoSession: boolean;
       readonly defaultBookName?: string;
       readonly host: FilePersistenceHost;
-    }
+    },
   ) {
     this.isDemoSession = options.isDemoSession;
     this.host = options.host;
@@ -181,7 +181,7 @@ export class FilePersistenceController {
     } catch (err) {
       this.host.onToast(
         `Could not restore local working snapshot: ${err instanceof Error ? err.message : String(err)}`,
-        'error'
+        'error',
       );
     } finally {
       this.hydrated = true;
@@ -224,7 +224,7 @@ export class FilePersistenceController {
     } catch (err) {
       this.host.onToast(
         `Local autosave warning: ${err instanceof Error ? err.message : String(err)}`,
-        'error'
+        'error',
       );
     }
   }
@@ -286,7 +286,7 @@ export class FilePersistenceController {
         if ((err as { name?: string })?.name === 'AbortError') return;
         this.host.onToast(
           `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
-          'error'
+          'error',
         );
         return;
       }
@@ -314,7 +314,7 @@ export class FilePersistenceController {
     } catch (err) {
       this.host.onToast(
         `Failed to parse KMyMoney file: ${err instanceof Error ? err.message : String(err)}`,
-        'error'
+        'error',
       );
     }
   }
@@ -389,7 +389,11 @@ export class FilePersistenceController {
           return;
         }
         this.storageBackend = nextBackend;
-        this.sessionStore.loadBook(this.sessionStore.state, pickedHandle.name, saveOutcome.revision);
+        this.sessionStore.loadBook(
+          this.sessionStore.state,
+          pickedHandle.name,
+          saveOutcome.revision,
+        );
         if (!this.isDemoSession) {
           await this.sessionStore.savePersistedFileHandle(pickedHandle).catch(() => {});
           this.dirtyForIdb = true;
@@ -403,7 +407,7 @@ export class FilePersistenceController {
         if ((err as { name?: string })?.name === 'AbortError') return;
         this.host.onToast(
           `Save failed: ${err instanceof Error ? err.message : String(err)}`,
-          'error'
+          'error',
         );
         return;
       }
@@ -434,10 +438,7 @@ export class FilePersistenceController {
     try {
       const loaded = await this.storageBackend.load();
       const decoded = await decodeKmyBytes(loaded.bytes);
-      const replay = this.sessionStore.replayPendingOntoRemote(
-        decoded.state,
-        loaded.revision
-      );
+      const replay = this.sessionStore.replayPendingOntoRemote(decoded.state, loaded.revision);
       this.dirtyForIdb = true;
       await this.flushPendingPersist();
       this.host.onConflictResolved();
@@ -446,11 +447,11 @@ export class FilePersistenceController {
       if (replay.failedCommands.length > 0) {
         this.host.onToast(
           `Merged ${replay.appliedCount} edit(s); ${replay.failedCommands.length} conflicted (${replay.failedCommands[0].error})`,
-          'error'
+          'error',
         );
       } else {
         this.host.onToast(
-          `Merged ${replay.appliedCount} local edit(s) onto updated ${loaded.fileName}`
+          `Merged ${replay.appliedCount} local edit(s) onto updated ${loaded.fileName}`,
         );
       }
     } catch (err) {

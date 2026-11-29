@@ -6,11 +6,7 @@
  * and `Enter` to jump directly to any Account, Category, or Investment portfolio.
  */
 
-import {
-  formatAccountPath,
-  isStandardRootAccountId,
-  type Account,
-} from '@twinentry/core';
+import { formatAccountPath, isStandardRootAccountId, type Account } from '@twinentry/core';
 import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, type PropertyValues } from 'lit';
@@ -78,9 +74,7 @@ export class TeQuickSwitcher extends LitElement {
     return Object.values(this.accounts)
       .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
       .filter((a) =>
-        !needle
-          ? true
-          : formatAccountPath(this.accounts, a.id).toLowerCase().includes(needle)
+        !needle ? true : formatAccountPath(this.accounts, a.id).toLowerCase().includes(needle),
       )
       .slice(0, 14);
   }
@@ -91,7 +85,7 @@ export class TeQuickSwitcher extends LitElement {
         detail: { account },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -102,9 +96,7 @@ export class TeQuickSwitcher extends LitElement {
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
       this.activeIndex =
-        matches.length === 0
-          ? 0
-          : (this.activeIndex - 1 + matches.length) % matches.length;
+        matches.length === 0 ? 0 : (this.activeIndex - 1 + matches.length) % matches.length;
     } else if (ev.key === 'Enter' && matches[this.activeIndex]) {
       ev.preventDefault();
       this.chooseAccount(matches[this.activeIndex]);
@@ -128,7 +120,9 @@ export class TeQuickSwitcher extends LitElement {
         modalTitle="Jump to Account or Category"
         dialogTestId="quick-switch-modal"
         @close-modal=${() =>
-          this.dispatchEvent(new CustomEvent('close-quick-switch', { bubbles: true, composed: true }))}
+          this.dispatchEvent(
+            new CustomEvent('close-quick-switch', { bubbles: true, composed: true }),
+          )}
       >
         <input
           type="search"
@@ -151,7 +145,7 @@ export class TeQuickSwitcher extends LitElement {
             data-testid="quick-find-transactions-btn"
             @click=${() =>
               this.dispatchEvent(
-                new CustomEvent('open-find-transactions', { bubbles: true, composed: true })
+                new CustomEvent('open-find-transactions', { bubbles: true, composed: true }),
               )}
           >
             <strong>Find Transactions…</strong>
@@ -172,7 +166,7 @@ export class TeQuickSwitcher extends LitElement {
                 <strong>${formatAccountPath(this.accounts, a.id)}</strong>
                 <span class="te-badge">${a.type} · ${a.currencyId}</span>
               </button>
-            `
+            `,
           )}
         </div>
       </te-modal>

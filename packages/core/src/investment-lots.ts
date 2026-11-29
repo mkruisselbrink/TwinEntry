@@ -105,10 +105,7 @@ function holdingTermForDays(days: number): CapitalGainTerm {
   return days > 365 ? 'long-term' : 'short-term';
 }
 
-function classifyHoldingStockAccounts(
-  state: LedgerState,
-  investmentAccountId?: string
-): Account[] {
+function classifyHoldingStockAccounts(state: LedgerState, investmentAccountId?: string): Account[] {
   return Object.values(state.accounts)
     .filter((a) => {
       if (a.type !== 'stock') return false;
@@ -120,7 +117,7 @@ function classifyHoldingStockAccounts(
 
 export function computeInvestmentLots(
   state: LedgerState,
-  options: ComputeInvestmentLotsOptions = {}
+  options: ComputeInvestmentLotsOptions = {},
 ): InvestmentLotsReport {
   const method: CostBasisMethod = options.method ?? 'fifo';
   const asOfDate: IsoDate = options.asOfDate ?? options.endDate ?? todayIsoDate();
@@ -275,10 +272,7 @@ export function computeInvestmentLots(
               lots.shift();
             } else {
               const frac = divRational(remainingToRemove, head.shares);
-              head.costBasis = subRational(
-                head.costBasis,
-                mulRational(head.costBasis, frac)
-              );
+              head.costBasis = subRational(head.costBasis, mulRational(head.costBasis, frac));
               head.shares = subRational(head.shares, remainingToRemove);
               remainingToRemove = ZERO_RATIONAL;
             }
@@ -307,8 +301,7 @@ export function computeInvestmentLots(
         const sharesToSell = absRational(stockSplit.shares);
         const grossProceeds = absRational(stockSplit.value);
         const netProceedsRaw = subRational(grossProceeds, feeAbs);
-        const netProceeds =
-          netProceedsRaw.num < 0n ? ZERO_RATIONAL : netProceedsRaw;
+        const netProceeds = netProceedsRaw.num < 0n ? ZERO_RATIONAL : netProceedsRaw;
 
         const inDateRange =
           (!options.startDate || compareIsoDates(tx.postDate, options.startDate) >= 0) &&
@@ -325,19 +318,12 @@ export function computeInvestmentLots(
         while (remainingToSell.num > 0n && lots.length > 0) {
           const head = lots[0];
           const takeShares =
-            cmpRational(head.shares, remainingToSell) <= 0
-              ? head.shares
-              : remainingToSell;
+            cmpRational(head.shares, remainingToSell) <= 0 ? head.shares : remainingToSell;
           const lotFraction = divRational(takeShares, head.shares);
           const fifoBasis = mulRational(head.costBasis, lotFraction);
           const appliedBasis =
-            method === 'average-cost'
-              ? mulRational(avgUnitCost, takeShares)
-              : fifoBasis;
-          const sliceProceeds = mulRational(
-            netProceeds,
-            divRational(takeShares, sharesToSell)
-          );
+            method === 'average-cost' ? mulRational(avgUnitCost, takeShares) : fifoBasis;
+          const sliceProceeds = mulRational(netProceeds, divRational(takeShares, sharesToSell));
           const gainLoss = subRational(sliceProceeds, appliedBasis);
           const days = Math.max(0, daysBetweenIso(head.acquiredDate, tx.postDate));
 
@@ -382,21 +368,12 @@ export function computeInvestmentLots(
     }
 
     // Emit remaining open lots with current market valuation as of `asOfDate`
-    const marketPrice = findExchangeRate(
-      state,
-      stockAcct.currencyId,
-      tradingCurrency,
-      asOfDate
-    );
+    const marketPrice = findExchangeRate(state, stockAcct.currencyId, tradingCurrency, asOfDate);
     for (const lot of lots) {
       if (lot.shares.num <= 0n) continue;
       const unitCost = divRational(lot.costBasis, lot.shares);
-      const marketValue = marketPrice
-        ? mulRational(lot.shares, marketPrice)
-        : ZERO_RATIONAL;
-      const unrealizedGain = marketPrice
-        ? subRational(marketValue, lot.costBasis)
-        : ZERO_RATIONAL;
+      const marketValue = marketPrice ? mulRational(lot.shares, marketPrice) : ZERO_RATIONAL;
+      const unrealizedGain = marketPrice ? subRational(marketValue, lot.costBasis) : ZERO_RATIONAL;
       const holdingDays = Math.max(0, daysBetweenIso(lot.acquiredDate, asOfDate));
 
       openLots.push({
@@ -439,7 +416,7 @@ export function computeInvestmentLots(
       r.gainLoss,
       r.tradingCurrency,
       baseCurrencyId,
-      r.soldDate
+      r.soldDate,
     );
     if (r.term === 'short-term') {
       shortTermGainBase = addRational(shortTermGainBase, baseGain);
@@ -454,11 +431,11 @@ export function computeInvestmentLots(
   for (const lot of openLots) {
     totalCostBasisBase = addRational(
       totalCostBasisBase,
-      convertCommodityAmount(state, lot.costBasis, lot.tradingCurrency, baseCurrencyId, asOfDate)
+      convertCommodityAmount(state, lot.costBasis, lot.tradingCurrency, baseCurrencyId, asOfDate),
     );
     totalMarketValueBase = addRational(
       totalMarketValueBase,
-      convertCommodityAmount(state, lot.marketValue, lot.tradingCurrency, baseCurrencyId, asOfDate)
+      convertCommodityAmount(state, lot.marketValue, lot.tradingCurrency, baseCurrencyId, asOfDate),
     );
     totalUnrealizedGainBase = addRational(
       totalUnrealizedGainBase,
@@ -467,8 +444,8 @@ export function computeInvestmentLots(
         lot.unrealizedGain,
         lot.tradingCurrency,
         baseCurrencyId,
-        asOfDate
-      )
+        asOfDate,
+      ),
     );
   }
 

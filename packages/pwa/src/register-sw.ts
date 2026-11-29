@@ -17,7 +17,7 @@ export interface ServiceWorkerContainerLike {
   readonly controller?: unknown;
   register(
     scriptURL: string,
-    options?: { scope?: string; type?: 'classic' | 'module' }
+    options?: { scope?: string; type?: 'classic' | 'module' },
   ): Promise<ServiceWorkerRegistrationLike | unknown>;
 }
 
@@ -42,7 +42,7 @@ export async function registerOfflineServiceWorker(
     ? navigator.serviceWorker
     : undefined,
   scriptUrlOrOptions: string | RegisterServiceWorkerOptions = '/sw.js',
-  scopeArg: string = '/'
+  scopeArg: string = '/',
 ): Promise<boolean> {
   if (!swContainer || typeof swContainer.register !== 'function') {
     return false;

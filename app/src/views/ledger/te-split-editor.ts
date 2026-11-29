@@ -133,7 +133,7 @@ export class TeSplitEditor extends LitElement {
         detail: { rows: nextRows },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -143,7 +143,7 @@ export class TeSplitEditor extends LitElement {
         detail: { index },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -181,8 +181,7 @@ export class TeSplitEditor extends LitElement {
           <strong>Split Lines (in ${this.primaryCurrencyId})</strong>
           <div style="display:flex;align-items:center;gap:8px">
             <span class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}">
-              Unassigned:
-              ${formatMoney(this.unassigned, ccySpec, this.smallestFraction)}
+              Unassigned: ${formatMoney(this.unassigned, ccySpec, this.smallestFraction)}
             </span>
             <button
               type="button"
@@ -214,12 +213,8 @@ export class TeSplitEditor extends LitElement {
         </div>
 
         ${this.rows.map((sp, idx) => {
-          const targetAcct = sp.accountId
-            ? this.ledgerState.accounts[sp.accountId]
-            : undefined;
-          const isForeign = Boolean(
-            targetAcct && targetAcct.currencyId !== this.primaryCurrencyId
-          );
+          const targetAcct = sp.accountId ? this.ledgerState.accounts[sp.accountId] : undefined;
+          const isForeign = Boolean(targetAcct && targetAcct.currencyId !== this.primaryCurrencyId);
 
           return html`
             <div class="split-row">
@@ -304,34 +299,34 @@ export class TeSplitEditor extends LitElement {
                   type="button"
                   class="te-btn te-btn-sm"
                   aria-label="Remove split ${idx + 1}"
-                  @click=${() =>
-                    this.emitRowsChange(this.rows.filter((_, i) => i !== idx))}
+                  @click=${() => this.emitRowsChange(this.rows.filter((_, i) => i !== idx))}
                 >
                   ×
                 </button>
               </div>
 
-              ${isForeign && targetAcct
-                ? html`
-                    <div class="fx-inline">
-                      <label>
-                        Target amount in ${targetAcct.currencyId} (optional override):
-                        <input
-                          type="text"
-                          class="te-input te-num"
-                          style="width:100px"
-                          placeholder=${targetAcct.currencyId}
-                          .value=${sp.fxTargetSharesInput}
-                          @input=${(e: Event) =>
-                            this.patchRow(idx, {
-                              fxTargetSharesInput: (e.currentTarget as HTMLInputElement)
-                                .value,
-                            })}
-                        />
-                      </label>
-                    </div>
-                  `
-                : nothing}
+              ${
+                isForeign && targetAcct
+                  ? html`
+                      <div class="fx-inline">
+                        <label>
+                          Target amount in ${targetAcct.currencyId} (optional override):
+                          <input
+                            type="text"
+                            class="te-input te-num"
+                            style="width:100px"
+                            placeholder=${targetAcct.currencyId}
+                            .value=${sp.fxTargetSharesInput}
+                            @input=${(e: Event) =>
+                              this.patchRow(idx, {
+                                fxTargetSharesInput: (e.currentTarget as HTMLInputElement).value,
+                              })}
+                          />
+                        </label>
+                      </div>
+                    `
+                  : nothing
+              }
             </div>
           `;
         })}

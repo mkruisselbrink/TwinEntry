@@ -30,7 +30,7 @@ export interface ComboboxOption {
  */
 export function filterComboboxOptions(
   options: readonly ComboboxOption[],
-  query: string
+  query: string,
 ): ComboboxOption[] {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return [...options];
@@ -453,9 +453,9 @@ export abstract class TeComboboxBase extends LitElement {
           aria-autocomplete="list"
           aria-expanded=${this.isOpen ? 'true' : 'false'}
           aria-controls=${this.listboxId}
-          aria-activedescendant=${this.isOpen && activeOpt
-            ? `${this.listboxId}-opt-${activeOpt.id}`
-            : nothing}
+          aria-activedescendant=${
+            this.isOpen && activeOpt ? `${this.listboxId}-opt-${activeOpt.id}` : nothing
+          }
           data-testid=${this.inputTestId || nothing}
           data-selected-id=${this.selectedOption?.id ?? this.value}
           placeholder=${this.isOpen ? 'Type to filter…' : this.placeholder}
@@ -506,52 +506,58 @@ export abstract class TeComboboxBase extends LitElement {
           popover="manual"
           aria-label=${this.ariaLabel}
         >
-          ${list.length === 0 && (!this.allowFreeText || !trimmedQuery)
-            ? html`<div class="empty-msg">${this.emptyMessage}</div>`
-            : list.map((opt, idx) => {
-                const showGroup = opt.group && opt.group !== lastGroup;
-                lastGroup = opt.group;
-                const isActive = idx === this.activeIndex;
-                const isSelected = opt.id === this.value;
-                return html`
-                  ${showGroup
-                    ? html`<div class="group-lbl" role="presentation">${opt.group}</div>`
-                    : nothing}
+          ${
+            list.length === 0 && (!this.allowFreeText || !trimmedQuery)
+              ? html`<div class="empty-msg">${this.emptyMessage}</div>`
+              : list.map((opt, idx) => {
+                  const showGroup = opt.group && opt.group !== lastGroup;
+                  lastGroup = opt.group;
+                  const isActive = idx === this.activeIndex;
+                  const isSelected = opt.id === this.value;
+                  return html`
+                    ${
+                      showGroup
+                        ? html`<div class="group-lbl" role="presentation">${opt.group}</div>`
+                        : nothing
+                    }
+                    <div
+                      id="${this.listboxId}-opt-${opt.id}"
+                      class="opt ${isActive ? 'active' : ''} ${isSelected ? 'selected' : ''}"
+                      role="option"
+                      aria-selected=${isSelected ? 'true' : 'false'}
+                      data-testid="${this.optionTestIdPrefix}${opt.id}"
+                      title=${opt.label}
+                      @mouseenter=${() => {
+                        this.activeIndex = idx;
+                      }}
+                      @mousedown=${(e: MouseEvent) => {
+                        e.preventDefault();
+                        this.onCommitOption(opt);
+                      }}
+                    >
+                      ${opt.label}
+                    </div>
+                  `;
+                })
+          }
+          ${
+            this.allowFreeText && trimmedQuery && !hasExactMatch
+              ? html`
                   <div
-                    id="${this.listboxId}-opt-${opt.id}"
-                    class="opt ${isActive ? 'active' : ''} ${isSelected ? 'selected' : ''}"
+                    class="opt create-hint"
                     role="option"
-                    aria-selected=${isSelected ? 'true' : 'false'}
-                    data-testid="${this.optionTestIdPrefix}${opt.id}"
-                    title=${opt.label}
-                    @mouseenter=${() => {
-                      this.activeIndex = idx;
-                    }}
+                    aria-selected="false"
                     @mousedown=${(e: MouseEvent) => {
                       e.preventDefault();
-                      this.onCommitOption(opt);
+                      this.onFreeTextChange(trimmedQuery);
+                      this.closeDropdown();
                     }}
                   >
-                    ${opt.label}
+                    + Use new payee “${trimmedQuery}”
                   </div>
-                `;
-              })}
-          ${this.allowFreeText && trimmedQuery && !hasExactMatch
-            ? html`
-                <div
-                  class="opt create-hint"
-                  role="option"
-                  aria-selected="false"
-                  @mousedown=${(e: MouseEvent) => {
-                    e.preventDefault();
-                    this.onFreeTextChange(trimmedQuery);
-                    this.closeDropdown();
-                  }}
-                >
-                  + Use new payee “${trimmedQuery}”
-                </div>
-              `
-            : nothing}
+                `
+              : nothing
+          }
         </div>
       </div>
     `;

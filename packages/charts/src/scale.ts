@@ -36,7 +36,7 @@ export function computeNiceAxisBound(maxAbs: number): number {
 export function computeNiceAxisScale(
   rawMin: number,
   rawMax: number,
-  targetSteps: number = 5
+  targetSteps: number = 5,
 ): NiceAxisScale {
   const lo = Math.min(0, Number.isFinite(rawMin) ? rawMin : 0);
   const hi = Math.max(0, Number.isFinite(rawMax) ? rawMax : 0);
@@ -88,7 +88,7 @@ export function formatCompactAxisTick(tv: number): string {
 
 export function selectAxisLabelIndices(
   totalPoints: number,
-  maxLabels: number = 10
+  maxLabels: number = 10,
 ): ReadonlySet<number> {
   const indices = new Set<number>();
   if (totalPoints <= 0) return indices;

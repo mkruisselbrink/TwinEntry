@@ -188,11 +188,9 @@ export class TeTransactionReport extends LitElement {
   public detailLevel: ReportDetailLevel = 'all';
 
   public buildCsv(): string {
-    const report = computeItemizedTransactionReport(
-      this.ledgerState,
-      this.filter,
-      { groupBy: this.groupBy }
-    );
+    const report = computeItemizedTransactionReport(this.ledgerState, this.filter, {
+      groupBy: this.groupBy,
+    });
     return exportItemizedTransactionReportCsv(report);
   }
 
@@ -206,21 +204,16 @@ export class TeTransactionReport extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
   protected render() {
     if (!this.ledgerState) return nothing;
-    const report = computeItemizedTransactionReport(
-      this.ledgerState,
-      this.filter,
-      { groupBy: this.groupBy }
-    );
-    const baseSpec = currencySpecForCommodity(
-      this.ledgerState,
-      report.baseCurrencyId
-    );
+    const report = computeItemizedTransactionReport(this.ledgerState, this.filter, {
+      groupBy: this.groupBy,
+    });
+    const baseSpec = currencySpecForCommodity(this.ledgerState, report.baseCurrencyId);
     const showRows = this.detailLevel !== 'groups' && this.detailLevel !== 'total';
 
     return html`
@@ -241,7 +234,7 @@ export class TeTransactionReport extends LitElement {
                     },
                     bubbles: true,
                     composed: true,
-                  })
+                  }),
                 );
               }}
             >
@@ -254,11 +247,13 @@ export class TeTransactionReport extends LitElement {
               <option value="none">None (Flat)</option>
             </select>
           </label>
-          ${report.showRunningBalance
-            ? html`<span class="te-badge te-badge-ok" data-testid="tx-report-running-bal-badge">
-                Running Balance
-              </span>`
-            : nothing}
+          ${
+            report.showRunningBalance
+              ? html`<span class="te-badge te-badge-ok" data-testid="tx-report-running-bal-badge">
+                  Running Balance
+                </span>`
+              : nothing
+          }
         </div>
         <div class="toolbar-group">
           <span style="color:var(--_te-text-muted)">
@@ -270,123 +265,141 @@ export class TeTransactionReport extends LitElement {
         </div>
       </div>
 
-      ${report.groups.length === 0
-        ? html`<div class="empty-card">
-            No transactions match the current date range and filter criteria.
-          </div>`
-        : report.groups.map(
-            (group) => html`
-              <section class="group-card" data-testid="tx-report-group">
-                <header class="group-head">
-                  <span class="group-title">
-                    ${group.groupLabel}
-                    <span style="font-weight:400;color:var(--_te-text-muted)">
-                      (${group.rows.length})
+      ${
+        report.groups.length === 0
+          ? html`<div class="empty-card">
+              No transactions match the current date range and filter criteria.
+            </div>`
+          : report.groups.map(
+              (group) => html`
+                <section class="group-card" data-testid="tx-report-group">
+                  <header class="group-head">
+                    <span class="group-title">
+                      ${group.groupLabel}
+                      <span style="font-weight:400;color:var(--_te-text-muted)">
+                        (${group.rows.length})
+                      </span>
                     </span>
-                  </span>
-                  <div class="group-meta">
-                    <span>
-                      Subtotal:
-                      <strong
-                        class=${group.subtotalBase.num < 0n
-                          ? 'te-neg'
-                          : group.subtotalBase.num > 0n
-                            ? 'te-pos'
-                            : ''}
-                      >
-                        ${formatMoney(group.subtotalBase, baseSpec)}
-                      </strong>
-                    </span>
-                  </div>
-                </header>
+                    <div class="group-meta">
+                      <span>
+                        Subtotal:
+                        <strong
+                          class=${
+                            group.subtotalBase.num < 0n
+                              ? 'te-neg'
+                              : group.subtotalBase.num > 0n
+                                ? 'te-pos'
+                                : ''
+                          }
+                        >
+                          ${formatMoney(group.subtotalBase, baseSpec)}
+                        </strong>
+                      </span>
+                    </div>
+                  </header>
 
-                ${showRows
-                  ? html`
-                      <div class="table-scroll">
-                        <table>
-                          <thead>
-                            <tr>
-                              <th>Date</th>
-                              <th>Num</th>
-                              ${this.groupBy !== 'account' ? html`<th>Account</th>` : nothing}
-                              <th>Payee</th>
-                              <th>Category / Transfer</th>
-                              <th>Memo</th>
-                              <th>State</th>
-                              <th class="num">Amount</th>
-                              ${report.showRunningBalance
-                                ? html`<th class="num">Balance</th>`
-                                : nothing}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            ${group.rows.map((row) => {
-                              const stateBadge =
-                                row.reconcileState === 'reconciled'
-                                  ? 'R'
-                                  : row.reconcileState === 'cleared'
-                                    ? 'C'
-                                    : row.reconcileState === 'frozen'
-                                      ? 'F'
-                                      : '';
-                              const amtClass =
-                                row.baseAmount.num > 0n
-                                  ? 'te-pos'
-                                  : row.baseAmount.num < 0n
-                                    ? 'te-neg'
-                                    : '';
-                              return html`
-                                <tr
-                                  class="drill-row"
-                                  data-testid="tx-report-row"
-                                  title="Click to jump to this transaction in its ledger"
-                                  @click=${() => this.emitJump(row)}
-                                >
-                                  <td class="te-num">${row.postDate}</td>
-                                  <td class="te-num">${row.number}</td>
-                                  ${this.groupBy !== 'account'
-                                    ? html`<td>${row.primaryAccountPath}</td>`
-                                    : nothing}
-                                  <td>${row.payeeName || '—'}</td>
-                                  <td class="counter-col" title=${row.counterLabel}>${row.counterLabel}</td>
-                                  <td class="memo-col" title=${row.memo}>${row.memo}</td>
-                                  <td>${stateBadge}</td>
-                                  <td class="num ${amtClass}">
-                                    ${formatMoney(row.baseAmount, baseSpec)}
-                                  </td>
-                                  ${report.showRunningBalance
-                                    ? html`<td class="num" style="font-weight:600">
-                                        ${row.runningBalance !== undefined
-                                          ? formatMoney(
-                                              row.runningBalance,
-                                              currencySpecForCommodity(
-                                                this.ledgerState,
-                                                row.currencyId
-                                              )
-                                            )
-                                          : '—'}
-                                      </td>`
-                                    : nothing}
+                  ${
+                    showRows
+                      ? html`
+                          <div class="table-scroll">
+                            <table>
+                              <thead>
+                                <tr>
+                                  <th>Date</th>
+                                  <th>Num</th>
+                                  ${this.groupBy !== 'account' ? html`<th>Account</th>` : nothing}
+                                  <th>Payee</th>
+                                  <th>Category / Transfer</th>
+                                  <th>Memo</th>
+                                  <th>State</th>
+                                  <th class="num">Amount</th>
+                                  ${
+                                    report.showRunningBalance
+                                      ? html`<th class="num">Balance</th>`
+                                      : nothing
+                                  }
                                 </tr>
-                              `;
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    `
-                  : nothing}
-              </section>
-            `
-          )}
+                              </thead>
+                              <tbody>
+                                ${group.rows.map((row) => {
+                                  const stateBadge =
+                                    row.reconcileState === 'reconciled'
+                                      ? 'R'
+                                      : row.reconcileState === 'cleared'
+                                        ? 'C'
+                                        : row.reconcileState === 'frozen'
+                                          ? 'F'
+                                          : '';
+                                  const amtClass =
+                                    row.baseAmount.num > 0n
+                                      ? 'te-pos'
+                                      : row.baseAmount.num < 0n
+                                        ? 'te-neg'
+                                        : '';
+                                  return html`
+                                    <tr
+                                      class="drill-row"
+                                      data-testid="tx-report-row"
+                                      title="Click to jump to this transaction in its ledger"
+                                      @click=${() => this.emitJump(row)}
+                                    >
+                                      <td class="te-num">${row.postDate}</td>
+                                      <td class="te-num">${row.number}</td>
+                                      ${
+                                        this.groupBy !== 'account'
+                                          ? html`<td>${row.primaryAccountPath}</td>`
+                                          : nothing
+                                      }
+                                      <td>${row.payeeName || '—'}</td>
+                                      <td class="counter-col" title=${row.counterLabel}>
+                                        ${row.counterLabel}
+                                      </td>
+                                      <td class="memo-col" title=${row.memo}>${row.memo}</td>
+                                      <td>${stateBadge}</td>
+                                      <td class="num ${amtClass}">
+                                        ${formatMoney(row.baseAmount, baseSpec)}
+                                      </td>
+                                      ${
+                                        report.showRunningBalance
+                                          ? html`<td class="num" style="font-weight:600">
+                                              ${
+                                                row.runningBalance !== undefined
+                                                  ? formatMoney(
+                                                      row.runningBalance,
+                                                      currencySpecForCommodity(
+                                                        this.ledgerState,
+                                                        row.currencyId,
+                                                      ),
+                                                    )
+                                                  : '—'
+                                              }
+                                            </td>`
+                                          : nothing
+                                      }
+                                    </tr>
+                                  `;
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        `
+                      : nothing
+                  }
+                </section>
+              `,
+            )
+      }
 
       <div class="grand-total-bar" data-testid="tx-report-grand-total">
         <span>Grand Total (${report.totalRowCount} transactions)</span>
         <span
-          class=${report.grandTotalBase.num < 0n
-            ? 'te-neg'
-            : report.grandTotalBase.num > 0n
-              ? 'te-pos'
-              : ''}
+          class=${
+            report.grandTotalBase.num < 0n
+              ? 'te-neg'
+              : report.grandTotalBase.num > 0n
+                ? 'te-pos'
+                : ''
+          }
         >
           ${formatMoney(report.grandTotalBase, baseSpec)}
         </span>

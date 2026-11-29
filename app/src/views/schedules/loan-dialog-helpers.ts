@@ -50,14 +50,14 @@ export function resolveDefaultLoanPaymentAccountId(state?: LedgerState): string 
       !isCategoryAccountType(a.type) &&
       a.type !== 'loan' &&
       a.type !== 'asset-loan' &&
-      !a.closed
+      !a.closed,
   );
   return firstPay?.id ?? '';
 }
 
 export function resolveDefaultLoanInterestCategoryId(
   state: LedgerState | undefined,
-  type: 'loan' | 'asset-loan'
+  type: 'loan' | 'asset-loan',
 ): string {
   if (!state) return '';
   const targetType = type === 'asset-loan' ? 'income' : 'expense';
@@ -66,10 +66,10 @@ export function resolveDefaultLoanInterestCategoryId(
       !isStandardRootAccountId(a.id) &&
       a.type === targetType &&
       a.name.toLowerCase().includes('interest') &&
-      !a.closed
+      !a.closed,
   );
   const fallback = Object.values(state.accounts).find(
-    (a) => !isStandardRootAccountId(a.id) && a.type === targetType && !a.closed
+    (a) => !isStandardRootAccountId(a.id) && a.type === targetType && !a.closed,
   );
   return preferred?.id ?? fallback?.id ?? '';
 }
@@ -79,7 +79,7 @@ export function computeRemainingLoanTermMonths(
   mode: 'create' | 'edit',
   editingAccountId: string,
   termMonthsInput: string,
-  frequency: ScheduleFrequency
+  frequency: ScheduleFrequency,
 ): number {
   const fullTerm = Math.max(1, parseInt(termMonthsInput, 10) || 360);
   if (mode !== 'edit' || !editingAccountId || !state) return fullTerm;
@@ -94,9 +94,13 @@ export function computeRemainingLoanTermMonths(
 export function addLoanRateHistoryEntry(
   history: Readonly<Record<IsoDate, Rational>>,
   newRateDate: IsoDate,
-  newRateInput: string
+  newRateInput: string,
 ):
-  | { readonly ok: true; readonly nextHistory: Record<IsoDate, Rational>; readonly latestRateDisplay: string }
+  | {
+      readonly ok: true;
+      readonly nextHistory: Record<IsoDate, Rational>;
+      readonly latestRateDisplay: string;
+    }
   | { readonly ok: false; readonly error: string } {
   const parsedRate = parseAmountExpression(newRateInput);
   if (!isValidIsoDate(newRateDate) || !parsedRate || parsedRate.num < 0n) {
@@ -119,7 +123,7 @@ export function addLoanRateHistoryEntry(
 
 export function removeLoanRateHistoryEntry(
   history: Readonly<Record<IsoDate, Rational>>,
-  dateKey: IsoDate
+  dateKey: IsoDate,
 ): { readonly nextHistory: Record<IsoDate, Rational>; readonly latestRateDisplay: string } | null {
   const keys = Object.keys(history);
   if (keys.length <= 1) return null;
@@ -159,15 +163,15 @@ export interface LoanDialogSubmitParams {
 }
 
 export function validateAndBuildLoanCommand(
-  p: LoanDialogSubmitParams
-): { readonly ok: true; readonly command: LedgerCommandInput } | { readonly ok: false; readonly error: string } {
+  p: LoanDialogSubmitParams,
+):
+  | { readonly ok: true; readonly command: LedgerCommandInput }
+  | { readonly ok: false; readonly error: string } {
   const name = p.loanName.trim();
   const rate = parseAmountExpression(p.rateInput);
   const term = parseInt(p.termMonthsInput, 10);
   const payment = parseAmountExpression(p.periodicPaymentInput);
-  const balloon = p.finalPaymentInput.trim()
-    ? parseAmountExpression(p.finalPaymentInput)
-    : null;
+  const balloon = p.finalPaymentInput.trim() ? parseAmountExpression(p.finalPaymentInput) : null;
 
   if (!name) return { ok: false, error: 'Loan name is required.' };
   if (!rate || rate.num < 0n) {

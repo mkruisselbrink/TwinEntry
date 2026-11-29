@@ -11,11 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  computeAccountBalances,
-  formatMoney,
-  validateTransactionSplits,
-} from '@twinentry/core';
+import { computeAccountBalances, formatMoney, validateTransactionSplits } from '@twinentry/core';
 import {
   createHouseholdDemoLedger,
   decodeKmyBytes,
@@ -46,13 +42,13 @@ async function verifyBytes(label: string, rawBytes: Uint8Array): Promise<boolean
 
   console.log(`Verified: ${label}`);
   console.log(
-    `  Format: ${wasCompressed ? 'gzip .kmy' : 'plain .xml'} (${state.fileMeta.xmlDialect}, base=${baseCcy})`
+    `  Format: ${wasCompressed ? 'gzip .kmy' : 'plain .xml'} (${state.fileMeta.xmlDialect}, base=${baseCcy})`,
   );
   console.log(
-    `  Entities: ${Object.keys(state.accounts).length} accounts, ${Object.keys(state.transactions).length} transactions, ${Object.keys(state.schedules).length} schedules, ${Object.keys(state.securities).length} securities, ${state.prices.length} prices`
+    `  Entities: ${Object.keys(state.accounts).length} accounts, ${Object.keys(state.transactions).length} transactions, ${Object.keys(state.schedules).length} schedules, ${Object.keys(state.securities).length} securities, ${state.prices.length} prices`,
   );
   console.log(
-    `  Net Worth: ${formatMoney(summary.netWorth, baseCcy)} (Assets ${formatMoney(summary.totalAssets, baseCcy)}, Liabilities ${formatMoney(summary.totalLiabilities, baseCcy)})`
+    `  Net Worth: ${formatMoney(summary.netWorth, baseCcy)} (Assets ${formatMoney(summary.totalAssets, baseCcy)}, Liabilities ${formatMoney(summary.totalLiabilities, baseCcy)})`,
   );
 
   if (imbalanced.length > 0) {
@@ -94,7 +90,7 @@ async function main(): Promise<void> {
     } catch (err) {
       allOk = false;
       console.error(
-        `Failed to verify ${resolved}: ${err instanceof Error ? err.message : String(err)}`
+        `Failed to verify ${resolved}: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
   }

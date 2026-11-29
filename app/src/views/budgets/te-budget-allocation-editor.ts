@@ -270,7 +270,8 @@ export class TeBudgetAllocationEditor extends LitElement {
       const perMonth = formatDecimal(divRational(currentAnnual, TWELVE), 2);
       const map: Record<IsoDate, string> = {};
       for (const m of months) {
-        map[m] = this.monthTexts[m] && this.level === 'month-by-month' ? this.monthTexts[m] : perMonth;
+        map[m] =
+          this.monthTexts[m] && this.level === 'month-by-month' ? this.monthTexts[m] : perMonth;
       }
       this.monthTexts = map;
     }
@@ -325,7 +326,7 @@ export class TeBudgetAllocationEditor extends LitElement {
         detail: { accountId: this.account.id, allocation },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -337,7 +338,7 @@ export class TeBudgetAllocationEditor extends LitElement {
         detail: { accountId: this.account.id },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -377,7 +378,9 @@ export class TeBudgetAllocationEditor extends LitElement {
         <div class="head">
           <div>
             <h3 class="title">${this.account.name}</h3>
-            <div class="sub">${this.accountPath} · ${this.account.type === 'income' ? 'Income' : 'Expense'}</div>
+            <div class="sub">
+              ${this.accountPath} · ${this.account.type === 'income' ? 'Income' : 'Expense'}
+            </div>
           </div>
           <div class="annual-pill">
             <div class="annual-lbl">Annual Total</div>
@@ -404,7 +407,7 @@ export class TeBudgetAllocationEditor extends LitElement {
                 >
                   ${label}
                 </button>
-              `
+              `,
             )}
           </div>
         </div>
@@ -427,38 +430,17 @@ export class TeBudgetAllocationEditor extends LitElement {
           </div>
         </label>
 
-        ${this.level === 'monthly'
-          ? html`
-              <div class="single-field">
-                <label for="alloc-monthly">Monthly Amount (${spec.symbol})</label>
-                <input
-                  id="alloc-monthly"
-                  class="te-input te-num"
-                  type="text"
-                  inputmode="decimal"
-                  data-testid="budget-monthly-input"
-                  placeholder="0.00"
-                  .value=${this.singleAmountText}
-                  @input=${(e: Event) => {
-                    this.singleAmountText = (e.target as HTMLInputElement).value;
-                    this.dirty = true;
-                  }}
-                />
-                <div class="derived">
-                  × 12 months = ${formatMoney(draftAnnual, spec)} / year
-                </div>
-              </div>
-            `
-          : this.level === 'yearly'
+        ${
+          this.level === 'monthly'
             ? html`
                 <div class="single-field">
-                  <label for="alloc-yearly">Yearly Amount (${spec.symbol})</label>
+                  <label for="alloc-monthly">Monthly Amount (${spec.symbol})</label>
                   <input
-                    id="alloc-yearly"
+                    id="alloc-monthly"
                     class="te-input te-num"
                     type="text"
                     inputmode="decimal"
-                    data-testid="budget-yearly-input"
+                    data-testid="budget-monthly-input"
                     placeholder="0.00"
                     .value=${this.singleAmountText}
                     @input=${(e: Event) => {
@@ -466,67 +448,82 @@ export class TeBudgetAllocationEditor extends LitElement {
                       this.dirty = true;
                     }}
                   />
-                  <div class="derived">
-                    ÷ 12 months = ${formatMoney(divRational(draftAnnual, TWELVE), spec)} / month
-                  </div>
+                  <div class="derived">× 12 months = ${formatMoney(draftAnnual, spec)} / year</div>
                 </div>
               `
-            : html`
-                <div class="grid-tools">
-                  <span class="sub">Enter exact amounts for each of the 12 budget months:</span>
-                  <button
-                    type="button"
-                    class="te-btn"
-                    @click=${() => this.fillMonthsFromFirst()}
-                  >
-                    Fill all from ${this.formatMonthLabel(months[0])}
-                  </button>
-                </div>
-                <div class="month-grid">
-                  ${months.map(
-                    (m) => html`
-                      <div class="month-cell">
-                        <label for="m-${m}">${this.formatMonthLabel(m)}</label>
-                        <input
-                          id="m-${m}"
-                          class="te-input te-num"
-                          type="text"
-                          inputmode="decimal"
-                          .value=${this.monthTexts[m] ?? ''}
-                          @input=${(e: Event) => {
-                            this.monthTexts = {
-                              ...this.monthTexts,
-                              [m]: (e.target as HTMLInputElement).value,
-                            };
-                            this.dirty = true;
-                          }}
-                        />
-                      </div>
-                    `
-                  )}
-                </div>
-              `}
+            : this.level === 'yearly'
+              ? html`
+                  <div class="single-field">
+                    <label for="alloc-yearly">Yearly Amount (${spec.symbol})</label>
+                    <input
+                      id="alloc-yearly"
+                      class="te-input te-num"
+                      type="text"
+                      inputmode="decimal"
+                      data-testid="budget-yearly-input"
+                      placeholder="0.00"
+                      .value=${this.singleAmountText}
+                      @input=${(e: Event) => {
+                        this.singleAmountText = (e.target as HTMLInputElement).value;
+                        this.dirty = true;
+                      }}
+                    />
+                    <div class="derived">
+                      ÷ 12 months = ${formatMoney(divRational(draftAnnual, TWELVE), spec)} / month
+                    </div>
+                  </div>
+                `
+              : html`
+                  <div class="grid-tools">
+                    <span class="sub">Enter exact amounts for each of the 12 budget months:</span>
+                    <button type="button" class="te-btn" @click=${() => this.fillMonthsFromFirst()}>
+                      Fill all from ${this.formatMonthLabel(months[0])}
+                    </button>
+                  </div>
+                  <div class="month-grid">
+                    ${months.map(
+                      (m) => html`
+                        <div class="month-cell">
+                          <label for="m-${m}">${this.formatMonthLabel(m)}</label>
+                          <input
+                            id="m-${m}"
+                            class="te-input te-num"
+                            type="text"
+                            inputmode="decimal"
+                            .value=${this.monthTexts[m] ?? ''}
+                            @input=${(e: Event) => {
+                              this.monthTexts = {
+                                ...this.monthTexts,
+                                [m]: (e.target as HTMLInputElement).value,
+                              };
+                              this.dirty = true;
+                            }}
+                          />
+                        </div>
+                      `,
+                    )}
+                  </div>
+                `
+        }
 
         <div class="actions">
           <div>
-            ${hasExisting
-              ? html`
-                  <button
-                    type="button"
-                    class="te-btn te-btn-danger"
-                    data-testid="budget-clear-allocation"
-                    @click=${() => this.handleClear()}
-                  >
-                    Remove Allocation
-                  </button>
-                `
-              : nothing}
+            ${
+              hasExisting
+                ? html`
+                    <button
+                      type="button"
+                      class="te-btn te-btn-danger"
+                      data-testid="budget-clear-allocation"
+                      @click=${() => this.handleClear()}
+                    >
+                      Remove Allocation
+                    </button>
+                  `
+                : nothing
+            }
           </div>
-          <button
-            type="submit"
-            class="te-btn te-btn-primary"
-            data-testid="budget-save-allocation"
-          >
+          <button type="submit" class="te-btn te-btn-primary" data-testid="budget-save-allocation">
             ${this.dirty ? 'Save Allocation*' : 'Save Allocation'}
           </button>
         </div>

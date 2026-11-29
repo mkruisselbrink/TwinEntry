@@ -22,7 +22,7 @@ function buildSampleLedger() {
     id: string,
     name: string,
     type: 'checking' | 'savings' | 'expense' | 'income',
-    parentId: string
+    parentId: string,
   ) => {
     state = applyLedgerCommand(state, {
       type: 'upsert-account',
@@ -194,7 +194,7 @@ describe('TransactionFilterSpec & Itemized Transaction Report', () => {
     const byAcct = computeItemizedTransactionReport(
       state,
       { dateFrom: '2026-02-01', accountIds: ['A000001'] },
-      { groupBy: 'account' }
+      { groupBy: 'account' },
     );
     expect(byAcct.showRunningBalance).toBe(true);
     expect(byAcct.groups).toHaveLength(1);
@@ -248,7 +248,7 @@ describe('TransactionFilterSpec & Itemized Transaction Report', () => {
     const filteredByPayee = computeItemizedTransactionReport(
       state,
       { accountIds: ['A000001'], payeeIds: ['P000001'] },
-      { groupBy: 'account' }
+      { groupBy: 'account' },
     );
     expect(filteredByPayee.showRunningBalance).toBe(false);
 
@@ -256,7 +256,7 @@ describe('TransactionFilterSpec & Itemized Transaction Report', () => {
     const byTag = computeItemizedTransactionReport(
       state,
       { tagIds: ['G000001', 'G000002'] },
-      { groupBy: 'tag' }
+      { groupBy: 'tag' },
     );
     expect(byTag.groups).toHaveLength(2);
     expect(byTag.totalRowCount).toBe(1);

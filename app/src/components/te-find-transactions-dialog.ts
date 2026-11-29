@@ -143,7 +143,7 @@ export class TeFindTransactionsDialog extends LitElement {
       queueMicrotask(() => {
         const panel = this.renderRoot.querySelector('te-transaction-filter-panel');
         const input = panel?.shadowRoot?.querySelector<HTMLInputElement>(
-          '[data-testid="filter-text-input"]'
+          '[data-testid="filter-text-input"]',
         );
         input?.focus();
       });
@@ -152,7 +152,7 @@ export class TeFindTransactionsDialog extends LitElement {
 
   private close(): void {
     this.dispatchEvent(
-      new CustomEvent('close-find-transactions', { bubbles: true, composed: true })
+      new CustomEvent('close-find-transactions', { bubbles: true, composed: true }),
     );
   }
 
@@ -166,7 +166,7 @@ export class TeFindTransactionsDialog extends LitElement {
         },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
     this.close();
   }
@@ -177,7 +177,7 @@ export class TeFindTransactionsDialog extends LitElement {
         detail: { filter: this.filter },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
     this.close();
   }
@@ -196,7 +196,7 @@ export class TeFindTransactionsDialog extends LitElement {
     const total = sumRationals(hits.map((h) => h.baseAmount));
     const baseSpec = currencySpecForCommodity(
       this.ledgerState,
-      this.ledgerState.fileMeta.baseCurrencyId
+      this.ledgerState.fileMeta.baseCurrencyId,
     );
     const visibleHits = hits.slice(0, MAX_RENDERED_HITS);
 
@@ -227,11 +227,13 @@ export class TeFindTransactionsDialog extends LitElement {
             <span class="te-num" data-testid="find-results-total">
               Net: <strong>${formatMoney(total, baseSpec)}</strong>
             </span>
-            ${hits.length > MAX_RENDERED_HITS
-              ? html`<span style="color:var(--_te-text-muted)">
-                  Showing first ${MAX_RENDERED_HITS} matches
-                </span>`
-              : nothing}
+            ${
+              hits.length > MAX_RENDERED_HITS
+                ? html`<span style="color:var(--_te-text-muted)">
+                    Showing first ${MAX_RENDERED_HITS} matches
+                  </span>`
+                : nothing
+            }
           </div>
           <div class="results-actions">
             <button
@@ -249,60 +251,62 @@ export class TeFindTransactionsDialog extends LitElement {
         </div>
 
         <div class="table-wrap">
-          ${visibleHits.length === 0
-            ? html`<div class="empty-state">
-                No transactions match the current filter criteria.
-              </div>`
-            : html`
-                <table data-testid="find-results-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Account</th>
-                      <th>Payee</th>
-                      <th>Category / Transfer</th>
-                      <th>Memo</th>
-                      <th>State</th>
-                      <th class="amt-col">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${visibleHits.map((hit) => {
-                      const amtClass =
-                        hit.baseAmount.num > 0n
-                          ? 'amt-pos'
-                          : hit.baseAmount.num < 0n
-                            ? 'amt-neg'
-                            : '';
-                      const stateBadge =
-                        hit.reconcileState === 'reconciled'
-                          ? 'R'
-                          : hit.reconcileState === 'cleared'
-                            ? 'C'
-                            : hit.reconcileState === 'frozen'
-                              ? 'F'
+          ${
+            visibleHits.length === 0
+              ? html`<div class="empty-state">
+                  No transactions match the current filter criteria.
+                </div>`
+              : html`
+                  <table data-testid="find-results-table">
+                    <thead>
+                      <tr>
+                        <th>Date</th>
+                        <th>Account</th>
+                        <th>Payee</th>
+                        <th>Category / Transfer</th>
+                        <th>Memo</th>
+                        <th>State</th>
+                        <th class="amt-col">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${visibleHits.map((hit) => {
+                        const amtClass =
+                          hit.baseAmount.num > 0n
+                            ? 'amt-pos'
+                            : hit.baseAmount.num < 0n
+                              ? 'amt-neg'
                               : '';
-                      return html`
-                        <tr
-                          data-testid="find-result-row"
-                          @click=${() => this.jumpToHit(hit)}
-                          title="Click to jump to this transaction in its account ledger"
-                        >
-                          <td class="te-num">${hit.postDate}</td>
-                          <td>${hit.primaryAccountPath}</td>
-                          <td>${hit.payeeName || '—'}</td>
-                          <td>${hit.counterLabel}</td>
-                          <td class="memo-col">${hit.memo}</td>
-                          <td>${stateBadge}</td>
-                          <td class="amt-col ${amtClass}">
-                            ${formatMoney(hit.baseAmount, baseSpec)}
-                          </td>
-                        </tr>
-                      `;
-                    })}
-                  </tbody>
-                </table>
-              `}
+                        const stateBadge =
+                          hit.reconcileState === 'reconciled'
+                            ? 'R'
+                            : hit.reconcileState === 'cleared'
+                              ? 'C'
+                              : hit.reconcileState === 'frozen'
+                                ? 'F'
+                                : '';
+                        return html`
+                          <tr
+                            data-testid="find-result-row"
+                            @click=${() => this.jumpToHit(hit)}
+                            title="Click to jump to this transaction in its account ledger"
+                          >
+                            <td class="te-num">${hit.postDate}</td>
+                            <td>${hit.primaryAccountPath}</td>
+                            <td>${hit.payeeName || '—'}</td>
+                            <td>${hit.counterLabel}</td>
+                            <td class="memo-col">${hit.memo}</td>
+                            <td>${stateBadge}</td>
+                            <td class="amt-col ${amtClass}">
+                              ${formatMoney(hit.baseAmount, baseSpec)}
+                            </td>
+                          </tr>
+                        `;
+                      })}
+                    </tbody>
+                  </table>
+                `
+          }
         </div>
       </te-modal>
     `;

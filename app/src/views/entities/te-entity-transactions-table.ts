@@ -66,112 +66,120 @@ export class TeEntityTransactionsTable extends LitElement {
           </tr>
         </thead>
         <tbody>
-          ${this.transactions.length === 0
-            ? html`<tr>
-                <td colspan="5" style="color:var(--_te-text-muted)">
-                  No matching transactions.
-                </td>
-              </tr>`
-            : this.transactions.map((tx) => {
-                const summary = summarizeTransactionForEntityView(
-                  this.ledgerState,
-                  tx,
-                  this.filter
-                );
-                const txSpec = currencySpecForCommodity(
-                  this.ledgerState,
-                  summary.amountCommodity
-                );
-                const txSf = smallestFractionForCommodity(
-                  this.ledgerState,
-                  summary.amountCommodity
-                );
-                const defaultTarget =
-                  summary.accountLinks[0] ?? summary.categoryOrTransferLinks[0];
+          ${
+            this.transactions.length === 0
+              ? html`<tr>
+                  <td colspan="5" style="color:var(--_te-text-muted)">No matching transactions.</td>
+                </tr>`
+              : this.transactions.map((tx) => {
+                  const summary = summarizeTransactionForEntityView(
+                    this.ledgerState,
+                    tx,
+                    this.filter,
+                  );
+                  const txSpec = currencySpecForCommodity(
+                    this.ledgerState,
+                    summary.amountCommodity,
+                  );
+                  const txSf = smallestFractionForCommodity(
+                    this.ledgerState,
+                    summary.amountCommodity,
+                  );
+                  const defaultTarget =
+                    summary.accountLinks[0] ?? summary.categoryOrTransferLinks[0];
 
-                return html`
-                  <tr>
-                    <td style="white-space:nowrap">
-                      ${defaultTarget
-                        ? html`<button
-                            type="button"
-                            class="ledger-link"
-                            title="View transaction in ${defaultTarget.label} ledger"
-                            @click=${() =>
-                              emitOpenAccountLedger(
-                                this,
-                                defaultTarget.accountId,
-                                summary.transactionId,
-                                defaultTarget.splitId
-                              )}
-                          >
-                            ${summary.postDate}
-                          </button>`
-                        : summary.postDate}
-                    </td>
-                    <td>
-                      ${summary.accountLinks.length > 0
-                        ? html`<div class="link-stack">
-                            ${summary.accountLinks.map(
-                              (link) => html`
-                                <button
-                                  type="button"
-                                  class="ledger-link"
-                                  data-testid="entity-tx-acct-link-${summary.transactionId}-${link.accountId}"
-                                  title="Open ${link.label} ledger at this transaction"
-                                  @click=${() =>
-                                    emitOpenAccountLedger(
-                                      this,
-                                      link.accountId,
-                                      summary.transactionId,
-                                      link.splitId
-                                    )}
-                                >
-                                  ${link.label}
-                                </button>
-                              `
-                            )}
-                          </div>`
-                        : '—'}
-                    </td>
-                    <td>
-                      ${summary.categoryOrTransferLinks.length > 0
-                        ? html`<div class="link-stack">
-                            ${summary.categoryOrTransferLinks.map(
-                              (link) => html`
-                                <button
-                                  type="button"
-                                  class="ledger-link"
-                                  data-testid="entity-tx-cat-link-${summary.transactionId}-${link.accountId}"
-                                  title="Open ${link.label} ledger at this transaction"
-                                  @click=${() =>
-                                    emitOpenAccountLedger(
-                                      this,
-                                      link.accountId,
-                                      summary.transactionId,
-                                      link.splitId
-                                    )}
-                                >
-                                  ${link.isTransfer
-                                    ? html`<span class="transfer-prefix">Transfer:</span>`
-                                    : nothing}
-                                  ${link.label}
-                                </button>
-                              `
-                            )}
-                          </div>`
-                        : '—'}
-                    </td>
-                    <td>${summary.memo || '—'}</td>
-                    <td
-                      class="te-num ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
-                      style="white-space:nowrap"
-                    >
-                      ${formatMoney(summary.amount, txSpec, txSf)}
-                    </td>
-                  </tr>
-                `;
-              })}
+                  return html`
+                    <tr>
+                      <td style="white-space:nowrap">
+                        ${
+                          defaultTarget
+                            ? html`<button
+                                type="button"
+                                class="ledger-link"
+                                title="View transaction in ${defaultTarget.label} ledger"
+                                @click=${() =>
+                                  emitOpenAccountLedger(
+                                    this,
+                                    defaultTarget.accountId,
+                                    summary.transactionId,
+                                    defaultTarget.splitId,
+                                  )}
+                              >
+                                ${summary.postDate}
+                              </button>`
+                            : summary.postDate
+                        }
+                      </td>
+                      <td>
+                        ${
+                          summary.accountLinks.length > 0
+                            ? html`<div class="link-stack">
+                                ${summary.accountLinks.map(
+                                  (link) => html`
+                                    <button
+                                      type="button"
+                                      class="ledger-link"
+                                      data-testid="entity-tx-acct-link-${summary.transactionId}-${link.accountId}"
+                                      title="Open ${link.label} ledger at this transaction"
+                                      @click=${() =>
+                                        emitOpenAccountLedger(
+                                          this,
+                                          link.accountId,
+                                          summary.transactionId,
+                                          link.splitId,
+                                        )}
+                                    >
+                                      ${link.label}
+                                    </button>
+                                  `,
+                                )}
+                              </div>`
+                            : '—'
+                        }
+                      </td>
+                      <td>
+                        ${
+                          summary.categoryOrTransferLinks.length > 0
+                            ? html`<div class="link-stack">
+                                ${summary.categoryOrTransferLinks.map(
+                                  (link) => html`
+                                    <button
+                                      type="button"
+                                      class="ledger-link"
+                                      data-testid="entity-tx-cat-link-${summary.transactionId}-${link.accountId}"
+                                      title="Open ${link.label} ledger at this transaction"
+                                      @click=${() =>
+                                        emitOpenAccountLedger(
+                                          this,
+                                          link.accountId,
+                                          summary.transactionId,
+                                          link.splitId,
+                                        )}
+                                    >
+                                      ${
+                                        link.isTransfer
+                                          ? html`<span class="transfer-prefix">Transfer:</span>`
+                                          : nothing
+                                      }
+                                      ${link.label}
+                                    </button>
+                                  `,
+                                )}
+                              </div>`
+                            : '—'
+                        }
+                      </td>
+                      <td>${summary.memo || '—'}</td>
+                      <td
+                        class="te-num ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
+                        style="white-space:nowrap"
+                      >
+                        ${formatMoney(summary.amount, txSpec, txSf)}
+                      </td>
+                    </tr>
+                  `;
+                })
+          }
         </tbody>
       </table>
     `;

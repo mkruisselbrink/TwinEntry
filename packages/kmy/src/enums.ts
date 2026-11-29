@@ -118,10 +118,7 @@ export function decodeSplitAction(rawAction: string | undefined): SplitAction {
   return KNOWN_ACTION_FROM_KMY[rawAction] ?? rawAction;
 }
 
-export function encodeSplitAction(
-  action: SplitAction | undefined,
-  origRawAction?: string
-): string {
+export function encodeSplitAction(action: SplitAction | undefined, origRawAction?: string): string {
   const normalized = action ?? '';
   if (origRawAction !== undefined && decodeSplitAction(origRawAction) === normalized) {
     return origRawAction;

@@ -73,7 +73,7 @@ function sharesForCashAccount(
   accountId: string,
   txCommodity: string,
   postDate: IsoDate,
-  signedValueInTxCommodity: Rational
+  signedValueInTxCommodity: Rational,
 ): Rational {
   const acct = state.accounts[accountId];
   if (!acct || acct.currencyId === txCommodity || signedValueInTxCommodity.num === 0n) {
@@ -87,7 +87,7 @@ function sharesForCashAccount(
 
 export function buildInvestmentTrade(
   state: LedgerState,
-  spec: InvestmentTradeSpec
+  spec: InvestmentTradeSpec,
 ): BuiltInvestmentTrade {
   const invAcct = state.accounts[spec.investmentAccountId];
   if (!invAcct || invAcct.type !== 'investment') {
@@ -104,9 +104,7 @@ export function buildInvestmentTrade(
   const existingTx = spec.editingTransactionId
     ? state.transactions[spec.editingTransactionId]
     : undefined;
-  const existingRoles = existingTx
-    ? classifyExistingInvestmentSplits(state, existingTx)
-    : {};
+  const existingRoles = existingTx ? classifyExistingInvestmentSplits(state, existingTx) : {};
 
   const tradingCurrency = sec.tradingCurrency || state.fileMeta.baseCurrencyId;
   const cashSf = smallestFractionForCommodity(state, tradingCurrency);
@@ -119,7 +117,7 @@ export function buildInvestmentTrade(
     (a) =>
       a.type === 'stock' &&
       a.parentId === spec.investmentAccountId &&
-      a.currencyId === spec.securityId
+      a.currencyId === spec.securityId,
   );
 
   const stockAccountToCreate: Omit<Account, 'id' | 'uuid'> | undefined = existingStock
@@ -138,13 +136,10 @@ export function buildInvestmentTrade(
   const bindRoleSplit = (
     existingSplit: Split | undefined,
     draft: Omit<Split, 'id' | 'tagIds' | 'reconcileState'>,
-    applyNumber: boolean = false
+    applyNumber: boolean = false,
   ): { readonly split: SplitInput; readonly origIndex: number } => {
-    const sameAccount = Boolean(
-      existingSplit && existingSplit.accountId === draft.accountId
-    );
-    const origIndex =
-      existingTx && existingSplit ? existingTx.splits.indexOf(existingSplit) : 999;
+    const sameAccount = Boolean(existingSplit && existingSplit.accountId === draft.accountId);
+    const origIndex = existingTx && existingSplit ? existingTx.splits.indexOf(existingSplit) : 999;
 
     return {
       origIndex: origIndex >= 0 ? origIndex : 999,
@@ -153,9 +148,7 @@ export function buildInvestmentTrade(
         id: existingSplit?.id,
         payeeId: existingSplit?.payeeId,
         tagIds: explicitTags ?? existingSplit?.tagIds ?? [],
-        reconcileState: sameAccount
-          ? existingSplit!.reconcileState
-          : 'not-reconciled',
+        reconcileState: sameAccount ? existingSplit!.reconcileState : 'not-reconciled',
         reconcileDate: sameAccount ? existingSplit!.reconcileDate : undefined,
         number: applyNumber
           ? (number ?? (sameAccount ? existingSplit?.number : undefined))
@@ -170,7 +163,7 @@ export function buildInvestmentTrade(
 
   const finalizeTx = (
     roleBoundSplits: ReadonlyArray<{ readonly split: SplitInput; readonly origIndex: number }>,
-    txMemo: string | undefined
+    txMemo: string | undefined,
   ): TransactionInput => {
     const orderedSplits = [...roleBoundSplits]
       .sort((a, b) => a.origIndex - b.origIndex)
@@ -209,23 +202,17 @@ export function buildInvestmentTrade(
                 shares: ratio,
                 memo: memo ?? 'Stock split',
               },
-              true
+              true,
             ),
           ],
-          memo ?? 'Stock split'
+          memo ?? 'Stock split',
         ),
     };
   }
 
   if (spec.action === 'return-of-capital') {
-    if (
-      !spec.dividendCashAmount ||
-      spec.dividendCashAmount.num <= 0n ||
-      !spec.brokerageAccountId
-    ) {
-      throw new Error(
-        'Enter a positive return of capital amount and brokerage cash account.'
-      );
+    if (!spec.dividendCashAmount || spec.dividendCashAmount.num <= 0n || !spec.brokerageAccountId) {
+      throw new Error('Enter a positive return of capital amount and brokerage cash account.');
     }
     const qCash = quantizeRational(absRational(spec.dividendCashAmount), cashSf);
     const brokerageId = spec.brokerageAccountId;
@@ -245,11 +232,11 @@ export function buildInvestmentTrade(
                   brokerageId,
                   tradingCurrency,
                   spec.postDate,
-                  qCash
+                  qCash,
                 ),
                 memo,
               },
-              true
+              true,
             ),
             bindRoleSplit(existingRoles.stockSplit, {
               accountId: stockAccountId,
@@ -259,24 +246,14 @@ export function buildInvestmentTrade(
               memo,
             }),
           ],
-          memo
+          memo,
         ),
     };
   }
 
-  if (
-    spec.action === 'dividend' ||
-    spec.action === 'yield' ||
-    spec.action === 'interest-income'
-  ) {
-    if (
-      !spec.dividendCashAmount ||
-      spec.dividendCashAmount.num <= 0n ||
-      !spec.brokerageAccountId
-    ) {
-      throw new Error(
-        'Enter a positive distribution amount and brokerage cash account.'
-      );
+  if (spec.action === 'dividend' || spec.action === 'yield' || spec.action === 'interest-income') {
+    if (!spec.dividendCashAmount || spec.dividendCashAmount.num <= 0n || !spec.brokerageAccountId) {
+      throw new Error('Enter a positive distribution amount and brokerage cash account.');
     }
     const qCash = quantizeRational(absRational(spec.dividendCashAmount), cashSf);
     const brokerageId = spec.brokerageAccountId;
@@ -304,11 +281,11 @@ export function buildInvestmentTrade(
                   brokerageId,
                   tradingCurrency,
                   spec.postDate,
-                  qCash
+                  qCash,
                 ),
                 memo,
               },
-              true
+              true,
             ),
             bindRoleSplit(existingRoles.stockSplit, {
               accountId: stockAccountId,
@@ -325,12 +302,12 @@ export function buildInvestmentTrade(
                 incomeId,
                 tradingCurrency,
                 spec.postDate,
-                negRational(qCash)
+                negRational(qCash),
               ),
               memo,
             }),
           ],
-          memo
+          memo,
         ),
     };
   }
@@ -356,10 +333,10 @@ export function buildInvestmentTrade(
                 shares: signedShares,
                 memo,
               },
-              true
+              true,
             ),
           ],
-          memo
+          memo,
         ),
     };
   }
@@ -411,7 +388,7 @@ export function buildInvestmentTrade(
                 price: unitPrice,
                 memo,
               },
-              true
+              true,
             ),
             bindRoleSplit(existingRoles.incomeSplit, {
               accountId: incomeId,
@@ -421,12 +398,12 @@ export function buildInvestmentTrade(
                 incomeId,
                 tradingCurrency,
                 spec.postDate,
-                negRational(grossValue)
+                negRational(grossValue),
               ),
               memo,
             }),
           ],
-          memo
+          memo,
         ),
     };
   }
@@ -453,11 +430,11 @@ export function buildInvestmentTrade(
                 brokerageId,
                 tradingCurrency,
                 spec.postDate,
-                signedCash
+                signedCash,
               ),
               memo,
             },
-            true
+            true,
           ),
           bindRoleSplit(existingRoles.stockSplit, {
             accountId: stockAccountId,
@@ -478,10 +455,10 @@ export function buildInvestmentTrade(
                 feeCategoryId,
                 tradingCurrency,
                 spec.postDate,
-                qFee
+                qFee,
               ),
               memo: existingRoles.feeSplit?.memo ?? 'Commission / fee',
-            })
+            }),
           );
         }
         return finalizeTx(bound, memo);
@@ -507,11 +484,11 @@ export function buildInvestmentTrade(
               brokerageId,
               tradingCurrency,
               spec.postDate,
-              cashIn
+              cashIn,
             ),
             memo,
           },
-          true
+          true,
         ),
         bindRoleSplit(existingRoles.stockSplit, {
           accountId: stockAccountId,
@@ -532,10 +509,10 @@ export function buildInvestmentTrade(
               feeCategoryId,
               tradingCurrency,
               spec.postDate,
-              qFee
+              qFee,
             ),
             memo: existingRoles.feeSplit?.memo ?? 'Commission / fee',
-          })
+          }),
         );
       }
       return finalizeTx(bound, memo);

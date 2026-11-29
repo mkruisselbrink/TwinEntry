@@ -28,11 +28,7 @@ export const test = base.extend({
       const safeName = `${testInfo.workerIndex}-${Date.now()}-${testInfo.title
         .replace(/[^a-z0-9]+/gi, '-')
         .slice(0, 60)}.json`;
-      fs.writeFileSync(
-        path.join(RAW_DIR, safeName),
-        JSON.stringify({ entries }),
-        'utf8'
-      );
+      fs.writeFileSync(path.join(RAW_DIR, safeName), JSON.stringify({ entries }), 'utf8');
     }
   },
 });

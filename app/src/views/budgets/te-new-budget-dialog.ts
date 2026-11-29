@@ -104,11 +104,15 @@ export class TeNewBudgetDialog extends LitElement {
     const startDate = this.startDateIso;
     let draft: Omit<Budget, 'id' | 'uuid'>;
 
-    if (this.initMode === 'clone' && this.cloneSourceId && this.ledgerState.budgets[this.cloneSourceId]) {
+    if (
+      this.initMode === 'clone' &&
+      this.cloneSourceId &&
+      this.ledgerState.budgets[this.cloneSourceId]
+    ) {
       draft = cloneBudgetForNewPeriod(
         this.ledgerState.budgets[this.cloneSourceId],
         trimmed,
-        startDate
+        startDate,
       );
     } else if (this.initMode === 'seed-monthly' || this.initMode === 'seed-seasonal') {
       const priorStart = addMonthsIso(startDate, -12, 1);
@@ -117,7 +121,7 @@ export class TeNewBudgetDialog extends LitElement {
         trimmed,
         startDate,
         priorStart,
-        this.initMode === 'seed-seasonal' ? 'month-by-month' : 'monthly'
+        this.initMode === 'seed-seasonal' ? 'month-by-month' : 'monthly',
       );
     } else {
       draft = {
@@ -141,7 +145,7 @@ export class TeNewBudgetDialog extends LitElement {
           detail: { budgetId: newId },
           bubbles: true,
           composed: true,
-        })
+        }),
       );
     } else {
       this.errorMessage = outcome.error;
@@ -186,9 +190,7 @@ export class TeNewBudgetDialog extends LitElement {
                   this.startMonth = Number((e.target as HTMLSelectElement).value) || 1;
                 }}
               >
-                ${MONTHS.map(
-                  (m) => html`<option value=${String(m.value)}>${m.label}</option>`
-                )}
+                ${MONTHS.map((m) => html`<option value=${String(m.value)}>${m.label}</option>`)}
               </select>
             </div>
             <div class="field">
@@ -222,9 +224,11 @@ export class TeNewBudgetDialog extends LitElement {
               }}
             >
               <option value="blank">Start blank (assign categories manually)</option>
-              ${existingBudgets.length > 0
-                ? html`<option value="clone">Copy from an existing budget</option>`
-                : nothing}
+              ${
+                existingBudgets.length > 0
+                  ? html`<option value="clone">Copy from an existing budget</option>`
+                  : nothing
+              }
               <option value="seed-monthly">
                 Seed monthly averages from prior 12 months' actuals
               </option>
@@ -234,28 +238,32 @@ export class TeNewBudgetDialog extends LitElement {
             </select>
           </div>
 
-          ${this.initMode === 'clone' && existingBudgets.length > 0
-            ? html`
-                <div class="field">
-                  <label class="field-label" for="nb-source">Source Budget</label>
-                  <select
-                    id="nb-source"
-                    class="te-select"
-                    .value=${this.cloneSourceId}
-                    @change=${(e: Event) => {
-                      this.cloneSourceId = (e.target as HTMLSelectElement).value;
-                    }}
-                  >
-                    ${existingBudgets.map(
-                      (b) => html`<option value=${b.id}>${b.name} (${b.startDate})</option>`
-                    )}
-                  </select>
-                </div>
-              `
-            : nothing}
-          ${this.errorMessage
-            ? html`<div class="error-msg" role="alert">${this.errorMessage}</div>`
-            : nothing}
+          ${
+            this.initMode === 'clone' && existingBudgets.length > 0
+              ? html`
+                  <div class="field">
+                    <label class="field-label" for="nb-source">Source Budget</label>
+                    <select
+                      id="nb-source"
+                      class="te-select"
+                      .value=${this.cloneSourceId}
+                      @change=${(e: Event) => {
+                        this.cloneSourceId = (e.target as HTMLSelectElement).value;
+                      }}
+                    >
+                      ${existingBudgets.map(
+                        (b) => html`<option value=${b.id}>${b.name} (${b.startDate})</option>`,
+                      )}
+                    </select>
+                  </div>
+                `
+              : nothing
+          }
+          ${
+            this.errorMessage
+              ? html`<div class="error-msg" role="alert">${this.errorMessage}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <div></div>

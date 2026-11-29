@@ -89,7 +89,7 @@ export class TeUpcomingOccurrences extends LitElement {
 
   private emitEnter(occ: UpcomingScheduleOccurrence): void {
     this.dispatchEvent(
-      new CustomEvent('enter-schedule', { detail: occ, bubbles: true, composed: true })
+      new CustomEvent('enter-schedule', { detail: occ, bubbles: true, composed: true }),
     );
   }
 
@@ -99,13 +99,13 @@ export class TeUpcomingOccurrences extends LitElement {
         detail: occ,
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
   private emitSkip(occ: UpcomingScheduleOccurrence): void {
     this.dispatchEvent(
-      new CustomEvent('skip-schedule', { detail: occ, bubbles: true, composed: true })
+      new CustomEvent('skip-schedule', { detail: occ, bubbles: true, composed: true }),
     );
   }
 
@@ -130,19 +130,20 @@ export class TeUpcomingOccurrences extends LitElement {
         <tbody>
           ${this.occurrences.map((occ) => {
             const acctName =
-              this.ledgerState.accounts[occ.primaryAccountId]?.name ??
-              occ.primaryAccountId;
+              this.ledgerState.accounts[occ.primaryAccountId]?.name ?? occ.primaryAccountId;
             const ccySpec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
             const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
             const statusBadge = occ.isOverdue
               ? html`<span class="te-badge te-badge-danger">
                     Overdue ${Math.abs(occ.daysFromReference)}d
                   </span>
-                  ${occ.overdueCount > 1
-                    ? html`<span class="te-badge te-badge-warn">
-                        ${occ.overdueCount} transactions
-                      </span>`
-                    : nothing}`
+                  ${
+                    occ.overdueCount > 1
+                      ? html`<span class="te-badge te-badge-warn">
+                          ${occ.overdueCount} transactions
+                        </span>`
+                      : nothing
+                  }`
               : occ.daysFromReference === 0
                 ? html`<span class="te-badge te-badge-warn">Due today</span>`
                 : html`<span class="te-badge">In ${occ.daysFromReference}d</span>`;
@@ -153,16 +154,18 @@ export class TeUpcomingOccurrences extends LitElement {
                 <td>${statusBadge}</td>
                 <td>
                   <strong>${occ.name}</strong>
-                  ${occ.payeeName
-                    ? html`<span style="color:var(--_te-text-muted)">
-                        · ${occ.payeeName}
-                      </span>`
-                    : nothing}
+                  ${
+                    occ.payeeName
+                      ? html`<span style="color:var(--_te-text-muted)"> · ${occ.payeeName} </span>`
+                      : nothing
+                  }
                 </td>
                 <td>
-                  ${this.showCounterAccount && occ.counterAccountLabel
-                    ? `${acctName} → ${occ.counterAccountLabel}`
-                    : acctName}
+                  ${
+                    this.showCounterAccount && occ.counterAccountLabel
+                      ? `${acctName} → ${occ.counterAccountLabel}`
+                      : acctName
+                  }
                 </td>
                 <td class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}">
                   ${formatMoney(occ.amount, ccySpec, sf)}
@@ -172,27 +175,31 @@ export class TeUpcomingOccurrences extends LitElement {
                     <button
                       type="button"
                       class="te-btn te-btn-primary te-btn-sm"
-                      title=${occ.fixed
-                        ? 'Post this occurrence immediately with the scheduled date and amounts'
-                        : 'Review and enter the exact amount for this variable occurrence'}
+                      title=${
+                        occ.fixed
+                          ? 'Post this occurrence immediately with the scheduled date and amounts'
+                          : 'Review and enter the exact amount for this variable occurrence'
+                      }
                       data-testid="${this.enterTestIdPrefix}${occ.scheduleId}"
                       @click=${() => this.emitEnter(occ)}
                     >
                       ${occ.fixed ? this.enterButtonLabel : 'Review & Post…'}
                     </button>
-                    ${occ.fixed
-                      ? html`
-                          <button
-                            type="button"
-                            class="te-btn te-btn-sm"
-                            title="Adjust date, memo, or amounts before posting this occurrence (does not edit the recurring schedule)"
-                            data-testid="${this.enterTestIdPrefix}edit-${occ.scheduleId}"
-                            @click=${() => this.emitEnterEdit(occ)}
-                          >
-                            Adjust & Post…
-                          </button>
-                        `
-                      : nothing}
+                    ${
+                      occ.fixed
+                        ? html`
+                            <button
+                              type="button"
+                              class="te-btn te-btn-sm"
+                              title="Adjust date, memo, or amounts before posting this occurrence (does not edit the recurring schedule)"
+                              data-testid="${this.enterTestIdPrefix}edit-${occ.scheduleId}"
+                              @click=${() => this.emitEnterEdit(occ)}
+                            >
+                              Adjust & Post…
+                            </button>
+                          `
+                        : nothing
+                    }
                     <button
                       type="button"
                       class="te-btn te-btn-sm"

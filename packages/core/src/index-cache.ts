@@ -33,7 +33,7 @@ export interface LedgerIndex {
 const INDEX_CACHE = new WeakMap<LedgerState, LedgerIndex>();
 
 export function sortTransactionsChronologically(
-  transactions: Iterable<Transaction>
+  transactions: Iterable<Transaction>,
 ): Transaction[] {
   return Array.from(transactions).sort((a, b) => {
     const cmp = compareIsoDates(a.postDate, b.postDate);
@@ -60,7 +60,7 @@ export function pricePairKey(fromId: string, toId: string): string {
 export function sliceTransactionsByDateRange(
   sortedTransactions: readonly Transaction[],
   startDate?: IsoDate,
-  endDate?: IsoDate
+  endDate?: IsoDate,
 ): readonly Transaction[] {
   if (sortedTransactions.length === 0) return sortedTransactions;
 
@@ -101,9 +101,7 @@ export function sliceTransactionsByDateRange(
 }
 
 function buildLedgerIndex(state: LedgerState): LedgerIndex {
-  const sortedTransactions = sortTransactionsChronologically(
-    Object.values(state.transactions)
-  );
+  const sortedTransactions = sortTransactionsChronologically(Object.values(state.transactions));
 
   const mutableEntries = new Map<string, IndexedAccountSplitEntry[]>();
   const runningTotal = new Map<string, Rational>();

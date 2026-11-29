@@ -92,7 +92,7 @@ export class TeNewSecurityForm extends LitElement {
         detail: { securityId: createdId },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -133,13 +133,10 @@ export class TeNewSecurityForm extends LitElement {
               class="te-select"
               .value=${this.secType}
               @change=${(e: Event) => {
-                this.secType = (e.currentTarget as HTMLSelectElement)
-                  .value as SecurityType;
+                this.secType = (e.currentTarget as HTMLSelectElement).value as SecurityType;
               }}
             >
-              <option value="stock" ?selected=${this.secType === 'stock'}>
-                Stock / ETF
-              </option>
+              <option value="stock" ?selected=${this.secType === 'stock'}>Stock / ETF</option>
               <option value="mutual-fund" ?selected=${this.secType === 'mutual-fund'}>
                 Mutual Fund
               </option>
@@ -156,16 +153,11 @@ export class TeNewSecurityForm extends LitElement {
               }}
             >
               ${Object.keys(this.currencies).map(
-                (cid) =>
-                  html`<option value=${cid} ?selected=${cid === ccy}>${cid}</option>`
+                (cid) => html`<option value=${cid} ?selected=${cid === ccy}>${cid}</option>`,
               )}
             </select>
           </label>
-          <button
-            type="submit"
-            class="te-btn te-btn-primary"
-            data-testid="save-security-btn"
-          >
+          <button type="submit" class="te-btn te-btn-primary" data-testid="save-security-btn">
             Create Security
           </button>
         </form>

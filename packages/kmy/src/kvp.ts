@@ -20,9 +20,7 @@ import {
 import { formatPreservingRational, tTag } from './attrs.js';
 import { childElements, getAttr } from './xml-ast.js';
 
-export function parseKvpElement(
-  container: RawXmlElement | undefined
-): Record<string, string> {
+export function parseKvpElement(container: RawXmlElement | undefined): Record<string, string> {
   const kvp: Record<string, string> = {};
   if (!container) return kvp;
   for (const pair of childElements(container, 'PAIR')) {
@@ -37,7 +35,7 @@ export function parseKvpElement(
 
 export function buildKvpElement(
   kvp: Readonly<Record<string, string>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement | null {
   const entries = Object.entries(kvp);
   if (entries.length === 0) return null;
@@ -65,7 +63,7 @@ export function deriveUuid(id: string, kvp: Readonly<Record<string, string>>): s
 export function syncUuidIntoKvp(
   _id: string,
   uuid: string,
-  baseKvp: Readonly<Record<string, string>> | undefined
+  baseKvp: Readonly<Record<string, string>> | undefined,
 ): Record<string, string> {
   const kvp = { ...(baseKvp ?? {}) };
   if (
@@ -81,7 +79,7 @@ export function syncUuidIntoKvp(
 }
 
 export function parseReconciliationHistoryKvp(
-  raw: string | undefined
+  raw: string | undefined,
 ): Record<IsoDate, Rational> | undefined {
   if (!raw || !raw.trim()) return undefined;
   const out: Record<IsoDate, Rational> = {};
@@ -97,7 +95,7 @@ export function parseReconciliationHistoryKvp(
 
 export function formatReconciliationHistoryKvp(
   history: Readonly<Record<IsoDate, Rational>> | undefined,
-  origRaw?: string
+  origRaw?: string,
 ): string | undefined {
   if (!history || Object.keys(history).length === 0) {
     if (origRaw && !parseReconciliationHistoryKvp(origRaw)) {
@@ -112,9 +110,7 @@ export function formatReconciliationHistoryKvp(
       const origKeys = Object.keys(parsedOrig).sort();
       if (
         curKeys.length === origKeys.length &&
-        curKeys.every(
-          (k, i) => k === origKeys[i] && eqRational(history[k], parsedOrig[k])
-        )
+        curKeys.every((k, i) => k === origKeys[i] && eqRational(history[k], parsedOrig[k]))
       ) {
         return origRaw;
       }
@@ -143,9 +139,7 @@ export function formatReconciliationHistoryKvp(
     .join(';');
 }
 
-export function parseLoanFromKvp(
-  kvp: Readonly<Record<string, string>>
-): LoanMetadata | undefined {
+export function parseLoanFromKvp(kvp: Readonly<Record<string, string>>): LoanMetadata | undefined {
   const periodicStr = kvp['periodic-payment'];
   const irEntries = Object.entries(kvp)
     .filter(([k]) => k.startsWith('ir-') && k.length > 3)
@@ -166,11 +160,7 @@ export function parseLoanFromKvp(
   const latestIrEntry = irEntries[irEntries.length - 1];
   const calcRaw = kvp['interest-calculation'];
   const interestCalculation =
-    calcRaw === '0'
-      ? 'payment-received'
-      : calcRaw === '1'
-        ? 'payment-due'
-        : undefined;
+    calcRaw === '0' ? 'payment-received' : calcRaw === '1' ? 'payment-due' : undefined;
 
   return {
     interestRatePercent: latestIrEntry
@@ -180,15 +170,11 @@ export function parseLoanFromKvp(
     interestRateHistory:
       Object.keys(interestRateHistory).length > 0 ? interestRateHistory : undefined,
     termMonths: kvp['term'] ? parseInt(kvp['term'], 10) : undefined,
-    periodicPayment: periodicStr
-      ? (tryParseRational(periodicStr) ?? ZERO_RATIONAL)
-      : ZERO_RATIONAL,
+    periodicPayment: periodicStr ? (tryParseRational(periodicStr) ?? ZERO_RATIONAL) : ZERO_RATIONAL,
     finalPayment: kvp['final-payment']
       ? (tryParseRational(kvp['final-payment']) ?? undefined)
       : undefined,
-    compoundingFrequency: kvp['compounding']
-      ? parseInt(kvp['compounding'], 10)
-      : undefined,
+    compoundingFrequency: kvp['compounding'] ? parseInt(kvp['compounding'], 10) : undefined,
     interestCalculation,
     interestCategoryId: kvp['interest-account'] || undefined,
     scheduleId: kvp['schedule'] || undefined,
@@ -199,12 +185,12 @@ export function parseLoanFromKvp(
 export function syncLoanIntoKvp(
   kvp: Record<string, string>,
   loan: LoanMetadata,
-  fallbackIrDate: IsoDate
+  fallbackIrDate: IsoDate,
 ): void {
   kvp['periodic-payment'] = formatPreservingRational(
     loan.periodicPayment,
     [['periodic-payment', kvp['periodic-payment'] ?? '']],
-    'periodic-payment'
+    'periodic-payment',
   );
   kvp['fixed-interest'] = loan.interestRateType === 'variable' ? 'no' : 'yes';
   if (loan.termMonths !== undefined) {
@@ -217,7 +203,7 @@ export function syncLoanIntoKvp(
     kvp['final-payment'] = formatPreservingRational(
       loan.finalPayment,
       [['final-payment', kvp['final-payment'] ?? '']],
-      'final-payment'
+      'final-payment',
     );
   } else {
     delete kvp['final-payment'];
@@ -245,11 +231,7 @@ export function syncLoanIntoKvp(
     }
     for (const date of Object.keys(history).sort()) {
       const irKey = `ir-${date}`;
-      kvp[irKey] = formatPreservingRational(
-        history[date],
-        [[irKey, kvp[irKey] ?? '']],
-        irKey
-      );
+      kvp[irKey] = formatPreservingRational(history[date], [[irKey, kvp[irKey] ?? '']], irKey);
     }
   } else {
     const existingIrKeys = Object.keys(kvp)
@@ -259,7 +241,7 @@ export function syncLoanIntoKvp(
     kvp[irKey] = formatPreservingRational(
       loan.interestRatePercent,
       [[irKey, kvp[irKey] ?? '']],
-      irKey
+      irKey,
     );
   }
 }

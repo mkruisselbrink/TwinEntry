@@ -63,11 +63,11 @@ export interface RegisterRow {
 
 function buildInvestmentPortfolioRegisterRows(
   state: LedgerState,
-  investmentAccountId: string
+  investmentAccountId: string,
 ): RegisterRow[] {
   const index = getLedgerIndex(state);
   const childStockAccounts = Object.values(state.accounts).filter(
-    (a) => a.parentId === investmentAccountId && a.type === 'stock'
+    (a) => a.parentId === investmentAccountId && a.type === 'stock',
   );
 
   const collected: Array<{ readonly transaction: Transaction; readonly split: Split }> = [];
@@ -91,7 +91,7 @@ function buildInvestmentPortfolioRegisterRows(
       ? a.transaction.postDate.localeCompare(b.transaction.postDate)
       : a.transaction.id !== b.transaction.id
         ? a.transaction.id.localeCompare(b.transaction.id)
-        : a.split.id.localeCompare(b.split.id)
+        : a.split.id.localeCompare(b.split.id),
   );
 
   let runningCostBasis = ZERO_RATIONAL;
@@ -146,7 +146,7 @@ function buildInvestmentPortfolioRegisterRows(
       sp.action === 'return-of-capital'
     ) {
       const cashSplit = otherSplits.find(
-        (s) => !isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset')
+        (s) => !isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset'),
       );
       if (cashSplit && cashSplit.value.num !== 0n) {
         tradeSummary = `${actLabel} ${formatMoney(absRational(cashSplit.value), txSpec, txSf)}`;
@@ -154,18 +154,13 @@ function buildInvestmentPortfolioRegisterRows(
     } else if (sp.shares.num !== 0n) {
       const shStr = formatDecimal(absRational(sp.shares), 4, { trimTrailingZeros: true });
       const prStr =
-        sp.price && sp.price.num > 0n
-          ? ` @ ${formatMoney(sp.price, txSpec, txSf)}`
-          : '';
+        sp.price && sp.price.num > 0n ? ` @ ${formatMoney(sp.price, txSpec, txSf)}` : '';
       tradeSummary = `${shStr} sh${prStr}`;
     }
 
     const baseMemo = sp.memo || tx.memo || '';
     const prefix = rawPayeeName ? `[${ticker} · ${actLabel}] ` : '';
-    const memo = [
-      prefix + tradeSummary,
-      baseMemo && baseMemo !== tradeSummary ? baseMemo : '',
-    ]
+    const memo = [prefix + tradeSummary, baseMemo && baseMemo !== tradeSummary ? baseMemo : '']
       .map((s) => s.trim())
       .filter(Boolean)
       .join(' — ');
@@ -197,10 +192,7 @@ function buildInvestmentPortfolioRegisterRows(
   return rows;
 }
 
-export function computeAccountRegisterRows(
-  state: LedgerState,
-  accountId: string
-): RegisterRow[] {
+export function computeAccountRegisterRows(state: LedgerState, accountId: string): RegisterRow[] {
   const acct = state.accounts[accountId];
   if (acct?.type === 'investment') {
     return buildInvestmentPortfolioRegisterRows(state, accountId);
@@ -297,7 +289,7 @@ export interface TransactionEntitySummary {
 export function summarizeTransactionForEntityView(
   state: LedgerState,
   tx: Transaction,
-  filter?: { readonly payeeId?: string; readonly tagId?: string }
+  filter?: { readonly payeeId?: string; readonly tagId?: string },
 ): TransactionEntitySummary {
   const splitMatchesFilter = (sp: Split): boolean => {
     if (filter?.payeeId && sp.payeeId !== filter.payeeId) return false;
@@ -316,11 +308,7 @@ export function summarizeTransactionForEntityView(
     }
   }
 
-  const toLink = (
-    sp: Split,
-    isCategory: boolean,
-    isTransfer: boolean
-  ): TransactionSplitLink => {
+  const toLink = (sp: Split, isCategory: boolean, isTransfer: boolean): TransactionSplitLink => {
     const acct = state.accounts[sp.accountId];
     const label = acct
       ? isCategory
@@ -347,8 +335,7 @@ export function summarizeTransactionForEntityView(
       matchingNonCat.length === 0 &&
       matchingCat.length > 0;
 
-    const displayedAccounts =
-      matchingNonCat.length > 0 ? matchingNonCat : nonCategorySplits;
+    const displayedAccounts = matchingNonCat.length > 0 ? matchingNonCat : nonCategorySplits;
     const nonConflictingCategories = filter?.payeeId
       ? categorySplits.filter((s) => !s.payeeId || s.payeeId === filter.payeeId)
       : categorySplits;
@@ -398,10 +385,7 @@ export function summarizeTransactionForEntityView(
     const primaryAcct = state.accounts[primary.accountId];
     const counterparts = nonCategorySplits.filter((s) => s.id !== primary.id);
     const matchedMemo =
-      primary.memo ||
-      tx.memo ||
-      counterparts.find((s) => Boolean(s.memo))?.memo ||
-      '';
+      primary.memo || tx.memo || counterparts.find((s) => Boolean(s.memo))?.memo || '';
 
     return {
       transactionId: tx.id,
@@ -416,8 +400,7 @@ export function summarizeTransactionForEntityView(
   }
 
   // Case 3: Single-split (e.g. stock split) or category-only reclassification
-  const fallbackPrimary =
-    (filter ? tx.splits.find(splitMatchesFilter) : undefined) ?? tx.splits[0];
+  const fallbackPrimary = (filter ? tx.splits.find(splitMatchesFilter) : undefined) ?? tx.splits[0];
   if (!fallbackPrimary) {
     return {
       transactionId: tx.id,
@@ -440,15 +423,10 @@ export function summarizeTransactionForEntityView(
     commodity: tx.commodity,
     memo: fallbackPrimary.memo || tx.memo || '',
     amount: primaryIsCat ? negRational(fallbackPrimary.value) : fallbackPrimary.shares,
-    amountCommodity: primaryIsCat
-      ? tx.commodity
-      : (primaryAcct?.currencyId ?? tx.commodity),
+    amountCommodity: primaryIsCat ? tx.commodity : (primaryAcct?.currencyId ?? tx.commodity),
     accountLinks: primaryIsCat ? [] : [toLink(fallbackPrimary, false, false)],
     categoryOrTransferLinks: primaryIsCat
-      ? [
-          toLink(fallbackPrimary, true, false),
-          ...others.map((s) => toLink(s, true, false)),
-        ]
+      ? [toLink(fallbackPrimary, true, false), ...others.map((s) => toLink(s, true, false))]
       : others.map((s) => toLink(s, false, true)),
   };
 }

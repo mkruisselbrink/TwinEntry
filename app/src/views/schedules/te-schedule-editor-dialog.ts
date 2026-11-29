@@ -34,11 +34,7 @@ import {
   type WeekendOption,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import {
-  buildAccountPickerOptions,
-  buildPayeePickerOptions,
-  teTokensCss,
-} from '@twinentry/ui';
+import { buildAccountPickerOptions, buildPayeePickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
@@ -199,7 +195,7 @@ export class TeScheduleEditorDialog extends LitElement {
     if (!this.ledgerState) return '';
     return (
       Object.values(this.ledgerState.accounts).find(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed
+        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed,
       )?.id ?? ''
     );
   }
@@ -208,7 +204,7 @@ export class TeScheduleEditorDialog extends LitElement {
     if (!this.ledgerState) return '';
     return (
       Object.values(this.ledgerState.accounts).find(
-        (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed
+        (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed,
       )?.id ?? ''
     );
   }
@@ -267,8 +263,7 @@ export class TeScheduleEditorDialog extends LitElement {
       }) ?? splits[0];
 
     this.primaryAccountId = primarySplit?.accountId ?? this.firstPaymentAccountId();
-    this.payeeId =
-      primarySplit?.payeeId || splits.find((sp) => Boolean(sp.payeeId))?.payeeId || '';
+    this.payeeId = primarySplit?.payeeId || splits.find((sp) => Boolean(sp.payeeId))?.payeeId || '';
 
     const others = splits.filter((sp) => sp.id !== primarySplit?.id);
     this.counterSplits =
@@ -373,7 +368,7 @@ export class TeScheduleEditorDialog extends LitElement {
     const primarySigned = negRational(sumRationals(builtCounters.map((s) => s.value)));
 
     const existingPrimary = existing?.templateTransaction.splits.find(
-      (s) => s.accountId === this.primaryAccountId
+      (s) => s.accountId === this.primaryAccountId,
     );
 
     const outcome = emitLedgerCommand(this, {
@@ -445,7 +440,7 @@ export class TeScheduleEditorDialog extends LitElement {
       excludeAccountId: this.primaryAccountId,
     });
     const payees = Object.values(this.ledgerState.payees).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name),
     );
 
     const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
@@ -457,20 +452,16 @@ export class TeScheduleEditorDialog extends LitElement {
     return html`
       <te-modal
         .open=${this.open}
-        .modalTitle=${this.editingId
-          ? `Edit Schedule — ${this.schName}`
-          : 'New Scheduled Transaction'}
+        .modalTitle=${
+          this.editingId ? `Edit Schedule — ${this.schName}` : 'New Scheduled Transaction'
+        }
         maxWidth="780px"
         dialogTestId="schedule-editor-dialog"
         @close-modal=${() => {
           this.open = false;
         }}
       >
-        <form
-          id="schedule-editor-form"
-          class="dlg-form"
-          @submit=${this.handleSubmit}
-        >
+        <form id="schedule-editor-form" class="dlg-form" @submit=${this.handleSubmit}>
           <div class="grid-3">
             <div class="field">
               <label class="field-label" for="se-name">Schedule Name</label>
@@ -494,8 +485,7 @@ export class TeScheduleEditorDialog extends LitElement {
                 class="te-select"
                 .value=${this.schType}
                 @change=${(e: Event) => {
-                  this.schType = (e.currentTarget as HTMLSelectElement)
-                    .value as ScheduleType;
+                  this.schType = (e.currentTarget as HTMLSelectElement).value as ScheduleType;
                 }}
               >
                 <option value="bill" ?selected=${this.schType === 'bill'}>Bill</option>
@@ -537,7 +527,7 @@ export class TeScheduleEditorDialog extends LitElement {
                   (f) =>
                     html`<option value=${f.value} ?selected=${f.value === this.occurrence}>
                       ${f.label}
-                    </option>`
+                    </option>`,
                 )}
               </select>
             </div>
@@ -708,9 +698,11 @@ export class TeScheduleEditorDialog extends LitElement {
             </span>
           </te-schedule-splits-editor>
 
-          ${this.formError
-            ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
-            : nothing}
+          ${
+            this.formError
+              ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
+              : nothing
+          }
 
           <div class="modal-footer">
             <button
@@ -722,11 +714,7 @@ export class TeScheduleEditorDialog extends LitElement {
             >
               Cancel
             </button>
-            <button
-              type="submit"
-              class="te-btn te-btn-primary"
-              data-testid="se-save-btn"
-            >
+            <button type="submit" class="te-btn te-btn-primary" data-testid="se-save-btn">
               ${this.editingId ? 'Save Schedule' : 'Create Schedule'}
             </button>
           </div>

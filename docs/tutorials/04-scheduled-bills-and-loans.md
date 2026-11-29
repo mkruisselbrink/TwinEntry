@@ -6,6 +6,7 @@ If you manage your finances primarily through recurring bills, paychecks, and lo
 scene: t04-schedules-and-loans
 theme: light
 -->
+
 ![Scheduled Transactions & Amortized Loans](./images/t04-schedules-and-loans.png)
 
 ---
@@ -24,24 +25,28 @@ theme: light
 scene: t04-schedule-editor
 theme: light
 -->
+
 ![Full In-Place Schedule Editor Modal](./images/t04-schedule-editor.png)
 
 <!-- screenshot
 scene: t04-enter-schedule
 theme: light
 -->
+
 ![Enter Variable Schedule Confirmation Dialog](./images/t04-enter-schedule.png)
 
 <!-- screenshot
 scene: t04-ledger-inline-schedule
 theme: light
 -->
+
 ![Overdue Scheduled Transaction Inline in Account Ledger](./images/t04-ledger-inline-schedule.png)
 
 <!-- screenshot
 scene: t04-schedule-calendar
 theme: light
 -->
+
 ![Monthly Scheduled Transactions Calendar View](./images/t04-schedule-calendar.png)
 
 ---
@@ -58,4 +63,5 @@ theme: light
 scene: t04-loan-amortization
 theme: light
 -->
+
 ![Unified Loan Dialog — Amortization & Extra-Principal Payoff Tab](./images/t04-loan-amortization.png)

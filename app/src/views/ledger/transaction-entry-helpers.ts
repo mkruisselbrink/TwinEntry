@@ -48,7 +48,7 @@ export function directionLabelsForAccount(account: Account): AccountDirectionLab
 
 export function inferredDirectionForCounterAccount(
   primaryAccount: Account,
-  counterAccount: Account | undefined
+  counterAccount: Account | undefined,
 ): PrimaryFlowDirection | null {
   if (!counterAccount || isCategoryAccountType(primaryAccount.type)) {
     return null;
@@ -81,18 +81,16 @@ export interface HydratedTransactionDraft {
 export function hydrateTransactionDraft(
   ledgerState: LedgerState,
   account: Account,
-  transactionId: string
+  transactionId: string,
 ): HydratedTransactionDraft | null {
   const tx = ledgerState.transactions[transactionId];
   if (!tx) return null;
 
-  const primarySplit =
-    tx.splits.find((s) => s.accountId === account.id) ?? tx.splits[0];
+  const primarySplit = tx.splits.find((s) => s.accountId === account.id) ?? tx.splits[0];
   if (!primarySplit) return null;
 
   const others = tx.splits.filter((s) => s.id !== primarySplit.id);
-  const pId =
-    primarySplit.payeeId || tx.splits.find((s) => Boolean(s.payeeId))?.payeeId || '';
+  const pId = primarySplit.payeeId || tx.splits.find((s) => Boolean(s.payeeId))?.payeeId || '';
   const entryPayeeName = pId ? (ledgerState.payees[pId]?.name ?? '') : '';
   const primarySf = smallestFractionForCommodity(ledgerState, account.currencyId);
   const primaryDec = decimalsForSmallestFraction(primarySf);
@@ -119,7 +117,7 @@ export function hydrateTransactionDraft(
       const targetAcct = ledgerState.accounts[o.accountId];
       const targetDecimals = targetAcct
         ? decimalsForSmallestFraction(
-            smallestFractionForCommodity(ledgerState, targetAcct.currencyId)
+            smallestFractionForCommodity(ledgerState, targetAcct.currencyId),
           )
         : primaryDec;
       const splitDir: SplitFlowDirection = isNegativeRational(o.value) ? 'in' : 'out';
@@ -170,16 +168,13 @@ export function hydrateTransactionDraft(
     const counterAcct = ledgerState.accounts[counter.accountId];
     if (counterAcct && counterAcct.currencyId !== account.currencyId) {
       const counterDec = decimalsForSmallestFraction(
-        smallestFractionForCommodity(ledgerState, counterAcct.currencyId)
+        smallestFractionForCommodity(ledgerState, counterAcct.currencyId),
       );
       fxTargetAmountInput = formatDecimal(absRational(counter.shares), counterDec, {
         groupThousands: false,
       });
       if (primarySplit.shares.num !== 0n) {
-        const implied = divRational(
-          absRational(counter.shares),
-          absRational(primarySplit.shares)
-        );
+        const implied = divRational(absRational(counter.shares), absRational(primarySplit.shares));
         fxRateInput = formatDecimal(implied, 4, { groupThousands: false });
       }
     }
@@ -204,7 +199,7 @@ export function hydrateTransactionDraft(
 
 export function parseSignedPrimaryAmount(
   direction: PrimaryFlowDirection,
-  amountInput: string
+  amountInput: string,
 ): Rational | null {
   const parsed = amountInput.trim() ? parseAmountExpression(amountInput) : null;
   if (!parsed) return null;
@@ -214,7 +209,7 @@ export function parseSignedPrimaryAmount(
 
 export function parseSignedSplitCounterValue(
   direction: SplitFlowDirection,
-  amountInput: string
+  amountInput: string,
 ): Rational {
   const parsed = amountInput.trim() ? parseAmountExpression(amountInput) : null;
   if (!parsed) return ZERO_RATIONAL;
@@ -224,7 +219,7 @@ export function parseSignedSplitCounterValue(
 
 export function computeDraftSplitUnassigned(
   primarySigned: Rational,
-  draftSplits: readonly DraftSplitRow[]
+  draftSplits: readonly DraftSplitRow[],
 ): Rational {
   const targetCounterSum = negRational(primarySigned);
   let currentCounterSum = ZERO_RATIONAL;
@@ -232,7 +227,7 @@ export function computeDraftSplitUnassigned(
   for (const row of draftSplits) {
     currentCounterSum = addRational(
       currentCounterSum,
-      parseSignedSplitCounterValue(row.direction, row.amountInput)
+      parseSignedSplitCounterValue(row.direction, row.amountInput),
     );
   }
 
@@ -250,9 +245,7 @@ export function buildCounterSplitsFromDraftForm(params: {
   | { readonly ok: true; readonly counterSplits: DraftCounterSplitInput[] }
   | { readonly ok: false; readonly error: string } {
   if (params.splitMode) {
-    const activeRows = params.draftSplits.filter(
-      (r) => r.accountId || r.amountInput.trim()
-    );
+    const activeRows = params.draftSplits.filter((r) => r.accountId || r.amountInput.trim());
     if (activeRows.length === 0) {
       return {
         ok: false,

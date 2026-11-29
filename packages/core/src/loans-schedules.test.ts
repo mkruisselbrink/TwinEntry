@@ -105,7 +105,7 @@ describe('Loans: variable rates, escrow splits, balloon solver, asset-loan, amor
       60,
       12,
       100,
-      rational(50000, 1)
+      rational(50000, 1),
     );
     expect(eqRational(pmt, rational(121664, 100))).toBe(true);
 
@@ -142,7 +142,7 @@ describe('Loans: variable rates, escrow splits, balloon solver, asset-loan, amor
     });
     expect(accelerated.paymentCount).toBeLessThan(baseline.paymentCount);
     expect(accelerated.totalInterest.num * baseline.totalInterest.denom).toBeLessThan(
-      baseline.totalInterest.num * accelerated.totalInterest.denom
+      baseline.totalInterest.num * accelerated.totalInterest.denom,
     );
     expect(eqRational(accelerated.totalPrincipal, rational(200000, 1))).toBe(true);
   });
@@ -177,7 +177,9 @@ describe('Loans: variable rates, escrow splits, balloon solver, asset-loan, amor
     const schId = created.createdIds.scheduleId!;
     const sch = created.state.schedules[schId];
     expect(sch.templateTransaction.splits.length).toBe(4);
-    expect(eqRational(sumRationals(sch.templateTransaction.splits.map((s) => s.value)), rational(0, 1))).toBe(true);
+    expect(
+      eqRational(sumRationals(sch.templateTransaction.splits.map((s) => s.value)), rational(0, 1)),
+    ).toBe(true);
 
     // Build dynamic splits with $200 extra principal
     const splits = buildLoanPaymentSplits(created.state, sch, '2026-02-01', rational(200, 1));
@@ -196,11 +198,17 @@ describe('Loans: variable rates, escrow splits, balloon solver, asset-loan, amor
       rational(6, 1),
       created.state.accounts[loanId].loan!.periodicPayment,
       12,
-      100
+      100,
     );
     const loanSplit = splits!.find((s) => s.accountId === loanId)!;
     expect(
-      eqRational(loanSplit.value, rational(baseBreak.principalPortion.num + 200n * baseBreak.principalPortion.denom, baseBreak.principalPortion.denom))
+      eqRational(
+        loanSplit.value,
+        rational(
+          baseBreak.principalPortion.num + 200n * baseBreak.principalPortion.denom,
+          baseBreak.principalPortion.denom,
+        ),
+      ),
     ).toBe(true);
 
     // Update loan with a variable rate change on 2026-06-01
@@ -231,8 +239,12 @@ describe('Loans: variable rates, escrow splits, balloon solver, asset-loan, amor
     ]);
     // Split calculation on 2026-06-01 uses 5.5% ($1,375 interest on $300k) and $500 escrow
     const juneSplits = buildLoanPaymentSplits(updated, updated.schedules[schId], '2026-06-01')!;
-    expect(eqRational(juneSplits.find((s) => s.accountId === 'A000002')!.value, rational(1375, 1))).toBe(true);
-    expect(eqRational(juneSplits.find((s) => s.accountId === 'A000003')!.value, rational(500, 1))).toBe(true);
+    expect(
+      eqRational(juneSplits.find((s) => s.accountId === 'A000002')!.value, rational(1375, 1)),
+    ).toBe(true);
+    expect(
+      eqRational(juneSplits.find((s) => s.accountId === 'A000003')!.value, rational(500, 1)),
+    ).toBe(true);
   });
 
   it('supports asset-loan (lending) with inverted payment/principal/interest signs', () => {
@@ -254,7 +266,11 @@ describe('Loans: variable rates, escrow splits, balloon solver, asset-loan, amor
     });
     const loanId = created.createdIds.accountId!;
     const schId = created.createdIds.scheduleId!;
-    const splits = buildLoanPaymentSplits(created.state, created.state.schedules[schId], '2026-02-01')!;
+    const splits = buildLoanPaymentSplits(
+      created.state,
+      created.state.schedules[schId],
+      '2026-02-01',
+    )!;
     // Payment into checking should be positive, principal reduction negative, interest income negative
     expect(splits.find((s) => s.accountId === 'A000001')!.value.num > 0n).toBe(true);
     expect(splits.find((s) => s.accountId === loanId)!.value.num < 0n).toBe(true);
@@ -286,8 +302,22 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
           postDate: '2026-01-01',
           commodity: 'USD',
           splits: [
-            { id: 'S0001', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-1500, 1), shares: rational(-1500, 1) },
-            { id: 'S0002', accountId: 'A000002', tagIds: [], reconcileState: 'not-reconciled', value: rational(1500, 1), shares: rational(1500, 1) },
+            {
+              id: 'S0001',
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-1500, 1),
+              shares: rational(-1500, 1),
+            },
+            {
+              id: 'S0002',
+              accountId: 'A000002',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(1500, 1),
+              shares: rational(1500, 1),
+            },
           ],
         },
       },
@@ -296,7 +326,12 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
     const overdue = getOverdueAutoEnterOccurrences(state, '2026-03-05');
     expect(overdue.map((o) => o.rawDueDate)).toEqual(['2026-01-01', '2026-02-01', '2026-03-01']);
 
-    const marchRange = getScheduleOccurrencesInRange(state, '2026-03-01', '2026-03-31', '2026-03-05');
+    const marchRange = getScheduleOccurrencesInRange(
+      state,
+      '2026-03-01',
+      '2026-03-31',
+      '2026-03-05',
+    );
     expect(marchRange.length).toBe(1);
     expect(marchRange[0].adjustedDueDate).toBe('2026-03-01');
     expect(marchRange[0].touchedAccountIds).toEqual(['A000001', 'A000002']);
@@ -337,8 +372,20 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
         postDate: '2026-01-01',
         commodity: 'USD',
         splits: [
-          { accountId: loanId, tagIds: [], reconcileState: 'not-reconciled', value: rational(-200000, 1), shares: rational(-200000, 1) },
-          { accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(200000, 1), shares: rational(200000, 1) },
+          {
+            accountId: loanId,
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-200000, 1),
+            shares: rational(-200000, 1),
+          },
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(200000, 1),
+            shares: rational(200000, 1),
+          },
         ],
       },
     });
@@ -364,9 +411,32 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
           postDate: '2026-02-01',
           commodity: 'USD',
           splits: [
-            { id: 'S0001', accountId: loanId, action: 'amortization', tagIds: [], reconcileState: 'not-reconciled', value: autoCalc, shares: autoCalc },
-            { id: 'S0002', accountId: 'A000002', action: 'interest', tagIds: [], reconcileState: 'not-reconciled', value: autoCalc, shares: autoCalc },
-            { id: 'S0003', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-1500, 1), shares: rational(-1500, 1) },
+            {
+              id: 'S0001',
+              accountId: loanId,
+              action: 'amortization',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: autoCalc,
+              shares: autoCalc,
+            },
+            {
+              id: 'S0002',
+              accountId: 'A000002',
+              action: 'interest',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: autoCalc,
+              shares: autoCalc,
+            },
+            {
+              id: 'S0003',
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-1500, 1),
+              shares: rational(-1500, 1),
+            },
           ],
         },
       },
@@ -383,9 +453,15 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
     });
     const tx = entered.state.transactions[entered.createdIds.transactionId!]!;
     expect(eqRational(sumRationals(tx.splits.map((s) => s.value)), rational(0, 1))).toBe(true);
-    expect(eqRational(tx.splits.find((s) => s.accountId === 'A000002')!.value, rational(1000, 1))).toBe(true);
-    expect(eqRational(tx.splits.find((s) => s.accountId === loanId)!.value, rational(500, 1))).toBe(true);
-    expect(eqRational(tx.splits.find((s) => s.accountId === 'A000001')!.value, rational(-1500, 1))).toBe(true);
+    expect(
+      eqRational(tx.splits.find((s) => s.accountId === 'A000002')!.value, rational(1000, 1)),
+    ).toBe(true);
+    expect(eqRational(tx.splits.find((s) => s.accountId === loanId)!.value, rational(500, 1))).toBe(
+      true,
+    );
+    expect(
+      eqRational(tx.splits.find((s) => s.accountId === 'A000001')!.value, rational(-1500, 1)),
+    ).toBe(true);
   });
 
   it('appends overdue and due-today scheduled rows inline into an account register with projected balances', () => {
@@ -396,8 +472,20 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
         postDate: '2026-03-01',
         commodity: 'USD',
         splits: [
-          { accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(5000, 1), shares: rational(5000, 1) },
-          { accountId: 'A000004', tagIds: [], reconcileState: 'not-reconciled', value: rational(-5000, 1), shares: rational(-5000, 1) },
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(5000, 1),
+            shares: rational(5000, 1),
+          },
+          {
+            accountId: 'A000004',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-5000, 1),
+            shares: rational(-5000, 1),
+          },
         ],
       },
     });
@@ -422,8 +510,22 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
           postDate: '2026-03-10',
           commodity: 'USD',
           splits: [
-            { id: 'S0001', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-80, 1), shares: rational(-80, 1) },
-            { id: 'S0002', accountId: 'A000002', tagIds: [], reconcileState: 'not-reconciled', value: rational(80, 1), shares: rational(80, 1) },
+            {
+              id: 'S0001',
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-80, 1),
+              shares: rational(-80, 1),
+            },
+            {
+              id: 'S0002',
+              accountId: 'A000002',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(80, 1),
+              shares: rational(80, 1),
+            },
           ],
         },
       },
@@ -449,8 +551,22 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
           postDate: '2026-03-25',
           commodity: 'USD',
           splits: [
-            { id: 'S0001', accountId: 'A000001', tagIds: [], reconcileState: 'not-reconciled', value: rational(-1500, 1), shares: rational(-1500, 1) },
-            { id: 'S0002', accountId: 'A000002', tagIds: [], reconcileState: 'not-reconciled', value: rational(1500, 1), shares: rational(1500, 1) },
+            {
+              id: 'S0001',
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-1500, 1),
+              shares: rational(-1500, 1),
+            },
+            {
+              id: 'S0002',
+              accountId: 'A000002',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(1500, 1),
+              shares: rational(1500, 1),
+            },
           ],
         },
       },
@@ -461,7 +577,7 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
       state,
       state.accounts['A000001'],
       baseRows,
-      '2026-03-15'
+      '2026-03-15',
     );
     const schedRows = items.filter(isRegisterScheduledRow);
     expect(schedRows).toHaveLength(1);

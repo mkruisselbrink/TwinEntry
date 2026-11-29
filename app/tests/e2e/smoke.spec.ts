@@ -45,7 +45,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('entry-category-select')).toHaveAttribute(
       'data-selected-id',
-      'A000024'
+      'A000024',
     );
 
     await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
@@ -53,20 +53,20 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('entry-category-select')).toHaveAttribute(
       'data-selected-id',
-      'A000025'
+      'A000025',
     );
     await expect(
-      page.getByTestId('entry-direction-decrease').locator('input[type="radio"]')
+      page.getByTestId('entry-direction-decrease').locator('input[type="radio"]'),
     ).toBeChecked();
 
     // Typing part of a category name filters the unified combobox and auto-switches Direction
     await driver.pickAccount('entry-category-select', 'A000020', 'salary');
     await expect(
-      page.getByTestId('entry-direction-increase').locator('input[type="radio"]')
+      page.getByTestId('entry-direction-increase').locator('input[type="radio"]'),
     ).toBeChecked();
     await driver.pickAccount('entry-category-select', 'A000025', 'grocer');
     await expect(
-      page.getByTestId('entry-direction-decrease').locator('input[type="radio"]')
+      page.getByTestId('entry-direction-decrease').locator('input[type="radio"]'),
     ).toBeChecked();
 
     // Override amount with inline calculator expression and submit
@@ -128,9 +128,9 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('reconciliation-report-sheet')).toBeVisible();
     await expect(page.getByTestId('rec-report-beginning-bal')).toContainText('$20,931.40');
     await expect(page.getByTestId('rec-report-ending-bal')).toContainText('$25,600.00');
-    await expect(
-      page.getByTestId('rec-report-uncleared-disbursements')
-    ).toContainText('Midweek groceries');
+    await expect(page.getByTestId('rec-report-uncleared-disbursements')).toContainText(
+      'Midweek groceries',
+    );
 
     await driver.navigate('ledgers');
 
@@ -239,7 +239,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('investment-tx-modal')).toBeVisible();
     await expect(page.getByTestId('inv-brokerage-select')).toHaveAttribute(
       'data-selected-id',
-      'A000004'
+      'A000004',
     );
     await page.keyboard.press('Escape');
     await driver.waitForUiSettled();
@@ -314,7 +314,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.pickAccount('payee-default-category-picker', 'A000025', 'grocer');
     await expect(page.getByTestId('payee-default-category-picker')).toHaveAttribute(
       'data-selected-id',
-      'A000025'
+      'A000025',
     );
 
     const acctLink = page.locator('[data-testid^="entity-tx-acct-link-"]').first();

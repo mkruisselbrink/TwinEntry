@@ -27,6 +27,7 @@ graph LR
 ```
 
 ### Passthrough Guarantees
+
 1. **Dialect Preservation (`kmy-5.1-upper` vs. `kmy-5.2-lower`):** Tag casing, XML declaration, `<!DOCTYPE>`, and top-level section ordering are recorded on import and reproduced on export.
 2. **Untouched Sections:** Top-level XML blocks outside TwinEntry's v1 editing scope (`<BUDGETS>`, `<COSTCENTERS>`, `<ONLINEJOBS>`) are stored verbatim in `fileMeta.passthroughBlocks` and re-emitted in their original position.
 3. **Entity Metadata (`kmyMeta`):** Attribute ordering (`rawAttrs`), `<KEYVALUEPAIRS>`, `<REPORT>` filter attributes, and extra child elements survive `import → edit → export` without loss.

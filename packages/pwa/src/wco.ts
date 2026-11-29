@@ -58,7 +58,7 @@ function defaultWcoEnvironment(): WcoEnvironmentLike {
 }
 
 export function getWindowControlsOverlaySnapshot(
-  env: WcoEnvironmentLike = defaultWcoEnvironment()
+  env: WcoEnvironmentLike = defaultWcoEnvironment(),
 ): WindowControlsOverlaySnapshot {
   const wco = env.windowControlsOverlay;
   if (wco) {
@@ -91,7 +91,7 @@ export function getWindowControlsOverlaySnapshot(
 
 export function observeWindowControlsOverlay(
   onChange: (snapshot: WindowControlsOverlaySnapshot) => void,
-  env: WcoEnvironmentLike = defaultWcoEnvironment()
+  env: WcoEnvironmentLike = defaultWcoEnvironment(),
 ): () => void {
   let prev = getWindowControlsOverlaySnapshot(env);
   onChange(prev);

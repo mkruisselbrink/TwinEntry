@@ -22,13 +22,13 @@ import { advanceCounterIfInserted, stripUndefinedProps } from './helpers.js';
 import type { ResolvedAtomicCommand } from './types.js';
 
 function resolveReplaySafeEntityId<
-  T extends { readonly id: string; readonly uuid: string; readonly kmyMeta?: unknown }
+  T extends { readonly id: string; readonly uuid: string; readonly kmyMeta?: unknown },
 >(
   existingMap: Readonly<Record<string, T>>,
   incoming: T,
   isInsert: boolean,
   currentCounter: number,
-  prefix: KmyEntityPrefix
+  prefix: KmyEntityPrefix,
 ): { readonly entity: T; readonly nextCounter: number } {
   const byUuid = Object.values(existingMap).find((e) => e.uuid === incoming.uuid);
   if (byUuid) {
@@ -68,7 +68,7 @@ function resolveReplaySafeEntityId<
 function updateCounter(
   state: LedgerState,
   key: keyof EntityIdCounters,
-  nextVal: number
+  nextVal: number,
 ): LedgerState['fileMeta'] {
   if (state.fileMeta.nextCounters[key] === nextVal) {
     return state.fileMeta;
@@ -85,13 +85,13 @@ function sortPricesCanonically(prices: readonly PriceEntry[]): PriceEntry[] {
       ? a.fromId.localeCompare(b.fromId)
       : a.toId !== b.toId
         ? a.toId.localeCompare(b.toId)
-        : a.date.localeCompare(b.date)
+        : a.date.localeCompare(b.date),
   );
 }
 
 export function applyEntityAtomicCommand(
   state: LedgerState,
-  command: ResolvedAtomicCommand
+  command: ResolvedAtomicCommand,
 ): LedgerState | null {
   switch (command.type) {
     case 'upsert-account': {
@@ -100,14 +100,14 @@ export function applyEntityAtomicCommand(
         command.account,
         command.isInsert,
         state.fileMeta.nextCounters.account,
-        'A'
+        'A',
       );
       if (!acct.currencyId) {
         throw new Error(`Account "${acct.name}" must specify a currencyId`);
       }
       if (hasAccountParentCycle(state.accounts, acct.id, acct.parentId)) {
         throw new Error(
-          `Account "${acct.name}" (${acct.id}) cannot be reparented under ${acct.parentId} (cycle detected)`
+          `Account "${acct.name}" (${acct.id}) cannot be reparented under ${acct.parentId} (cycle detected)`,
         );
       }
       return {
@@ -122,35 +122,32 @@ export function applyEntityAtomicCommand(
       if (isStandardRootAccountId(accountId) || !state.accounts[accountId]) {
         return state;
       }
-      const hasChildren = Object.values(state.accounts).some(
-        (acct) => acct.parentId === accountId
-      );
+      const hasChildren = Object.values(state.accounts).some((acct) => acct.parentId === accountId);
       if (hasChildren) {
         throw new Error(`Cannot delete account ${accountId} while it has child sub-accounts`);
       }
       const referencedInTx = Object.values(state.transactions).some((tx) =>
-        tx.splits.some((sp) => sp.accountId === accountId)
+        tx.splits.some((sp) => sp.accountId === accountId),
       );
       if (referencedInTx) {
         throw new Error(`Cannot delete account ${accountId} while transactions reference it`);
       }
       const referencedInSchedule = Object.values(state.schedules).some((sch) =>
-        sch.templateTransaction.splits.some((sp) => sp.accountId === accountId)
+        sch.templateTransaction.splits.some((sp) => sp.accountId === accountId),
       );
       if (referencedInSchedule) {
         throw new Error(
-          `Cannot delete account ${accountId} while scheduled transactions reference it`
+          `Cannot delete account ${accountId} while scheduled transactions reference it`,
         );
       }
       const referencedByOtherAccount = Object.values(state.accounts).some(
         (acct) =>
           acct.id !== accountId &&
-          (acct.brokerageAccountId === accountId ||
-            acct.loan?.interestCategoryId === accountId)
+          (acct.brokerageAccountId === accountId || acct.loan?.interestCategoryId === accountId),
       );
       if (referencedByOtherAccount) {
         throw new Error(
-          `Cannot delete account ${accountId} while linked as a brokerage or loan interest account`
+          `Cannot delete account ${accountId} while linked as a brokerage or loan interest account`,
         );
       }
 
@@ -210,7 +207,7 @@ export function applyEntityAtomicCommand(
         command.institution,
         command.isInsert,
         state.fileMeta.nextCounters.institution,
-        'I'
+        'I',
       );
       return {
         ...state,
@@ -226,9 +223,7 @@ export function applyEntityAtomicCommand(
       const nextAccounts: Record<string, Account> = {};
       for (const [id, acct] of Object.entries(state.accounts)) {
         nextAccounts[id] =
-          acct.institutionId === command.institutionId
-            ? { ...acct, institutionId: null }
-            : acct;
+          acct.institutionId === command.institutionId ? { ...acct, institutionId: null } : acct;
       }
       return { ...state, institutions: nextInstitutions, accounts: nextAccounts };
     }
@@ -239,7 +234,7 @@ export function applyEntityAtomicCommand(
         command.payee,
         command.isInsert,
         state.fileMeta.nextCounters.payee,
-        'P'
+        'P',
       );
       return {
         ...state,
@@ -259,9 +254,7 @@ export function applyEntityAtomicCommand(
         return {
           ...tx,
           splits: tx.splits.map((sp) =>
-            sp.payeeId === payeeId
-              ? stripUndefinedProps({ ...sp, payeeId: undefined })
-              : sp
+            sp.payeeId === payeeId ? stripUndefinedProps({ ...sp, payeeId: undefined }) : sp,
           ),
         };
       };
@@ -306,9 +299,7 @@ export function applyEntityAtomicCommand(
         return {
           ...tx,
           splits: tx.splits.map((sp) =>
-            sp.payeeId && sourceSet.has(sp.payeeId)
-              ? { ...sp, payeeId: targetPayeeId }
-              : sp
+            sp.payeeId && sourceSet.has(sp.payeeId) ? { ...sp, payeeId: targetPayeeId } : sp,
           ),
         };
       };
@@ -340,7 +331,7 @@ export function applyEntityAtomicCommand(
         command.tag,
         command.isInsert,
         state.fileMeta.nextCounters.tag,
-        'G'
+        'G',
       );
       return {
         ...state,
@@ -362,7 +353,7 @@ export function applyEntityAtomicCommand(
           splits: tx.splits.map((sp) =>
             sp.tagIds.includes(tagId)
               ? { ...sp, tagIds: sp.tagIds.filter((t) => t !== tagId) }
-              : sp
+              : sp,
           ),
         };
       };
@@ -410,7 +401,7 @@ export function applyEntityAtomicCommand(
         command.security,
         command.isInsert,
         state.fileMeta.nextCounters.security,
-        'E'
+        'E',
       );
       return {
         ...state,
@@ -422,8 +413,7 @@ export function applyEntityAtomicCommand(
     case 'upsert-price': {
       const p = command.price;
       const filtered = state.prices.filter(
-        (item) =>
-          !(item.fromId === p.fromId && item.toId === p.toId && item.date === p.date)
+        (item) => !(item.fromId === p.fromId && item.toId === p.toId && item.date === p.date),
       );
       return {
         ...state,
@@ -448,16 +438,9 @@ export function applyEntityAtomicCommand(
 
     case 'delete-price': {
       const nextPrices = state.prices.filter(
-        (p) =>
-          !(
-            p.fromId === command.fromId &&
-            p.toId === command.toId &&
-            p.date === command.date
-          )
+        (p) => !(p.fromId === command.fromId && p.toId === command.toId && p.date === command.date),
       );
-      return nextPrices.length === state.prices.length
-        ? state
-        : { ...state, prices: nextPrices };
+      return nextPrices.length === state.prices.length ? state : { ...state, prices: nextPrices };
     }
 
     case 'upsert-report': {
@@ -466,7 +449,7 @@ export function applyEntityAtomicCommand(
         command.report,
         command.isInsert,
         state.fileMeta.nextCounters.report,
-        'R'
+        'R',
       );
       return {
         ...state,
@@ -488,7 +471,7 @@ export function applyEntityAtomicCommand(
         command.budget,
         command.isInsert,
         state.fileMeta.nextCounters.budget,
-        'B'
+        'B',
       );
       return {
         ...state,

@@ -8,6 +8,7 @@ theme: light
 region: ledger-entry-bar
 padding: 10
 -->
+
 ![Transaction Modal with Multi-Category Split Editor](./images/t02-inline-split-editor.png)
 
 ---

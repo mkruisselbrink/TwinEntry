@@ -29,7 +29,7 @@ export class TeInstitutionsView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const insts = Object.values(this.ledgerState.institutions).sort((a, b) =>
-      a.name.localeCompare(b.name)
+      a.name.localeCompare(b.name),
     );
 
     return html`
@@ -60,7 +60,7 @@ export class TeInstitutionsView extends LitElement {
             <tbody>
               ${insts.map((inst) => {
                 const linked = Object.values(this.ledgerState.accounts).filter(
-                  (a) => a.institutionId === inst.id
+                  (a) => a.institutionId === inst.id,
                 );
                 return html`
                   <tr>

@@ -90,9 +90,7 @@ export class TeReconcileBar extends LitElement {
       endingBalance: quantizeRational(this.endingBalance, sf),
     });
     if (outcome.ok) {
-      this.dispatchEvent(
-        new CustomEvent('close-reconcile', { bubbles: true, composed: true })
-      );
+      this.dispatchEvent(new CustomEvent('close-reconcile', { bubbles: true, composed: true }));
     }
   }
 
@@ -114,17 +112,12 @@ export class TeReconcileBar extends LitElement {
     const isBalanced = quantizeRational(reconcileDiff, sf).num === 0n;
 
     return html`
-      <div
-        class="reconcile-bar ${isBalanced ? 'balanced' : ''}"
-        data-doc-region="reconcile-banner"
-      >
+      <div class="reconcile-bar ${isBalanced ? 'balanced' : ''}" data-doc-region="reconcile-banner">
         <strong>Reconciling ${this.account.name} (${this.statementDate})</strong>
 
         <span>
           Starting:
-          <strong class="te-num">
-            ${formatMoney(startingReconciled, ccySpec, sf)}
-          </strong>
+          <strong class="te-num"> ${formatMoney(startingReconciled, ccySpec, sf)} </strong>
         </span>
 
         <span>
@@ -153,7 +146,7 @@ export class TeReconcileBar extends LitElement {
                   detail: { checked: (e.currentTarget as HTMLInputElement).checked },
                   bubbles: true,
                   composed: true,
-                })
+                }),
               );
             }}
           />
@@ -169,7 +162,7 @@ export class TeReconcileBar extends LitElement {
               new CustomEvent('edit-reconcile-setup', {
                 bubbles: true,
                 composed: true,
-              })
+              }),
             )}
         >
           Statement Info…
@@ -192,7 +185,7 @@ export class TeReconcileBar extends LitElement {
           title="Exit reconciliation mode while keeping cleared (C) marks"
           @click=${() =>
             this.dispatchEvent(
-              new CustomEvent('close-reconcile', { bubbles: true, composed: true })
+              new CustomEvent('close-reconcile', { bubbles: true, composed: true }),
             )}
         >
           Postpone

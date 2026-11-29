@@ -13,11 +13,7 @@ import {
   type ReconcileStatementFilterTarget,
 } from '@twinentry/core';
 import { formatQueryString, parseSearchParams } from './url-search-sync.js';
-import {
-  readStorageJson,
-  writeStorageJson,
-  type StorageLike,
-} from './workspace-autosave.js';
+import { readStorageJson, writeStorageJson, type StorageLike } from './workspace-autosave.js';
 
 export type NavSection =
   | 'home'
@@ -118,10 +114,7 @@ export function serializeUrlViewState(state: UrlViewState): string {
   return formatQueryString(params);
 }
 
-export function resolveReferenceDate(
-  urlState: UrlViewState,
-  fallbackDate?: IsoDate
-): IsoDate {
+export function resolveReferenceDate(urlState: UrlViewState, fallbackDate?: IsoDate): IsoDate {
   if (urlState.demoDate && isValidIsoDate(urlState.demoDate)) {
     return urlState.demoDate;
   }
@@ -131,7 +124,7 @@ export function resolveReferenceDate(
 export function loadWorkspacePrefs(storage?: Partial<StorageLike> | null): WorkspaceLayoutPrefs {
   const parsed = readStorageJson<Partial<WorkspaceLayoutPrefs>>(
     WORKSPACE_STORAGE_KEY,
-    storage as Pick<StorageLike, 'getItem'> | null
+    storage as Pick<StorageLike, 'getItem'> | null,
   );
   if (!parsed || parsed.version !== 1) {
     return DEFAULT_WORKSPACE_PREFS;
@@ -139,9 +132,10 @@ export function loadWorkspacePrefs(storage?: Partial<StorageLike> | null): Works
   return {
     version: 1,
     navCollapsed: Boolean(parsed.navCollapsed),
-    openAccountTabs: Array.isArray(parsed.openAccountTabs) && parsed.openAccountTabs.length > 0
-      ? parsed.openAccountTabs.filter((id): id is string => typeof id === 'string')
-      : DEFAULT_WORKSPACE_PREFS.openAccountTabs,
+    openAccountTabs:
+      Array.isArray(parsed.openAccountTabs) && parsed.openAccountTabs.length > 0
+        ? parsed.openAccountTabs.filter((id): id is string => typeof id === 'string')
+        : DEFAULT_WORKSPACE_PREFS.openAccountTabs,
     activeAccountId:
       typeof parsed.activeAccountId === 'string' && parsed.activeAccountId
         ? parsed.activeAccountId
@@ -159,7 +153,7 @@ export function loadWorkspacePrefs(storage?: Partial<StorageLike> | null): Works
 
 export function saveWorkspacePrefs(
   prefs: WorkspaceLayoutPrefs,
-  storage?: Pick<StorageLike, 'setItem'> | null
+  storage?: Pick<StorageLike, 'setItem'> | null,
 ): void {
   writeStorageJson(WORKSPACE_STORAGE_KEY, prefs, storage);
 }

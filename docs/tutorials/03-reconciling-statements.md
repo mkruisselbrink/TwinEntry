@@ -6,6 +6,7 @@ Monthly statement reconciliation verifies that your cleared ledger entries match
 scene: t03-reconcile-setup
 theme: light
 -->
+
 ![Statement Reconciliation Setup Modal](./images/t03-reconcile-setup.png)
 
 <!-- screenshot
@@ -14,6 +15,7 @@ theme: light
 region: reconcile-banner
 padding: 10
 -->
+
 ![Statement Reconciliation Banner](./images/t03-reconcile-banner.png)
 
 ---
@@ -42,4 +44,5 @@ padding: 10
 scene: t03-reconciliation-report
 theme: light
 -->
+
 ![Printable Account Reconciliation Statement Report](./images/t03-reconciliation-report.png)

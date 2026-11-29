@@ -8,7 +8,7 @@ export interface StorageLike {
 }
 
 export function resolveDefaultLocalStorage(
-  storage?: Partial<StorageLike> | null
+  storage?: Partial<StorageLike> | null,
 ): Partial<StorageLike> | null {
   if (storage !== undefined) return storage;
   try {
@@ -20,7 +20,7 @@ export function resolveDefaultLocalStorage(
 
 export function readStorageJson<T>(
   storageKey: string,
-  storage?: Pick<StorageLike, 'getItem'> | null
+  storage?: Pick<StorageLike, 'getItem'> | null,
 ): T | null {
   const target = resolveDefaultLocalStorage(storage);
   if (!target || typeof target.getItem !== 'function') return null;
@@ -36,7 +36,7 @@ export function readStorageJson<T>(
 export function writeStorageJson(
   storageKey: string,
   value: unknown,
-  storage?: Pick<StorageLike, 'setItem'> | null
+  storage?: Pick<StorageLike, 'setItem'> | null,
 ): boolean {
   const target = resolveDefaultLocalStorage(storage);
   if (!target || typeof target.setItem !== 'function') return false;
@@ -50,7 +50,7 @@ export function writeStorageJson(
 
 export function removeStorageKey(
   storageKey: string,
-  storage?: Pick<StorageLike, 'removeItem'> | null
+  storage?: Pick<StorageLike, 'removeItem'> | null,
 ): void {
   const target = resolveDefaultLocalStorage(storage);
   if (!target || typeof target.removeItem !== 'function') return;

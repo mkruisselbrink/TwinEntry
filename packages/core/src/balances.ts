@@ -36,7 +36,7 @@ export interface NetWorthSummary {
 
 function findLastAccountEntryOnOrBefore(
   entries: readonly IndexedAccountSplitEntry[],
-  asOfDate?: IsoDate
+  asOfDate?: IsoDate,
 ): IndexedAccountSplitEntry | null {
   if (entries.length === 0) return null;
   if (!asOfDate) {
@@ -58,10 +58,7 @@ function findLastAccountEntryOnOrBefore(
   return ans >= 0 ? entries[ans] : null;
 }
 
-export function computeAccountBalances(
-  state: LedgerState,
-  asOfDate?: IsoDate
-): NetWorthSummary {
+export function computeAccountBalances(state: LedgerState, asOfDate?: IsoDate): NetWorthSummary {
   const index = getLedgerIndex(state);
   const baseId = state.fileMeta.baseCurrencyId;
 
@@ -91,7 +88,7 @@ export function computeAccountBalances(
       total,
       acct.currencyId,
       baseId,
-      asOfDate
+      asOfDate,
     );
     baseTotals.set(acct.id, converted.value);
     if (converted.unpriced) {

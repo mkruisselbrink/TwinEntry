@@ -31,7 +31,7 @@ export function isGzipBytes(bytes: Uint8Array): boolean {
 
 async function runByteStreamTransform(
   input: Uint8Array,
-  stream: ByteTransformStreamLike
+  stream: ByteTransformStreamLike,
 ): Promise<Uint8Array> {
   const writer = stream.writable.getWriter();
   const reader = stream.readable.getReader();
@@ -78,9 +78,8 @@ export async function gunzipBytes(bytes: Uint8Array): Promise<Uint8Array> {
 }
 
 export async function gzipBytes(bytes: Uint8Array): Promise<Uint8Array> {
-  const CompressionCtor = (
-    globalThis as unknown as { CompressionStream?: StreamConstructorLike }
-  ).CompressionStream;
+  const CompressionCtor = (globalThis as unknown as { CompressionStream?: StreamConstructorLike })
+    .CompressionStream;
   if (!CompressionCtor) {
     throw new Error('CompressionStream("gzip") is unavailable in this runtime');
   }

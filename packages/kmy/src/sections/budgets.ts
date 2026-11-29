@@ -63,7 +63,7 @@ function serializeBudgetLevel(level: BudgetLevel): string {
 
 export function parseBudgetsSection(
   sectionEl: RawXmlElement | undefined,
-  fallbackDate: IsoDate
+  fallbackDate: IsoDate,
 ): {
   budgets: Record<string, Budget>;
   maxBudget: number;
@@ -134,7 +134,7 @@ export function parseBudgetsSection(
 
 export function serializeBudgetsSection(
   budgets: Readonly<Record<string, Budget>>,
-  dialect: KmyXmlDialect
+  dialect: KmyXmlDialect,
 ): RawXmlElement {
   const budgetIds = Object.keys(budgets);
   return {
@@ -145,8 +145,7 @@ export function serializeBudgetsSection(
     children: budgetIds.map((id) => {
       const b = budgets[id];
       const rawAttrs = b.kmyMeta?.rawAttrs;
-      const startAttr =
-        preserveDateAttrIfEquivalent(b.startDate, rawAttrs, 'start') ?? b.startDate;
+      const startAttr = preserveDateAttrIfEquivalent(b.startDate, rawAttrs, 'start') ?? b.startDate;
 
       const accountIds = Object.keys(b.allocations).sort();
       const children: RawXmlChild[] = accountIds.map((accountId) => {

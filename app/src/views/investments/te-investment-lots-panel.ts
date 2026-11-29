@@ -123,9 +123,7 @@ export class TeInvestmentLotsPanel extends LitElement {
     return html`
       <section class="card" data-testid="investment-lots-panel">
         <div class="card-head">
-          <h2 class="card-title">
-            Open Tax Lots & Cost Basis (${report.openLots.length})
-          </h2>
+          <h2 class="card-title">Open Tax Lots & Cost Basis (${report.openLots.length})</h2>
           <div class="method-pills">
             <button
               type="button"
@@ -138,9 +136,7 @@ export class TeInvestmentLotsPanel extends LitElement {
             </button>
             <button
               type="button"
-              class="te-btn te-btn-sm ${this.method === 'average-cost'
-                ? 'te-btn-primary'
-                : ''}"
+              class="te-btn te-btn-sm ${this.method === 'average-cost' ? 'te-btn-primary' : ''}"
               @click=${() => {
                 this.method = 'average-cost';
               }}
@@ -150,86 +146,83 @@ export class TeInvestmentLotsPanel extends LitElement {
           </div>
         </div>
 
-        ${report.openLots.length === 0
-          ? html`<div class="empty">No open security lots in this portfolio.</div>`
-          : html`
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Security</th>
-                    <th scope="col">Acquired</th>
-                    <th scope="col">Term</th>
-                    <th scope="col" class="te-num">Shares</th>
-                    <th scope="col" class="te-num">Unit Cost</th>
-                    <th scope="col" class="te-num">Cost Basis</th>
-                    <th scope="col" class="te-num">Market Value</th>
-                    <th scope="col" class="te-num">Unrealized Gain / (Loss)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${report.openLots.map((lot) => {
-                    const trSpec = currencySpecForCommodity(
-                      this.ledgerState,
-                      lot.tradingCurrency
-                    );
-                    const trSf = smallestFractionForCommodity(
-                      this.ledgerState,
-                      lot.tradingCurrency
-                    );
-                    const sec = this.ledgerState.securities[lot.securityId];
-                    const shDec = decimalsForSmallestFraction(
-                      sec?.smallestAccountFraction ?? 10000
-                    );
-                    return html`
-                      <tr>
-                        <td>
-                          <strong>${lot.symbol}</strong>
-                          <span style="color:var(--_te-text-muted);margin-left:4px">
-                            ${lot.securityName}
-                          </span>
-                          ${lot.isZeroBasis
-                            ? html`<span
-                                class="te-badge te-badge-warn"
-                                style="margin-left:6px"
-                              >
-                                Zero Basis
-                              </span>`
-                            : nothing}
-                        </td>
-                        <td class="te-num" style="text-align:left">${lot.acquiredDate}</td>
-                        <td>
-                          <span
-                            class="te-badge ${lot.term === 'long-term'
-                              ? 'te-badge-ok'
-                              : ''}"
+        ${
+          report.openLots.length === 0
+            ? html`<div class="empty">No open security lots in this portfolio.</div>`
+            : html`
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Security</th>
+                      <th scope="col">Acquired</th>
+                      <th scope="col">Term</th>
+                      <th scope="col" class="te-num">Shares</th>
+                      <th scope="col" class="te-num">Unit Cost</th>
+                      <th scope="col" class="te-num">Cost Basis</th>
+                      <th scope="col" class="te-num">Market Value</th>
+                      <th scope="col" class="te-num">Unrealized Gain / (Loss)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${report.openLots.map((lot) => {
+                      const trSpec = currencySpecForCommodity(
+                        this.ledgerState,
+                        lot.tradingCurrency,
+                      );
+                      const trSf = smallestFractionForCommodity(
+                        this.ledgerState,
+                        lot.tradingCurrency,
+                      );
+                      const sec = this.ledgerState.securities[lot.securityId];
+                      const shDec = decimalsForSmallestFraction(
+                        sec?.smallestAccountFraction ?? 10000,
+                      );
+                      return html`
+                        <tr>
+                          <td>
+                            <strong>${lot.symbol}</strong>
+                            <span style="color:var(--_te-text-muted);margin-left:4px">
+                              ${lot.securityName}
+                            </span>
+                            ${
+                              lot.isZeroBasis
+                                ? html`<span class="te-badge te-badge-warn" style="margin-left:6px">
+                                    Zero Basis
+                                  </span>`
+                                : nothing
+                            }
+                          </td>
+                          <td class="te-num" style="text-align:left">${lot.acquiredDate}</td>
+                          <td>
+                            <span class="te-badge ${lot.term === 'long-term' ? 'te-badge-ok' : ''}">
+                              ${lot.term === 'long-term' ? 'LT' : 'ST'} (${lot.holdingDays}d)
+                            </span>
+                          </td>
+                          <td class="te-num">${formatDecimal(lot.shares, shDec)}</td>
+                          <td class="te-num">${formatMoney(lot.unitCost, trSpec, trSf)}</td>
+                          <td class="te-num">${formatMoney(lot.costBasis, trSpec, trSf)}</td>
+                          <td class="te-num">
+                            ${
+                              lot.unpriced
+                                ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
+                                : formatMoney(lot.marketValue, trSpec, trSf)
+                            }
+                          </td>
+                          <td
+                            class="te-num ${
+                              isNegativeRational(lot.unrealizedGain) ? 'te-neg' : 'te-pos'
+                            }"
+                            style="font-weight:700"
                           >
-                            ${lot.term === 'long-term' ? 'LT' : 'ST'} (${lot.holdingDays}d)
-                          </span>
-                        </td>
-                        <td class="te-num">${formatDecimal(lot.shares, shDec)}</td>
-                        <td class="te-num">${formatMoney(lot.unitCost, trSpec, trSf)}</td>
-                        <td class="te-num">${formatMoney(lot.costBasis, trSpec, trSf)}</td>
-                        <td class="te-num">
-                          ${lot.unpriced
-                            ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                            : formatMoney(lot.marketValue, trSpec, trSf)}
-                        </td>
-                        <td
-                          class="te-num ${isNegativeRational(lot.unrealizedGain)
-                            ? 'te-neg'
-                            : 'te-pos'}"
-                          style="font-weight:700"
-                        >
-                          ${lot.unpriced
-                            ? '—'
-                            : formatMoney(lot.unrealizedGain, trSpec, trSf)}
-                        </td>
-                      </tr>
-                    `;
-                  })}
-                </tbody>
-              </table>
-            `}
+                            ${lot.unpriced ? '—' : formatMoney(lot.unrealizedGain, trSpec, trSf)}
+                          </td>
+                        </tr>
+                      `;
+                    })}
+                  </tbody>
+                </table>
+              `
+        }
       </section>
     `;
   }

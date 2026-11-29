@@ -254,7 +254,7 @@ export class TeScheduleCalendar extends LitElement {
       this.ledgerState,
       monthStart,
       monthEnd,
-      refDate
+      refDate,
     ).filter((o) => this.typeFilter === 'all' || o.type === this.typeFilter);
 
     const byDate = new Map<IsoDate, ScheduledCalendarOccurrence[]>();
@@ -307,9 +307,7 @@ export class TeScheduleCalendar extends LitElement {
           </div>
         </div>
 
-        <div class="weekdays">
-          ${WEEKDAYS.map((w) => html`<div class="weekday">${w}</div>`)}
-        </div>
+        <div class="weekdays">${WEEKDAYS.map((w) => html`<div class="weekday">${w}</div>`)}</div>
 
         <div class="grid">
           ${leadingBlanks.map(() => html`<div class="cell empty"></div>`)}
@@ -320,34 +318,25 @@ export class TeScheduleCalendar extends LitElement {
               day: dayNum,
             });
             const dayOccs = byDate.get(iso) ?? [];
-            const dayNet =
-              dayOccs.length > 0 ? sumRationals(dayOccs.map((o) => o.amount)) : null;
+            const dayNet = dayOccs.length > 0 ? sumRationals(dayOccs.map((o) => o.amount)) : null;
 
             return html`
               <div class="cell ${iso === refDate ? 'today' : ''}">
                 <div class="day-head">
                   <span class="day-num">${dayNum}</span>
-                  ${dayNet
-                    ? html`
-                        <span
-                          class="day-net ${isNegativeRational(dayNet)
-                            ? 'te-neg'
-                            : 'te-pos'}"
-                        >
-                          ${formatMoney(dayNet, baseSpec, baseSf)}
-                        </span>
-                      `
-                    : nothing}
+                  ${
+                    dayNet
+                      ? html`
+                          <span class="day-net ${isNegativeRational(dayNet) ? 'te-neg' : 'te-pos'}">
+                            ${formatMoney(dayNet, baseSpec, baseSf)}
+                          </span>
+                        `
+                      : nothing
+                  }
                 </div>
                 ${dayOccs.map((occ) => {
-                  const spec = currencySpecForCommodity(
-                    this.ledgerState,
-                    occ.currencyId
-                  );
-                  const sf = smallestFractionForCommodity(
-                    this.ledgerState,
-                    occ.currencyId
-                  );
+                  const spec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
+                  const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
                   return html`
                     <button
                       type="button"
@@ -368,89 +357,89 @@ export class TeScheduleCalendar extends LitElement {
           ${trailingBlanks.map(() => html`<div class="cell empty"></div>`)}
         </div>
 
-        ${this.selectedOcc
-          ? (() => {
-              const occ = this.selectedOcc;
-              const spec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
-              const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
-              const acctName =
-                this.ledgerState.accounts[occ.primaryAccountId]?.name ??
-                occ.primaryAccountId;
-              return html`
-                <div class="detail-bar" data-testid="cal-selected-detail">
-                  <div>
-                    <strong>${occ.name}</strong>
-                    · ${occ.adjustedDueDate} · ${acctName}
-                    ${occ.counterAccountLabel ? ` → ${occ.counterAccountLabel}` : ''}
-                    ·
-                    <strong
-                      class="te-num ${isNegativeRational(occ.amount)
-                        ? 'te-neg'
-                        : 'te-pos'}"
-                    >
-                      ${formatMoney(occ.amount, spec, sf)}
-                    </strong>
+        ${
+          this.selectedOcc
+            ? (() => {
+                const occ = this.selectedOcc;
+                const spec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
+                const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
+                const acctName =
+                  this.ledgerState.accounts[occ.primaryAccountId]?.name ?? occ.primaryAccountId;
+                return html`
+                  <div class="detail-bar" data-testid="cal-selected-detail">
+                    <div>
+                      <strong>${occ.name}</strong>
+                      · ${occ.adjustedDueDate} · ${acctName}
+                      ${occ.counterAccountLabel ? ` → ${occ.counterAccountLabel}` : ''} ·
+                      <strong
+                        class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}"
+                      >
+                        ${formatMoney(occ.amount, spec, sf)}
+                      </strong>
+                    </div>
+                    <div class="detail-actions">
+                      <button
+                        type="button"
+                        class="te-btn te-btn-primary te-btn-sm"
+                        data-testid="cal-enter-btn"
+                        @click=${() => {
+                          this.dispatchEvent(
+                            new CustomEvent('enter-schedule', {
+                              detail: occ,
+                              bubbles: true,
+                              composed: true,
+                            }),
+                          );
+                          this.selectedOcc = null;
+                        }}
+                      >
+                        ${occ.fixed ? 'Enter Now' : 'Enter…'}
+                      </button>
+                      ${
+                        occ.fixed
+                          ? html`
+                              <button
+                                type="button"
+                                class="te-btn te-btn-sm"
+                                @click=${() => {
+                                  this.dispatchEvent(
+                                    new CustomEvent('enter-schedule-edit', {
+                                      detail: occ,
+                                      bubbles: true,
+                                      composed: true,
+                                    }),
+                                  );
+                                  this.selectedOcc = null;
+                                }}
+                              >
+                                Edit…
+                              </button>
+                            `
+                          : nothing
+                      }
+                      <button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        data-testid="cal-skip-btn"
+                        @click=${() => {
+                          this.dispatchEvent(
+                            new CustomEvent('skip-schedule', {
+                              detail: occ,
+                              bubbles: true,
+                              composed: true,
+                            }),
+                          );
+                          this.selectedOcc = null;
+                        }}
+                      >
+                        Skip
+                      </button>
+                    </div>
                   </div>
-                  <div class="detail-actions">
-                    <button
-                      type="button"
-                      class="te-btn te-btn-primary te-btn-sm"
-                      data-testid="cal-enter-btn"
-                      @click=${() => {
-                        this.dispatchEvent(
-                          new CustomEvent('enter-schedule', {
-                            detail: occ,
-                            bubbles: true,
-                            composed: true,
-                          })
-                        );
-                        this.selectedOcc = null;
-                      }}
-                    >
-                      ${occ.fixed ? 'Enter Now' : 'Enter…'}
-                    </button>
-                    ${occ.fixed
-                      ? html`
-                          <button
-                            type="button"
-                            class="te-btn te-btn-sm"
-                            @click=${() => {
-                              this.dispatchEvent(
-                                new CustomEvent('enter-schedule-edit', {
-                                  detail: occ,
-                                  bubbles: true,
-                                  composed: true,
-                                })
-                              );
-                              this.selectedOcc = null;
-                            }}
-                          >
-                            Edit…
-                          </button>
-                        `
-                      : nothing}
-                    <button
-                      type="button"
-                      class="te-btn te-btn-sm"
-                      data-testid="cal-skip-btn"
-                      @click=${() => {
-                        this.dispatchEvent(
-                          new CustomEvent('skip-schedule', {
-                            detail: occ,
-                            bubbles: true,
-                            composed: true,
-                          })
-                        );
-                        this.selectedOcc = null;
-                      }}
-                    >
-                      Skip
-                    </button>
-                  </div>
-                </div>
-              `;
-            })()
-          : nothing}
+                `;
+              })()
+            : nothing
+        }
       </section>
     `;
   }

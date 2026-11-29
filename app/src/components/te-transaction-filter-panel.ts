@@ -78,7 +78,7 @@ export class TeTransactionFilterPanel extends LitElement {
         detail: { filter: next },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -97,7 +97,7 @@ export class TeTransactionFilterPanel extends LitElement {
   private toggleId(
     key: 'accountIds' | 'categoryIds' | 'payeeIds' | 'tagIds',
     id: string,
-    checked: boolean
+    checked: boolean,
   ): void {
     const current = new Set(this.filter[key] ?? []);
     if (checked) current.add(id);
@@ -109,7 +109,7 @@ export class TeTransactionFilterPanel extends LitElement {
   private toggleEnum<T extends string>(
     key: 'reconcileStates' | 'transactionTypes',
     val: T,
-    checked: boolean
+    checked: boolean,
   ): void {
     const current = new Set((this.filter[key] ?? []) as readonly T[]);
     if (checked) current.add(val);
@@ -172,36 +172,40 @@ export class TeTransactionFilterPanel extends LitElement {
             .value=${opts.query}
             @input=${(e: Event) => opts.onQuery((e.currentTarget as HTMLInputElement).value)}
           />
-          ${opts.onSelectVisible
-            ? html`<button
-                type="button"
-                class="te-btn te-btn-sm"
-                @click=${() => opts.onSelectVisible!(opts.items.map((i) => i.id))}
-              >
-                Select Visible
-              </button>`
-            : nothing}
+          ${
+            opts.onSelectVisible
+              ? html`<button
+                  type="button"
+                  class="te-btn te-btn-sm"
+                  @click=${() => opts.onSelectVisible!(opts.items.map((i) => i.id))}
+                >
+                  Select Visible
+                </button>`
+              : nothing
+          }
           <button type="button" class="te-btn te-btn-sm" @click=${opts.onClear}>
             ${opts.clearLabel}
           </button>
         </div>
         ${opts.headerExtra ?? nothing}
         <div class="checklist-scroll" data-testid=${opts.listTestId ?? ''}>
-          ${opts.items.length === 0
-            ? html`<div class="checklist-empty">${opts.emptyText}</div>`
-            : opts.items.map(
-                (item) => html`
-                  <label class="check-item">
-                    <input
-                      type="checkbox"
-                      .checked=${opts.selectedIds.has(item.id)}
-                      @change=${(e: Event) =>
-                        opts.onToggle(item.id, (e.currentTarget as HTMLInputElement).checked)}
-                    />
-                    <span>${item.label}</span>
-                  </label>
-                `
-              )}
+          ${
+            opts.items.length === 0
+              ? html`<div class="checklist-empty">${opts.emptyText}</div>`
+              : opts.items.map(
+                  (item) => html`
+                    <label class="check-item">
+                      <input
+                        type="checkbox"
+                        .checked=${opts.selectedIds.has(item.id)}
+                        @change=${(e: Event) =>
+                          opts.onToggle(item.id, (e.currentTarget as HTMLInputElement).checked)}
+                      />
+                      <span>${item.label}</span>
+                    </label>
+                  `,
+                )
+          }
         </div>
       </div>
     `;
@@ -212,7 +216,9 @@ export class TeTransactionFilterPanel extends LitElement {
     const ref = this.referenceDate;
     return html`
       <div class="field" style="margin-bottom:10px">
-        <label for="te-filter-text">Search Text (Payee, Memo, Number, Category, Account, Tag)</label>
+        <label for="te-filter-text"
+          >Search Text (Payee, Memo, Number, Category, Account, Tag)</label
+        >
         <input
           id="te-filter-text"
           type="search"
@@ -310,15 +316,17 @@ export class TeTransactionFilterPanel extends LitElement {
         >
           Last 3 Months
         </button>
-        ${f.dateFrom || f.dateTo
-          ? html`<button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.patchFilter({ dateFrom: undefined, dateTo: undefined })}
-            >
-              Clear Dates
-            </button>`
-          : nothing}
+        ${
+          f.dateFrom || f.dateTo
+            ? html`<button
+                type="button"
+                class="te-btn te-btn-sm"
+                @click=${() => this.patchFilter({ dateFrom: undefined, dateTo: undefined })}
+              >
+                Clear Dates
+              </button>`
+            : nothing
+        }
       </div>
 
       <div class="grid-2">
@@ -363,7 +371,7 @@ export class TeTransactionFilterPanel extends LitElement {
     const items: ChecklistOption[] = Object.values(accounts)
       .filter((a) => !isStandardRootAccountId(a.id))
       .filter((a) =>
-        kind === 'accounts' ? !isCategoryAccountType(a.type) : isCategoryAccountType(a.type)
+        kind === 'accounts' ? !isCategoryAccountType(a.type) : isCategoryAccountType(a.type),
       )
       .map((a) => ({
         id: a.id,
@@ -469,12 +477,12 @@ export class TeTransactionFilterPanel extends LitElement {
                       this.toggleEnum(
                         'reconcileStates',
                         opt.value,
-                        (e.currentTarget as HTMLInputElement).checked
+                        (e.currentTarget as HTMLInputElement).checked,
                       )}
                   />
                   ${opt.label}
                 </label>
-              `
+              `,
             )}
           </div>
         </div>
@@ -491,12 +499,12 @@ export class TeTransactionFilterPanel extends LitElement {
                       this.toggleEnum(
                         'transactionTypes',
                         opt.value,
-                        (e.currentTarget as HTMLInputElement).checked
+                        (e.currentTarget as HTMLInputElement).checked,
                       )}
                   />
                   ${opt.label}
                 </label>
-              `
+              `,
             )}
           </div>
           <div class="field">
@@ -562,37 +570,41 @@ export class TeTransactionFilterPanel extends LitElement {
       </div>
 
       <div role="tabpanel">
-        ${this.activeTab === 'text-date'
-          ? this.renderTextDateTab()
-          : this.activeTab === 'accounts'
-            ? this.renderAccountChecklist('accounts')
-            : this.activeTab === 'categories'
-              ? this.renderAccountChecklist('categories')
-              : this.activeTab === 'payees-tags'
-                ? this.renderPayeesTagsTab()
-                : this.renderStateTypeTab()}
+        ${
+          this.activeTab === 'text-date'
+            ? this.renderTextDateTab()
+            : this.activeTab === 'accounts'
+              ? this.renderAccountChecklist('accounts')
+              : this.activeTab === 'categories'
+                ? this.renderAccountChecklist('categories')
+                : this.activeTab === 'payees-tags'
+                  ? this.renderPayeesTagsTab()
+                  : this.renderStateTypeTab()
+        }
       </div>
 
-      ${!isEmptyTransactionFilter(f)
-        ? html`
-            <div class="summary-bar">
-              <span>Active filter criteria applied.</span>
-              <button
-                type="button"
-                class="te-btn te-btn-sm"
-                data-testid="filter-clear-all-btn"
-                @click=${() => {
-                  this.minAmountDraft = undefined;
-                  this.maxAmountDraft = undefined;
-                  this.amountError = '';
-                  this.emitFilter({});
-                }}
-              >
-                Clear All Filters
-              </button>
-            </div>
-          `
-        : nothing}
+      ${
+        !isEmptyTransactionFilter(f)
+          ? html`
+              <div class="summary-bar">
+                <span>Active filter criteria applied.</span>
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm"
+                  data-testid="filter-clear-all-btn"
+                  @click=${() => {
+                    this.minAmountDraft = undefined;
+                    this.maxAmountDraft = undefined;
+                    this.amountError = '';
+                    this.emitFilter({});
+                  }}
+                >
+                  Clear All Filters
+                </button>
+              </div>
+            `
+          : nothing
+      }
     `;
   }
 }

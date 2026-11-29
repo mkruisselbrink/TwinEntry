@@ -10,10 +10,7 @@ import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import {
-  loadFinnhubApiKey,
-  saveFinnhubApiKey,
-} from '../state/quote-provider.js';
+import { loadFinnhubApiKey, saveFinnhubApiKey } from '../state/quote-provider.js';
 import { teModalFormCss } from '../styles/modal-form.css.js';
 
 export interface FinnhubKeySavedDetail {
@@ -96,7 +93,7 @@ export class TeFinnhubSettingsDialog extends LitElement {
         detail: { apiKey: trimmed, fetchNow: Boolean(trimmed && fetchNow) },
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
@@ -127,19 +124,15 @@ export class TeFinnhubSettingsDialog extends LitElement {
         >
           <p class="privacy-note">
             Enter a free personal API key from
-            <a href="https://finnhub.io" target="_blank" rel="noopener noreferrer">
-              finnhub.io
-            </a>
-            (60 requests/min for US stocks &amp; ETFs). Your key is stored only in this
-            browser's <code>localStorage</code> — never inside <code>.kmy</code> files —
-            and requests send only ticker symbols directly from your browser.
+            <a href="https://finnhub.io" target="_blank" rel="noopener noreferrer"> finnhub.io </a>
+            (60 requests/min for US stocks &amp; ETFs). Your key is stored only in this browser's
+            <code>localStorage</code> — never inside <code>.kmy</code> files — and requests send
+            only ticker symbols directly from your browser.
           </p>
 
           <div class="field">
             <div class="field-head">
-              <label class="field-label" for="finnhub-key-field">
-                Finnhub API Key
-              </label>
+              <label class="field-label" for="finnhub-key-field"> Finnhub API Key </label>
               <button
                 type="button"
                 class="te-btn te-btn-sm"
@@ -173,21 +166,23 @@ export class TeFinnhubSettingsDialog extends LitElement {
 
           <div class="modal-footer">
             <div class="footer-group">
-              ${this.hadSavedKey
-                ? html`
-                    <button
-                      type="button"
-                      class="te-btn te-btn-danger"
-                      data-testid="finnhub-clear-btn"
-                      @click=${() => {
-                        this.apiKeyInput = '';
-                        this.saveAndEmit(false);
-                      }}
-                    >
-                      Remove Saved Key
-                    </button>
-                  `
-                : html`<span></span>`}
+              ${
+                this.hadSavedKey
+                  ? html`
+                      <button
+                        type="button"
+                        class="te-btn te-btn-danger"
+                        data-testid="finnhub-clear-btn"
+                        @click=${() => {
+                          this.apiKeyInput = '';
+                          this.saveAndEmit(false);
+                        }}
+                      >
+                        Remove Saved Key
+                      </button>
+                    `
+                  : html`<span></span>`
+              }
             </div>
 
             <div class="footer-group">

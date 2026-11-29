@@ -27,19 +27,13 @@ import {
   type ResolvedAtomicCommand,
   type ResolvedLedgerCommand,
 } from '@twinentry/core';
-import {
-  IdbRepository,
-  type SnapshotRepository,
-} from './idb-repository.js';
+import { IdbRepository, type SnapshotRepository } from './idb-repository.js';
 import {
   ReactiveUndoStore,
   type ReactiveUndoStoreOptions,
   type UndoStoreListener,
 } from './reactive-undo-store.js';
-import type {
-  FileSystemFileHandleLike,
-  StorageRevision,
-} from './storage-backend.js';
+import type { FileSystemFileHandleLike, StorageRevision } from './storage-backend.js';
 
 export interface PersistedLedgerSnapshot {
   readonly id: string;
@@ -102,7 +96,7 @@ function sortAccountsParentFirst(accounts: readonly Account[]): Account[] {
  */
 export function computeStateDeltaCommand(
   fromState: LedgerState,
-  toState: LedgerState
+  toState: LedgerState,
 ): ResolvedLedgerCommand | null {
   if (fromState === toState) return null;
   const actions: ResolvedAtomicCommand[] = [];
@@ -131,7 +125,7 @@ export function computeStateDeltaCommand(
     }
   }
   const changedAccounts = Object.values(toState.accounts).filter(
-    (acct) => !isStandardRootAccountId(acct.id) && fromState.accounts[acct.id] !== acct
+    (acct) => !isStandardRootAccountId(acct.id) && fromState.accounts[acct.id] !== acct,
   );
   for (const acct of sortAccountsParentFirst(changedAccounts)) {
     actions.push({
@@ -162,7 +156,7 @@ export function computeStateDeltaCommand(
   // Prices diff
   if (fromState.prices !== toState.prices) {
     const toKeyMap = new Map(
-      toState.prices.map((p) => [`${p.fromId}\u0000${p.toId}\u0000${p.date}`, p])
+      toState.prices.map((p) => [`${p.fromId}\u0000${p.toId}\u0000${p.date}`, p]),
     );
     for (const oldP of fromState.prices) {
       const k = `${oldP.fromId}\u0000${oldP.toId}\u0000${oldP.date}`;
@@ -177,7 +171,7 @@ export function computeStateDeltaCommand(
     }
     const changedPrices = toState.prices.filter((p) => {
       const match = fromState.prices.find(
-        (fp) => fp.fromId === p.fromId && fp.toId === p.toId && fp.date === p.date
+        (fp) => fp.fromId === p.fromId && fp.toId === p.toId && fp.date === p.date,
       );
       return match !== p;
     });
@@ -258,7 +252,7 @@ export function computeStateDeltaCommand(
     }
   }
   const removedAccounts = Object.values(fromState.accounts).filter(
-    (acct) => !isStandardRootAccountId(acct.id) && !toState.accounts[acct.id]
+    (acct) => !isStandardRootAccountId(acct.id) && !toState.accounts[acct.id],
   );
   for (const acct of sortAccountsParentFirst(removedAccounts).reverse()) {
     actions.push({ type: 'delete-account', accountId: acct.id });
@@ -279,7 +273,7 @@ export function computeStateDeltaCommand(
 
 export function replayLedgerCommands(
   baseState: LedgerState,
-  commands: readonly LedgerCommand[]
+  commands: readonly LedgerCommand[],
 ): ReplayCommandsResult {
   let state = baseState;
   let appliedCount = 0;
@@ -373,7 +367,7 @@ export class LedgerSessionStore {
       readonly repository?: SnapshotRepository;
       readonly sessionKey?: string;
       readonly undoOptions?: ReactiveUndoStoreOptions;
-    } = {}
+    } = {},
   ) {
     this.syncedStateRef = initialState;
     this.currentBookName = options.bookName ?? 'Household.kmy';
@@ -392,7 +386,7 @@ export class LedgerSessionStore {
         syncEpoch: 0,
         pendingCommands: [],
       },
-      options.undoOptions
+      options.undoOptions,
     );
 
     this.history.subscribe((entry, isInteractive) => {
@@ -509,7 +503,7 @@ export class LedgerSessionStore {
         syncEpoch: this.syncEpoch,
         pendingCommands: nextPending,
       }),
-      txKey
+      txKey,
     );
 
     return {
@@ -523,7 +517,7 @@ export class LedgerSessionStore {
   public loadBook(
     nextState: LedgerState,
     bookName: string,
-    revision: StorageRevision | null = null
+    revision: StorageRevision | null = null,
   ): void {
     this.currentBookName = bookName;
     this.baseRevision = revision;
@@ -536,7 +530,7 @@ export class LedgerSessionStore {
         syncEpoch: this.syncEpoch,
         pendingCommands: [],
       },
-      false
+      false,
     );
     this.emitMeta();
   }
@@ -554,7 +548,7 @@ export class LedgerSessionStore {
 
   public replayPendingOntoRemote(
     remoteState: LedgerState,
-    remoteRevision: StorageRevision | null
+    remoteRevision: StorageRevision | null,
   ): ReplayCommandsResult {
     const queued = [...this.pendingCommands];
     const result = replayLedgerCommands(remoteState, queued);
@@ -564,7 +558,7 @@ export class LedgerSessionStore {
     this.failedReplayList = [...result.failedCommands];
 
     const survivingPending = queued.filter(
-      (cmd) => !result.failedCommands.some((f) => f.command === cmd)
+      (cmd) => !result.failedCommands.some((f) => f.command === cmd),
     );
 
     // Reset undo floor to the merged remote state so Undo can never revert past
@@ -575,7 +569,7 @@ export class LedgerSessionStore {
         syncEpoch: this.syncEpoch,
         pendingCommands: survivingPending,
       },
-      false
+      false,
     );
     this.emitMeta();
     return result;
@@ -594,28 +588,24 @@ export class LedgerSessionStore {
   }
 
   public async restoreWorkingSnapshot(): Promise<boolean> {
-    const saved = await this.repository.get<PersistedLedgerSnapshot>(
-      'sessions',
-      this.sessionKey
-    );
+    const saved = await this.repository.get<PersistedLedgerSnapshot>('sessions', this.sessionKey);
     if (!saved) return false;
 
     const restoredState = migrateRestoredLedgerState(
-      deserializeWithRationals<LedgerState>(saved.serializedState)
+      deserializeWithRationals<LedgerState>(saved.serializedState),
     );
     const rawRestoredCommands = deserializeWithRationals<LedgerCommand[]>(
-      saved.serializedPendingCommands
+      saved.serializedPendingCommands,
     );
     const normalizedCommands = rawRestoredCommands.map((cmd) =>
-      isResolvedLedgerCommand(cmd) ? cmd : normalizeLedgerCommand(restoredState, cmd)
+      isResolvedLedgerCommand(cmd) ? cmd : normalizeLedgerCommand(restoredState, cmd),
     );
 
     this.currentBookName = saved.bookName;
     this.baseRevision = saved.baseRevision;
     this.syncEpoch += 1;
     this.failedReplayList = [];
-    this.syncedStateRef =
-      normalizedCommands.length === 0 ? restoredState : this.syncedStateRef;
+    this.syncedStateRef = normalizedCommands.length === 0 ? restoredState : this.syncedStateRef;
 
     this.history.replace(
       {
@@ -623,15 +613,13 @@ export class LedgerSessionStore {
         syncEpoch: this.syncEpoch,
         pendingCommands: normalizedCommands,
       },
-      false
+      false,
     );
     this.emitMeta();
     return true;
   }
 
-  public async savePersistedFileHandle(
-    handle: FileSystemFileHandleLike
-  ): Promise<void> {
+  public async savePersistedFileHandle(handle: FileSystemFileHandleLike): Promise<void> {
     const record: PersistedFileHandleRecord = {
       id: this.sessionKey,
       handle,
@@ -643,7 +631,7 @@ export class LedgerSessionStore {
   public async loadPersistedFileHandle(): Promise<FileSystemFileHandleLike | undefined> {
     const record = await this.repository.get<PersistedFileHandleRecord>(
       'file-handles',
-      this.sessionKey
+      this.sessionKey,
     );
     return record?.handle;
   }

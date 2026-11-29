@@ -92,7 +92,7 @@ export class TeCategoriesView extends LitElement {
               class="te-btn te-btn-sm"
               @click=${() => {
                 this.collapsedCategoryIds = new Set(
-                  allCollapsibleCatIds.filter((id) => !isStandardRootAccountId(id))
+                  allCollapsibleCatIds.filter((id) => !isStandardRootAccountId(id)),
                 );
               }}
             >
@@ -146,9 +146,7 @@ export class TeCategoriesView extends LitElement {
                       <td><span class="te-badge">${cat.type}</span></td>
                       <td class="te-num">—</td>
                       <td class="te-num">—</td>
-                      <td class="te-num">
-                        ${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}
-                      </td>
+                      <td class="te-num">${formatMoney(bal.rollupBaseTotal, baseSpec, baseSf)}</td>
                       <td></td>
                     </tr>
                   `;
@@ -159,27 +157,27 @@ export class TeCategoriesView extends LitElement {
                   <tr data-testid="cat-tree-row-${cat.id}">
                     <td style="padding-inline-start:${12 + indentPx}px">
                       <span class="tree-cell">
-                        ${node.hasVisibleChildren
-                          ? html`<button
-                              type="button"
-                              class="tree-toggle"
-                              data-testid="cat-tree-toggle-${cat.id}"
-                              aria-expanded=${node.isCollapsed ? 'false' : 'true'}
-                              aria-label="${node.isCollapsed ? 'Expand' : 'Collapse'} ${cat.name}"
-                              @click=${() => this.toggleCollapsedCategory(cat.id)}
-                            >
-                              ${node.isCollapsed ? '▸' : '▾'}
-                            </button>`
-                          : html`<span class="tree-spacer"></span>`}
-                        ${node.depth > 1
-                          ? html`<span class="tree-branch">└</span>`
-                          : nothing}
+                        ${
+                          node.hasVisibleChildren
+                            ? html`<button
+                                type="button"
+                                class="tree-toggle"
+                                data-testid="cat-tree-toggle-${cat.id}"
+                                aria-expanded=${node.isCollapsed ? 'false' : 'true'}
+                                aria-label="${node.isCollapsed ? 'Expand' : 'Collapse'} ${cat.name}"
+                                @click=${() => this.toggleCollapsedCategory(cat.id)}
+                              >
+                                ${node.isCollapsed ? '▸' : '▾'}
+                              </button>`
+                            : html`<span class="tree-spacer"></span>`
+                        }
+                        ${node.depth > 1 ? html`<span class="tree-branch">└</span>` : nothing}
                         <button
                           type="button"
                           class="ledger-link"
-                          style="color:var(--_te-text);font-weight:${node.hasVisibleChildren
-                            ? '700'
-                            : '600'}"
+                          style="color:var(--_te-text);font-weight:${
+                            node.hasVisibleChildren ? '700' : '600'
+                          }"
                           title=${node.fullPath}
                           @click=${() => emitOpenAccountLedger(this, cat.id)}
                         >

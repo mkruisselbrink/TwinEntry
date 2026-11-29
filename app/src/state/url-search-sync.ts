@@ -12,15 +12,13 @@ export function formatQueryString(params: URLSearchParams): string {
 
 export function syncBrowserQueryString(
   queryString: string,
-  mode: 'push' | 'replace' = 'replace'
+  mode: 'push' | 'replace' = 'replace',
 ): void {
   if (typeof window === 'undefined' || !window.history || !window.location) {
     return;
   }
   const normalized =
-    queryString.length > 0 && !queryString.startsWith('?')
-      ? `?${queryString}`
-      : queryString;
+    queryString.length > 0 && !queryString.startsWith('?') ? `?${queryString}` : queryString;
   const currentSearch = window.location.search || '';
   if (normalized === currentSearch) {
     return;

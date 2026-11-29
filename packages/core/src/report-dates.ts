@@ -18,15 +18,7 @@ import {
 import { fiscalYearStartForDate, type LedgerDateBounds } from './reports.js';
 
 export type ReportRangePresetId =
-  | 'this-month'
-  | 'this-quarter'
-  | 'ytd'
-  | 'last-12m'
-  | '3y'
-  | '5y'
-  | 'all-time'
-  | 'year'
-  | 'custom';
+  'this-month' | 'this-quarter' | 'ytd' | 'last-12m' | '3y' | '5y' | 'all-time' | 'year' | 'custom';
 
 export interface ResolvedReportDateRange {
   readonly startDate: IsoDate;
@@ -37,14 +29,12 @@ export interface ResolvedReportDateRange {
 
 export function getAvailableFiscalYearStarts(
   bounds: LedgerDateBounds,
-  fiscalStartMonth: number
+  fiscalStartMonth: number,
 ): number[] {
   const earliestFy = parseIsoDateParts(
-    fiscalYearStartForDate(bounds.earliestDate, fiscalStartMonth)
+    fiscalYearStartForDate(bounds.earliestDate, fiscalStartMonth),
   );
-  const latestFy = parseIsoDateParts(
-    fiscalYearStartForDate(bounds.latestDate, fiscalStartMonth)
-  );
+  const latestFy = parseIsoDateParts(fiscalYearStartForDate(bounds.latestDate, fiscalStartMonth));
   const minY = earliestFy?.year ?? 2026;
   const maxY = latestFy?.year ?? minY;
   const years: number[] = [];
@@ -57,14 +47,13 @@ export function getAvailableFiscalYearStarts(
 export function resolveFiscalOrCalendarYearRange(
   startYear: number,
   fiscalStartMonth: number,
-  referenceDate: IsoDate
+  referenceDate: IsoDate,
 ): ResolvedReportDateRange {
   const mStr = String(fiscalStartMonth).padStart(2, '0');
   const fyStart = `${String(startYear).padStart(4, '0')}-${mStr}-01`;
   const fyFullEnd = endOfMonthIso(addMonthsIso(fyStart, 11, 1));
   const clippedEnd =
-    compareIsoDates(fyStart, referenceDate) <= 0 &&
-    compareIsoDates(referenceDate, fyFullEnd) < 0
+    compareIsoDates(fyStart, referenceDate) <= 0 && compareIsoDates(referenceDate, fyFullEnd) < 0
       ? referenceDate
       : fyFullEnd;
 
@@ -80,7 +69,7 @@ export function resolveReportRangePreset(
   preset: Exclude<ReportRangePresetId, 'year' | 'custom'>,
   referenceDate: IsoDate,
   fiscalStartMonth: number,
-  bounds: LedgerDateBounds
+  bounds: LedgerDateBounds,
 ): ResolvedReportDateRange {
   switch (preset) {
     case 'this-month':
@@ -158,7 +147,7 @@ export function resolveKmyDateLock(
   dateLock: string,
   referenceDate: IsoDate,
   fiscalStartMonth: number,
-  bounds: LedgerDateBounds
+  bounds: LedgerDateBounds,
 ): ResolvedReportDateRange | null {
   const lock = dateLock.trim().toLowerCase();
   if (!referenceDate || !lock || lock === 'userdefined') return null;
@@ -181,7 +170,7 @@ export function resolveKmyDateLock(
     case 'yeartomonth':
       return customRange(
         fiscalYearStartForDate(referenceDate, fiscalStartMonth),
-        endOfMonthIso(addMonthsIso(startOfMonthIso(referenceDate), -1, 1))
+        endOfMonthIso(addMonthsIso(startOfMonthIso(referenceDate), -1, 1)),
       );
     case 'currentquarter':
       return resolveReportRangePreset('this-quarter', referenceDate, fiscalStartMonth, bounds);
@@ -199,12 +188,17 @@ export function resolveKmyDateLock(
       return customRange(addMonthsIso(startOfMonthIso(referenceDate), -10, 1), referenceDate);
     case 'currentyear': {
       const y = parseIsoDateParts(referenceDate)?.year;
-      return y ? customRange(`${String(y).padStart(4, '0')}-01-01`, `${String(y).padStart(4, '0')}-12-31`) : null;
+      return y
+        ? customRange(`${String(y).padStart(4, '0')}-01-01`, `${String(y).padStart(4, '0')}-12-31`)
+        : null;
     }
     case 'lastyear': {
       const y = parseIsoDateParts(referenceDate)?.year;
       return y
-        ? customRange(`${String(y - 1).padStart(4, '0')}-01-01`, `${String(y - 1).padStart(4, '0')}-12-31`)
+        ? customRange(
+            `${String(y - 1).padStart(4, '0')}-01-01`,
+            `${String(y - 1).padStart(4, '0')}-12-31`,
+          )
         : null;
     }
     case 'currentfiscalyear': {

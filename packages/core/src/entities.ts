@@ -372,13 +372,7 @@ export type ReportKind =
 export type ReportInterval = 'month' | 'quarter' | 'year';
 
 export type TransactionReportGroupBy =
-  | 'account'
-  | 'category'
-  | 'payee'
-  | 'tag'
-  | 'month'
-  | 'reconcile-state'
-  | 'none';
+  'account' | 'category' | 'payee' | 'tag' | 'month' | 'reconcile-state' | 'none';
 
 export type ReportChartType = 'line' | 'bar' | 'stacked-bar' | 'pie' | 'ring' | 'none';
 

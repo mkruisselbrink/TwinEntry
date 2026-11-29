@@ -172,23 +172,25 @@ export class TeModal extends LitElement {
         @pointerdown=${this.handlePointerDown}
         @pointerup=${this.handlePointerUp}
       >
-        ${this.open
-          ? html`
-              <div class="head">
-                <h2 id=${this.titleId} class="head-title">${this.modalTitle}</h2>
-                <button
-                  type="button"
-                  class="te-btn te-btn-sm"
-                  @click=${() => this.requestModalClose()}
-                >
-                  Close
-                </button>
-              </div>
-              <div class="body">
-                <slot></slot>
-              </div>
-            `
-          : nothing}
+        ${
+          this.open
+            ? html`
+                <div class="head">
+                  <h2 id=${this.titleId} class="head-title">${this.modalTitle}</h2>
+                  <button
+                    type="button"
+                    class="te-btn te-btn-sm"
+                    @click=${() => this.requestModalClose()}
+                  >
+                    Close
+                  </button>
+                </div>
+                <div class="body">
+                  <slot></slot>
+                </div>
+              `
+            : nothing
+        }
       </dialog>
     `;
   }

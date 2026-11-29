@@ -14,11 +14,7 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import { customElement } from 'lit/decorators.js';
-import {
-  TeComboboxBase,
-  filterComboboxOptions,
-  type ComboboxOption,
-} from './te-combobox-base.js';
+import { TeComboboxBase, filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
 
 export type AccountPickerOption = ComboboxOption;
 
@@ -50,7 +46,7 @@ export interface BuildAccountPickerOptionsParams {
  */
 export function buildAccountPickerOptions(
   state: LedgerState,
-  params: BuildAccountPickerOptionsParams
+  params: BuildAccountPickerOptionsParams,
 ): AccountPickerOption[] {
   const source = params.accounts ?? Object.values(state.accounts);
   const categories: AccountPickerOption[] = [];
@@ -140,7 +136,7 @@ export class TeAccountPicker extends TeComboboxBase {
           detail: { value: option.id },
           bubbles: true,
           composed: true,
-        })
+        }),
       );
       this.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
     }

@@ -32,12 +32,9 @@ export class TwinEntryPageDriver {
   public async gotoDemo(
     baseUrl: string = '',
     view: string = 'home',
-    demoDate: string = '2026-04-15'
+    demoDate: string = '2026-04-15',
   ): Promise<void> {
-    const qs =
-      view === 'home'
-        ? `?demoDate=${demoDate}`
-        : `?view=${view}&demoDate=${demoDate}`;
+    const qs = view === 'home' ? `?demoDate=${demoDate}` : `?view=${view}&demoDate=${demoDate}`;
     await this.page.goto(`${baseUrl}/${qs}`);
     await this.waitForUiSettled();
   }
@@ -69,7 +66,7 @@ export class TwinEntryPageDriver {
       await flushLitTree(document);
       await flushLitTree(document);
       await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );
     });
   }
@@ -85,7 +82,7 @@ export class TwinEntryPageDriver {
   public async pickAccount(
     inputTestId: string,
     accountId: string,
-    filterText?: string
+    filterText?: string,
   ): Promise<void> {
     const input = this.page.getByTestId(inputTestId);
     await input.click();

@@ -166,8 +166,8 @@ export class TeReportsView extends LitElement {
           'ytd',
           this.referenceDate,
           this.fiscalStartMonth,
-          getLedgerDateBounds(this.ledgerState, this.referenceDate)
-        )
+          getLedgerDateBounds(this.ledgerState, this.referenceDate),
+        ),
       );
     }
   }
@@ -204,7 +204,7 @@ export class TeReportsView extends LitElement {
     return resolveAutoReportInterval(
       startDate,
       endDate,
-      this.reportKind === 'net-worth' ? 'net-worth' : 'income-expense'
+      this.reportKind === 'net-worth' ? 'net-worth' : 'income-expense',
     );
   }
 
@@ -281,7 +281,8 @@ export class TeReportsView extends LitElement {
         ? resolveKmyDateLock(hydrated.dateLock, this.referenceDate, this.fiscalStartMonth, bounds)
         : null;
       this.applyRange(
-        locked ?? resolveReportRangePreset('ytd', this.referenceDate, this.fiscalStartMonth, bounds)
+        locked ??
+          resolveReportRangePreset('ytd', this.referenceDate, this.fiscalStartMonth, bounds),
       );
     }
   }
@@ -289,7 +290,7 @@ export class TeReportsView extends LitElement {
   private openConfigDialog(
     tab: 'layout' | 'filters',
     overrides?: Partial<ReportConfigDraft>,
-    forceNew = false
+    forceNew = false,
   ): void {
     const saved = forceNew ? undefined : this.activeSavedReport;
     this.configDialogTab = tab;
@@ -422,7 +423,7 @@ export class TeReportsView extends LitElement {
             detail: { ...filter, globalAllAccounts: true },
             bubbles: true,
             composed: true,
-          })
+          }),
         );
       },
     };
@@ -536,27 +537,31 @@ export class TeReportsView extends LitElement {
                   <h2 data-testid="report-active-title">
                     ${saved ? saved.name : BUILTIN_REPORT_LABELS[this.reportKind]}
                   </h2>
-                  ${saved?.comment
-                    ? html`<span class="report-subtitle">${saved.comment}</span>`
-                    : nothing}
+                  ${
+                    saved?.comment
+                      ? html`<span class="report-subtitle">${saved.comment}</span>`
+                      : nothing
+                  }
                 </div>
-                ${this.hasNonDateFilters()
-                  ? html`
-                      <span class="filter-pill" data-testid="report-active-filter-pill">
-                        Filtered
-                        <button
-                          type="button"
-                          title="Clear report filters"
-                          aria-label="Clear report filters"
-                          @click=${() => {
-                            this.activeFilter = {};
-                          }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    `
-                  : nothing}
+                ${
+                  this.hasNonDateFilters()
+                    ? html`
+                        <span class="filter-pill" data-testid="report-active-filter-pill">
+                          Filtered
+                          <button
+                            type="button"
+                            title="Clear report filters"
+                            aria-label="Clear report filters"
+                            @click=${() => {
+                              this.activeFilter = {};
+                            }}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      `
+                    : nothing
+                }
               </div>
 
               <div class="report-actions">
@@ -585,16 +590,18 @@ export class TeReportsView extends LitElement {
                 >
                   Save As…
                 </button>
-                ${canExportCsv
-                  ? html`<button
-                      type="button"
-                      class="te-btn te-btn-sm"
-                      data-testid="report-export-csv-btn"
-                      @click=${() => this.handleExportCsv()}
-                    >
-                      CSV
-                    </button>`
-                  : nothing}
+                ${
+                  canExportCsv
+                    ? html`<button
+                        type="button"
+                        class="te-btn te-btn-sm"
+                        data-testid="report-export-csv-btn"
+                        @click=${() => this.handleExportCsv()}
+                      >
+                        CSV
+                      </button>`
+                    : nothing
+                }
                 <button
                   type="button"
                   class="te-btn te-btn-sm"
@@ -606,112 +613,114 @@ export class TeReportsView extends LitElement {
               </div>
             </header>
 
-            ${this.reportKind !== 'reconciliation' && this.reportKind !== 'budget-vs-actual'
-              ? html`
-                  <te-report-period-bar
-                    .activePreset=${this.activePreset}
-                    .selectedYearStart=${this.selectedYearStart}
-                    .fiscalStartMonth=${this.fiscalStartMonth}
-                    .availableYears=${availableYears}
-                    .startDate=${this.startDate}
-                    .endDate=${this.endDate}
-                    .referenceDate=${this.referenceDate}
-                    .showsInterval=${this.reportKind === 'income-expense' ||
-                    this.reportKind === 'net-worth'}
-                    .intervalChoice=${this.intervalChoice}
-                    .resolvedInterval=${this.effectiveInterval()}
-                    @select-preset=${(
-                      e: CustomEvent<{ preset: Exclude<ReportRangePresetId, 'year' | 'custom'> }>
-                    ) =>
-                      this.applyRange(
-                        resolveReportRangePreset(
-                          e.detail.preset,
-                          this.referenceDate,
-                          this.fiscalStartMonth,
-                          bounds
-                        )
-                      )}
-                    @select-year=${(e: CustomEvent<{ startYear: number }>) =>
-                      this.applyRange(
-                        resolveFiscalOrCalendarYearRange(
-                          e.detail.startYear,
-                          this.fiscalStartMonth,
-                          this.referenceDate
-                        )
-                      )}
-                    @step-year=${(e: CustomEvent<{ delta: -1 | 1 }>) => {
-                      if (availableYears.length === 0) return;
-                      const currentRefStart =
-                        this.selectedYearStart ??
-                        parseIsoDateParts(
-                          fiscalYearStartForDate(
-                            this.endDate || this.referenceDate,
-                            this.fiscalStartMonth
-                          )
-                        )?.year ??
-                        availableYears[0];
-                      const clamped = Math.min(
-                        availableYears[0],
-                        Math.max(
-                          availableYears[availableYears.length - 1],
-                          currentRefStart + e.detail.delta
-                        )
-                      );
-                      this.applyRange(
-                        resolveFiscalOrCalendarYearRange(
-                          clamped,
-                          this.fiscalStartMonth,
-                          this.referenceDate
-                        )
-                      );
-                    }}
-                    @fiscal-month-change=${(e: CustomEvent<{ month: number }>) => {
-                      this.fiscalStartMonth = e.detail.month;
-                      try {
-                        localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(e.detail.month));
-                      } catch {
-                        // Ignore storage errors
+            ${
+              this.reportKind !== 'reconciliation' && this.reportKind !== 'budget-vs-actual'
+                ? html`
+                    <te-report-period-bar
+                      .activePreset=${this.activePreset}
+                      .selectedYearStart=${this.selectedYearStart}
+                      .fiscalStartMonth=${this.fiscalStartMonth}
+                      .availableYears=${availableYears}
+                      .startDate=${this.startDate}
+                      .endDate=${this.endDate}
+                      .referenceDate=${this.referenceDate}
+                      .showsInterval=${
+                        this.reportKind === 'income-expense' || this.reportKind === 'net-worth'
                       }
-                      if (this.activePreset === 'year' && this.selectedYearStart !== null) {
-                        this.applyRange(
-                          resolveFiscalOrCalendarYearRange(
-                            this.selectedYearStart,
-                            this.fiscalStartMonth,
-                            this.referenceDate
-                          )
-                        );
-                      } else if (
-                        this.activePreset === 'ytd' ||
-                        this.activePreset === 'this-quarter'
-                      ) {
+                      .intervalChoice=${this.intervalChoice}
+                      .resolvedInterval=${this.effectiveInterval()}
+                      @select-preset=${(
+                        e: CustomEvent<{ preset: Exclude<ReportRangePresetId, 'year' | 'custom'> }>,
+                      ) =>
                         this.applyRange(
                           resolveReportRangePreset(
-                            this.activePreset,
+                            e.detail.preset,
                             this.referenceDate,
                             this.fiscalStartMonth,
-                            bounds
-                          )
+                            bounds,
+                          ),
+                        )}
+                      @select-year=${(e: CustomEvent<{ startYear: number }>) =>
+                        this.applyRange(
+                          resolveFiscalOrCalendarYearRange(
+                            e.detail.startYear,
+                            this.fiscalStartMonth,
+                            this.referenceDate,
+                          ),
+                        )}
+                      @step-year=${(e: CustomEvent<{ delta: -1 | 1 }>) => {
+                        if (availableYears.length === 0) return;
+                        const currentRefStart =
+                          this.selectedYearStart ??
+                          parseIsoDateParts(
+                            fiscalYearStartForDate(
+                              this.endDate || this.referenceDate,
+                              this.fiscalStartMonth,
+                            ),
+                          )?.year ??
+                          availableYears[0];
+                        const clamped = Math.min(
+                          availableYears[0],
+                          Math.max(
+                            availableYears[availableYears.length - 1],
+                            currentRefStart + e.detail.delta,
+                          ),
                         );
-                      }
-                    }}
-                    @custom-date-change=${(
-                      e: CustomEvent<{ startDate: IsoDate; endDate: IsoDate }>
-                    ) =>
-                      this.applyRange({
-                        startDate: e.detail.startDate,
-                        endDate: e.detail.endDate,
-                        preset: 'custom',
-                        selectedYearStart: null,
-                      })}
-                    @interval-change=${(
-                      e: CustomEvent<{ interval: 'auto' | ReportInterval }>
-                    ) => {
-                      this.intervalChoice = e.detail.interval;
-                    }}
-                  ></te-report-period-bar>
-                `
-              : nothing}
-
+                        this.applyRange(
+                          resolveFiscalOrCalendarYearRange(
+                            clamped,
+                            this.fiscalStartMonth,
+                            this.referenceDate,
+                          ),
+                        );
+                      }}
+                      @fiscal-month-change=${(e: CustomEvent<{ month: number }>) => {
+                        this.fiscalStartMonth = e.detail.month;
+                        try {
+                          localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(e.detail.month));
+                        } catch {
+                          // Ignore storage errors
+                        }
+                        if (this.activePreset === 'year' && this.selectedYearStart !== null) {
+                          this.applyRange(
+                            resolveFiscalOrCalendarYearRange(
+                              this.selectedYearStart,
+                              this.fiscalStartMonth,
+                              this.referenceDate,
+                            ),
+                          );
+                        } else if (
+                          this.activePreset === 'ytd' ||
+                          this.activePreset === 'this-quarter'
+                        ) {
+                          this.applyRange(
+                            resolveReportRangePreset(
+                              this.activePreset,
+                              this.referenceDate,
+                              this.fiscalStartMonth,
+                              bounds,
+                            ),
+                          );
+                        }
+                      }}
+                      @custom-date-change=${(
+                        e: CustomEvent<{ startDate: IsoDate; endDate: IsoDate }>,
+                      ) =>
+                        this.applyRange({
+                          startDate: e.detail.startDate,
+                          endDate: e.detail.endDate,
+                          preset: 'custom',
+                          selectedYearStart: null,
+                        })}
+                      @interval-change=${(
+                        e: CustomEvent<{ interval: 'auto' | ReportInterval }>,
+                      ) => {
+                        this.intervalChoice = e.detail.interval;
+                      }}
+                    ></te-report-period-bar>
+                  `
+                : nothing
+            }
             ${this.renderReportBody(baseCcy, saved)}
           </div>
         </div>
@@ -730,7 +739,7 @@ export class TeReportsView extends LitElement {
           this.handleApplyConfig(e.detail.draft);
         }}
         @save-report-config=${(
-          e: CustomEvent<{ draft: ReportConfigDraft; saveAsNew: boolean }>
+          e: CustomEvent<{ draft: ReportConfigDraft; saveAsNew: boolean }>,
         ) => {
           this.handleSaveConfig(e.detail.draft, e.detail.saveAsNew);
         }}

@@ -213,8 +213,7 @@ export const teVirtualLedgerCss = css`
     max-height: 31px;
     padding: 0 10px;
     background: color-mix(in srgb, var(--_te-positive-bg) 55%, var(--_te-bg-subtle));
-    border-bottom: 1px solid
-      color-mix(in srgb, var(--_te-positive) 45%, var(--_te-border));
+    border-bottom: 1px solid color-mix(in srgb, var(--_te-positive) 45%, var(--_te-border));
     color: var(--_te-text);
     font-size: 11.5px;
   }

@@ -14,9 +14,7 @@ describe('Civil ISO calendar & KMyMoney schedule recurrence rules', () => {
     const feb = addMonthsIso('2026-01-31', 1, 31);
     expect(feb).toBe('2026-02-28');
     expect(advanceScheduleDate(feb, 'monthly', 1, '2026-01-31')).toBe('2026-03-31');
-    expect(advanceScheduleDate('2026-02-28', 'monthly', 1, '2026-02-28', true)).toBe(
-      '2026-03-31'
-    );
+    expect(advanceScheduleDate('2026-02-28', 'monthly', 1, '2026-02-28', true)).toBe('2026-03-31');
   });
 
   it('advances every-half-month and every-thirty-days honoring multiplier and anchor day without February drift', () => {
@@ -32,7 +30,7 @@ describe('Civil ISO calendar & KMyMoney schedule recurrence rules', () => {
 
     // Multiplier = 2 steps two half-months at once
     expect(advanceScheduleDate('2026-01-05', 'every-half-month', 2, '2026-01-05')).toBe(
-      '2026-02-05'
+      '2026-02-05',
     );
     expect(advanceScheduleDate('2026-01-01', 'every-thirty-days', 1)).toBe('2026-01-31');
   });

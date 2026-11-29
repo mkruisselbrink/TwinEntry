@@ -11,14 +11,14 @@ export function emitOpenAccountLedger(
   host: EventTarget,
   accountId: string,
   transactionId?: string,
-  splitId?: string
+  splitId?: string,
 ): void {
   host.dispatchEvent(
     new CustomEvent('open-account-ledger', {
       detail: { accountId, transactionId, splitId },
       bubbles: true,
       composed: true,
-    })
+    }),
   );
 }
 

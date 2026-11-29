@@ -15,7 +15,7 @@ export type SceneHandler = (
   page: Page,
   driver: TwinEntryPageDriver,
   baseUrl: string,
-  spec: MarkdownScreenshotSpec
+  spec: MarkdownScreenshotSpec,
 ) => Promise<void>;
 
 export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
@@ -246,6 +246,4 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
   },
 };
 
-export const ALL_REGISTERED_SCENE_IDS: ReadonlySet<string> = new Set(
-  Object.keys(SCENE_HANDLERS)
-);
+export const ALL_REGISTERED_SCENE_IDS: ReadonlySet<string> = new Set(Object.keys(SCENE_HANDLERS));

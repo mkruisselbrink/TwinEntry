@@ -337,13 +337,11 @@ export interface NormalizeCommandOptions {
   readonly seq?: number;
 }
 
-export function isResolvedLedgerCommand(
-  command: LedgerCommand
-): command is ResolvedLedgerCommand {
+export function isResolvedLedgerCommand(command: LedgerCommand): command is ResolvedLedgerCommand {
   return Boolean(
     command &&
-      typeof command === 'object' &&
-      '__resolved' in command &&
-      command.__resolved === true
+    typeof command === 'object' &&
+    '__resolved' in command &&
+    command.__resolved === true,
   );
 }

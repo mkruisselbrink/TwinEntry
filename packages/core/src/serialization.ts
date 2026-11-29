@@ -38,10 +38,7 @@ export function deserializeWithRationals<T>(json: string): T {
       ) {
         return parseRational((v as Record<string, string>)[RATIONAL_JSON_TAG]);
       }
-      if (
-        '__teBigInt' in v &&
-        typeof (v as Record<string, unknown>).__teBigInt === 'string'
-      ) {
+      if ('__teBigInt' in v && typeof (v as Record<string, unknown>).__teBigInt === 'string') {
         return BigInt((v as Record<string, string>).__teBigInt);
       }
     }

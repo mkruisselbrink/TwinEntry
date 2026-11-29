@@ -24,25 +24,24 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 
-export const INVESTMENT_ACTIVITY_OPTIONS: ReadonlyArray<
-  readonly [InvestmentTradeAction, string]
-> = [
-  ['buy', 'Buy Shares'],
-  ['sell', 'Sell Shares'],
-  ['dividend', 'Cash Dividend'],
-  ['reinvest', 'Reinvest Dividend'],
-  ['interest-income', 'Interest Income'],
-  ['return-of-capital', 'Return of Capital'],
-  ['yield', 'Yield'],
-  ['add-shares', 'Add Shares'],
-  ['remove-shares', 'Remove Shares'],
-  ['stock-split', 'Stock Split (Ratio)'],
-];
+export const INVESTMENT_ACTIVITY_OPTIONS: ReadonlyArray<readonly [InvestmentTradeAction, string]> =
+  [
+    ['buy', 'Buy Shares'],
+    ['sell', 'Sell Shares'],
+    ['dividend', 'Cash Dividend'],
+    ['reinvest', 'Reinvest Dividend'],
+    ['interest-income', 'Interest Income'],
+    ['return-of-capital', 'Return of Capital'],
+    ['yield', 'Yield'],
+    ['add-shares', 'Add Shares'],
+    ['remove-shares', 'Remove Shares'],
+    ['stock-split', 'Stock Split (Ratio)'],
+  ];
 
 export function resolveDefaultInvestmentAccountId(
   ledgerState: LedgerState | undefined,
   preferredId: string,
-  requestedId?: string
+  requestedId?: string,
 ): string {
   if (requestedId && ledgerState?.accounts[requestedId]?.type === 'investment') {
     return requestedId;
@@ -51,9 +50,8 @@ export function resolveDefaultInvestmentAccountId(
     return preferredId;
   }
   return (
-    Object.values(ledgerState?.accounts ?? {}).find(
-      (a) => a.type === 'investment' && !a.closed
-    )?.id ?? ''
+    Object.values(ledgerState?.accounts ?? {}).find((a) => a.type === 'investment' && !a.closed)
+      ?.id ?? ''
   );
 }
 
@@ -65,7 +63,7 @@ export function resolveDefaultInvestmentAccountId(
  */
 export function resolveLinkedBrokerageAccountId(
   ledgerState: LedgerState | undefined,
-  invAcctId: string
+  invAcctId: string,
 ): string {
   if (!ledgerState || !invAcctId) return '';
   const invAcct = ledgerState.accounts[invAcctId];
@@ -83,14 +81,12 @@ export function resolveLinkedBrokerageAccountId(
       !isCategoryAccountType(a.type) &&
       a.type !== 'investment' &&
       a.type !== 'stock' &&
-      a.name.trim().toLowerCase() === expectedName
+      a.name.trim().toLowerCase() === expectedName,
   );
   if (candidates.length > 0) {
-    const exactSibling = candidates.find(
-      (a) => !a.closed && a.parentId === invAcct.parentId
-    );
+    const exactSibling = candidates.find((a) => !a.closed && a.parentId === invAcct.parentId);
     const sameInst = candidates.find(
-      (a) => !a.closed && invAcct.institutionId && a.institutionId === invAcct.institutionId
+      (a) => !a.closed && invAcct.institutionId && a.institutionId === invAcct.institutionId,
     );
     const openMatch = candidates.find((a) => !a.closed);
     return (exactSibling ?? sameInst ?? openMatch ?? candidates[0]).id;
@@ -110,7 +106,7 @@ export function resolveLinkedBrokerageAccountId(
 export function resolveDefaultBrokerageAccountId(
   ledgerState: LedgerState | undefined,
   invAcctId: string,
-  securityId?: string
+  securityId?: string,
 ): string {
   if (!ledgerState) return '';
 
@@ -120,14 +116,10 @@ export function resolveDefaultBrokerageAccountId(
   const invAcct = ledgerState.accounts[invAcctId];
   if (invAcct) {
     const stockSubAccounts = Object.values(ledgerState.accounts).filter(
-      (a) => a.type === 'stock' && a.parentId === invAcct.id
+      (a) => a.type === 'stock' && a.parentId === invAcct.id,
     );
     const matchingSecStockIds = securityId
-      ? new Set(
-          stockSubAccounts
-            .filter((a) => a.currencyId === securityId)
-            .map((a) => a.id)
-        )
+      ? new Set(stockSubAccounts.filter((a) => a.currencyId === securityId).map((a) => a.id))
       : null;
     const allPortfolioStockIds = new Set(stockSubAccounts.map((a) => a.id));
 
@@ -167,7 +159,7 @@ export function resolveDefaultBrokerageAccountId(
           (a.type === 'checking' ||
             a.type === 'savings' ||
             a.type === 'cash' ||
-            a.type === 'money-market')
+            a.type === 'money-market'),
       );
       if (sameInstCash) return sameInstCash.id;
     }
@@ -180,32 +172,24 @@ export function resolveDefaultBrokerageAccountId(
         (a.type === 'checking' ||
           a.type === 'savings' ||
           a.type === 'cash' ||
-          a.type === 'money-market')
+          a.type === 'money-market'),
     )?.id ?? ''
   );
 }
 
-export function resolveDefaultDividendCategoryId(
-  ledgerState: LedgerState | undefined
-): string {
+export function resolveDefaultDividendCategoryId(ledgerState: LedgerState | undefined): string {
   const accounts = Object.values(ledgerState?.accounts ?? {});
   return (
-    accounts.find(
-      (a) => a.type === 'income' && !a.closed && /dividend|yield/i.test(a.name)
-    )?.id ??
+    accounts.find((a) => a.type === 'income' && !a.closed && /dividend|yield/i.test(a.name))?.id ??
     accounts.find((a) => a.type === 'income' && !a.closed)?.id ??
     STANDARD_ACCOUNT_IDS.income
   );
 }
 
-export function resolveDefaultCommissionCategoryId(
-  ledgerState: LedgerState | undefined
-): string {
+export function resolveDefaultCommissionCategoryId(ledgerState: LedgerState | undefined): string {
   const accounts = Object.values(ledgerState?.accounts ?? {});
   return (
-    accounts.find(
-      (a) => a.type === 'expense' && !a.closed && /fee|commission/i.test(a.name)
-    )?.id ??
+    accounts.find((a) => a.type === 'expense' && !a.closed && /fee|commission/i.test(a.name))?.id ??
     accounts.find((a) => a.type === 'expense' && !a.closed)?.id ??
     STANDARD_ACCOUNT_IDS.expense
   );
@@ -221,8 +205,7 @@ export function computeInvestmentTradePreview(params: {
   readonly dividendCashInput: string;
 }): string {
   const activeSec = params.ledgerState.securities[params.securityId];
-  const tradingCurrency =
-    activeSec?.tradingCurrency || params.ledgerState.fileMeta.baseCurrencyId;
+  const tradingCurrency = activeSec?.tradingCurrency || params.ledgerState.fileMeta.baseCurrencyId;
   const cashSpec = currencySpecForCommodity(params.ledgerState, tradingCurrency);
   const cashSf = smallestFractionForCommodity(params.ledgerState, tradingCurrency);
   const shareSf = activeSec?.smallestAccountFraction || 10000;
@@ -235,15 +218,9 @@ export function computeInvestmentTradePreview(params: {
     params.action === 'return-of-capital';
   const needsPrice = isBuySell || params.action === 'reinvest';
 
-  const parsedSh = params.sharesInput.trim()
-    ? parseAmountExpression(params.sharesInput)
-    : null;
-  const parsedPr = params.priceInput.trim()
-    ? parseAmountExpression(params.priceInput)
-    : null;
-  const parsedFee = params.feeInput.trim()
-    ? parseAmountExpression(params.feeInput)
-    : null;
+  const parsedSh = params.sharesInput.trim() ? parseAmountExpression(params.sharesInput) : null;
+  const parsedPr = params.priceInput.trim() ? parseAmountExpression(params.priceInput) : null;
+  const parsedFee = params.feeInput.trim() ? parseAmountExpression(params.feeInput) : null;
   const parsedDiv = params.dividendCashInput.trim()
     ? parseAmountExpression(params.dividendCashInput)
     : null;
@@ -251,9 +228,7 @@ export function computeInvestmentTradePreview(params: {
   if (needsPrice && parsedSh && parsedSh.num > 0n && parsedPr && parsedPr.num > 0n) {
     const qSh = quantizeRational(absRational(parsedSh), shareSf);
     const gross = quantizeRational(mulRational(qSh, absRational(parsedPr)), cashSf);
-    const fee = parsedFee
-      ? quantizeRational(absRational(parsedFee), cashSf)
-      : ZERO_RATIONAL;
+    const fee = parsedFee ? quantizeRational(absRational(parsedFee), cashSf) : ZERO_RATIONAL;
     if (params.action === 'buy') {
       const totalOut = addRational(gross, fee);
       return fee.num > 0n

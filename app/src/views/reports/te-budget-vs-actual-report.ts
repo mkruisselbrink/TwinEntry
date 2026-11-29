@@ -294,13 +294,12 @@ export class TeBudgetVsActualReport extends LitElement {
         detail: filter,
         bubbles: true,
         composed: true,
-      })
+      }),
     );
   }
 
   private exportCsv(report: BudgetVsActualReport): void {
-    const csvCell = (val: string) =>
-      /[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val;
+    const csvCell = (val: string) => (/[",\n]/.test(val) ? `"${val.replace(/"/g, '""')}"` : val);
 
     const lines = [
       [
@@ -317,11 +316,7 @@ export class TeBudgetVsActualReport extends LitElement {
     ];
 
     const pushRow = (r: BudgetVsActualRow) => {
-      const status = r.isUnbudgeted
-        ? 'Unbudgeted'
-        : r.isOverBudget
-          ? 'Over Budget'
-          : 'On Track';
+      const status = r.isUnbudgeted ? 'Unbudgeted' : r.isOverBudget ? 'Over Budget' : 'On Track';
       lines.push(
         [
           r.group === 'income' ? 'Income' : 'Expense',
@@ -333,7 +328,7 @@ export class TeBudgetVsActualReport extends LitElement {
           formatDecimal(r.annualBudget, 2, { groupThousands: false }),
           r.percentUsed !== null ? `${Math.round(r.percentUsed * 100)}%` : '',
           status,
-        ].join(',')
+        ].join(','),
       );
     };
 
@@ -352,11 +347,9 @@ export class TeBudgetVsActualReport extends LitElement {
   protected render() {
     const budgetsMap = this.ledgerState.budgets ?? {};
     const budgets = Object.values(budgetsMap).sort((a, b) =>
-      b.startDate.localeCompare(a.startDate)
+      b.startDate.localeCompare(a.startDate),
     );
-    const activeBudget = this.selectedBudgetId
-      ? budgetsMap[this.selectedBudgetId] ?? null
-      : null;
+    const activeBudget = this.selectedBudgetId ? (budgetsMap[this.selectedBudgetId] ?? null) : null;
 
     if (!activeBudget) {
       return html`
@@ -381,7 +374,7 @@ export class TeBudgetVsActualReport extends LitElement {
       title: string,
       rows: readonly BudgetVsActualRow[],
       totals: BudgetVsActualReport['incomeTotals'],
-      varianceHeader: string
+      varianceHeader: string,
     ) => html`
       <div class="card">
         <div class="card-head">
@@ -419,15 +412,17 @@ export class TeBudgetVsActualReport extends LitElement {
                 >
                   <td>
                     ${r.accountPath}
-                    ${r.includeSubaccounts
-                      ? html`<span class="pill pill-sub">+Sub</span>`
-                      : nothing}
-                    ${r.isUnbudgeted
-                      ? html`<span class="pill pill-unb">Unbudgeted</span>`
-                      : nothing}
-                    ${r.isOverBudget && !r.isUnbudgeted
-                      ? html`<span class="pill pill-over">Over</span>`
-                      : nothing}
+                    ${
+                      r.includeSubaccounts ? html`<span class="pill pill-sub">+Sub</span>` : nothing
+                    }
+                    ${
+                      r.isUnbudgeted ? html`<span class="pill pill-unb">Unbudgeted</span>` : nothing
+                    }
+                    ${
+                      r.isOverBudget && !r.isUnbudgeted
+                        ? html`<span class="pill pill-over">Over</span>`
+                        : nothing
+                    }
                   </td>
                   <td class="te-num">${formatMoney(r.periodBudget, spec)}</td>
                   <td class="te-num">${formatMoney(r.periodActual, spec)}</td>
@@ -440,7 +435,7 @@ export class TeBudgetVsActualReport extends LitElement {
                     ${r.percentUsed !== null ? `${Math.round(r.percentUsed * 100)}%` : '—'}
                   </td>
                 </tr>
-              `
+              `,
             )}
             <tr class="total-row">
               <td>Total ${title}</td>
@@ -472,9 +467,7 @@ export class TeBudgetVsActualReport extends LitElement {
                 this.selectedBudgetId = (e.target as HTMLSelectElement).value;
               }}
             >
-              ${budgets.map(
-                (b) => html`<option value=${b.id}>${b.name} (${b.startDate})</option>`
-              )}
+              ${budgets.map((b) => html`<option value=${b.id}>${b.name} (${b.startDate})</option>`)}
             </select>
           </label>
 
@@ -494,8 +487,7 @@ export class TeBudgetVsActualReport extends LitElement {
                 Full Year (${report.budgetStart} → ${report.budgetEnd})
               </option>
               ${months.map(
-                (m, idx) =>
-                  html`<option value=${`m:${idx}`}>${this.formatMonthLabel(m)}</option>`
+                (m, idx) => html`<option value=${`m:${idx}`}>${this.formatMonthLabel(m)}</option>`,
               )}
             </select>
           </label>
@@ -522,11 +514,7 @@ export class TeBudgetVsActualReport extends LitElement {
           >
             Export CSV
           </button>
-          <button
-            type="button"
-            class="te-btn te-btn-sm"
-            @click=${() => window.print()}
-          >
+          <button type="button" class="te-btn te-btn-sm" @click=${() => window.print()}>
             Print / PDF
           </button>
         </div>

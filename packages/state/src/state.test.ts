@@ -152,7 +152,7 @@ describe('@twinentry/state undo coalescing, IDB persistence & optimistic conflic
     expect(replay.failedCommands).toHaveLength(0);
     expect(Object.keys(restored.state.transactions)).toHaveLength(2);
     expect(
-      formatDecimal(restored.state.transactions['T000000000000000002'].splits[0].value, 2)
+      formatDecimal(restored.state.transactions['T000000000000000002'].splits[0].value, 2),
     ).toBe('-42.00');
   });
 

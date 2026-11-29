@@ -16,11 +16,7 @@ export {
   type ShortcutRouterConfig,
 } from './shortcut-router.js';
 export { TeModal } from './te-modal.js';
-export {
-  TeComboboxBase,
-  filterComboboxOptions,
-  type ComboboxOption,
-} from './te-combobox-base.js';
+export { TeComboboxBase, filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
 export {
   TeAccountPicker,
   buildAccountPickerOptions,
