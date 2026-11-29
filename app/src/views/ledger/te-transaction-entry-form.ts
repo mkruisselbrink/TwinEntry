@@ -19,19 +19,23 @@ import {
   findExchangeRate,
   findPayeeAutofillTemplate,
   findPayeeByName,
+  formatCommodityMoney,
   formatDecimal,
   isNegativeRational,
   isPositiveRational,
   isStandardRootAccountId,
   mulRational,
   parseAmountExpression,
+  quantizeRational,
   smallestFractionForCommodity,
   type Account,
   type BuiltRegisterTransaction,
+  type DraftSplitRow,
   type IsoDate,
   type LedgerState,
   type Payee,
   type Rational,
+  type SplitFlowDirection,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import {
@@ -39,6 +43,7 @@ import {
   buildPayeePickerOptions,
   buildTagPickerOptions,
   teTokensCss,
+  type EditableSplitRow,
   type TePayeeInput,
 } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
@@ -47,8 +52,6 @@ import '../../components/te-fx-conversion-bar.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
-import './te-split-editor.js';
-import type { DraftSplitRow, SplitFlowDirection } from './te-split-editor.js';
 import {
   buildCounterSplitsFromDraftForm,
   computeDraftSplitUnassigned,
@@ -784,26 +787,89 @@ export class TeTransactionEntryForm extends LitElement {
           }
           ${
             this.splitMode
-              ? html`
-                  <te-split-editor
-                    .ledgerState=${this.ledgerState}
-                    .primaryCurrencyId=${ccy}
-                    .smallestFraction=${sf}
-                    .defaultDirection=${this.entryDirection === 'increase' ? 'in' : 'out'}
-                    .selectableAccounts=${selectableAccounts}
-                    .rows=${this.draftSplits}
-                    .unassigned=${computeDraftSplitUnassigned(
-                      this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
-                      this.draftSplits,
-                    )}
-                    @splits-change=${(e: CustomEvent<{ rows: readonly DraftSplitRow[] }>) => {
-                      this.draftSplits = [...e.detail.rows];
-                    }}
-                    @fill-split-remainder=${(e: CustomEvent<{ index: number }>) => {
-                      this.fillRemainderIntoSplit(e.detail.index);
-                    }}
-                  ></te-split-editor>
-                `
+              ? (() => {
+                  const unassigned = computeDraftSplitUnassigned(
+                    this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
+                    this.draftSplits,
+                  );
+                  const isBalanced = quantizeRational(unassigned, sf).num === 0n;
+                  const splitPickerOptions = buildAccountPickerOptions(this.ledgerState, {
+                    mode: 'categories-and-transfers',
+                    accounts: selectableAccounts,
+                    primaryCurrencyId: ccy,
+                  });
+                  const editableRows: EditableSplitRow[] = this.draftSplits.map((sp) => {
+                    const targetAcct = sp.accountId
+                      ? this.ledgerState.accounts[sp.accountId]
+                      : undefined;
+                    return {
+                      id: sp.splitId,
+                      key: sp.key,
+                      accountId: sp.accountId,
+                      memo: sp.memo,
+                      direction: sp.direction,
+                      directionTouched: sp.directionTouched,
+                      amountInput: sp.amountInput,
+                      fxTargetSharesInput: sp.fxTargetSharesInput,
+                      fxTargetCurrencyId:
+                        targetAcct && targetAcct.currencyId !== ccy
+                          ? targetAcct.currencyId
+                          : undefined,
+                    };
+                  });
+                  return html`
+                    <te-splits-editor
+                      docRegion="split-editor"
+                      directionStyle="segmented"
+                      amountCurrencyLabel=${ccy}
+                      addButtonLabel="+ Add Split Line"
+                      accountTestIdPrefix="split-account-"
+                      amountTestIdPrefix="split-amount-"
+                      .showColumnHeaders=${true}
+                      .showRemainderButton=${true}
+                      .allowEmpty=${true}
+                      .defaultDirection=${this.entryDirection === 'increase' ? 'in' : 'out'}
+                      .options=${splitPickerOptions}
+                      .rows=${editableRows}
+                      @rows-change=${(e: CustomEvent<{ rows: readonly EditableSplitRow[] }>) => {
+                        this.draftSplits = e.detail.rows.map((r, i) => {
+                          const prev = this.draftSplits[i];
+                          let dir: SplitFlowDirection = r.direction;
+                          if (
+                            !r.directionTouched &&
+                            r.accountId &&
+                            r.accountId !== prev?.accountId
+                          ) {
+                            const picked = this.ledgerState.accounts[r.accountId];
+                            if (picked?.type === 'income') dir = 'in';
+                            else if (picked?.type === 'expense') dir = 'out';
+                          }
+                          return {
+                            key: r.key ?? `sp-${i + 1}`,
+                            splitId: r.id,
+                            accountId: r.accountId,
+                            memo: r.memo,
+                            direction: dir,
+                            directionTouched: r.directionTouched,
+                            amountInput: r.amountInput,
+                            fxTargetSharesInput: r.fxTargetSharesInput ?? '',
+                          };
+                        });
+                      }}
+                      @fill-split-remainder=${(e: CustomEvent<{ index: number }>) => {
+                        this.fillRemainderIntoSplit(e.detail.index);
+                      }}
+                    >
+                      <span slot="header">Split Lines (in ${ccy})</span>
+                      <span
+                        slot="header-status"
+                        class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}"
+                      >
+                        Unassigned: ${formatCommodityMoney(this.ledgerState, ccy, unassigned)}
+                      </span>
+                    </te-splits-editor>
+                  `;
+                })()
               : nothing
           }
           ${
