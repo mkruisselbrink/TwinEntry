@@ -5,6 +5,8 @@ Operational rules and invariants for coding agents working in `TwinEntry`. Read 
 ## Commands
 
 - **Typecheck all workspaces, tools & docs:** `npm run typecheck`
+- **Lint & architectural checks:** `npm run lint`
+- **Check / apply Prettier formatting:** `npm run format:check` / `npm run format`
 - **Run all unit, integration & docs-integrity tests:** `npm test`
 - **Run a single workspace project's tests:** `npx vitest run --project <name>` (`@twinentry/core`, `@twinentry/kmy`, `@twinentry/state`, `@twinentry/pwa`, `@twinentry/ui`, `@twinentry/charts`, `twin-entry-web`, `docs`)
 - **Build production PWA bundle (`app/dist/`):** `npm run build`
@@ -44,3 +46,14 @@ Imports must flow strictly top-down with **zero circular dependencies** and **`l
   // SPDX-License-Identifier: GPL-3.0-or-later
   ```
   If porting any reference logic from KMyMoney, verify the source file carries `GPL-2.0-or-later` (not `GPL-2.0-only`) and include an attribution line.
+- **Google TypeScript Style Guide & Lit Carve-Outs:** Follow Google TS Style (enforced by `.prettierrc.json` and `eslint.config.js`) with two deliberate Lit Web Component carve-outs: (1) `@customElement`, `@property`, `@state`, and `@query` decorators are permitted (`experimentalDecorators: true`), and (2) `useDefineForClassFields: false` is retained for Lit reactive property semantics.
+
+## Future Feature Working Agreement
+
+Apply this 5-part workflow on every new feature so domain correctness and architecture stay clean as the codebase grows:
+
+1. **Short Contract Before Code:** Before writing code for any non-trivial feature, align on (a) the exact domain data model & invariants, (b) the upstream KMyMoney XML/KVP schema verified directly against `KDE/kmymoney` source (never from memory), and (c) every existing sibling view, reducer, and delete/merge path affected.
+2. **"Core First, UI Thin" Boundary:** Put every calculation, filter, date rule, CSV builder, and multi-entity mutation in `@twinentry/core` with unit tests _before_ authoring any Lit component. Keep views and dialogs thin coordinators (`<= ~400` LOC target) that dispatch commands and render shared primitives.
+3. **Rule of Two & Sibling Sweep:** The second time a control, modal pattern, or action appears, extract or extend a shared primitive in `@twinentry/ui` immediately and migrate all sibling call sites in the same pass. When adding an enum value or entity type, grep all switch/reducer/delete sites so no sibling is left behind.
+4. **Automate Invariants Instead of Relying on Memory:** Keep `npm run lint`, `npm run format:check`, `npm run typecheck`, and `docs-integrity.test.ts` green on every milestone so dependency DAG leaks, UTC date drift, `:host-context()`, missing SPDX headers, and stale screenshot specs are caught mechanically.
+5. **Definition of Done + Periodic Stabilization:** Close every feature milestone with (a) happy-path and edge-case/round-trip unit tests (including delete, undo, foreign-currency, and empty-input paths), (b) Playwright E2E coverage, and (c) updated docs with visually inspected screenshots. Schedule a short review/cleanup pass every 2–3 major features.
