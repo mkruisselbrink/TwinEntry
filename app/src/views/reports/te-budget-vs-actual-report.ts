@@ -523,9 +523,6 @@ export class TeBudgetVsActualReport extends LitElement {
           >
             Export CSV
           </button>
-          <button type="button" class="te-btn te-btn-sm" @click=${() => window.print()}>
-            Print / PDF
-          </button>
         </div>
       </div>
 

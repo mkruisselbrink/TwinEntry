@@ -258,7 +258,7 @@ export class TeAccountsView extends LitElement {
                       </span>
                     </td>
                     <td>${instName || '—'}</td>
-                    <td>${a.currencyId}</td>
+                    <td>${this.ledgerState.securities[a.currencyId]?.symbol || a.currencyId}</td>
                     <td class="te-num">${bal.transactionCount}</td>
                     <td class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}">
                       ${formatMoney(bal.nativeTotal, ccySpec, sf)}
@@ -285,7 +285,8 @@ export class TeAccountsView extends LitElement {
                       ${
                         !isCategoryAccountType(a.type) &&
                         a.type !== 'investment' &&
-                        a.type !== 'stock'
+                        a.type !== 'stock' &&
+                        a.type !== 'equity'
                           ? html`
                               <button
                                 type="button"

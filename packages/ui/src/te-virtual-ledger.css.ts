@@ -174,7 +174,12 @@ export const teVirtualLedgerCss = css`
   }
 
   .cell-link {
-    display: inline;
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
     padding: 0;
     margin: 0;
     border: none;

@@ -288,9 +288,6 @@ export class TeCapitalGainsReport extends LitElement {
           >
             Export CSV
           </button>
-          <button type="button" class="te-btn te-btn-sm" @click=${() => window.print()}>
-            Print / Save PDF
-          </button>
         </div>
       </div>
 

@@ -123,6 +123,23 @@ export class TeLedgerPane extends LitElement {
         }
       }
 
+      @container (width < 700px) {
+        .toolbar-spacer {
+          display: none;
+        }
+        .acct-select {
+          max-width: 118px;
+          min-width: 85px;
+        }
+        .search-input {
+          max-width: 104px;
+          min-width: 64px;
+        }
+        .status-select {
+          max-width: 88px;
+        }
+      }
+
       .ledger-wrap {
         flex: 1;
         min-height: 180px;
