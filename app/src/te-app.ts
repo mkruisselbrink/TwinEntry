@@ -564,6 +564,55 @@ export class TeApp extends LitElement {
     this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING' });
   }
 
+  private renderLedgerPane(accountId: string, isSplitPane: boolean) {
+    return html`
+      <te-ledger-pane
+        .ledgerState=${this.ledgerState}
+        .accountId=${accountId}
+        .referenceDate=${this.referenceDate}
+        .externalFilter=${isSplitPane ? {} : this.drilldownFilter}
+        .showReconciliationDividers=${this.prefs.showReconciliationDividers}
+        @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
+          this.updatePrefs({ showReconciliationDividers: e.detail.checked });
+        }}
+        @filter-account-reconciliation=${(
+          e: CustomEvent<{
+            accountId: string;
+            filterToken: LedgerFilterSpec['reconcileStatementFilter'];
+          }>,
+        ) => {
+          this.drilldownFilter = {
+            reconcileStatementFilter: e.detail.filterToken,
+          };
+          this.navigateTo('ledgers', e.detail.accountId, false);
+        }}
+        @clear-drilldown-filter=${() => {
+          if (!isSplitPane) this.drilldownFilter = {};
+        }}
+        @account-change=${(e: CustomEvent<{ accountId: string }>) => {
+          if (isSplitPane) {
+            this.updatePrefs({ splitAccountId: e.detail.accountId });
+          } else {
+            this.navigateTo('ledgers', e.detail.accountId);
+          }
+        }}
+        @open-account-ledger=${(
+          e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+        ) => {
+          if (isSplitPane) {
+            this.updatePrefs({ splitAccountId: e.detail.accountId });
+          } else {
+            this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
+          }
+        }}
+        @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
+          this.focusedPayeeId = e.detail.payeeId;
+          this.navigateTo('payees');
+        }}
+      ></te-ledger-pane>
+    `;
+  }
+
   private renderMainView() {
     switch (this.activeView) {
       case 'home':
@@ -588,117 +637,11 @@ export class TeApp extends LitElement {
         return this.prefs.splitAccountId
           ? html`
               <div class="split-ledgers">
-                <te-ledger-pane
-                  .ledgerState=${this.ledgerState}
-                  .accountId=${this.prefs.activeAccountId}
-                  .referenceDate=${this.referenceDate}
-                  .externalFilter=${this.drilldownFilter}
-                  .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-                  @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
-                    this.updatePrefs({ showReconciliationDividers: e.detail.checked });
-                  }}
-                  @filter-account-reconciliation=${(
-                    e: CustomEvent<{
-                      accountId: string;
-                      filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-                    }>,
-                  ) => {
-                    this.drilldownFilter = {
-                      reconcileStatementFilter: e.detail.filterToken,
-                    };
-                    this.navigateTo('ledgers', e.detail.accountId, false);
-                  }}
-                  @clear-drilldown-filter=${() => {
-                    this.drilldownFilter = {};
-                  }}
-                  @account-change=${(e: CustomEvent<{ accountId: string }>) =>
-                    this.navigateTo('ledgers', e.detail.accountId)}
-                  @open-account-ledger=${(
-                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-                  ) =>
-                    this.openAccountLedgerAt(
-                      e.detail.accountId,
-                      e.detail.transactionId,
-                      e.detail.splitId,
-                    )}
-                  @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
-                    this.focusedPayeeId = e.detail.payeeId;
-                    this.navigateTo('payees');
-                  }}
-                ></te-ledger-pane>
-                <te-ledger-pane
-                  .ledgerState=${this.ledgerState}
-                  .accountId=${this.prefs.splitAccountId}
-                  .referenceDate=${this.referenceDate}
-                  .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-                  @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
-                    this.updatePrefs({ showReconciliationDividers: e.detail.checked });
-                  }}
-                  @filter-account-reconciliation=${(
-                    e: CustomEvent<{
-                      accountId: string;
-                      filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-                    }>,
-                  ) => {
-                    this.drilldownFilter = {
-                      reconcileStatementFilter: e.detail.filterToken,
-                    };
-                    this.navigateTo('ledgers', e.detail.accountId, false);
-                  }}
-                  @account-change=${(e: CustomEvent<{ accountId: string }>) =>
-                    this.updatePrefs({ splitAccountId: e.detail.accountId })}
-                  @open-account-ledger=${(
-                    e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-                  ) => {
-                    this.updatePrefs({ splitAccountId: e.detail.accountId });
-                  }}
-                  @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
-                    this.focusedPayeeId = e.detail.payeeId;
-                    this.navigateTo('payees');
-                  }}
-                ></te-ledger-pane>
+                ${this.renderLedgerPane(this.prefs.activeAccountId, false)}
+                ${this.renderLedgerPane(this.prefs.splitAccountId, true)}
               </div>
             `
-          : html`
-              <te-ledger-pane
-                .ledgerState=${this.ledgerState}
-                .accountId=${this.prefs.activeAccountId}
-                .referenceDate=${this.referenceDate}
-                .externalFilter=${this.drilldownFilter}
-                .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-                @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
-                  this.updatePrefs({ showReconciliationDividers: e.detail.checked });
-                }}
-                @filter-account-reconciliation=${(
-                  e: CustomEvent<{
-                    accountId: string;
-                    filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-                  }>,
-                ) => {
-                  this.drilldownFilter = {
-                    reconcileStatementFilter: e.detail.filterToken,
-                  };
-                  this.navigateTo('ledgers', e.detail.accountId, false);
-                }}
-                @clear-drilldown-filter=${() => {
-                  this.drilldownFilter = {};
-                }}
-                @account-change=${(e: CustomEvent<{ accountId: string }>) =>
-                  this.navigateTo('ledgers', e.detail.accountId)}
-                @open-account-ledger=${(
-                  e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-                ) =>
-                  this.openAccountLedgerAt(
-                    e.detail.accountId,
-                    e.detail.transactionId,
-                    e.detail.splitId,
-                  )}
-                @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
-                  this.focusedPayeeId = e.detail.payeeId;
-                  this.navigateTo('payees');
-                }}
-              ></te-ledger-pane>
-            `;
+          : this.renderLedgerPane(this.prefs.activeAccountId, false);
 
       case 'accounts':
         return html`
