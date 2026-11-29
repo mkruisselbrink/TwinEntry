@@ -27,6 +27,13 @@ On first launch (with no active book), TwinEntry presents the **Welcome Screen**
 - **Create Blank Book** — Start a fresh double-entry book with standard KMyMoney root accounts.
 - **Explore Demo Book** — Load the built-in Household Demo Ledger to explore workflows safely (you can also open `?demo=1` directly).
 
+<!-- screenshot
+scene: welcome-screen
+theme: light
+-->
+
+![TwinEntry Welcome Screen](./images/t01-welcome-screen.png)
+
 TwinEntry supports two local file workflows depending on your browser:
 
 | Browser                            | File Workflow                                       | How Saving Works                                                                                                                                                                                                  |

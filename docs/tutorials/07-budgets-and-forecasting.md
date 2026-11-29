@@ -15,6 +15,13 @@ TwinEntry's **Budgets** workspace gives you full KMyMoney `<BUDGETS>` compatibil
    - **Seed Month-by-Month from Actuals** — Preserve seasonal spikes (such as winter heating or annual insurance premiums) month by month.
 4. Click **Create Budget**.
 
+<!-- screenshot
+scene: t07-new-budget-dialog
+theme: light
+-->
+
+![New Budget Dialog with Fiscal-Year Start and Actuals Seeding](./images/t07-new-budget-dialog.png)
+
 ---
 
 ## 2. Assigning Category Allocations

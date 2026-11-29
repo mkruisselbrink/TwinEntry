@@ -79,6 +79,13 @@ theme: light
 
 ![Accounts Hierarchy with Rollup Balances and Loan Details](./images/04-accounts-hierarchy.png)
 
+<!-- screenshot
+scene: payees-workspace
+theme: light
+-->
+
+![Payees Workspace with Default Category Picker and Transaction History](./images/07-payees-workspace.png)
+
 ### Scheduled Transactions & Loans
 
 - **Full Schedule Editor & Entry Confirmation:** Click **`+ New Schedule`** or **`Edit`** on any recurring schedule to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed` vs. variable amounts, `autoEnter`, payee, memo, and multi-split templates. Fixed schedules post immediately on **`Post`** (with an **`Adjust…`** override); variable schedules open a confirmation dialog to adjust amounts (or add one-time **Extra Principal** on loan payments) before posting.

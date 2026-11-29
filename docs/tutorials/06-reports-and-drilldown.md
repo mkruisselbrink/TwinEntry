@@ -23,7 +23,14 @@ pwaCopy: 02-investments-and-reports.png
    - **Budgets** — **Budget vs. Actual** with Period/YTD/Full-Year variance and over-budget highlights.
    - **Investments** — **Investment Performance** and **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term).
 3. Use the top report header chrome on any report to toggle **★ Favorite**, open **Configure…**, **Save As…**, export **CSV**, or **Print / PDF** (which automatically hides the catalog sidebar and controls).
-4. **Click-to-Drilldown:** Click any chart bar, line point, or table row to jump straight into **Ledgers** focused on those exact transactions.
+4. **Click-to-Drilldown:** Click any chart bar, line point, pie/ring slice, or table row to jump straight into **Ledgers** focused on those exact transactions.
+
+<!-- screenshot
+scene: t06-category-pie-chart
+theme: light
+-->
+
+![Category Breakdown with Interactive Chart and Click-to-Drilldown](./images/t06-category-pie-chart.png)
 
 ---
 

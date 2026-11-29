@@ -60,6 +60,13 @@ theme: light
 5. **Amortization & Extra-Principal Payoff Calculator:** Switch to the **Amortization & Payoff** tab to inspect the full exact-`Rational` payment schedule and simulate adding extra monthly principal to see total interest and payments saved.
 
 <!-- screenshot
+scene: t04-loan-details
+theme: light
+-->
+
+![Unified Loan Dialog — Loan Details Tab](./images/t04-loan-details.png)
+
+<!-- screenshot
 scene: t04-loan-amortization
 theme: light
 -->

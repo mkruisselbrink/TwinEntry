@@ -18,36 +18,88 @@ export type SceneHandler = (
   spec: MarkdownScreenshotSpec,
 ) => Promise<void>;
 
+async function assertNoDialogHorizontalOverflow(page: Page, scene: string): Promise<void> {
+  const overflows = await page.evaluate(() => {
+    const found: string[] = [];
+    const scan = (root: ParentNode): void => {
+      for (const el of Array.from(root.querySelectorAll('*'))) {
+        if (el.tagName === 'DIALOG' && el.hasAttribute('open')) {
+          const dlg = el as HTMLElement;
+          if (dlg.clientWidth > 0 && dlg.scrollWidth > dlg.clientWidth + 2) {
+            found.push(
+              `dialog[${dlg.getAttribute('data-testid') ?? ''}]: scrollWidth=${dlg.scrollWidth} > clientWidth=${dlg.clientWidth}`,
+            );
+          }
+        }
+        if (el.shadowRoot) scan(el.shadowRoot);
+      }
+    };
+    scan(document);
+    return found;
+  });
+  if (overflows.length > 0) {
+    throw new Error(`Horizontal overflow detected in scene "${scene}": ${overflows.join('; ')}`);
+  }
+}
+
+async function captureSpec(
+  page: Page,
+  driver: TwinEntryPageDriver,
+  spec: MarkdownScreenshotSpec,
+  defaultRegion?: string,
+  defaultPadding?: number,
+): Promise<void> {
+  await driver.waitForUiSettled();
+  await assertNoDialogHorizontalOverflow(page, spec.scene);
+  await driver.captureScreenshot({
+    path: spec.outputAbsPath,
+    region: spec.region ?? defaultRegion,
+    padding: spec.padding ?? defaultPadding,
+  });
+}
+
 export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
-  'home-dashboard-light': async (_page, driver, baseUrl, spec) => {
-    await driver.gotoDemo(baseUrl, 'home', '2026-04-15');
+  'welcome-screen': async (page, driver, baseUrl, spec) => {
+    await page.goto(`${baseUrl}/`);
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
-  'home-dashboard-dark': async (_page, driver, baseUrl, spec) => {
+  'home-dashboard-light': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'home', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
+  },
+
+  'home-dashboard-dark': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'home', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await captureSpec(page, driver, spec);
   },
 
   'ledger-split-pane': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'ledgers', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('split-pane-btn').click();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
-  'accounts-hierarchy': async (_page, driver, baseUrl, spec) => {
+  'accounts-hierarchy': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'accounts', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
-  'prices-fx': async (_page, driver, baseUrl, spec) => {
+  'payees-workspace': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'payees', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await captureSpec(page, driver, spec);
+  },
+
+  'prices-fx': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'prices', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't02-inline-split-editor': async (page, driver, baseUrl, spec) => {
@@ -61,19 +113,14 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.pickAccount('split-account-0', 'A000025', 'grocer');
     await page.getByTestId('split-amount-0').fill('184.20');
     await driver.pickAccount('split-account-1', 'A000028', 'home');
-    await driver.captureScreenshot({
-      path: spec.outputAbsPath,
-      region: spec.region ?? 'ledger-entry-bar',
-      padding: spec.padding ?? 10,
-    });
+    await captureSpec(page, driver, spec, 'ledger-entry-bar', 10);
   },
 
   't03-reconcile-setup': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'ledgers', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('start-reconcile-btn').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't03-reconcile-banner': async (page, driver, baseUrl, spec) => {
@@ -82,48 +129,40 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('start-reconcile-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('reconcile-setup-continue-btn').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({
-      path: spec.outputAbsPath,
-      region: spec.region ?? 'reconcile-banner',
-      padding: spec.padding ?? 10,
-    });
+    await captureSpec(page, driver, spec, 'reconcile-banner', 10);
   },
 
   't03-reconciliation-report': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('report-tab-reconciliation').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
-  't04-schedules-and-loans': async (_page, driver, baseUrl, spec) => {
+  't04-schedules-and-loans': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't04-schedule-calendar': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('sched-view-calendar-btn').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
-  't04-ledger-inline-schedule': async (_page, driver, baseUrl, spec) => {
+  't04-ledger-inline-schedule': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'ledgers', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't04-schedule-editor': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('edit-schedule-btn-SCH000001').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't04-enter-schedule': async (page, driver, baseUrl, spec) => {
@@ -133,8 +172,14 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.waitForUiSettled();
     await page.getByTestId('es-post-date-input').fill('2026-04-20');
     await page.getByTestId('es-split-amount-0').fill('168.50');
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
+  },
+
+  't04-loan-details': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'scheduled', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('open-loan-wizard-btn').click();
+    await captureSpec(page, driver, spec);
   },
 
   't04-loan-amortization': async (page, driver, baseUrl, spec) => {
@@ -145,8 +190,7 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('loan-tab-amortization').click();
     await driver.waitForUiSettled();
     await page.getByTestId('loan-whatif-extra-input').fill('250');
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't05-fx-converter': async (page, driver, baseUrl, spec) => {
@@ -156,71 +200,82 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.waitForUiSettled();
     await page.getByTestId('entry-amount-input').fill('550.00');
     await driver.pickAccount('entry-category-select', 'A000003', 'euro');
-    await driver.captureScreenshot({
-      path: spec.outputAbsPath,
-      region: spec.region ?? 'ledger-entry-bar',
-      padding: spec.padding ?? 10,
-    });
+    await captureSpec(page, driver, spec, 'ledger-entry-bar', 10);
   },
 
-  't05-investments-portfolio': async (_page, driver, baseUrl, spec) => {
+  't05-investments-portfolio': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'investments', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't05-open-tax-lots': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'investments', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('inv-tab-lots').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't05-investment-trade': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'investments', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByRole('button', { name: 'Trade…' }).first().click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
-  't06-reports-drilldown': async (_page, driver, baseUrl, spec) => {
+  't06-reports-drilldown': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
+  },
+
+  't06-category-pie-chart': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('report-tab-category-breakdown').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('report-configure-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('report-cfg-tab-layout').click();
+    await driver.waitForUiSettled();
+    await page.locator('#te-rcfg-chart').selectOption('pie');
+    await page.getByTestId('report-cfg-apply-btn').click();
+    await captureSpec(page, driver, spec);
   },
 
   't06-capital-gains-report': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('report-tab-capital-gains').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   'budgets-workspace': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'budgets', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('budget-cat-A000027').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
+  },
+
+  't07-new-budget-dialog': async (page, driver, baseUrl, spec) => {
+    await driver.gotoDemo(baseUrl, 'budgets', '2026-04-15');
+    await driver.setColorScheme(spec.theme);
+    await page.getByTestId('new-budget-btn').click();
+    await captureSpec(page, driver, spec);
   },
 
   't06-budget-vs-actual': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('report-tab-budget-vs-actual').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't06-itemized-transactions': async (page, driver, baseUrl, spec) => {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('report-tab-transactions').click();
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't06-report-configure': async (page, driver, baseUrl, spec) => {
@@ -231,8 +286,7 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('report-configure-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('filter-text-input').fill('Ballard');
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 
   't06-find-transactions': async (page, driver, baseUrl, spec) => {
@@ -241,8 +295,7 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await page.getByTestId('find-transactions-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('filter-text-input').fill('Ballard');
-    await driver.waitForUiSettled();
-    await driver.captureScreenshot({ path: spec.outputAbsPath });
+    await captureSpec(page, driver, spec);
   },
 };
 
