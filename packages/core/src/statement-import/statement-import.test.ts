@@ -1,0 +1,557 @@
+// Copyright (C) 2026 TwinEntry Contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import { describe, expect, it } from 'vitest';
+import {
+  STANDARD_ACCOUNT_IDS,
+  applyLedgerCommand,
+  buildStatementImportBatchCommand,
+  checkLedgerConsistency,
+  computeAccountBalances,
+  computeAccountRegisterRows,
+  computeFilteredRegisterRows,
+  createEmptyLedgerState,
+  eqRational,
+  evaluateStatementImport,
+  exportAccountRegisterCsv,
+  inferCsvImportProfile,
+  isLikelyOfxContent,
+  parseBankCsvStatement,
+  parseOfxStatement,
+  parseRational,
+  rational,
+  type LedgerState,
+} from '../index.js';
+
+function createImportFixture(): LedgerState {
+  let s = createEmptyLedgerState('USD', '2026-04-01');
+  s = applyLedgerCommand(s, {
+    type: 'upsert-currency',
+    currency: {
+      id: 'EUR',
+      name: 'Euro',
+      symbol: '€',
+      smallestAccountFraction: 100,
+      smallestCashFraction: 100,
+      pricePrecision: 4,
+    },
+  });
+  s = applyLedgerCommand(s, {
+    type: 'upsert-price',
+    price: {
+      fromId: 'EUR',
+      toId: 'USD',
+      date: '2026-04-01',
+      rate: parseRational('110/100'),
+      source: 'ECB',
+    },
+  });
+
+  const accounts = [
+    {
+      id: 'A000001',
+      name: 'Checking',
+      type: 'checking' as const,
+      parentId: STANDARD_ACCOUNT_IDS.asset,
+      institutionId: null,
+      currencyId: 'USD',
+      number: '4490-1821',
+      closed: false,
+      favorite: true,
+    },
+    {
+      id: 'A000002',
+      name: 'Rewards Card',
+      type: 'credit-card' as const,
+      parentId: STANDARD_ACCOUNT_IDS.liability,
+      institutionId: null,
+      currencyId: 'USD',
+      closed: false,
+      favorite: false,
+    },
+    {
+      id: 'A000003',
+      name: 'Euro Checking',
+      type: 'checking' as const,
+      parentId: STANDARD_ACCOUNT_IDS.asset,
+      institutionId: null,
+      currencyId: 'EUR',
+      closed: false,
+      favorite: false,
+    },
+    {
+      id: 'A000010',
+      name: 'Groceries',
+      type: 'expense' as const,
+      parentId: STANDARD_ACCOUNT_IDS.expense,
+      institutionId: null,
+      currencyId: 'USD',
+      closed: false,
+      favorite: false,
+    },
+    {
+      id: 'A000011',
+      name: 'Utilities',
+      type: 'expense' as const,
+      parentId: STANDARD_ACCOUNT_IDS.expense,
+      institutionId: null,
+      currencyId: 'USD',
+      closed: false,
+      favorite: false,
+    },
+    {
+      id: 'A000012',
+      name: 'Uncategorized Expense',
+      type: 'expense' as const,
+      parentId: STANDARD_ACCOUNT_IDS.expense,
+      institutionId: null,
+      currencyId: 'USD',
+      closed: false,
+      favorite: false,
+    },
+    {
+      id: 'A000020',
+      name: 'Salary',
+      type: 'income' as const,
+      parentId: STANDARD_ACCOUNT_IDS.income,
+      institutionId: null,
+      currencyId: 'USD',
+      closed: false,
+      favorite: false,
+    },
+  ];
+  for (const account of accounts) {
+    s = applyLedgerCommand(s, { type: 'upsert-account', account });
+  }
+
+  s = applyLedgerCommand(s, {
+    type: 'upsert-payee',
+    payee: {
+      id: 'P000001',
+      name: 'Ballard Town Market',
+      defaultAccountId: 'A000010',
+      matchType: 'keys',
+      matchIgnoreCase: true,
+      matchKeys: ['BALLARD MKT', 'BALLARD TOWN MARKET'],
+    },
+  });
+  s = applyLedgerCommand(s, {
+    type: 'upsert-payee',
+    payee: {
+      id: 'P000002',
+      name: 'Metro Water',
+      defaultAccountId: 'A000011',
+      matchType: 'disabled',
+    },
+  });
+
+  return s;
+}
+
+describe('OFX/QFX 1.x SGML & 2.x XML parser', () => {
+  it('parses OFX 1.x SGML (multi-line & compact single-line, civil dates, nested <PAYEE>, <LEDGERBAL>)', () => {
+    const sgml = `OFXHEADER:100
+DATA:OFXSGML
+VERSION:102
+SECURITY:NONE
+
+<OFX>
+<BANKMSGSRSV1>
+<STMTTRNRS>
+<STMTRS>
+<CURDEF>USD
+<BANKACCTFROM>
+<BANKID>325081403
+<ACCTID>4490-1821
+<ACCTTYPE>CHECKING
+</BANKACCTFROM>
+<BANKTRANLIST>
+<DTSTART>20260401000000[-8:PST]
+<DTEND>20260430235959[-8:PST]
+<STMTTRN>
+<TRNTYPE>DEBIT
+<DTPOSTED>20260403233000.000[-5:EST]
+<TRNAMT>-64.25
+<FITID>FIT-20260403-1
+<NAME>POS BALLARD MKT #04
+<MEMO>Card 8821
+</STMTTRN>
+<STMTTRN><TRNTYPE>CHECK<DTPOSTED>20260410<TRNAMT>-125.00<FITID>FIT-20260410-2<CHECKNUM>01042<PAYEE><NAME>Metro Water &amp; Sewer</NAME><CITY>Seattle</CITY></PAYEE><MEMO>Q1 Water</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL>
+<BALAMT>4810.75
+<DTASOF>20260430
+</LEDGERBAL>
+</STMTRS>
+</STMTTRNRS>
+</BANKMSGSRSV1>
+</OFX>`;
+
+    expect(isLikelyOfxContent('checking.qfx', sgml)).toBe(true);
+    const parsed = parseOfxStatement(sgml);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.currencyId).toBe('USD');
+    expect(parsed.accountNumber).toBe('4490-1821');
+    expect(parsed.balanceAsOfDate).toBe('2026-04-30');
+    expect(eqRational(parsed.ledgerBalance!, parseRational('4810.75'))).toBe(true);
+    expect(parsed.candidates).toHaveLength(2);
+
+    // Civil date `20260403` preserved without UTC shift even at 23:30 [-5:EST]
+    expect(parsed.candidates[0]).toMatchObject({
+      postDate: '2026-04-03',
+      rawPayee: 'POS BALLARD MKT #04',
+      rawMemo: 'Card 8821',
+      bankId: 'FIT-20260403-1',
+      action: 'withdrawal',
+    });
+    expect(eqRational(parsed.candidates[0].amount, parseRational('-64.25'))).toBe(true);
+
+    expect(parsed.candidates[1]).toMatchObject({
+      postDate: '2026-04-10',
+      rawPayee: 'Metro Water & Sewer',
+      rawMemo: 'Q1 Water',
+      number: '01042',
+      bankId: 'FIT-20260410-2',
+      action: 'check',
+    });
+  });
+
+  it('parses OFX 2.x XML credit-card statements with XML entities and synthesized FITIDs when missing', () => {
+    const xml2 = `<?xml version="1.0" encoding="UTF-8"?>
+<?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+<OFX>
+  <CREDITCARDMSGSRSV1>
+    <CCSTMTTRNRS>
+      <CCSTMTRS>
+        <CURDEF>USD</CURDEF>
+        <CCACCTFROM><ACCTID>9999</ACCTID></CCACCTFROM>
+        <BANKTRANLIST>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260412</DTPOSTED>
+            <TRNAMT>-18.50</TRNAMT>
+            <NAME>Corner &amp; Bakery &#x23;2</NAME>
+            <MEMO>Latte &lt;oat&gt;</MEMO>
+          </STMTTRN>
+        </BANKTRANLIST>
+      </CCSTMTRS>
+    </CCSTMTTRNRS>
+  </CREDITCARDMSGSRSV1>
+</OFX>`;
+
+    const parsed = parseOfxStatement(xml2);
+    expect(parsed.candidates).toHaveLength(1);
+    expect(parsed.candidates[0].rawPayee).toBe('Corner & Bakery #2');
+    expect(parsed.candidates[0].rawMemo).toBe('Latte <oat>');
+    expect(parsed.candidates[0].bankId.startsWith('OFX:2026-04-12:')).toBe(true);
+  });
+});
+
+describe('Configurable CSV bank importer & profile inference', () => {
+  it('infers banner-skipped headers, Debit/Credit columns, accounting parens, European decimals, and distinct same-day bankIds', () => {
+    const twoColCsv = `Account Summary: Pacific Checking 4490-1821
+Exported: 2026-04-30
+Transaction Date,Check Number,Description,Memo,Withdrawal,Deposit,Balance
+04/05/2026,,BALLARD MKT SEATTLE,Groceries,45.20,,1200.80
+04/05/2026,,BALLARD MKT SEATTLE,Forgot milk,(45.20),0.00,1155.60
+04/08/2026,1045,Metro Water,Utility bill,88.00,,1067.60
+04/15/2026,,Northwind Payroll,Direct deposit,,2500.00,3567.60
+`;
+
+    const inferred = inferCsvImportProfile(twoColCsv);
+    expect(inferred.profile.skipHeaderRows).toBe(3);
+    expect(inferred.profile.amountMode).toBe('inflow-outflow');
+    expect(inferred.profile.numberColumn).toBe(1);
+    expect(inferred.profile.payeeColumn).toBe(2);
+    expect(inferred.profile.memoColumn).toBe(3);
+    expect(inferred.profile.outflowColumn).toBe(4);
+    expect(inferred.profile.inflowColumn).toBe(5);
+    expect(inferred.profile.dateFormat).toBe('MM/DD/YYYY');
+
+    const parsed = parseBankCsvStatement(twoColCsv, inferred.profile);
+    expect(parsed.candidates).toHaveLength(4);
+    expect(eqRational(parsed.candidates[0].amount, parseRational('-45.20'))).toBe(true);
+    expect(eqRational(parsed.candidates[1].amount, parseRational('-45.20'))).toBe(true);
+    // Two same-day, same-amount purchases receive distinct deterministic bankIds
+    expect(parsed.candidates[0].bankId).not.toBe(parsed.candidates[1].bankId);
+    expect(parsed.candidates[2].number).toBe('1045');
+    expect(eqRational(parsed.candidates[3].amount, parseRational('2500.00'))).toBe(true);
+
+    // Semicolon European CSV with DD.MM.YYYY dates and `1.234,56` decimal commas
+    const euroCsv = `Datum;Counterparty;Amount\n18.04.2026;SNCF Paris;-1.234,56\n`;
+    const euroInferred = inferCsvImportProfile(euroCsv);
+    expect(euroInferred.delimiter).toBe(';');
+    expect(euroInferred.profile.dateFormat).toBe('DD.MM.YYYY');
+    const euroParsed = parseBankCsvStatement(euroCsv, euroInferred.profile);
+    expect(euroParsed.candidates[0].postDate).toBe('2026-04-18');
+    expect(eqRational(euroParsed.candidates[0].amount, parseRational('-1234.56'))).toBe(true);
+  });
+});
+
+describe('KMyMoney-style Statement Matcher, Batch Builder & Register CSV Export', () => {
+  it('deduplicates bankId, matches uncleared splits (· -> C) by ±4d & check #, rejects mismatched check #, links opposite-sign transfers, and re-imports idempotently', () => {
+    let state = createImportFixture();
+
+    // 1. Existing already-imported transaction with FIT-ALREADY-1
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000001',
+        postDate: '2026-04-02',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            bankId: 'FIT-ALREADY-1',
+            value: rational(-30, 1),
+            shares: rational(-30, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000010',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(30, 1),
+            shares: rational(30, 1),
+          },
+        ],
+      },
+    });
+
+    // 2. Hand-entered uncleared paper check #1042 dated 2026-03-25 (16 days before bank clear date!)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000002',
+        postDate: '2026-03-25',
+        commodity: 'USD',
+        memo: 'Handwritten water check',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000002',
+            number: '1042',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-125, 1),
+            shares: rational(-125, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000011',
+            payeeId: 'P000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(125, 1),
+            shares: rational(125, 1),
+          },
+        ],
+      },
+    });
+
+    // 3. Hand-entered Check #1099 for -$50.00 (must NOT match imported Check #1100 for -$50.00!)
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000003',
+        postDate: '2026-04-11',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            number: '1099',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-50, 1),
+            shares: rational(-50, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000012',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(50, 1),
+            shares: rational(50, 1),
+          },
+        ],
+      },
+    });
+
+    // 4. Credit Card statement already imported a +$450.00 payment into placeholder category A000012
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000004',
+        postDate: '2026-04-14',
+        commodity: 'USD',
+        memo: 'Online payment thank you',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000002',
+            bankId: 'CC-PMT-450',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(450, 1),
+            shares: rational(450, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000012',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-450, 1),
+            shares: rational(-450, 1),
+          },
+        ],
+      },
+    });
+
+    const ofx = `<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKTRANLIST>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260402<TRNAMT>-30.00<FITID>FIT-ALREADY-1<NAME>BALLARD MKT</STMTTRN>
+<STMTTRN><TRNTYPE>CHECK<DTPOSTED>20260410<TRNAMT>-125.00<FITID>FIT-CHK-1042<CHECKNUM>01042<NAME>CHECK PAID 01042</STMTTRN>
+<STMTTRN><TRNTYPE>CHECK<DTPOSTED>20260412<TRNAMT>-50.00<FITID>FIT-CHK-1100<CHECKNUM>1100<NAME>PTA MEMBERSHIP</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260413<TRNAMT>-450.00<FITID>FIT-AUTOPAY-450<NAME>REWARDS CARD AUTOPAY</STMTTRN>
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260415<TRNAMT>-72.40<FITID>FIT-GROC-72<NAME>POS BALLARD MKT #09<MEMO>Weekly groceries</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+
+    const parsed = parseOfxStatement(ofx);
+    const plan = evaluateStatementImport(state, {
+      targetAccountId: 'A000001',
+      candidates: parsed.candidates,
+      defaultExpenseCategoryId: 'A000012',
+    });
+
+    expect(plan.duplicateCount).toBe(1);
+    expect(plan.matchedExistingCount).toBe(1);
+    expect(plan.linkedTransferCount).toBe(1);
+    expect(plan.newCount).toBe(2);
+
+    expect(plan.rows[0].disposition).toBe('duplicate');
+    expect(plan.rows[1].disposition).toBe('match-existing');
+    expect(plan.rows[1].matchedTransactionId).toBe('T000000000000000002');
+    // Check #1100 must NOT match Check #1099!
+    expect(plan.rows[2].disposition).toBe('new');
+    expect(plan.rows[3].disposition).toBe('link-transfer');
+    expect(plan.rows[3].matchedTransferAccountId).toBe('A000002');
+    // Payee <MATCH> rule maps POS BALLARD MKT #09 -> P000001 -> Groceries (A000010)
+    expect(plan.rows[4].disposition).toBe('new');
+    expect(plan.rows[4].payeeId).toBe('P000001');
+    expect(plan.rows[4].counterAccountId).toBe('A000010');
+
+    const built = buildStatementImportBatchCommand(state, plan);
+    expect(built.command).not.toBeNull();
+    expect(built.createdPayeeCount).toBe(1); // Only "PTA MEMBERSHIP" created; "CHECK PAID 01042" & "REWARDS CARD AUTOPAY" did NOT pollute payees!
+    expect(built.matchedExistingCount).toBe(1);
+    expect(built.linkedTransferCount).toBe(1);
+    expect(built.newTransactionCount).toBe(2);
+
+    const after = applyLedgerCommand(state, built.command!);
+    expect(Object.values(after.payees).map((p) => p.name)).toContain('PTA MEMBERSHIP');
+    expect(Object.values(after.payees).map((p) => p.name)).not.toContain('CHECK PAID 01042');
+    expect(Object.values(after.payees).map((p) => p.name)).not.toContain('REWARDS CARD AUTOPAY');
+
+    // T2 promoted · -> C with FIT-CHK-1042 while keeping original Payee P000002 & memo
+    const t2Split = after.transactions['T000000000000000002'].splits[0];
+    expect(t2Split.reconcileState).toBe('cleared');
+    expect(t2Split.bankId).toBe('FIT-CHK-1042');
+    expect(t2Split.payeeId).toBe('P000002');
+
+    // T4 rewired into a single balanced Checking <-> Rewards Card transfer with both bankIds
+    const t4 = after.transactions['T000000000000000004'];
+    expect(t4.splits.find((s) => s.accountId === 'A000002')?.bankId).toBe('CC-PMT-450');
+    const t4CheckingSplit = t4.splits.find((s) => s.accountId === 'A000001');
+    expect(t4CheckingSplit?.reconcileState).toBe('cleared');
+    expect(t4CheckingSplit?.bankId).toBe('FIT-AUTOPAY-450');
+    expect(eqRational(t4CheckingSplit!.shares, rational(-450, 1))).toBe(true);
+
+    // Consistency check passes with 0 errors and 0 warnings
+    expect(checkLedgerConsistency(after, { asOfDate: '2026-04-30' }).findings).toEqual([]);
+
+    // Re-importing the exact same OFX file is 100% deduplicated (all 5 rows marked duplicate!)
+    const secondPlan = evaluateStatementImport(after, {
+      targetAccountId: 'A000001',
+      candidates: parsed.candidates,
+    });
+    expect(secondPlan.duplicateCount).toBe(5);
+    expect(buildStatementImportBatchCommand(after, secondPlan).command).toBeNull();
+  });
+
+  it('converts cross-currency category splits cleanly and exports formula-safe Account Register CSV', () => {
+    let state = createImportFixture();
+    const eurCsv = `Date,Payee,Memo,Amount\n2026-04-12,Boulangerie,=SUM(1+1),-50.00\n`;
+    const inferred = inferCsvImportProfile(eurCsv);
+    const parsed = parseBankCsvStatement(eurCsv, inferred.profile);
+
+    const plan = evaluateStatementImport(state, {
+      targetAccountId: 'A000003', // EUR account
+      candidates: parsed.candidates,
+      defaultExpenseCategoryId: 'A000010', // USD Groceries category (rate 1 EUR = 1.10 USD)
+    });
+    const built = buildStatementImportBatchCommand(state, plan);
+    state = applyLedgerCommand(state, built.command!);
+
+    expect(checkLedgerConsistency(state, { asOfDate: '2026-04-30' }).findings).toEqual([]);
+    const bals = computeAccountBalances(state, '2026-04-30');
+    expect(eqRational(bals.byAccount['A000003'].nativeTotal, rational(-50, 1))).toBe(true);
+    expect(eqRational(bals.byAccount['A000010'].nativeTotal, rational(55, 1))).toBe(true);
+
+    // Single-account Register CSV export escapes `=SUM(1+1)` formula cell and formats exact decimals
+    const eurRows = computeAccountRegisterRows(state, 'A000003');
+    const singleCsv = exportAccountRegisterCsv(state, eurRows);
+    expect(singleCsv).toContain(
+      'Date,Number,Payee,Category,Tags,Memo,Status,Amount,Balance,Currency',
+    );
+    expect(singleCsv).toContain(
+      "2026-04-12,,Boulangerie,Groceries,,'=SUM(1+1),C,-50.00,-50.00,EUR",
+    );
+
+    // Multi-account filtered Register CSV export automatically adds leading Account column
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-04-13',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-20, 1),
+            shares: rational(-20, 1),
+          },
+          {
+            accountId: 'A000010',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(20, 1),
+            shares: rational(20, 1),
+          },
+        ],
+      },
+    });
+    const allAcctRows = computeFilteredRegisterRows(state, {
+      accountId: 'A000001',
+      searchAllAccounts: true,
+      statusFilter: 'all',
+      query: '',
+    });
+    const multiCsv = exportAccountRegisterCsv(state, allAcctRows);
+    expect(
+      multiCsv.startsWith(
+        'Account,Date,Number,Payee,Category,Tags,Memo,Status,Amount,Balance,Currency\n',
+      ),
+    ).toBe(true);
+    expect(multiCsv).toContain('Euro Checking,2026-04-12');
+    expect(multiCsv).toContain('Checking,2026-04-13');
+  });
+});

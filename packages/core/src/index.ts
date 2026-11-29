@@ -363,6 +363,43 @@ export {
   exportSummaryReportCsv,
 } from './report-csv.js';
 
+export { exportAccountRegisterCsv, type ExportRegisterCsvOptions } from './register-csv.js';
+
+export {
+  buildDeterministicStatementBankId,
+  fnv1aHex,
+  normalizeCheckNumber,
+  parseStatementAmount,
+  type CsvAmountMode,
+  type CsvDateFormat,
+  type CsvDelimiter,
+  type CsvImportProfile,
+  type EvaluatedImportRow,
+  type ImportedStatementCandidate,
+  type ParsedStatementResult,
+  type StatementFormat,
+  type StatementImportPlan,
+  type StatementImportRowOverride,
+  type StatementMatchDisposition,
+} from './statement-import/types.js';
+
+export { isLikelyOfxContent, parseOfxDate, parseOfxStatement } from './statement-import/ofx.js';
+
+export {
+  inferCsvImportProfile,
+  parseBankCsvStatement,
+  parseCsvDate,
+  tokenizeCsvTable,
+  type InferredCsvPreview,
+} from './statement-import/csv.js';
+
+export {
+  buildStatementImportBatchCommand,
+  evaluateStatementImport,
+  type BuildStatementImportCommandResult,
+  type EvaluateStatementImportOptions,
+} from './statement-import/matcher.js';
+
 export {
   buildCounterSplitsFromDraftForm,
   computeDraftSplitUnassigned,
