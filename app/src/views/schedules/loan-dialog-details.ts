@@ -338,13 +338,13 @@ export function renderLoanDetailsForm(p: LoanDetailsFormParams): TemplateResult 
           <label class="field-label" for="loan-next-due">
             ${p.mode === 'create' ? 'First Due Date' : 'Next Due Date'}
           </label>
-          <input
+          <te-date-input
             id="loan-next-due"
-            type="date"
-            class="te-input"
+            ariaLabel=${p.mode === 'create' ? 'First Due Date' : 'Next Due Date'}
             .value=${p.firstDueDate}
-            @input=${(e: Event) => p.onFirstDueDateInput((e.currentTarget as HTMLInputElement).value)}
-          />
+            @date-change=${(e: CustomEvent<{ date: string }>) =>
+              p.onFirstDueDateInput(e.detail.date)}
+          ></te-date-input>
         </div>
       </div>
 
@@ -354,14 +354,13 @@ export function renderLoanDetailsForm(p: LoanDetailsFormParams): TemplateResult 
               <div class="grid-2">
                 <div class="field">
                   <label class="field-label" for="loan-open-date">Opening Date</label>
-                  <input
+                  <te-date-input
                     id="loan-open-date"
-                    type="date"
-                    class="te-input"
+                    ariaLabel="Opening Date"
                     .value=${p.openingDate}
-                    @input=${(e: Event) =>
-                      p.onOpeningDateInput((e.currentTarget as HTMLInputElement).value)}
-                  />
+                    @date-change=${(e: CustomEvent<{ date: string }>) =>
+                      p.onOpeningDateInput(e.detail.date)}
+                  ></te-date-input>
                 </div>
                 <div class="field">
                   <span class="field-label">Initial Disbursement Account (optional)</span>

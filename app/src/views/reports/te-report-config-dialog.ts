@@ -299,10 +299,15 @@ export class TeReportConfigDialog extends LitElement {
                       class="te-input"
                       data-testid="report-cfg-kind"
                       .value=${this.draft.kind}
-                      @change=${(e: Event) =>
-                        this.patchDraft({
-                          kind: (e.currentTarget as HTMLSelectElement).value as ReportKind,
-                        })}
+                      @change=${(e: Event) => {
+                        const nextKind = (e.currentTarget as HTMLSelectElement).value as ReportKind;
+                        const nextChart =
+                          nextKind === 'income-expense' &&
+                          (this.draft.chartType === 'pie' || this.draft.chartType === 'ring')
+                            ? 'bar'
+                            : this.draft.chartType;
+                        this.patchDraft({ kind: nextKind, chartType: nextChart });
+                      }}
                     >
                       <option value="transactions">Itemized Transactions</option>
                       <option value="income-expense">Income vs. Expenses</option>
@@ -439,8 +444,14 @@ export class TeReportConfigDialog extends LitElement {
                       <option value="bar">Bar chart</option>
                       <option value="stacked-bar">Stacked bar chart</option>
                       <option value="line">Line chart</option>
-                      <option value="pie">Pie chart</option>
-                      <option value="ring">Ring chart</option>
+                      ${
+                        this.draft.kind !== 'income-expense'
+                          ? html`
+                              <option value="pie">Pie chart</option>
+                              <option value="ring">Ring chart</option>
+                            `
+                          : nothing
+                      }
                     </select>
                   </div>
                   <div class="checks-col">

@@ -107,21 +107,19 @@ export class TeLoanRateHistoryEditor extends LitElement {
           `,
         )}
         <div class="rate-row">
-          <input
-            type="date"
-            class="te-input"
-            aria-label="New rate effective date"
-            data-testid="loan-new-rate-date"
+          <te-date-input
+            ariaLabel="New rate effective date"
+            testId="loan-new-rate-date"
             .value=${this.newRateDate}
-            @input=${(e: Event) =>
+            @date-change=${(e: CustomEvent<{ date: string }>) =>
               this.dispatchEvent(
                 new CustomEvent<{ value: string }>('new-rate-date-input', {
-                  detail: { value: (e.currentTarget as HTMLInputElement).value },
+                  detail: { value: e.detail.date },
                   bubbles: true,
                   composed: true,
                 }),
               )}
-          />
+          ></te-date-input>
           <input
             class="te-input te-num"
             aria-label="New annual interest rate percent"

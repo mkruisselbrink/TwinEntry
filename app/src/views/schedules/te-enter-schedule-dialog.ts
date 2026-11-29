@@ -493,17 +493,17 @@ export class TeEnterScheduleDialog extends TeDialogBase {
           <div class=${sch.type === 'loan-payment' ? 'grid-2' : 'grid-3'}>
             <div class="field">
               <label class="field-label" for="es-post-date">Post Date</label>
-              <input
+              <te-date-input
                 id="es-post-date"
-                type="date"
-                class="te-input"
-                data-testid="es-post-date-input"
-                required
+                testId="es-post-date-input"
+                ariaLabel="Post Date"
+                ?required=${true}
                 .value=${this.postDate}
-                @input=${(e: Event) => {
-                  this.postDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.postDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.postDate = e.detail.date;
                 }}
-              />
+              ></te-date-input>
             </div>
 
             ${

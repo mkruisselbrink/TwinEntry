@@ -312,4 +312,137 @@ describe('TransactionFilterSpec & Itemized Transaction Report', () => {
     expect(formatDecimal(filtered[0].liabilities, 2)).toBe('-300.00');
     expect(formatDecimal(filtered[0].netWorth, 2)).toBe(formatDecimal(unfiltered[0].netWorth, 2));
   });
+
+  it('attributes multi-split categories individually, keeps totalRowCount consistent, and escapes/formats CSV', () => {
+    let state = buildSampleLedger();
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000006',
+        name: 'Home Supplies',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    // Multi-split transaction: -$100 Checking -> +$70 Groceries, +$30 Home Supplies, formula payee
+    state = applyLedgerCommand(state, {
+      type: 'upsert-payee',
+      payee: { id: 'P000009', name: '=SUM(A1:A2)' },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000009',
+        postDate: '2026-02-22',
+        commodity: 'USD',
+        memo: '+cmd',
+        splits: [
+          {
+            accountId: 'A000001',
+            payeeId: 'P000009',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-100, 1),
+            shares: rational(-100, 1),
+          },
+          {
+            accountId: 'A000003',
+            payeeId: 'P000009',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(70, 1),
+            shares: rational(70, 1),
+          },
+          {
+            accountId: 'A000006',
+            payeeId: 'P000009',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(30, 1),
+            shares: rational(30, 1),
+          },
+        ],
+      },
+    });
+
+    const byCat = computeItemizedTransactionReport(
+      state,
+      { dateFrom: '2026-02-22', dateTo: '2026-02-22' },
+      { groupBy: 'category' },
+    );
+    expect(byCat.totalRowCount).toBe(1);
+    const groc = byCat.groups.find((g) => g.groupKey === 'A000003');
+    const home = byCat.groups.find((g) => g.groupKey === 'A000006');
+    expect(formatDecimal(groc!.subtotalBase, 2)).toBe('-70.00');
+    expect(formatDecimal(home!.subtotalBase, 2)).toBe('-30.00');
+
+    // totalRowCount matches between groupBy='account' and groupBy='month' (even with transfers)
+    const byAcct = computeItemizedTransactionReport(state, {}, { groupBy: 'account' });
+    const byMonth = computeItemizedTransactionReport(state, {}, { groupBy: 'month' });
+    expect(byAcct.totalRowCount).toBe(byMonth.totalRowCount);
+
+    // CSV escapes formula-prefixed cells and respects 0-decimal commodities like JPY
+    const csv = exportItemizedTransactionReportCsv(byCat, state);
+    expect(csv).toContain("'=SUM(A1:A2)");
+    expect(csv).toContain("'+cmd");
+
+    let jpyState = createEmptyLedgerState('JPY', '2026-01-01');
+    jpyState = applyLedgerCommand(jpyState, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Tokyo Cash',
+        type: 'cash',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'JPY',
+        closed: false,
+        favorite: false,
+      },
+    });
+    jpyState = applyLedgerCommand(jpyState, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000002',
+        name: 'Dining',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'JPY',
+        closed: false,
+        favorite: false,
+      },
+    });
+    jpyState = applyLedgerCommand(jpyState, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000001',
+        postDate: '2026-02-01',
+        commodity: 'JPY',
+        splits: [
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-1500, 1),
+            shares: rational(-1500, 1),
+          },
+          {
+            accountId: 'A000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(1500, 1),
+            shares: rational(1500, 1),
+          },
+        ],
+      },
+    });
+    const jpyReport = computeItemizedTransactionReport(jpyState, {}, { groupBy: 'account' });
+    const jpyCsv = exportItemizedTransactionReportCsv(jpyReport, jpyState);
+    expect(jpyCsv).toContain(',cleared,-1500,-1500');
+  });
 });

@@ -569,41 +569,41 @@ export class TeScheduleEditorDialog extends TeDialogBase {
           <div class="grid-3">
             <div class="field">
               <label class="field-label" for="se-start">Start Date</label>
-              <input
+              <te-date-input
                 id="se-start"
-                type="date"
-                class="te-input"
-                required
+                ariaLabel="Start Date"
+                ?required=${true}
                 .value=${this.startDate}
-                @input=${(e: Event) => {
-                  this.startDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.defaultDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.startDate = e.detail.date;
                 }}
-              />
+              ></te-date-input>
             </div>
             <div class="field">
               <label class="field-label" for="se-next">Next Due Date</label>
-              <input
+              <te-date-input
                 id="se-next"
-                type="date"
-                class="te-input"
-                required
+                ariaLabel="Next Due Date"
+                ?required=${true}
                 .value=${this.nextDueDate}
-                @input=${(e: Event) => {
-                  this.nextDueDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.defaultDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.nextDueDate = e.detail.date;
                 }}
-              />
+              ></te-date-input>
             </div>
             <div class="field">
               <label class="field-label" for="se-end">End Date (Optional)</label>
-              <input
+              <te-date-input
                 id="se-end"
-                type="date"
-                class="te-input"
+                ariaLabel="End Date"
                 .value=${this.endDate}
-                @input=${(e: Event) => {
-                  this.endDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.defaultDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.endDate = e.detail.date;
                 }}
-              />
+              ></te-date-input>
             </div>
           </div>
 

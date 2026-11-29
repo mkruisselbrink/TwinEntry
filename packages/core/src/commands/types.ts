@@ -49,6 +49,7 @@ export interface CreateAmortizedLoanSpec {
   readonly principalAmount: Rational;
   readonly annualRatePercent: Rational;
   readonly interestRateType?: 'fixed' | 'variable';
+  readonly interestRateHistory?: Readonly<Record<IsoDate, Rational>>;
   readonly termMonths: number;
   readonly finalPayment?: Rational;
   readonly periodicPaymentOverride?: Rational;

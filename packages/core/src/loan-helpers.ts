@@ -220,6 +220,13 @@ export function validateAndBuildLoanCommand(
     if (!isValidIsoDate(p.openingDate) || !isValidIsoDate(p.firstDueDate)) {
       return { ok: false, error: 'Enter valid Opening and First Due dates.' };
     }
+    const createHistory: Record<IsoDate, Rational> = { ...p.rateHistory };
+    if (Object.keys(createHistory).length === 0) {
+      createHistory[p.openingDate] = rate;
+    } else {
+      const activeDate = resolveActiveRateDate(createHistory, p.openingDate);
+      createHistory[activeDate ?? p.openingDate] = rate;
+    }
     return {
       ok: true,
       command: {
@@ -232,6 +239,7 @@ export function validateAndBuildLoanCommand(
           principalAmount: principal,
           annualRatePercent: rate,
           interestRateType: p.interestRateType,
+          interestRateHistory: createHistory,
           termMonths: term,
           finalPayment: balloon && balloon.num > 0n ? balloon : undefined,
           periodicPaymentOverride:

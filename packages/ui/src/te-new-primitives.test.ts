@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { filterComboboxOptions } from './te-combobox-base.js';
 import { buildCommodityPickerOptions } from './te-commodity-picker.js';
 import { buildInstitutionPickerOptions } from './te-institution-picker.js';
-import { buildTagPickerOptions } from './te-tag-picker.js';
+import { TeTagPicker, buildTagPickerOptions } from './te-tag-picker.js';
 
 describe('@twinentry/ui shared picker option builders', () => {
   it('builds and filters tag, commodity, and institution picker options', () => {
@@ -38,5 +38,43 @@ describe('@twinentry/ui shared picker option builders', () => {
 
     const ccyOpts = buildCommodityPickerOptions(state, { kind: 'currency' });
     expect(ccyOpts.some((c) => c.id === 'USD')).toBe(true);
+  });
+
+  it('dispatches both tags-change and tag-pick when removing a tag chip', () => {
+    const dispatched: Array<{ type: string; detail: unknown }> = [];
+    const fakeHost = {
+      options: [
+        { id: 'G000001', label: 'Joint Household', searchText: 'joint household' },
+        { id: 'G000002', label: 'Tax Deductible', searchText: 'tax deductible' },
+      ],
+      selectedIds: ['G000001', 'G000002'],
+      dispatchEvent(ev: CustomEvent) {
+        dispatched.push({ type: ev.type, detail: ev.detail });
+        return true;
+      },
+      emitSelection: (
+        TeTagPicker.prototype as unknown as {
+          emitSelection: (nextIds: readonly string[]) => void;
+        }
+      ).emitSelection,
+    };
+    const removeTag = (TeTagPicker.prototype as unknown as { removeTag: (id: string) => void })
+      .removeTag;
+
+    // Removing the first tag leaves G000002 and notifies both listeners
+    removeTag.call(fakeHost, 'G000001');
+    expect(dispatched).toEqual([
+      { type: 'tags-change', detail: { tagIds: ['G000002'] } },
+      { type: 'tag-pick', detail: { tagId: 'G000002', name: 'Tax Deductible' } },
+    ]);
+
+    // Removing the last remaining tag clears both listeners to [] / ''
+    dispatched.length = 0;
+    fakeHost.selectedIds = ['G000002'];
+    removeTag.call(fakeHost, 'G000002');
+    expect(dispatched).toEqual([
+      { type: 'tags-change', detail: { tagIds: [] } },
+      { type: 'tag-pick', detail: { tagId: '', name: '' } },
+    ]);
   });
 });

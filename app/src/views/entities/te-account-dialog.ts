@@ -399,17 +399,16 @@ export class TeAccountDialog extends TeDialogBase {
               />
             </label>
 
-            <label class="field">
+            <div class="field">
               <span class="field-label">Opening Date</span>
-              <input
-                type="date"
-                class="te-input"
+              <te-date-input
+                ariaLabel="Opening Date"
                 .value=${this.openingDate}
-                @input=${(e: Event) => {
-                  this.openingDate = (e.currentTarget as HTMLInputElement).value;
+                @date-change=${(e: CustomEvent<{ date: string }>) => {
+                  this.openingDate = e.detail.date;
                 }}
-              />
-            </label>
+              ></te-date-input>
+            </div>
           </div>
 
           ${

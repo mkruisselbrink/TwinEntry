@@ -87,4 +87,35 @@ test.describe('TwinEntry Entities, Dialogs & Reports Coverage', () => {
     }
     await expect(page.locator('te-capital-gains-report')).toBeVisible();
   });
+
+  test('tag picker adds multi-tags, keeps modal open on Escape, and removes chips on × click', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'ledgers', '2026-04-15');
+    await page.getByRole('button', { name: '+ New' }).first().click();
+    const modal = page.getByTestId('transaction-modal');
+    await expect(modal).toBeVisible();
+
+    const tagPicker = page.locator('te-transaction-entry-form te-tag-picker').first();
+    const tagInput = tagPicker.locator('input.inline-input');
+    await tagInput.click();
+    // Pick the first available tag option from the top-layer popover menu
+    const firstOpt = tagPicker.locator('.menu .opt').first();
+    await expect(firstOpt).toBeVisible();
+    await firstOpt.click();
+
+    // Chip should appear; focus input again so dropdown is open, then press Escape
+    await expect(tagPicker.locator('.chip')).toHaveCount(1);
+    await tagInput.focus();
+    await expect(tagPicker.locator('.menu')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Escape closes only the tag dropdown — the enclosing transaction modal MUST stay open
+    await expect(modal).toBeVisible();
+
+    // Clicking the chip × button removes the tag
+    await tagPicker.locator('.chip-rm').first().click();
+    await expect(tagPicker.locator('.chip')).toHaveCount(0);
+  });
 });

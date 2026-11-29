@@ -97,7 +97,10 @@ export function normalizeCreateAmortizedLoan(
       loan: stripUndefinedProps<LoanMetadata>({
         interestRatePercent: spec.annualRatePercent,
         interestRateType: spec.interestRateType ?? 'fixed',
-        interestRateHistory: { [spec.openingDate]: spec.annualRatePercent },
+        interestRateHistory:
+          spec.interestRateHistory && Object.keys(spec.interestRateHistory).length > 0
+            ? spec.interestRateHistory
+            : { [spec.openingDate]: spec.annualRatePercent },
         termMonths: spec.termMonths,
         periodicPayment,
         finalPayment:

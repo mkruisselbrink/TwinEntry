@@ -463,4 +463,37 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       }
     }
   });
+
+  it('persists ReportKind edits on reports with an existing group and interval edits when columntype was omitted', () => {
+    const base = parseKmyXmlString(SAMPLE_KMY_51_XML);
+    // Existing R000001 has group="Net Worth", rowtype="assetliability", and no columntype attribute.
+    const editedInterval = {
+      ...base,
+      reports: {
+        ...base.reports,
+        R000001: { ...base.reports['R000001'], interval: 'quarter' as const },
+      },
+    };
+    const reparsedInterval = parseKmyXmlString(serializeLedgerToKmyXml(editedInterval));
+    expect(reparsedInterval.reports['R000001']?.kind).toBe('net-worth');
+    expect(reparsedInterval.reports['R000001']?.interval).toBe('quarter');
+
+    // Editing kind from net-worth -> income-expense must update group so reload does not revert to net-worth
+    const editedKind = {
+      ...base,
+      reports: {
+        ...base.reports,
+        R000001: {
+          ...base.reports['R000001'],
+          kind: 'income-expense' as const,
+          interval: 'year' as const,
+          chartType: 'bar' as const,
+        },
+      },
+    };
+    const reparsedKind = parseKmyXmlString(serializeLedgerToKmyXml(editedKind));
+    expect(reparsedKind.reports['R000001']?.kind).toBe('income-expense');
+    expect(reparsedKind.reports['R000001']?.interval).toBe('year');
+    expect(reparsedKind.reports['R000001']?.group).toBe('Income and Expenses');
+  });
 });

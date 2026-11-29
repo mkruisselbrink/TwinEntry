@@ -178,5 +178,42 @@ describe('loan-helpers', () => {
         '2027-01-01': rational(625, 100),
       });
     }
+
+    // Create mode also forwards multi-step ARM rateHistory
+    const createRes = validateAndBuildLoanCommand({
+      mode: 'create',
+      editingAccountId: '',
+      accountType: 'loan',
+      loanName: 'New ARM Mortgage',
+      institutionId: '',
+      borrower: '',
+      openingDate: '2026-01-01',
+      firstDueDate: '2026-02-01',
+      defaultDate: '2026-01-01',
+      principalInput: '300000',
+      rateInput: '5.5',
+      interestRateType: 'variable',
+      rateHistory: {
+        '2026-01-01': rational(550, 100),
+        '2028-01-01': rational(675, 100),
+      },
+      termMonthsInput: '360',
+      finalPaymentInput: '',
+      periodicPaymentInput: '',
+      manualPaymentOverride: false,
+      frequency: 'monthly',
+      interestCalculation: 'payment-received',
+      paymentAccountId: 'A000001',
+      interestCategoryId: 'A000002',
+      disbursementAccountId: '',
+      additionalSplits: [],
+    });
+    expect(createRes.ok).toBe(true);
+    if (createRes.ok && createRes.command.type === 'create-amortized-loan') {
+      expect(createRes.command.spec.interestRateHistory).toEqual({
+        '2026-01-01': rational(550, 100),
+        '2028-01-01': rational(675, 100),
+      });
+    }
   });
 });

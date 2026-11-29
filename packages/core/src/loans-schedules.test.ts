@@ -604,6 +604,22 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
       '2026-04-15',
       '2026-04-30',
     ]);
+
+    // Starting on 2026-02-28 with lastDayInMonth=true must step 15th / last-day (not 13th / 28th)
+    let febCur: string | null = '2026-02-28';
+    const febDates: string[] = [febCur];
+    for (let i = 0; i < 4; i++) {
+      febCur = advanceScheduleDate(febCur!, 'every-half-month', 1, '2026-02-28', true);
+      expect(febCur).not.toBeNull();
+      febDates.push(febCur!);
+    }
+    expect(febDates).toEqual([
+      '2026-02-28',
+      '2026-03-15',
+      '2026-03-31',
+      '2026-04-15',
+      '2026-04-30',
+    ]);
   });
 
   it('generates full amortization schedule for an interest-only balloon loan through final payoff', () => {
