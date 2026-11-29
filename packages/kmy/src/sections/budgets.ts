@@ -38,6 +38,7 @@ import {
   preserveDateAttrIfEquivalent,
   tTag,
 } from '../attrs.js';
+import { buildSectionElement } from '../section-helpers.js';
 import { childElements, getAttr } from '../xml-ast.js';
 
 function parseBudgetLevel(raw: string | undefined): BudgetLevel {
@@ -146,12 +147,10 @@ export function serializeBudgetsSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const budgetIds = Object.keys(budgets);
-  return {
-    kind: 'element',
-    tag: tTag('BUDGETS', dialect),
-    attrs: [['count', String(budgetIds.length)]],
-    selfClosing: budgetIds.length === 0,
-    children: budgetIds.map((id) => {
+  return buildSectionElement(
+    'BUDGETS',
+    dialect,
+    budgetIds.map((id) => {
       const b = budgets[id];
       const rawAttrs = b.kmyMeta?.rawAttrs;
       const startAttr = preserveDateAttrIfEquivalent(b.startDate, rawAttrs, 'start') ?? b.startDate;
@@ -222,5 +221,6 @@ export function serializeBudgetsSection(
         selfClosing: children.length === 0,
       };
     }),
-  };
+    { selfClosingWhenEmpty: true },
+  );
 }

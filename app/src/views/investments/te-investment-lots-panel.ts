@@ -10,12 +10,10 @@
 
 import {
   computeInvestmentLots,
-  currencySpecForCommodity,
   decimalsForSmallestFraction,
+  formatCommodityMoney,
   formatDecimal,
-  formatMoney,
   isNegativeRational,
-  smallestFractionForCommodity,
   type CostBasisMethod,
   type IsoDate,
   type LedgerState,
@@ -165,14 +163,6 @@ export class TeInvestmentLotsPanel extends LitElement {
                   </thead>
                   <tbody>
                     ${report.openLots.map((lot) => {
-                      const trSpec = currencySpecForCommodity(
-                        this.ledgerState,
-                        lot.tradingCurrency,
-                      );
-                      const trSf = smallestFractionForCommodity(
-                        this.ledgerState,
-                        lot.tradingCurrency,
-                      );
                       const sec = this.ledgerState.securities[lot.securityId];
                       const shDec = decimalsForSmallestFraction(
                         sec?.smallestAccountFraction ?? 10000,
@@ -199,13 +189,21 @@ export class TeInvestmentLotsPanel extends LitElement {
                             </span>
                           </td>
                           <td class="te-num">${formatDecimal(lot.shares, shDec)}</td>
-                          <td class="te-num">${formatMoney(lot.unitCost, trSpec, trSf)}</td>
-                          <td class="te-num">${formatMoney(lot.costBasis, trSpec, trSf)}</td>
+                          <td class="te-num">
+                            ${formatCommodityMoney(this.ledgerState, lot.tradingCurrency, lot.unitCost)}
+                          </td>
+                          <td class="te-num">
+                            ${formatCommodityMoney(this.ledgerState, lot.tradingCurrency, lot.costBasis)}
+                          </td>
                           <td class="te-num">
                             ${
                               lot.unpriced
                                 ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                                : formatMoney(lot.marketValue, trSpec, trSf)
+                                : formatCommodityMoney(
+                                    this.ledgerState,
+                                    lot.tradingCurrency,
+                                    lot.marketValue,
+                                  )
                             }
                           </td>
                           <td
@@ -214,7 +212,15 @@ export class TeInvestmentLotsPanel extends LitElement {
                             }"
                             style="font-weight:700"
                           >
-                            ${lot.unpriced ? '—' : formatMoney(lot.unrealizedGain, trSpec, trSf)}
+                            ${
+                              lot.unpriced
+                                ? '—'
+                                : formatCommodityMoney(
+                                    this.ledgerState,
+                                    lot.tradingCurrency,
+                                    lot.unrealizedGain,
+                                  )
+                            }
                           </td>
                         </tr>
                       `;

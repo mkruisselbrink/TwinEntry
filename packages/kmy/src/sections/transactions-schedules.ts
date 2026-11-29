@@ -40,6 +40,7 @@ import {
   encodeWeekendOption,
 } from '../enums.js';
 import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from '../kvp.js';
+import { appendEntityMetaChildren, buildSectionElement } from '../section-helpers.js';
 import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseTransactionElement(
@@ -285,12 +286,11 @@ export function serializeTransactionsSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const txIds = Object.keys(transactions);
-  return {
-    kind: 'element',
-    tag: tTag('TRANSACTIONS', dialect),
-    attrs: [['count', String(txIds.length)]],
-    children: txIds.map((id) => serializeTransactionElement(transactions[id], dialect)),
-  };
+  return buildSectionElement(
+    'TRANSACTIONS',
+    dialect,
+    txIds.map((id) => serializeTransactionElement(transactions[id], dialect)),
+  );
 }
 
 export function parseSchedulesSection(
@@ -412,11 +412,10 @@ export function serializeSchedulesSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const schIds = Object.keys(schedules);
-  return {
-    kind: 'element',
-    tag: tTag('SCHEDULES', dialect),
-    attrs: [['count', String(schIds.length)]],
-    children: schIds.map((id) => {
+  return buildSectionElement(
+    'SCHEDULES',
+    dialect,
+    schIds.map((id) => {
       const sch = schedules[id];
       const rawAttrs = sch.kmyMeta?.rawAttrs;
       const typeStr = encodeScheduleType(sch.type, findRawAttrValue(rawAttrs, 'type'));
@@ -462,12 +461,14 @@ export function serializeSchedulesSection(
       const children: RawXmlChild[] = paymentsFirst
         ? [paymentsNode, serializedTmplTx]
         : [serializedTmplTx, paymentsNode];
-      for (const extra of sch.kmyMeta?.extraChildren ?? []) {
-        children.push(extra);
-      }
       const schKvp = syncUuidIntoKvp(sch.id, sch.uuid, sch.kmyMeta?.kvp);
-      const kvpNode = buildKvpElement(schKvp, dialect);
-      if (kvpNode) children.push(kvpNode);
+      appendEntityMetaChildren(
+        children,
+        schKvp,
+        sch.kmyMeta?.extraChildren,
+        dialect,
+        'extras-first',
+      );
 
       const lastDayUpdate: readonly [string, string | undefined] =
         sch.lastDayInMonth !== undefined
@@ -505,7 +506,7 @@ export function serializeSchedulesSection(
         children,
       };
     }),
-  };
+  );
 }
 
 // Keep formatRational imported cleanly for future split value diagnostics

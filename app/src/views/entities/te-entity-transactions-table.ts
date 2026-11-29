@@ -8,10 +8,8 @@
  */
 
 import {
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   isNegativeRational,
-  smallestFractionForCommodity,
   summarizeTransactionForEntityView,
   type LedgerState,
   type Transaction,
@@ -76,14 +74,6 @@ export class TeEntityTransactionsTable extends LitElement {
                     this.ledgerState,
                     tx,
                     this.filter,
-                  );
-                  const txSpec = currencySpecForCommodity(
-                    this.ledgerState,
-                    summary.amountCommodity,
-                  );
-                  const txSf = smallestFractionForCommodity(
-                    this.ledgerState,
-                    summary.amountCommodity,
                   );
                   const defaultTarget =
                     summary.accountLinks[0] ?? summary.categoryOrTransferLinks[0];
@@ -174,7 +164,11 @@ export class TeEntityTransactionsTable extends LitElement {
                         class="te-num ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
                         style="white-space:nowrap"
                       >
-                        ${formatMoney(summary.amount, txSpec, txSf)}
+                        ${formatCommodityMoney(
+                          this.ledgerState,
+                          summary.amountCommodity,
+                          summary.amount,
+                        )}
                       </td>
                     </tr>
                   `;

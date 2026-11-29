@@ -7,10 +7,8 @@
  */
 
 import {
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   isNegativeRational,
-  smallestFractionForCommodity,
   type LedgerState,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
@@ -131,8 +129,6 @@ export class TeUpcomingOccurrences extends LitElement {
           ${this.occurrences.map((occ) => {
             const acctName =
               this.ledgerState.accounts[occ.primaryAccountId]?.name ?? occ.primaryAccountId;
-            const ccySpec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
-            const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
             const statusBadge = occ.isOverdue
               ? html`<span class="te-badge te-badge-danger">
                     Overdue ${Math.abs(occ.daysFromReference)}d
@@ -168,7 +164,7 @@ export class TeUpcomingOccurrences extends LitElement {
                   }
                 </td>
                 <td class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}">
-                  ${formatMoney(occ.amount, ccySpec, sf)}
+                  ${formatCommodityMoney(this.ledgerState, occ.currencyId, occ.amount)}
                 </td>
                 <td>
                   <div class="actions-cell">

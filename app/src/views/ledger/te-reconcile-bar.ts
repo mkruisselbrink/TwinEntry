@@ -10,8 +10,7 @@
 import {
   ZERO_RATIONAL,
   computeAccountBalances,
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   isValidIsoDate,
   quantizeRational,
   smallestFractionForCommodity,
@@ -99,7 +98,6 @@ export class TeReconcileBar extends LitElement {
       return nothing;
     }
     const ccy = this.account.currencyId;
-    const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
 
     const snap = computeAccountBalances(this.ledgerState, this.statementDate);
@@ -117,21 +115,27 @@ export class TeReconcileBar extends LitElement {
 
         <span>
           Starting:
-          <strong class="te-num"> ${formatMoney(startingReconciled, ccySpec, sf)} </strong>
+          <strong class="te-num">
+            ${formatCommodityMoney(this.ledgerState, ccy, startingReconciled)}
+          </strong>
         </span>
 
         <span>
           Statement Ending:
-          <strong class="te-num">${formatMoney(targetEnding, ccySpec, sf)}</strong>
+          <strong class="te-num">
+            ${formatCommodityMoney(this.ledgerState, ccy, targetEnding)}
+          </strong>
         </span>
 
         <span>
           Cleared:
-          <strong class="te-num">${formatMoney(clearedAsOfStmt, ccySpec, sf)}</strong>
+          <strong class="te-num">
+            ${formatCommodityMoney(this.ledgerState, ccy, clearedAsOfStmt)}
+          </strong>
         </span>
 
         <span class="te-badge ${isBalanced ? 'te-badge-ok' : 'te-badge-warn'}">
-          Difference: ${formatMoney(reconcileDiff, ccySpec, sf)}
+          Difference: ${formatCommodityMoney(this.ledgerState, ccy, reconcileDiff)}
         </span>
 
         <div class="spacer"></div>

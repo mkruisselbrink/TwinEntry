@@ -15,7 +15,12 @@ import {
   type Tag,
 } from '@twinentry/core';
 import { findRawAttrValue, mergeRawAttrs, tTag } from './../attrs.js';
-import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from './../kvp.js';
+import { deriveUuid, syncUuidIntoKvp } from './../kvp.js';
+import {
+  appendEntityMetaChildren,
+  buildSectionElement,
+  parseEntityMeta,
+} from './../section-helpers.js';
 import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
 
 export function parseInstitutionsSection(institutionsEl: RawXmlElement | undefined): {
@@ -31,12 +36,9 @@ export function parseInstitutionsSection(institutionsEl: RawXmlElement | undefin
     if (!id) continue;
     maxInstitution = Math.max(maxInstitution, parseNumericIdSuffix(id));
     const addrEl = firstChildElement(iEl, 'ADDRESS');
-    const iKvp = parseKvpElement(firstChildElement(iEl, 'KEYVALUEPAIRS'));
-    const extraChildren = childElements(iEl).filter(
-      (c) =>
-        c.tag.toUpperCase() !== 'ADDRESS' &&
-        c.tag.toUpperCase() !== 'ACCOUNTIDS' &&
-        c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
+    const { kvp: iKvp, extraChildren } = parseEntityMeta(
+      iEl,
+      new Set(['ADDRESS', 'ACCOUNTIDS', 'KEYVALUEPAIRS']),
     );
     institutions[id] = {
       id,
@@ -64,11 +66,10 @@ export function serializeInstitutionsSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const instIds = Object.keys(institutions);
-  return {
-    kind: 'element',
-    tag: tTag('INSTITUTIONS', dialect),
-    attrs: [['count', String(instIds.length)]],
-    children: instIds.map((id) => {
+  return buildSectionElement(
+    'INSTITUTIONS',
+    dialect,
+    instIds.map((id) => {
       const inst = institutions[id];
       const origAddr = inst.kmyMeta?.extraChildren?.find((c) => c.tag.toUpperCase() === 'ADDRESS');
       const postcodeKey =
@@ -114,11 +115,14 @@ export function serializeInstitutionsSection(
         },
       ];
       const instKvp = syncUuidIntoKvp(inst.id, inst.uuid, inst.kmyMeta?.kvp);
-      const kvpNode = buildKvpElement(instKvp, dialect);
-      if (kvpNode) children.push(kvpNode);
-      for (const extra of inst.kmyMeta?.extraChildren ?? []) {
-        if (extra.tag.toUpperCase() !== 'ADDRESS') children.push(extra);
-      }
+      appendEntityMetaChildren(
+        children,
+        instKvp,
+        inst.kmyMeta?.extraChildren,
+        dialect,
+        'kvp-first',
+        'ADDRESS',
+      );
 
       return {
         kind: 'element',
@@ -132,7 +136,7 @@ export function serializeInstitutionsSection(
         children,
       };
     }),
-  };
+  );
 }
 
 export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
@@ -147,8 +151,7 @@ export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
     const id = getAttr(pEl, 'id');
     if (!id) continue;
     maxPayee = Math.max(maxPayee, parseNumericIdSuffix(id));
-    const pKvp = parseKvpElement(firstChildElement(pEl, 'KEYVALUEPAIRS'));
-    const extraChildren = childElements(pEl).filter((c) => c.tag.toUpperCase() !== 'KEYVALUEPAIRS');
+    const { kvp: pKvp, kmyMeta } = parseEntityMeta(pEl);
     const matchKeyAttr = getAttr(pEl, 'matchkey');
     payees[id] = {
       id,
@@ -165,11 +168,7 @@ export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
             .map((s) => s.trim())
             .filter(Boolean)
         : undefined,
-      kmyMeta: {
-        rawAttrs: pEl.attrs,
-        kvp: Object.keys(pKvp).length > 0 ? pKvp : undefined,
-        extraChildren: extraChildren.length > 0 ? extraChildren : undefined,
-      },
+      kmyMeta,
     };
   }
   return { payees, maxPayee };
@@ -180,11 +179,10 @@ export function serializePayeesSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const payeeIds = Object.keys(payees);
-  return {
-    kind: 'element',
-    tag: tTag('PAYEES', dialect),
-    attrs: [['count', String(payeeIds.length)]],
-    children: payeeIds.map((id) => {
+  return buildSectionElement(
+    'PAYEES',
+    dialect,
+    payeeIds.map((id) => {
       const p = payees[id];
       const pKvp = syncUuidIntoKvp(p.id, p.uuid, p.kmyMeta?.kvp);
       const children: RawXmlChild[] = [...(p.kmyMeta?.extraChildren ?? [])];
@@ -203,8 +201,7 @@ export function serializePayeesSection(
           selfClosing: true,
         });
       }
-      const kvpNode = buildKvpElement(pKvp, dialect);
-      if (kvpNode) children.push(kvpNode);
+      appendEntityMetaChildren(children, pKvp, undefined, dialect);
 
       const rawAttrs = p.kmyMeta?.rawAttrs;
       const origMatchKey = findRawAttrValue(rawAttrs, 'matchkey');
@@ -240,7 +237,7 @@ export function serializePayeesSection(
         children,
       };
     }),
-  };
+  );
 }
 
 export function parseTagsSection(tagsEl: RawXmlElement | undefined): {
@@ -255,7 +252,7 @@ export function parseTagsSection(tagsEl: RawXmlElement | undefined): {
     const id = getAttr(gEl, 'id');
     if (!id) continue;
     maxTag = Math.max(maxTag, parseNumericIdSuffix(id));
-    const gKvp = parseKvpElement(firstChildElement(gEl, 'KEYVALUEPAIRS'));
+    const { kvp: gKvp, kmyMeta } = parseEntityMeta(gEl);
     tags[id] = {
       id,
       uuid: deriveUuid(id, gKvp),
@@ -263,10 +260,7 @@ export function parseTagsSection(tagsEl: RawXmlElement | undefined): {
       color: getAttr(gEl, 'tagcolor') || undefined,
       closed: getAttr(gEl, 'closed') === '1',
       notes: getAttr(gEl, 'notes') || undefined,
-      kmyMeta: {
-        rawAttrs: gEl.attrs,
-        kvp: Object.keys(gKvp).length > 0 ? gKvp : undefined,
-      },
+      kmyMeta,
     };
   }
   return { tags, maxTag };
@@ -277,14 +271,14 @@ export function serializeTagsSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const tagIds = Object.keys(tags);
-  return {
-    kind: 'element',
-    tag: tTag('TAGS', dialect),
-    attrs: [['count', String(tagIds.length)]],
-    children: tagIds.map((id) => {
+  return buildSectionElement(
+    'TAGS',
+    dialect,
+    tagIds.map((id) => {
       const g = tags[id];
       const gKvp = syncUuidIntoKvp(g.id, g.uuid, g.kmyMeta?.kvp);
-      const kvpNode = buildKvpElement(gKvp, dialect);
+      const children: RawXmlChild[] = [];
+      appendEntityMetaChildren(children, gKvp, g.kmyMeta?.extraChildren, dialect);
       return {
         kind: 'element',
         tag: tTag('TAG', dialect),
@@ -299,9 +293,9 @@ export function serializeTagsSection(
           ],
           new Set(['notes']),
         ),
-        children: kvpNode ? [kvpNode] : [],
-        selfClosing: !kvpNode,
+        children,
+        selfClosing: children.length === 0,
       };
     }),
-  };
+  );
 }

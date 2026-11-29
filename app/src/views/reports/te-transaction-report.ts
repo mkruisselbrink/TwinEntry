@@ -11,9 +11,8 @@
 
 import {
   computeItemizedTransactionReport,
-  currencySpecForCommodity,
   exportItemizedTransactionReportCsv,
-  formatMoney,
+  formatCommodityMoney,
   type FilteredTransactionHit,
   type LedgerState,
   type ReportDetailLevel,
@@ -213,7 +212,7 @@ export class TeTransactionReport extends LitElement {
     const report = computeItemizedTransactionReport(this.ledgerState, this.filter, {
       groupBy: this.groupBy,
     });
-    const baseSpec = currencySpecForCommodity(this.ledgerState, report.baseCurrencyId);
+    const baseCcy = report.baseCurrencyId;
     const showRows = this.detailLevel !== 'groups' && this.detailLevel !== 'total';
 
     return html`
@@ -292,7 +291,7 @@ export class TeTransactionReport extends LitElement {
                                 : ''
                           }
                         >
-                          ${formatMoney(group.subtotalBase, baseSpec)}
+                          ${formatCommodityMoney(this.ledgerState, baseCcy, group.subtotalBase)}
                         </strong>
                       </span>
                     </div>
@@ -357,19 +356,17 @@ export class TeTransactionReport extends LitElement {
                                       <td class="memo-col" title=${row.memo}>${row.memo}</td>
                                       <td>${stateBadge}</td>
                                       <td class="num ${amtClass}">
-                                        ${formatMoney(row.baseAmount, baseSpec)}
+                                        ${formatCommodityMoney(this.ledgerState, baseCcy, row.baseAmount)}
                                       </td>
                                       ${
                                         report.showRunningBalance
                                           ? html`<td class="num" style="font-weight:600">
                                               ${
                                                 row.runningBalance !== undefined
-                                                  ? formatMoney(
+                                                  ? formatCommodityMoney(
+                                                      this.ledgerState,
+                                                      row.currencyId,
                                                       row.runningBalance,
-                                                      currencySpecForCommodity(
-                                                        this.ledgerState,
-                                                        row.currencyId,
-                                                      ),
                                                     )
                                                   : '—'
                                               }
@@ -401,7 +398,7 @@ export class TeTransactionReport extends LitElement {
                 : ''
           }
         >
-          ${formatMoney(report.grandTotalBase, baseSpec)}
+          ${formatCommodityMoney(this.ledgerState, baseCcy, report.grandTotalBase)}
         </span>
       </div>
     `;

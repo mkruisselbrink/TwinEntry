@@ -11,16 +11,14 @@
 
 import {
   addMonthsIso,
-  currencySpecForCommodity,
   dayOfWeekIso,
   daysInMonth,
   endOfMonthIso,
+  formatCommodityMoney,
   formatIsoDateParts,
-  formatMoney,
   getScheduleOccurrencesInRange,
   isNegativeRational,
   parseIsoDateParts,
-  smallestFractionForCommodity,
   startOfMonthIso,
   sumRationals,
   todayIsoDate,
@@ -265,8 +263,6 @@ export class TeScheduleCalendar extends LitElement {
     }
 
     const baseCcy = this.ledgerState.fileMeta.baseCurrencyId;
-    const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
-    const baseSf = smallestFractionForCommodity(this.ledgerState, baseCcy);
 
     const leadingBlanks = Array.from({ length: firstDow }, () => null);
     const days = Array.from({ length: totalDays }, (_, i) => i + 1);
@@ -328,15 +324,13 @@ export class TeScheduleCalendar extends LitElement {
                     dayNet
                       ? html`
                           <span class="day-net ${isNegativeRational(dayNet) ? 'te-neg' : 'te-pos'}">
-                            ${formatMoney(dayNet, baseSpec, baseSf)}
+                            ${formatCommodityMoney(this.ledgerState, baseCcy, dayNet)}
                           </span>
                         `
                       : nothing
                   }
                 </div>
                 ${dayOccs.map((occ) => {
-                  const spec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
-                  const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
                   return html`
                     <button
                       type="button"
@@ -347,7 +341,9 @@ export class TeScheduleCalendar extends LitElement {
                       }}
                     >
                       <span class="occ-name">${occ.name}</span>
-                      <span class="te-num">${formatMoney(occ.amount, spec, sf)}</span>
+                      <span class="te-num">
+                        ${formatCommodityMoney(this.ledgerState, occ.currencyId, occ.amount)}
+                      </span>
                     </button>
                   `;
                 })}
@@ -361,8 +357,6 @@ export class TeScheduleCalendar extends LitElement {
           this.selectedOcc
             ? (() => {
                 const occ = this.selectedOcc;
-                const spec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
-                const sf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
                 const acctName =
                   this.ledgerState.accounts[occ.primaryAccountId]?.name ?? occ.primaryAccountId;
                 return html`
@@ -374,7 +368,7 @@ export class TeScheduleCalendar extends LitElement {
                       <strong
                         class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}"
                       >
-                        ${formatMoney(occ.amount, spec, sf)}
+                        ${formatCommodityMoney(this.ledgerState, occ.currencyId, occ.amount)}
                       </strong>
                     </div>
                     <div class="detail-actions">

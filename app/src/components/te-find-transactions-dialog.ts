@@ -9,8 +9,7 @@
  */
 
 import {
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   queryFilteredTransactions,
   sumRationals,
   todayIsoDate,
@@ -195,10 +194,7 @@ export class TeFindTransactionsDialog extends LitElement {
 
     const hits = queryFilteredTransactions(this.ledgerState, this.filter);
     const total = sumRationals(hits.map((h) => h.baseAmount));
-    const baseSpec = currencySpecForCommodity(
-      this.ledgerState,
-      this.ledgerState.fileMeta.baseCurrencyId,
-    );
+    const baseCcy = this.ledgerState.fileMeta.baseCurrencyId;
     const visibleHits = hits.slice(0, MAX_RENDERED_HITS);
 
     return html`
@@ -227,7 +223,7 @@ export class TeFindTransactionsDialog extends LitElement {
               ${hits.length === 1 ? 'transaction' : 'transactions'} found
             </span>
             <span class="te-num" data-testid="find-results-total">
-              Net: <strong>${formatMoney(total, baseSpec)}</strong>
+              Net: <strong>${formatCommodityMoney(this.ledgerState, baseCcy, total)}</strong>
             </span>
             ${
               hits.length > MAX_RENDERED_HITS
@@ -300,7 +296,7 @@ export class TeFindTransactionsDialog extends LitElement {
                             <td class="memo-col">${hit.memo}</td>
                             <td>${stateBadge}</td>
                             <td class="amt-col ${amtClass}">
-                              ${formatMoney(hit.baseAmount, baseSpec)}
+                              ${formatCommodityMoney(this.ledgerState, baseCcy, hit.baseAmount)}
                             </td>
                           </tr>
                         `;

@@ -12,9 +12,7 @@
 
 import {
   computeAccountReconciliationEntries,
-  currencySpecForCommodity,
-  formatMoney,
-  smallestFractionForCommodity,
+  formatCommodityMoney,
   type Account,
   type AccountReconciliationEntry,
   type LedgerState,
@@ -199,11 +197,11 @@ export class TeReconciliationsDialog extends LitElement {
   }
 
   private handleDeleteLatest(acct: Account, entry: AccountReconciliationEntry): void {
-    const ccySpec = currencySpecForCommodity(this.ledgerState, acct.currencyId);
-    const sf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
     const label = entry.statementDate
       ? `statement ${entry.statementDate}${
-          entry.endingBalance !== null ? ` (${formatMoney(entry.endingBalance, ccySpec, sf)})` : ''
+          entry.endingBalance !== null
+            ? ` (${formatCommodityMoney(this.ledgerState, acct.currencyId, entry.endingBalance)})`
+            : ''
         }`
       : 'legacy reconciled splits';
     const splitWord = entry.reconciledSplitCount === 1 ? 'split' : 'splits';
@@ -233,8 +231,6 @@ export class TeReconciliationsDialog extends LitElement {
     }
 
     const ccy = acct.currencyId;
-    const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
-    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
     const entries = computeAccountReconciliationEntries(this.ledgerState, acct.id);
     const latestEntry = entries[0];
 
@@ -321,7 +317,11 @@ export class TeReconciliationsDialog extends LitElement {
                               <td class="te-num">
                                 ${
                                   entry.endingBalance !== null
-                                    ? formatMoney(entry.endingBalance, ccySpec, sf)
+                                    ? formatCommodityMoney(
+                                        this.ledgerState,
+                                        ccy,
+                                        entry.endingBalance,
+                                      )
                                     : '—'
                                 }
                               </td>

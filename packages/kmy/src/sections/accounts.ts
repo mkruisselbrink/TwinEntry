@@ -25,15 +25,18 @@ import {
 } from './../attrs.js';
 import { ACCOUNT_TYPE_FROM_KMY, ACCOUNT_TYPE_TO_KMY } from './../enums.js';
 import {
-  buildKvpElement,
   deriveUuid,
   formatReconciliationHistoryKvp,
-  parseKvpElement,
   parseLoanFromKvp,
   parseReconciliationHistoryKvp,
   syncLoanIntoKvp,
   syncUuidIntoKvp,
 } from './../kvp.js';
+import {
+  appendEntityMetaChildren,
+  buildSectionElement,
+  parseEntityMeta,
+} from './../section-helpers.js';
 import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
 
 export function parseAccountsSection(
@@ -50,17 +53,13 @@ export function parseAccountsSection(
     if (/^A\d+$/.test(id)) {
       maxAccount = Math.max(maxAccount, parseNumericIdSuffix(id));
     }
-    const aKvp = parseKvpElement(firstChildElement(aEl, 'KEYVALUEPAIRS'));
+    const { kvp: aKvp, kmyMeta } = parseEntityMeta(aEl, new Set(['SUBACCOUNTS', 'KEYVALUEPAIRS']));
     const subAcctEl = firstChildElement(aEl, 'SUBACCOUNTS');
     const origSubOrder = subAcctEl
       ? childElements(subAcctEl, 'SUBACCOUNT')
           .map((s) => getAttr(s, 'id') ?? '')
           .filter(Boolean)
       : [];
-
-    const extraChildren = childElements(aEl).filter(
-      (c) => c.tag.toUpperCase() !== 'SUBACCOUNTS' && c.tag.toUpperCase() !== 'KEYVALUEPAIRS',
-    );
     const typeCode = getAttr(aEl, 'type') ?? '9';
     const type: AccountType = ACCOUNT_TYPE_FROM_KMY[typeCode] ?? 'asset';
     const parentRaw = getAttr(aEl, 'parentaccount');
@@ -84,9 +83,7 @@ export function parseAccountsSection(
       reconciliationHistory: parseReconciliationHistoryKvp(aKvp['reconciliationHistory']),
       loan: type === 'loan' || type === 'asset-loan' ? parseLoanFromKvp(aKvp) : undefined,
       kmyMeta: {
-        rawAttrs: aEl.attrs,
-        kvp: Object.keys(aKvp).length > 0 ? aKvp : undefined,
-        extraChildren: extraChildren.length > 0 ? extraChildren : undefined,
+        ...kmyMeta,
         codecHints: origSubOrder.length > 0 ? { subAccountOrder: origSubOrder } : undefined,
       },
     };
@@ -101,11 +98,10 @@ export function serializeAccountsSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const accountIds = Object.keys(accounts);
-  return {
-    kind: 'element',
-    tag: tTag('ACCOUNTS', dialect),
-    attrs: [['count', String(accountIds.length)]],
-    children: accountIds.map((id) => {
+  return buildSectionElement(
+    'ACCOUNTS',
+    dialect,
+    accountIds.map((id) => {
       const acct = accounts[id];
       const rawAttrs = acct.kmyMeta?.rawAttrs;
       const kvp = syncUuidIntoKvp(acct.id, acct.uuid, acct.kmyMeta?.kvp);
@@ -171,11 +167,7 @@ export function serializeAccountsSection(
           })),
         });
       }
-      for (const extra of acct.kmyMeta?.extraChildren ?? []) {
-        children.push(extra);
-      }
-      const kvpNode = buildKvpElement(kvp, dialect);
-      if (kvpNode) children.push(kvpNode);
+      appendEntityMetaChildren(children, kvp, acct.kmyMeta?.extraChildren, dialect, 'extras-first');
 
       return {
         kind: 'element',
@@ -200,5 +192,5 @@ export function serializeAccountsSection(
         selfClosing: children.length === 0,
       };
     }),
-  };
+  );
 }

@@ -26,6 +26,7 @@ import {
 } from './../attrs.js';
 import { decodeSecurityType, encodeSecurityType } from './../enums.js';
 import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from './../kvp.js';
+import { buildSectionElement } from './../section-helpers.js';
 import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
 
 export function parseCurrenciesSection(
@@ -66,11 +67,10 @@ export function serializeCurrenciesSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const curIds = Object.keys(currencies);
-  return {
-    kind: 'element',
-    tag: tTag('CURRENCIES', dialect),
-    attrs: [['count', String(curIds.length)]],
-    children: curIds.map((id) => {
+  return buildSectionElement(
+    'CURRENCIES',
+    dialect,
+    curIds.map((id) => {
       const c = currencies[id];
       const rawAttrs = c.kmyMeta?.rawAttrs;
       const kvpNode = c.kmyMeta?.kvp ? buildKvpElement(c.kmyMeta.kvp, dialect) : null;
@@ -96,7 +96,7 @@ export function serializeCurrenciesSection(
         selfClosing: !kvpNode,
       };
     }),
-  };
+  );
 }
 
 export function parseSecuritiesSection(
@@ -138,11 +138,10 @@ export function serializeSecuritiesSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const secIds = Object.keys(securities);
-  return {
-    kind: 'element',
-    tag: tTag('SECURITIES', dialect),
-    attrs: [['count', String(secIds.length)]],
-    children: secIds.map((id) => {
+  return buildSectionElement(
+    'SECURITIES',
+    dialect,
+    secIds.map((id) => {
       const sec = securities[id];
       const rawAttrs = sec.kmyMeta?.rawAttrs;
       const secKvp = syncUuidIntoKvp(sec.id, sec.uuid, sec.kmyMeta?.kvp);
@@ -170,7 +169,7 @@ export function serializeSecuritiesSection(
         selfClosing: !kvpNode,
       };
     }),
-  };
+  );
 }
 
 export function parsePricesSection(
@@ -217,11 +216,10 @@ export function serializePricesSection(
     }
     grp.entries.push(p);
   }
-  return {
-    kind: 'element',
-    tag: tTag('PRICES', dialect),
-    attrs: [['count', String(pairGroups.size)]],
-    children: Array.from(pairGroups.values()).map((grp) => ({
+  return buildSectionElement(
+    'PRICES',
+    dialect,
+    Array.from(pairGroups.values()).map((grp) => ({
       kind: 'element',
       tag: tTag('PRICEPAIR', dialect),
       attrs: [
@@ -240,5 +238,5 @@ export function serializePricesSection(
         selfClosing: true,
       })),
     })),
-  };
+  );
 }

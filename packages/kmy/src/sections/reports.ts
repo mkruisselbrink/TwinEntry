@@ -28,6 +28,7 @@ import {
   parseStrictRationalAttr,
   tTag,
 } from './../attrs.js';
+import { buildSectionElement } from './../section-helpers.js';
 import { childElements, getAttr } from './../xml-ast.js';
 import {
   FILTER_TO_KMY_TYPE,
@@ -389,11 +390,10 @@ export function serializeReportsSection(
   dialect: KmyXmlDialect,
 ): RawXmlElement {
   const repIds = Object.keys(reports);
-  return {
-    kind: 'element',
-    tag: tTag('REPORTS', dialect),
-    attrs: [['count', String(repIds.length)]],
-    children: repIds.map((id) => {
+  return buildSectionElement(
+    'REPORTS',
+    dialect,
+    repIds.map((id) => {
       const rep = hydrateSavedReportConfig(reports[id]);
       const filterChildren = serializeReportFilterChildren(rep.filter, dialect, rep.kmyMeta?.kvp);
       const extraChildren = (rep.kmyMeta?.extraChildren ?? []).filter(
@@ -510,5 +510,5 @@ export function serializeReportsSection(
         selfClosing: children.length === 0,
       };
     }),
-  };
+  );
 }

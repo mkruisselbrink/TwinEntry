@@ -8,11 +8,9 @@
 
 import {
   addDaysIso,
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   getScheduleOccurrencesInRange,
   isNegativeRational,
-  smallestFractionForCommodity,
   todayIsoDate,
   type Account,
   type IsoDate,
@@ -108,8 +106,6 @@ export class TeLedgerUpcomingStrip extends LitElement {
                 No upcoming scheduled occurrences in the next 30 days.
               </div>`
             : acctUpcoming.map((occ) => {
-                const oSpec = currencySpecForCommodity(this.ledgerState, occ.currencyId);
-                const oSf = smallestFractionForCommodity(this.ledgerState, occ.currencyId);
                 return html`
                   <div class="upcoming-strip-row">
                     <span>
@@ -128,7 +124,7 @@ export class TeLedgerUpcomingStrip extends LitElement {
                         class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}"
                         style="font-weight:600;margin-right:4px"
                       >
-                        ${formatMoney(occ.amount, oSpec, oSf)}
+                        ${formatCommodityMoney(this.ledgerState, occ.currencyId, occ.amount)}
                       </span>
                       <button
                         type="button"
