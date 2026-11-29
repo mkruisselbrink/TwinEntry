@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+package-lock.json
+*.kmy
+*.xml
+*.svg
+app/docs/images/
+docs/tutorials/images/

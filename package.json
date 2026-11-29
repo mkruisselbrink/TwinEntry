@@ -12,6 +12,9 @@
     "dev": "npm --workspace twin-entry-web run dev",
     "preview": "npm --workspace twin-entry-web run preview",
     "typecheck": "npm --workspaces --if-present run typecheck && tsc --noEmit -p app/tests/e2e/tsconfig.json && tsc --noEmit -p docs/tsconfig.json && tsc --noEmit -p tools/tsconfig.json",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:coverage:all": "node scripts/run-all-coverage.mjs",
@@ -26,11 +29,17 @@
     "node": ">=22.18.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "globals": "^17.14.0",
     "monocart-coverage-reports": "^3.3.1",
+    "prettier": "^3.10.1",
     "typescript": "^7.0.2",
+    "typescript-eslint": "^8.74.0",
     "vite": "^8.3.8",
     "vitest": "^5.1.1",
     "yaml": "^2.9.1"
