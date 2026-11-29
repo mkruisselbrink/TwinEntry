@@ -11,12 +11,12 @@ annotations:
     testid: inv-tab-lots
     label: Open Tax Lots
     placement: left
-    offset: [-100, 16]
+    offset: [-105, 22]
   - badge: 2
     testid: new-investment-tx-btn
     label: Record trade
     placement: bottom
-    offset: [24, 34]
+    offset: [28, 52]
   - badge: 3
     testid: inv-holding-trade-btn
     nth: 1

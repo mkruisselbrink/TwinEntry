@@ -15,10 +15,10 @@ annotations:
   - badge: 2
     target: "[data-doc-region='schedules-directory'] tbody tr"
     nth: 1
-    subbox: [0.01, 0.12, 0.24, 0.76]
+    subbox: [0.005, 0.12, 0.175, 0.76]
     label: Variable amount prompts on entry
     placement: top
-    offset: [340, -68]
+    offset: [255, -68]
     tone: warn
   - badge: 3
     testid: amortization-loan-btn-A000009
