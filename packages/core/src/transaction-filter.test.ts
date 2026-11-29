@@ -6,6 +6,7 @@ import {
   STANDARD_ACCOUNT_IDS,
   applyLedgerCommand,
   computeItemizedTransactionReport,
+  computeNetWorthTimeline,
   createEmptyLedgerState,
   exportItemizedTransactionReportCsv,
   formatDecimal,
@@ -216,5 +217,99 @@ describe('TransactionFilterSpec & Itemized Transaction Report', () => {
     expect(csv).toContain('Running Balance');
     expect(csv).toContain('Ballard Market');
     expect(csv).toContain('1914.50');
+  });
+
+  it('emits both transfer legs under groupBy account, deduplicates tag grand totals, and hides running balance on partial filters', () => {
+    let state = buildSampleLedger();
+    // Add a second tag and attach both tags to the Groceries transaction
+    state = applyLedgerCommand(state, {
+      type: 'upsert-tag',
+      tag: { id: 'G000002', name: 'Food' },
+    });
+    const tx2 = state.transactions['T000000000000000002'];
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        ...tx2,
+        splits: tx2.splits.map((s) => ({ ...s, tagIds: ['G000001', 'G000002'] })),
+      },
+    });
+
+    // All accounts grouped by account: transfer T000000000000000003 should appear in BOTH Checking (-500) and Savings (+500)
+    const allByAcct = computeItemizedTransactionReport(state, {}, { groupBy: 'account' });
+    expect(allByAcct.showRunningBalance).toBe(true);
+    const checkingGroup = allByAcct.groups.find((g) => g.groupKey === 'A000001');
+    const savingsGroup = allByAcct.groups.find((g) => g.groupKey === 'A000002');
+    expect(checkingGroup?.rows).toHaveLength(3);
+    expect(savingsGroup?.rows).toHaveLength(1);
+    expect(formatDecimal(savingsGroup!.rows[0].runningBalance!, 2)).toBe('500.00');
+
+    // Partial filter (payee) hides running balance because intermediate rows are omitted
+    const filteredByPayee = computeItemizedTransactionReport(
+      state,
+      { accountIds: ['A000001'], payeeIds: ['P000001'] },
+      { groupBy: 'account' }
+    );
+    expect(filteredByPayee.showRunningBalance).toBe(false);
+
+    // Grouping by tag duplicates the row into both tag groups, but grandTotalBase & totalRowCount must not double-count
+    const byTag = computeItemizedTransactionReport(
+      state,
+      { tagIds: ['G000001', 'G000002'] },
+      { groupBy: 'tag' }
+    );
+    expect(byTag.groups).toHaveLength(2);
+    expect(byTag.totalRowCount).toBe(1);
+    expect(formatDecimal(byTag.grandTotalBase, 2)).toBe('-85.50');
+  });
+
+  it('keeps liabilities signed negative in filtered Net Worth timelines', () => {
+    let state = buildSampleLedger();
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000010',
+        name: 'Credit Card',
+        type: 'credit-card',
+        parentId: STANDARD_ACCOUNT_IDS.liability,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    // Charge $300 on credit card
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000004',
+        postDate: '2026-02-20',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000010',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-300, 1),
+            shares: rational(-300, 1),
+          },
+          {
+            accountId: 'A000003',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(300, 1),
+            shares: rational(300, 1),
+          },
+        ],
+      },
+    });
+
+    const unfiltered = computeNetWorthTimeline(state, '2026-02-01', '2026-02-28', 'month');
+    const filtered = computeNetWorthTimeline(state, '2026-02-01', '2026-02-28', 'month', 1, {
+      accountIds: ['A000001', 'A000002', 'A000010'],
+    });
+    expect(formatDecimal(unfiltered[0].liabilities, 2)).toBe('-300.00');
+    expect(formatDecimal(filtered[0].liabilities, 2)).toBe('-300.00');
+    expect(formatDecimal(filtered[0].netWorth, 2)).toBe(formatDecimal(unfiltered[0].netWorth, 2));
   });
 });

@@ -357,7 +357,13 @@ export class TeTransactionReport extends LitElement {
                                   ${report.showRunningBalance
                                     ? html`<td class="num" style="font-weight:600">
                                         ${row.runningBalance !== undefined
-                                          ? formatMoney(row.runningBalance, baseSpec)
+                                          ? formatMoney(
+                                              row.runningBalance,
+                                              currencySpecForCommodity(
+                                                this.ledgerState,
+                                                row.currencyId
+                                              )
+                                            )
                                           : '—'}
                                       </td>`
                                     : nothing}

@@ -224,7 +224,7 @@ export function computeNetWorthTimeline(
       if (grp === 'asset') {
         assets = addRational(assets, bal.baseTotal);
       } else if (grp === 'liability') {
-        liabilities = addRational(liabilities, negRational(bal.baseTotal));
+        liabilities = addRational(liabilities, bal.baseTotal);
       }
     }
     return {
@@ -232,7 +232,7 @@ export function computeNetWorthTimeline(
       asOfDate: b.endDate,
       assets,
       liabilities,
-      netWorth: subRational(assets, liabilities),
+      netWorth: addRational(assets, liabilities),
     };
   });
 }

@@ -20,7 +20,7 @@ import {
   type TransactionReportGroupBy,
   type TransactionTypeFilter,
 } from './entities.js';
-import { getLedgerIndex } from './index-cache.js';
+import { applySplitToShareBalance, getLedgerIndex } from './index-cache.js';
 import { formatAccountPath } from './lookup.js';
 import { convertCommodityAmount } from './prices.js';
 import {
@@ -374,6 +374,12 @@ const RECONCILE_LABELS: Record<ReconcileState, string> = {
   frozen: 'Frozen (F)',
 };
 
+function hasNonAccountNonDateFilters(filter?: TransactionFilterSpec): boolean {
+  if (!filter) return false;
+  const { dateFrom: _df, dateTo: _dt, accountIds: _a, ...rest } = filter;
+  return !isEmptyTransactionFilter(rest);
+}
+
 export function computeItemizedTransactionReport(
   state: LedgerState,
   filter?: TransactionFilterSpec,
@@ -386,9 +392,47 @@ export function computeItemizedTransactionReport(
   const baseCurrencyId = state.fileMeta.baseCurrencyId;
   const singleAccountId =
     filter?.accountIds && filter.accountIds.length === 1 ? filter.accountIds[0] : undefined;
-  const showRunningBalance = groupBy === 'account' || Boolean(singleAccountId);
+  const continuousFilter = !hasNonAccountNonDateFilters(filter);
+  const showRunningBalance =
+    continuousFilter && (groupBy === 'account' || (groupBy === 'none' && Boolean(singleAccountId)));
 
-  const hits = queryFilteredTransactions(state, filter, { sortOrder: 'asc' });
+  // Under groupBy='account', emit one hit per matching non-category split so both legs of a
+  // transfer (e.g. Checking -> Savings) appear under their respective account groups.
+  const hits: FilteredTransactionHit[] =
+    groupBy === 'account'
+      ? (() => {
+          const { sortedTransactions } = getLedgerIndex(state);
+          const acctFilter =
+            filter?.accountIds && filter.accountIds.length > 0
+              ? new Set(filter.accountIds)
+              : null;
+          const acctGroups =
+            filter?.accountGroups && filter.accountGroups.length > 0
+              ? filter.accountGroups
+              : null;
+          const out: FilteredTransactionHit[] = [];
+          for (const tx of sortedTransactions) {
+            if (!matchesTransactionFilter(state, tx, filter)) continue;
+            const nonCatSplits = tx.splits.filter((s) => {
+              const a = state.accounts[s.accountId];
+              if (!a || isCategoryAccountType(a.type)) return false;
+              if (acctFilter && !acctFilter.has(a.id)) return false;
+              if (acctGroups && !matchesAccountGroupFilter(a.type, acctGroups)) return false;
+              return true;
+            });
+            const targets =
+              nonCatSplits.length > 0
+                ? nonCatSplits
+                : tx.splits.length > 0
+                  ? [tx.splits[0]]
+                  : [];
+            for (const sp of targets) {
+              out.push(buildHitForSplit(state, tx, sp));
+            }
+          }
+          return out;
+        })()
+      : queryFilteredTransactions(state, filter, { sortOrder: 'asc' });
 
   // Pre-compute opening balances before filter.dateFrom when showing running balance per account
   const openingByAccount = new Map<string, Rational>();
@@ -401,7 +445,7 @@ export function computeItemizedTransactionReport(
       let bal = ZERO_RATIONAL;
       for (const { transaction, split } of entries) {
         if (transaction.postDate >= filter.dateFrom) break;
-        bal = addRational(bal, split.shares);
+        bal = applySplitToShareBalance(bal, split);
       }
       openingByAccount.set(acctId, bal);
     }
@@ -452,9 +496,6 @@ export function computeItemizedTransactionReport(
   }
 
   const groups: ItemizedTransactionGroup[] = [];
-  let grandTotalBase = ZERO_RATIONAL;
-  let totalRowCount = 0;
-
   const sortedEntries = Array.from(groupMap.entries()).sort((a, b) =>
     groupBy === 'month' ? a[0].localeCompare(b[0]) : a[1].label.localeCompare(b[1].label)
   );
@@ -468,7 +509,9 @@ export function computeItemizedTransactionReport(
 
     const enrichedRows = bucket.rows.map((row) => {
       if (!showRunningBalance) return row;
-      running = addRational(running, row.nativeAmount);
+      const tx = state.transactions[row.transactionId];
+      const sp = tx?.splits.find((s) => s.id === row.primarySplitId);
+      running = sp ? applySplitToShareBalance(running, sp) : addRational(running, row.nativeAmount);
       return { ...row, runningBalance: running };
     });
 
@@ -482,9 +525,6 @@ export function computeItemizedTransactionReport(
       ? sumRationals(enrichedRows.map((r) => r.nativeAmount))
       : undefined;
 
-    grandTotalBase = addRational(grandTotalBase, subtotalBase);
-    totalRowCount += enrichedRows.length;
-
     groups.push({
       groupKey,
       groupLabel: bucket.label,
@@ -494,6 +534,11 @@ export function computeItemizedTransactionReport(
       nativeCurrencyId: singleCcy,
     });
   }
+
+  // Compute deduplicated grand total & row count from unique hits so multi-tag
+  // transactions are never double-counted under groupBy='tag'.
+  const grandTotalBase = sumRationals(hits.map((h) => h.baseAmount));
+  const totalRowCount = hits.length;
 
   return {
     groupBy,
