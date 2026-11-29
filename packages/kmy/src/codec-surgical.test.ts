@@ -1,7 +1,7 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { applyLedgerCommand, rational } from '@twinentry/core';
+import { applyLedgerCommand, rational, type ReportKind } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import {
   SCHEDULE_OCCURRENCE_FROM_KMY,
@@ -219,5 +219,107 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     expect(
       reparsedAfterDelete.accounts['A000001'].kmyMeta?.kvp?.['lastStatementBalance'],
     ).toBeUndefined();
+  });
+
+  it('round-trips all 10 SavedReportConfig kinds, <BUDGET> unreduced fractions, and KMyMoney 5.2 count-less sections', () => {
+    const allKinds: readonly ReportKind[] = [
+      'income-expense',
+      'net-worth',
+      'category-breakdown',
+      'transactions',
+      'payee-summary',
+      'tag-summary',
+      'investment-worth',
+      'capital-gains',
+      'budget-vs-actual',
+      'reconciliation',
+    ];
+
+    let state = createHouseholdDemoLedger();
+    for (let i = 0; i < allKinds.length; i++) {
+      const kind = allKinds[i];
+      state = applyLedgerCommand(state, {
+        type: 'upsert-report',
+        report: {
+          name: `Test Report ${kind}`,
+          kind,
+          interval: 'month',
+          favorite: i % 2 === 0,
+          chartType: kind === 'category-breakdown' ? 'pie' : 'bar',
+          showChart: true,
+          startDate: '2026-01-01',
+          endDate: '2026-04-15',
+          comment: `Round-trip check for ${kind}`,
+        },
+      });
+    }
+
+    const xml = serializeLedgerToKmyXml(state);
+    const reparsed = parseKmyXmlString(xml);
+    for (const kind of allKinds) {
+      const found = Object.values(reparsed.reports).find((r) => r.name === `Test Report ${kind}`);
+      expect(found, `Missing round-tripped report for kind "${kind}"`).toBeDefined();
+      expect(found?.kind).toBe(kind);
+      expect(found?.comment).toBe(`Round-trip check for ${kind}`);
+    }
+
+    // KMyMoney 5.2 lowercase count-less sections + <budget> with unreduced fraction (25000/100)
+    const kmy52Xml = `<?xml version="1.0" encoding="utf-8"?>
+<kmymoney-file>
+ <fileinfo>
+  <creation_date date="2026-01-01"/>
+  <last_modified_date date="2026-04-15"/>
+  <version id="1"/>
+  <fixversion id="7"/>
+  <appversion id="5.2.0"/>
+ </fileinfo>
+ <payees>
+  <payee id="P000001" name="Local Market"/>
+ </payees>
+ <accounts>
+  <account id="AStd::Asset" name="Asset" type="9" currency="USD" parentaccount="">
+   <subaccounts><subaccount id="A000001"/></subaccounts>
+  </account>
+  <account id="AStd::Expense" name="Expense" type="13" currency="USD" parentaccount="">
+   <subaccounts><subaccount id="A000002"/></subaccounts>
+  </account>
+  <account id="A000001" name="Checking" type="1" currency="USD" parentaccount="AStd::Asset"/>
+  <account id="A000002" name="Groceries" type="13" currency="USD" parentaccount="AStd::Expense"/>
+ </accounts>
+ <transactions>
+  <transaction id="T000000000000000001" postdate="2026-04-01" commodity="USD">
+   <splits>
+    <split id="S0001" account="A000001" payee="P000001" value="-5000/100" shares="-5000/100" reconcileflag="0"/>
+    <split id="S0002" account="A000002" payee="P000001" value="5000/100" shares="5000/100" reconcileflag="0"/>
+   </splits>
+  </transaction>
+ </transactions>
+ <currencies>
+  <currency id="USD" name="US Dollar" symbol="$" type="3" saf="100" pp="4" scf="100"/>
+ </currencies>
+ <budgets>
+  <budget id="B000001" name="2026 Unreduced Budget" start="2026-01-01" version="2">
+   <account id="A000002" budgetlevel="monthly" budgetsubaccounts="0">
+    <period start="2026-01-01" amount="25000/100"/>
+   </account>
+  </budget>
+ </budgets>
+</kmymoney-file>`;
+
+    const parsed52 = parseKmyXmlString(kmy52Xml);
+    expect(parsed52.fileMeta.xmlDialect).toBe('kmy-5.2-lower');
+    expect(parsed52.payees['P000001']?.name).toBe('Local Market');
+    expect(parsed52.transactions['T000000000000000001']?.splits).toHaveLength(2);
+    expect(parsed52.budgets['B000001']?.allocations['A000002']?.periods['2026-01-01']).toEqual(
+      rational(250, 1),
+    );
+    const serialized52 = serializeLedgerToKmyXml(parsed52);
+    expect(serialized52).toContain('<budgets>');
+    expect(serialized52).not.toMatch(/\bcount=/);
+    expect(serialized52).toContain('amount="25000/100"');
+    const reparsed52 = parseKmyXmlString(serialized52);
+    expect(reparsed52.budgets['B000001']?.allocations['A000002']?.periods['2026-01-01']).toEqual(
+      rational(250, 1),
+    );
   });
 });

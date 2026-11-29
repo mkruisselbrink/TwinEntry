@@ -349,4 +349,103 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     expect(res.createdIds.budgetId).toBe('B000001');
     expect(session.state.budgets['B000001']?.name).toBe('2026 Budget');
   });
+
+  it('synthesizes compensating delta commands for budgets, reports, and securities on undo past markSynced() and enforces undo floor after replayPendingOntoRemote()', () => {
+    const repo = new InMemorySnapshotRepository();
+    const s0 = createEmptyLedgerState('USD', '2026-04-01');
+    const session = new LedgerSessionStore(s0, { repository: repo });
+
+    const sec = session.dispatch({
+      type: 'upsert-security',
+      security: {
+        name: 'Vanguard Total Stock',
+        symbol: 'VTI',
+        type: 'stock',
+        tradingCurrency: 'USD',
+        smallestAccountFraction: 10000,
+        pricePrecision: 4,
+      },
+    });
+    const budget = session.dispatch({
+      type: 'upsert-budget',
+      budget: {
+        name: '2026 Plan',
+        startDate: '2026-01-01',
+        version: 2,
+        allocations: {},
+      },
+    });
+    const report = session.dispatch({
+      type: 'upsert-report',
+      report: {
+        name: 'Saved Cash Flow',
+        kind: 'income-expense',
+        interval: 'month',
+      },
+    });
+
+    const secId = sec.createdIds.securityId!;
+    const budgetId = budget.createdIds.budgetId!;
+    const reportId = report.createdIds.reportId!;
+    session.markSynced({ etag: 'rev-entities' });
+    expect(session.pendingCommands).toHaveLength(0);
+
+    // Undo all 3 past the sync boundary -> synthesizes a compensating batch delta with all 3 deletes
+    expect(session.undo()).toBe(true);
+    expect(session.state.reports[reportId]).toBeUndefined();
+    expect(session.undo()).toBe(true);
+    expect(session.state.budgets[budgetId]).toBeUndefined();
+    expect(session.undo()).toBe(true);
+    expect(session.state.securities[secId]).toBeUndefined();
+    expect(session.pendingCommands).toHaveLength(1);
+    const deltaTypes = (session.pendingCommands[0]?.actions ?? []).map((a) => a.type).sort();
+    expect(deltaTypes).toEqual(['delete-budget', 'delete-report', 'delete-security']);
+
+    // Replay those compensating deletes onto a remote copy that still has all 3 entities
+    const remoteWithAllThree = session.state;
+    const hydratedRemote = {
+      ...remoteWithAllThree,
+      securities: {
+        [secId]: {
+          id: secId,
+          uuid: 'sec-uuid-1',
+          name: 'Vanguard Total Stock',
+          symbol: 'VTI',
+          type: 'stock' as const,
+          tradingCurrency: 'USD',
+          smallestAccountFraction: 10000,
+          pricePrecision: 4,
+        },
+      },
+      budgets: {
+        [budgetId]: {
+          id: budgetId,
+          uuid: 'bud-uuid-1',
+          name: '2026 Plan',
+          startDate: '2026-01-01',
+          version: 2,
+          allocations: {},
+        },
+      },
+      reports: {
+        [reportId]: {
+          id: reportId,
+          uuid: 'rep-uuid-1',
+          name: 'Saved Cash Flow',
+          kind: 'income-expense' as const,
+          interval: 'month' as const,
+        },
+      },
+    };
+
+    const replay = session.replayPendingOntoRemote(hydratedRemote, { etag: 'rev-remote-2' });
+    expect(replay.appliedCount).toBe(1);
+    expect(session.state.reports[reportId]).toBeUndefined();
+    expect(session.state.budgets[budgetId]).toBeUndefined();
+    expect(session.state.securities[secId]).toBeUndefined();
+
+    // After replayPendingOntoRemote(), undo stack resets to the replayed floor (cannot undo past remote)
+    expect(session.canUndo).toBe(false);
+    expect(session.undo()).toBe(false);
+  });
 });
