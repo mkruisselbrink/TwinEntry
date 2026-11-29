@@ -220,5 +220,63 @@ describe('computeInvestmentLots (FIFO & Average Cost)', () => {
     expect(report.openLots.length).toBe(2);
     expect(eqRational(report.openLots[0].costBasis, rational(0, 1))).toBe(true);
     expect(report.openLots[1].isZeroBasis).toBe(true);
+
+    // Verify 2-split ROC model: no income category split was credited
+    const rocTx = Object.values(state.transactions).find((t) =>
+      t.splits.some((s) => s.action === 'return-of-capital')
+    )!;
+    expect(rocTx.splits).toHaveLength(2);
+    expect(rocTx.splits.some((s) => s.accountId === 'A000004')).toBe(false);
+  });
+
+  it('classifies per-lot excess Return of Capital using each lot acquiredDate (LT vs ST)', () => {
+    let state = makeInvestmentFixture();
+    // Lot 1 (long-term): 10 shares @ $20 = $200 basis
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000002',
+        securityId: 'E000001',
+        brokerageAccountId: 'A000001',
+        action: 'buy',
+        postDate: '2024-01-10',
+        shares: rational(10, 1),
+        pricePerShare: rational(20, 1),
+      },
+    });
+    // Lot 2 (short-term): 10 shares @ $30 = $300 basis
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000002',
+        securityId: 'E000001',
+        brokerageAccountId: 'A000001',
+        action: 'buy',
+        postDate: '2025-11-10',
+        shares: rational(10, 1),
+        pricePerShare: rational(30, 1),
+      },
+    });
+    // $800 ROC -> $400 allocated per lot -> Lot 1 excess $200 (LT), Lot 2 excess $100 (ST)
+    state = applyLedgerCommand(state, {
+      type: 'record-investment-trade',
+      spec: {
+        investmentAccountId: 'A000002',
+        securityId: 'E000001',
+        brokerageAccountId: 'A000001',
+        action: 'return-of-capital',
+        postDate: '2026-02-15',
+        dividendCashAmount: rational(800, 1),
+      },
+    });
+
+    const report = computeInvestmentLots(state, { asOfDate: '2026-04-01' });
+    expect(report.realizedGains).toHaveLength(2);
+    const lt = report.realizedGains.find((g) => g.term === 'long-term')!;
+    const st = report.realizedGains.find((g) => g.term === 'short-term')!;
+    expect(lt.acquiredDate).toBe('2024-01-10');
+    expect(eqRational(lt.gainLoss, rational(200, 1))).toBe(true);
+    expect(st.acquiredDate).toBe('2025-11-10');
+    expect(eqRational(st.gainLoss, rational(100, 1))).toBe(true);
   });
 });

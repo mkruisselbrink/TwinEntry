@@ -573,7 +573,11 @@ export function computeInvestmentHoldings(
         tx.postDate
       );
 
-      if (stockSplit.action === 'dividend' || stockSplit.action === 'yield') {
+      if (
+        stockSplit.action === 'dividend' ||
+        stockSplit.action === 'yield' ||
+        stockSplit.action === 'interest-income'
+      ) {
         const incomeSplits = tx.splits.filter((s) => {
           const a = state.accounts[s.accountId];
           return a && accountGroupForType(a.type) === 'income';
@@ -587,6 +591,32 @@ export function computeInvestmentHoldings(
             tx.postDate
           );
           dividendsTrading = addRational(dividendsTrading, divVal);
+        }
+      } else if (stockSplit.action === 'return-of-capital') {
+        if (valInTrading.num !== 0n) {
+          netInvestedTrading = addRational(netInvestedTrading, valInTrading);
+        } else {
+          // Legacy 3-split ROC fallback: reduce netInvested by brokerage cash received
+          const cashSplit = tx.splits.find((s) => {
+            const a = state.accounts[s.accountId];
+            return (
+              s.id !== stockSplit.id &&
+              a &&
+              a.type !== 'stock' &&
+              accountGroupForType(a.type) !== 'income' &&
+              accountGroupForType(a.type) !== 'expense'
+            );
+          });
+          if (cashSplit && cashSplit.value.num !== 0n) {
+            const rocCash = convertCommodityAmount(
+              state,
+              negRational(absRational(cashSplit.value)),
+              tx.commodity,
+              tradingCurrency,
+              tx.postDate
+            );
+            netInvestedTrading = addRational(netInvestedTrading, rocCash);
+          }
         }
       } else if (stockSplit.action === 'reinvest-dividend') {
         dividendsTrading = addRational(dividendsTrading, valInTrading);

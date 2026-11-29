@@ -554,7 +554,11 @@ export class TeInvestmentsView extends LitElement {
                 const sp = tx.splits.find((s) => stockSubIds.has(s.accountId))!;
                 const acct = this.ledgerState.accounts[sp.accountId];
                 const txSpec = currencySpecForCommodity(this.ledgerState, tx.commodity);
-                const isCashDiv = sp.action === 'dividend' || sp.action === 'yield';
+                const isCashDiv =
+                  sp.action === 'dividend' ||
+                  sp.action === 'yield' ||
+                  sp.action === 'interest-income' ||
+                  sp.action === 'return-of-capital';
                 const cashSplit = isCashDiv
                   ? tx.splits.find(
                       (s) =>

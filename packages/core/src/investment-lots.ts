@@ -169,15 +169,18 @@ export function computeInvestmentLots(
           ? absRational(roles.brokerageSplit.value)
           : roles.incomeSplit
             ? absRational(roles.incomeSplit.value)
-            : ZERO_RATIONAL;
+            : stockSplit.value.num !== 0n
+              ? absRational(stockSplit.value)
+              : ZERO_RATIONAL;
         if (rocAmt.num <= 0n) continue;
+
+        const inDateRange =
+          (!options.startDate || compareIsoDates(tx.postDate, options.startDate) >= 0) &&
+          (!options.endDate || compareIsoDates(tx.postDate, options.endDate) <= 0);
 
         const totalShares = sumRationals(lots.map((l) => l.shares));
         if (totalShares.num <= 0n) {
-          if (
-            (!options.startDate || compareIsoDates(tx.postDate, options.startDate) >= 0) &&
-            (!options.endDate || compareIsoDates(tx.postDate, options.endDate) <= 0)
-          ) {
+          if (inDateRange) {
             realizedGains.push({
               transactionId: tx.id,
               stockAccountId: stockAcct.id,
@@ -201,43 +204,37 @@ export function computeInvestmentLots(
           continue;
         }
 
-        let excessTotal = ZERO_RATIONAL;
-        let earliestAcquired = lots[0].acquiredDate;
         for (const lot of lots) {
           const shareFraction = divRational(lot.shares, totalShares);
           const alloc = mulRational(rocAmt, shareFraction);
           if (cmpRational(alloc, lot.costBasis) > 0) {
-            excessTotal = addRational(excessTotal, subRational(alloc, lot.costBasis));
+            const lotExcess = subRational(alloc, lot.costBasis);
             lot.costBasis = ZERO_RATIONAL;
+            if (lotExcess.num > 0n && inDateRange) {
+              const days = Math.max(0, daysBetweenIso(lot.acquiredDate, tx.postDate));
+              realizedGains.push({
+                transactionId: tx.id,
+                stockAccountId: stockAcct.id,
+                investmentAccountId,
+                securityId: stockAcct.currencyId,
+                symbol,
+                securityName,
+                tradingCurrency,
+                acquiredDate: lot.acquiredDate,
+                soldDate: tx.postDate,
+                sharesSold: ZERO_RATIONAL,
+                proceeds: lotExcess,
+                costBasis: ZERO_RATIONAL,
+                gainLoss: lotExcess,
+                holdingDays: days,
+                term: holdingTermForDays(days),
+                eventKind: 'return-of-capital-excess',
+                isZeroBasis: false,
+              });
+            }
           } else {
             lot.costBasis = subRational(lot.costBasis, alloc);
           }
-        }
-        if (
-          excessTotal.num > 0n &&
-          (!options.startDate || compareIsoDates(tx.postDate, options.startDate) >= 0) &&
-          (!options.endDate || compareIsoDates(tx.postDate, options.endDate) <= 0)
-        ) {
-          const days = Math.max(0, daysBetweenIso(earliestAcquired, tx.postDate));
-          realizedGains.push({
-            transactionId: tx.id,
-            stockAccountId: stockAcct.id,
-            investmentAccountId,
-            securityId: stockAcct.currencyId,
-            symbol,
-            securityName,
-            tradingCurrency,
-            acquiredDate: earliestAcquired,
-            soldDate: tx.postDate,
-            sharesSold: ZERO_RATIONAL,
-            proceeds: excessTotal,
-            costBasis: ZERO_RATIONAL,
-            gainLoss: excessTotal,
-            holdingDays: days,
-            term: holdingTermForDays(days),
-            eventKind: 'return-of-capital-excess',
-            isZeroBasis: false,
-          });
         }
         continue;
       }

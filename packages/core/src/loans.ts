@@ -337,8 +337,15 @@ export function generateAmortizationSchedule(
       };
     }
 
-    // Guard against negative amortization infinite loops (payment < interest)
-    if (breakdown.principalPortion.num === 0n && breakdown.totalPayment.num > 0n) {
+    // Guard against negative amortization infinite loops (payment < interest),
+    // but allow interest-only periods prior to a scheduled balloon payoff.
+    const isInterestOnlyBeforeBalloon =
+      hasBalloon && termPeriods !== undefined && period < termPeriods;
+    if (
+      !isInterestOnlyBeforeBalloon &&
+      breakdown.principalPortion.num === 0n &&
+      breakdown.totalPayment.num > 0n
+    ) {
       cumulativeInterest = addRational(cumulativeInterest, breakdown.interestPortion);
       totalEscrow = addRational(totalEscrow, escrow);
       rows.push({

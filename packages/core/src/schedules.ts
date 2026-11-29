@@ -67,7 +67,7 @@ function stepSingleHalfMonth(
     anchorDay !== undefined
       ? anchorDay <= 15
         ? anchorDay
-        : Math.max(1, anchorDay - 15)
+        : Math.min(15, Math.max(1, anchorDay - 15))
       : undefined;
 
   if (p.day <= 15) {
@@ -84,7 +84,8 @@ function stepSingleHalfMonth(
   }
 
   const nextMonthTargetDay =
-    firstHalfAnchor ?? (lastDayInMonth && p.day === maxDayThisMonth ? 15 : Math.max(1, p.day - 15));
+    firstHalfAnchor ??
+    (lastDayInMonth ? 15 : Math.min(15, Math.max(1, p.day - 15)));
   return addMonthsIso(currentIso, 1, nextMonthTargetDay);
 }
 

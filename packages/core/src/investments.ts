@@ -217,11 +217,57 @@ export function buildInvestmentTrade(
     };
   }
 
+  if (spec.action === 'return-of-capital') {
+    if (
+      !spec.dividendCashAmount ||
+      spec.dividendCashAmount.num <= 0n ||
+      !spec.brokerageAccountId
+    ) {
+      throw new Error(
+        'Enter a positive return of capital amount and brokerage cash account.'
+      );
+    }
+    const qCash = quantizeRational(absRational(spec.dividendCashAmount), cashSf);
+    const brokerageId = spec.brokerageAccountId;
+    return {
+      existingStockAccountId: existingStock?.id,
+      stockAccountToCreate,
+      buildTransaction: (stockAccountId) =>
+        finalizeTx(
+          [
+            bindRoleSplit(
+              existingRoles.brokerageSplit,
+              {
+                accountId: brokerageId,
+                value: qCash,
+                shares: sharesForCashAccount(
+                  state,
+                  brokerageId,
+                  tradingCurrency,
+                  spec.postDate,
+                  qCash
+                ),
+                memo,
+              },
+              true
+            ),
+            bindRoleSplit(existingRoles.stockSplit, {
+              accountId: stockAccountId,
+              action: 'return-of-capital',
+              value: negRational(qCash),
+              shares: ZERO_RATIONAL,
+              memo,
+            }),
+          ],
+          memo
+        ),
+    };
+  }
+
   if (
     spec.action === 'dividend' ||
     spec.action === 'yield' ||
-    spec.action === 'interest-income' ||
-    spec.action === 'return-of-capital'
+    spec.action === 'interest-income'
   ) {
     if (
       !spec.dividendCashAmount ||
@@ -240,9 +286,7 @@ export function buildInvestmentTrade(
         ? 'yield'
         : spec.action === 'interest-income'
           ? 'interest-income'
-          : spec.action === 'return-of-capital'
-            ? 'return-of-capital'
-            : 'dividend';
+          : 'dividend';
 
     return {
       existingStockAccountId: existingStock?.id,

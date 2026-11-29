@@ -139,7 +139,12 @@ function buildInvestmentPortfolioRegisterRows(
     let tradeSummary = '';
     if (sp.action === 'split-shares') {
       tradeSummary = `${sp.shares.num}:${sp.shares.denom} split`;
-    } else if (sp.action === 'dividend' || sp.action === 'yield') {
+    } else if (
+      sp.action === 'dividend' ||
+      sp.action === 'yield' ||
+      sp.action === 'interest-income' ||
+      sp.action === 'return-of-capital'
+    ) {
       const cashSplit = otherSplits.find(
         (s) => !isCategoryAccountType(state.accounts[s.accountId]?.type ?? 'asset')
       );

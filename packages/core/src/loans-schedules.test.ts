@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   STANDARD_ACCOUNT_IDS,
+  advanceScheduleDate,
   appendDueScheduledRowsToRegister,
   applyLedgerCommand,
   buildLoanPaymentSplits,
@@ -468,5 +469,44 @@ describe('Schedules: overdue autoEnter and calendar range helpers', () => {
     expect(schedRows[0].isOverdue).toBe(true);
     expect(eqRational(schedRows[0].amount, rational(-80, 1))).toBe(true);
     expect(eqRational(schedRows[0].projectedBalance, rational(4920, 1))).toBe(true);
+  });
+
+  it('advances every-half-month anchored on day 31 across 24 dates per year without skipping months', () => {
+    let cur: string | null = '2026-01-31';
+    const dates: string[] = [cur];
+    for (let i = 0; i < 6; i++) {
+      cur = advanceScheduleDate(cur!, 'every-half-month', 1, '2026-01-31', true);
+      expect(cur).not.toBeNull();
+      dates.push(cur!);
+    }
+    expect(dates).toEqual([
+      '2026-01-31',
+      '2026-02-15',
+      '2026-02-28',
+      '2026-03-15',
+      '2026-03-31',
+      '2026-04-15',
+      '2026-04-30',
+    ]);
+  });
+
+  it('generates full amortization schedule for an interest-only balloon loan through final payoff', () => {
+    // $100,000 at 6% APR ($500/mo interest-only) for 12 months with $100,000 balloon
+    const result = generateAmortizationSchedule({
+      startingPrincipal: rational(100000, 1),
+      annualRatePercent: rational(6, 1),
+      periodicPayment: rational(500, 1),
+      paymentsPerYear: 12,
+      smallestFraction: 100,
+      startDate: '2026-02-01',
+      frequency: 'monthly',
+      termMonths: 12,
+      finalPayment: rational(100000, 1),
+    });
+    expect(result.rows).toHaveLength(12);
+    expect(eqRational(result.rows[0].principal, rational(0, 1))).toBe(true);
+    expect(eqRational(result.rows[0].interest, rational(500, 1))).toBe(true);
+    expect(eqRational(result.rows[11].endingBalance, rational(0, 1))).toBe(true);
+    expect(eqRational(result.rows[11].principal, rational(100000, 1))).toBe(true);
   });
 });

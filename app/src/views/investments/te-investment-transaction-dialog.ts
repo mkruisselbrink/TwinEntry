@@ -393,7 +393,9 @@ export class TeInvestmentTransactionDialog extends LitElement {
       this.tradeAction === 'return-of-capital';
     const needsPrice = isBuySell || this.tradeAction === 'reinvest';
     const needsBrokerage = isBuySell || isCashDiv;
-    const needsIncomeCat = isCashDiv || this.tradeAction === 'reinvest';
+    const needsIncomeCat =
+      (isCashDiv && this.tradeAction !== 'return-of-capital') ||
+      this.tradeAction === 'reinvest';
     const parsedFee = this.tradeFeeInput.trim()
       ? parseAmountExpression(this.tradeFeeInput)
       : null;

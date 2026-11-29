@@ -24,6 +24,7 @@ import {
   formatDecimal,
   formatMoney,
   isCategoryAccountType,
+  isKmyAutoCalcSentinel,
   isStandardRootAccountId,
   isValidIsoDate,
   parseAmountExpression,
@@ -240,10 +241,13 @@ export class TeLoanDialog extends LitElement {
       loan?.finalPayment && loan.finalPayment.num > 0n
         ? formatDecimal(loan.finalPayment, 2)
         : '';
-    this.periodicPaymentInput = loan?.periodicPayment
-      ? formatDecimal(absRational(loan.periodicPayment), 2)
+    const hasValidPeriodicPayment = Boolean(
+      loan?.periodicPayment && !isKmyAutoCalcSentinel(loan.periodicPayment)
+    );
+    this.periodicPaymentInput = hasValidPeriodicPayment
+      ? formatDecimal(absRational(loan!.periodicPayment!), 2)
       : '';
-    this.manualPaymentOverride = true;
+    this.manualPaymentOverride = hasValidPeriodicPayment;
     this.interestCalculation = loan?.interestCalculation ?? 'payment-received';
     this.interestCategoryId =
       loan?.interestCategoryId ?? this.defaultInterestCategoryId(this.accountType);

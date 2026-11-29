@@ -7,13 +7,16 @@
 
 import {
   ZERO_RATIONAL,
+  absRational,
   computeAccountBalances,
   computeLoanAmortizationBreakdown,
+  computeLoanPeriodicPayment,
   currencySpecForCommodity,
   extractSchedulePrimaryDisplay,
   formatDecimal,
   formatMoney,
   getUpcomingScheduleOccurrences,
+  isKmyAutoCalcSentinel,
   isNegativeRational,
   isScheduleFinished,
   resolveLoanInterestRate,
@@ -317,7 +320,20 @@ export class TeSchedulesView extends LitElement {
                       const rate = la.loan
                         ? resolveLoanInterestRate(la.loan, this.referenceDate)
                         : ZERO_RATIONAL;
-                      const pmt = la.loan?.periodicPayment ?? ZERO_RATIONAL;
+                      const rawPmt = la.loan?.periodicPayment;
+                      const pmt =
+                        rawPmt && !isKmyAutoCalcSentinel(rawPmt)
+                          ? rawPmt
+                          : la.loan?.termMonths && la.loan.termMonths > 0
+                            ? computeLoanPeriodicPayment(
+                                absRational(bal),
+                                rate,
+                                la.loan.termMonths,
+                                la.loan.compoundingFrequency ?? 12,
+                                sf,
+                                la.loan.finalPayment
+                              )
+                            : ZERO_RATIONAL;
                       const split = computeLoanAmortizationBreakdown(
                         bal,
                         rate,
