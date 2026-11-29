@@ -165,6 +165,9 @@ export class TeTopbar extends LitElement {
   public themePref: ThemePreference = 'system';
 
   @property({ type: Boolean })
+  public hasActiveBook = true;
+
+  @property({ type: Boolean })
   public swUpdateReady = false;
 
   private emit(name: string, detail?: unknown): void {
@@ -244,6 +247,7 @@ export class TeTopbar extends LitElement {
           type="button"
           class="te-btn te-btn-primary te-btn-sm"
           data-testid="save-kmy-btn"
+          ?disabled=${!this.hasActiveBook}
           @click=${() => this.emit('save-kmy')}
         >
           ${this.supportsDirectSave ? 'Save' : 'Export .kmy'}
@@ -304,6 +308,7 @@ export class TeTopbar extends LitElement {
           class="te-btn te-btn-sm"
           title="Toggle side-by-side 2-pane ledger view"
           data-testid="split-pane-btn"
+          ?disabled=${!this.hasActiveBook}
           @click=${() => this.emit('toggle-split-pane')}
         >
           ${this.splitActive ? '1-Pane' : '2-Pane'}
@@ -314,6 +319,7 @@ export class TeTopbar extends LitElement {
           class="te-btn te-btn-sm"
           title="Find Transactions (Cmd/Ctrl+Shift+F)"
           data-testid="find-transactions-btn"
+          ?disabled=${!this.hasActiveBook}
           @click=${() => this.emit('open-find-transactions')}
         >
           Find
@@ -323,6 +329,7 @@ export class TeTopbar extends LitElement {
           type="button"
           class="te-btn te-btn-sm"
           title="Quick Switcher (Cmd/Ctrl+K)"
+          ?disabled=${!this.hasActiveBook}
           data-testid="quick-switch-btn"
           @click=${() => this.emit('open-quick-switch')}
         >

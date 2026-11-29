@@ -826,6 +826,7 @@ export class TeApp extends LitElement {
         .canUndo=${this.canUndo}
         .canRedo=${this.canRedo}
         .themePref=${this.themePref}
+        .hasActiveBook=${this.hasActiveBook}
         .swUpdateReady=${this.swUpdateReady}
         @toggle-nav=${() => this.updatePrefs({ navCollapsed: !this.prefs.navCollapsed })}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}

@@ -80,7 +80,11 @@ function sharesForCashAccount(
     return signedValueInTxCommodity;
   }
   const rate = findExchangeRate(state, txCommodity, acct.currencyId, postDate);
-  if (!rate) return signedValueInTxCommodity;
+  if (!rate) {
+    throw new Error(
+      `Missing exchange rate from ${txCommodity} to ${acct.currencyId} on or before ${postDate} for account "${acct.name}".`,
+    );
+  }
   const targetSf = smallestFractionForCommodity(state, acct.currencyId);
   return quantizeRational(mulRational(signedValueInTxCommodity, rate), targetSf);
 }

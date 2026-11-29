@@ -33,6 +33,7 @@ export interface ReportConfigDraft {
   readonly group?: string;
   readonly favorite: boolean;
   readonly dateLock?: string;
+  readonly budgetId?: string;
   readonly interval: ReportInterval;
   readonly groupBy: TransactionReportGroupBy;
   readonly detailLevel: ReportDetailLevel;
@@ -357,25 +358,47 @@ export class TeReportConfigDialog extends LitElement {
                             </select>
                           </div>
                         `
-                      : html`
-                          <div class="field">
-                            <label for="te-rcfg-interval">Time Interval</label>
-                            <select
-                              id="te-rcfg-interval"
-                              class="te-input"
-                              .value=${this.draft.interval}
-                              @change=${(e: Event) =>
-                                this.patchDraft({
-                                  interval: (e.currentTarget as HTMLSelectElement)
-                                    .value as ReportInterval,
-                                })}
-                            >
-                              <option value="month">Monthly</option>
-                              <option value="quarter">Quarterly</option>
-                              <option value="year">Yearly</option>
-                            </select>
-                          </div>
-                        `
+                      : this.draft.kind === 'budget-vs-actual'
+                        ? html`
+                            <div class="field">
+                              <label for="te-rcfg-budget">Budget</label>
+                              <select
+                                id="te-rcfg-budget"
+                                class="te-input"
+                                data-testid="report-cfg-budget"
+                                .value=${this.draft.budgetId ?? ''}
+                                @change=${(e: Event) =>
+                                  this.patchDraft({
+                                    budgetId:
+                                      (e.currentTarget as HTMLSelectElement).value || undefined,
+                                  })}
+                              >
+                                <option value="">(Active / Latest Budget)</option>
+                                ${Object.values(this.ledgerState?.budgets ?? {}).map(
+                                  (b) => html`<option value=${b.id}>${b.name}</option>`,
+                                )}
+                              </select>
+                            </div>
+                          `
+                        : html`
+                            <div class="field">
+                              <label for="te-rcfg-interval">Time Interval</label>
+                              <select
+                                id="te-rcfg-interval"
+                                class="te-input"
+                                .value=${this.draft.interval}
+                                @change=${(e: Event) =>
+                                  this.patchDraft({
+                                    interval: (e.currentTarget as HTMLSelectElement)
+                                      .value as ReportInterval,
+                                  })}
+                              >
+                                <option value="month">Monthly</option>
+                                <option value="quarter">Quarterly</option>
+                                <option value="year">Yearly</option>
+                              </select>
+                            </div>
+                          `
                   }
 
                   <div class="field">

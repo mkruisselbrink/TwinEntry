@@ -22,6 +22,7 @@ import {
 } from '@twinentry/core';
 import {
   findRawAttrValue,
+  formatPreservingRational,
   mergeRawAttrs,
   normalizeIsoPrefix,
   parseStrictRationalAttr,
@@ -169,17 +170,20 @@ function emptyTag(
 function serializeReportFilterChildren(
   filter: TransactionFilterSpec | undefined,
   dialect: KmyXmlDialect,
+  rawKvp?: Readonly<Record<string, string>>,
 ): RawXmlElement[] {
   if (!filter) return [];
   const children: RawXmlElement[] = [];
 
   if (filter.text || filter.textInvert) {
+    const csAttr = rawKvp?.['__raw_text_cs_attr'] ?? 'casesensitive';
+    const rxAttr = rawKvp?.['__raw_text_rx_attr'] ?? 'regex';
     const attrs: [string, string][] = [['pattern', filter.text ?? '']];
     if (filter.textCaseSensitive !== undefined) {
-      attrs.push(['casesensitive', filter.textCaseSensitive ? '1' : '0']);
+      attrs.push([csAttr, filter.textCaseSensitive ? '1' : '0']);
     }
     if (filter.textRegex !== undefined) {
-      attrs.push(['regex', filter.textRegex ? '1' : '0']);
+      attrs.push([rxAttr, filter.textRegex ? '1' : '0']);
     }
     if (filter.textInvert) attrs.push(['inverttext', '1']);
     children.push(emptyTag('TEXT', attrs, dialect));
@@ -201,8 +205,24 @@ function serializeReportFilterChildren(
   }
   if (filter.minAmount || filter.maxAmount) {
     const attrs: [string, string][] = [];
-    if (filter.minAmount) attrs.push(['from', formatRational(filter.minAmount)]);
-    if (filter.maxAmount) attrs.push(['to', formatRational(filter.maxAmount)]);
+    if (filter.minAmount) {
+      const rawFrom = rawKvp?.['__raw_amount_from'];
+      attrs.push([
+        'from',
+        rawFrom
+          ? formatPreservingRational(filter.minAmount, [['from', rawFrom]], 'from')
+          : formatRational(filter.minAmount),
+      ]);
+    }
+    if (filter.maxAmount) {
+      const rawTo = rawKvp?.['__raw_amount_to'];
+      attrs.push([
+        'to',
+        rawTo
+          ? formatPreservingRational(filter.maxAmount, [['to', rawTo]], 'to')
+          : formatRational(filter.maxAmount),
+      ]);
+    }
     children.push(emptyTag('AMOUNT', attrs, dialect));
   }
   for (const id of filter.payeeIds ?? []) {
@@ -262,6 +282,28 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
       c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase()),
   );
 
+  const filterRawKvp: Record<string, string> = {};
+  for (const child of rEl.children) {
+    if (child.kind !== 'element') continue;
+    const tag = child.tag.toUpperCase();
+    if (tag === 'TEXT') {
+      if (
+        getAttr(child, 'casesens') !== undefined &&
+        getAttr(child, 'casesensitive') === undefined
+      ) {
+        filterRawKvp['__raw_text_cs_attr'] = 'casesens';
+      }
+      if (getAttr(child, 'treatasregexp') !== undefined && getAttr(child, 'regex') === undefined) {
+        filterRawKvp['__raw_text_rx_attr'] = 'treatasregexp';
+      }
+    } else if (tag === 'AMOUNT') {
+      const f = getAttr(child, 'from');
+      const t = getAttr(child, 'to');
+      if (f) filterRawKvp['__raw_amount_from'] = f;
+      if (t) filterRawKvp['__raw_amount_to'] = t;
+    }
+  }
+
   return {
     id,
     uuid: `kmy:${id}`,
@@ -291,6 +333,7 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     ...(filter ? { filter } : {}),
     kmyMeta: {
       rawAttrs: rEl.attrs,
+      ...(Object.keys(filterRawKvp).length > 0 ? { kvp: filterRawKvp } : {}),
       ...(extraChildren.length > 0 ? { extraChildren } : {}),
     },
   };
@@ -352,7 +395,7 @@ export function serializeReportsSection(
     attrs: [['count', String(repIds.length)]],
     children: repIds.map((id) => {
       const rep = hydrateSavedReportConfig(reports[id]);
-      const filterChildren = serializeReportFilterChildren(rep.filter, dialect);
+      const filterChildren = serializeReportFilterChildren(rep.filter, dialect, rep.kmyMeta?.kvp);
       const extraChildren = (rep.kmyMeta?.extraChildren ?? []).filter(
         (c) => c.tag.toUpperCase() !== 'REPORT',
       );
