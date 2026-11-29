@@ -10,7 +10,6 @@
 
 import {
   STANDARD_ACCOUNT_IDS,
-  addDaysIso,
   buildAccountHierarchyRows,
   buildInvestmentTrade,
   decimalsForSmallestFraction,
@@ -18,7 +17,6 @@ import {
   findExchangeRate,
   formatDecimal,
   formatRational,
-  isValidIsoDate,
   parseAmountExpression,
   parseInvestmentTransaction,
   smallestFractionForCommodity,
@@ -233,20 +231,6 @@ export class TeInvestmentTransactionDialog extends LitElement {
     });
   }
 
-  private handleDateKeyDown(ev: KeyboardEvent): void {
-    if (!isValidIsoDate(this.tradeDate)) return;
-    if (ev.key === '+' || ev.key === '=') {
-      ev.preventDefault();
-      this.tradeDate = addDaysIso(this.tradeDate, 1);
-    } else if (ev.key === '-') {
-      ev.preventDefault();
-      this.tradeDate = addDaysIso(this.tradeDate, -1);
-    } else if (ev.key === 't' || ev.key === 'T') {
-      ev.preventDefault();
-      this.tradeDate = this.referenceDate;
-    }
-  }
-
   private commitTradeSpec(spec: InvestmentTradeSpec, keepOpenForAnother: boolean): void {
     const outcome = emitLedgerCommand(this, {
       type: 'record-investment-trade',
@@ -415,22 +399,21 @@ export class TeInvestmentTransactionDialog extends LitElement {
           }}
         >
           <div class="grid-3">
-            <label class="field">
+            <div class="field">
               <span class="field-head">
                 <span class="field-label">Date</span>
                 <span class="field-hint">+ / − / T</span>
               </span>
-              <input
-                type="date"
-                class="te-input"
-                data-testid="inv-date-input"
+              <te-date-input
+                ariaLabel="Trade date"
+                testId="inv-date-input"
                 .value=${this.tradeDate}
-                @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}
-                @input=${(e: Event) => {
-                  this.tradeDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.referenceDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.tradeDate = e.detail.date;
                 }}
-              />
-            </label>
+              ></te-date-input>
+            </div>
 
             <label class="field">
               <span class="field-label">Activity</span>

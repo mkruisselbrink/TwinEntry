@@ -168,42 +168,24 @@ export class TeUpcomingOccurrences extends LitElement {
                 </td>
                 <td>
                   <div class="actions-cell">
-                    <button
-                      type="button"
-                      class="te-btn te-btn-primary te-btn-sm"
-                      title=${
+                    <te-schedule-occurrence-actions
+                      .scheduleId=${occ.scheduleId}
+                      .dueDate=${occ.rawDueDate}
+                      .showAdjust=${occ.fixed}
+                      .enterLabel=${occ.fixed ? this.enterButtonLabel : 'Review & Post…'}
+                      .adjustLabel=${'Adjust & Post…'}
+                      .enterTitle=${
                         occ.fixed
                           ? 'Post this occurrence immediately with the scheduled date and amounts'
                           : 'Review and enter the exact amount for this variable occurrence'
                       }
-                      data-testid="${this.enterTestIdPrefix}${occ.scheduleId}"
-                      @click=${() => this.emitEnter(occ)}
-                    >
-                      ${occ.fixed ? this.enterButtonLabel : 'Review & Post…'}
-                    </button>
-                    ${
-                      occ.fixed
-                        ? html`
-                            <button
-                              type="button"
-                              class="te-btn te-btn-sm"
-                              title="Adjust date, memo, or amounts before posting this occurrence (does not edit the recurring schedule)"
-                              data-testid="${this.enterTestIdPrefix}edit-${occ.scheduleId}"
-                              @click=${() => this.emitEnterEdit(occ)}
-                            >
-                              Adjust & Post…
-                            </button>
-                          `
-                        : nothing
-                    }
-                    <button
-                      type="button"
-                      class="te-btn te-btn-sm"
-                      title="Skip this occurrence and advance to the next due date"
-                      @click=${() => this.emitSkip(occ)}
-                    >
-                      Skip
-                    </button>
+                      .adjustTitle=${'Adjust date, memo, or amounts before posting this occurrence (does not edit the recurring schedule)'}
+                      .enterTestId=${`${this.enterTestIdPrefix}${occ.scheduleId}`}
+                      .adjustTestId=${`${this.enterTestIdPrefix}edit-${occ.scheduleId}`}
+                      @enter-occurrence=${() => this.emitEnter(occ)}
+                      @adjust-occurrence=${() => this.emitEnterEdit(occ)}
+                      @skip-occurrence=${() => this.emitSkip(occ)}
+                    ></te-schedule-occurrence-actions>
                   </div>
                 </td>
               </tr>

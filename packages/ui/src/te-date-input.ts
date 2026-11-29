@@ -31,6 +31,9 @@ export class TeDateInput extends LitElement {
   public value: IsoDate = '';
 
   @property({ type: String })
+  public referenceDate: IsoDate = '';
+
+  @property({ type: String })
   public ariaLabel = 'Date';
 
   @property({ type: Boolean })
@@ -66,7 +69,7 @@ export class TeDateInput extends LitElement {
       this.commit(addDaysIso(base, -1));
     } else if (ev.key === 't' || ev.key === 'T') {
       ev.preventDefault();
-      this.commit(todayIsoDate());
+      this.commit(this.referenceDate || todayIsoDate());
     }
   }
 

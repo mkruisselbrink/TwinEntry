@@ -126,16 +126,20 @@ export class TeLedgerUpcomingStrip extends LitElement {
                       >
                         ${formatCommodityMoney(this.ledgerState, occ.currencyId, occ.amount)}
                       </span>
-                      <button
-                        type="button"
-                        class="te-btn te-btn-primary te-btn-sm"
-                        title=${
+                      <te-schedule-occurrence-actions
+                        .scheduleId=${occ.scheduleId}
+                        .dueDate=${occ.rawDueDate}
+                        .showAdjust=${occ.fixed}
+                        .enterLabel=${occ.fixed ? 'Post' : 'Review & Post…'}
+                        .adjustLabel=${'Adjust…'}
+                        .enterTitle=${
                           occ.fixed
                             ? 'Post this occurrence immediately with the scheduled date and amounts'
                             : 'Review and enter the exact amount for this variable occurrence'
                         }
-                        data-testid="ledger-enter-sched-${occ.scheduleId}"
-                        @click=${() =>
+                        .adjustTitle=${'Adjust date, memo, or amounts before posting this occurrence'}
+                        .enterTestId=${`ledger-enter-sched-${occ.scheduleId}`}
+                        @enter-occurrence=${() =>
                           this.dispatchEvent(
                             new CustomEvent('enter-schedule', {
                               detail: occ,
@@ -143,34 +147,15 @@ export class TeLedgerUpcomingStrip extends LitElement {
                               composed: true,
                             }),
                           )}
-                      >
-                        ${occ.fixed ? 'Post' : 'Review & Post…'}
-                      </button>
-                      ${
-                        occ.fixed
-                          ? html`
-                              <button
-                                type="button"
-                                class="te-btn te-btn-sm"
-                                title="Adjust date, memo, or amounts before posting this occurrence"
-                                @click=${() =>
-                                  this.dispatchEvent(
-                                    new CustomEvent('enter-schedule-edit', {
-                                      detail: occ,
-                                      bubbles: true,
-                                      composed: true,
-                                    }),
-                                  )}
-                              >
-                                Adjust…
-                              </button>
-                            `
-                          : nothing
-                      }
-                      <button
-                        type="button"
-                        class="te-btn te-btn-sm"
-                        @click=${() =>
+                        @adjust-occurrence=${() =>
+                          this.dispatchEvent(
+                            new CustomEvent('enter-schedule-edit', {
+                              detail: occ,
+                              bubbles: true,
+                              composed: true,
+                            }),
+                          )}
+                        @skip-occurrence=${() =>
                           this.dispatchEvent(
                             new CustomEvent('skip-schedule', {
                               detail: occ,
@@ -178,9 +163,7 @@ export class TeLedgerUpcomingStrip extends LitElement {
                               composed: true,
                             }),
                           )}
-                      >
-                        Skip
-                      </button>
+                      ></te-schedule-occurrence-actions>
                     </div>
                   </div>
                 `;

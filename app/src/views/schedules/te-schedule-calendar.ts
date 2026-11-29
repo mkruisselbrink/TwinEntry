@@ -372,11 +372,15 @@ export class TeScheduleCalendar extends LitElement {
                       </strong>
                     </div>
                     <div class="detail-actions">
-                      <button
-                        type="button"
-                        class="te-btn te-btn-primary te-btn-sm"
-                        data-testid="cal-enter-btn"
-                        @click=${() => {
+                      <te-schedule-occurrence-actions
+                        .scheduleId=${occ.scheduleId}
+                        .dueDate=${occ.rawDueDate}
+                        .showAdjust=${occ.fixed}
+                        .enterLabel=${occ.fixed ? 'Post' : 'Review & Post…'}
+                        .adjustLabel=${'Adjust…'}
+                        .enterTestId=${'cal-enter-btn'}
+                        .skipTestId=${'cal-skip-btn'}
+                        @enter-occurrence=${() => {
                           this.dispatchEvent(
                             new CustomEvent('enter-schedule', {
                               detail: occ,
@@ -386,36 +390,17 @@ export class TeScheduleCalendar extends LitElement {
                           );
                           this.selectedOcc = null;
                         }}
-                      >
-                        ${occ.fixed ? 'Enter Now' : 'Enter…'}
-                      </button>
-                      ${
-                        occ.fixed
-                          ? html`
-                              <button
-                                type="button"
-                                class="te-btn te-btn-sm"
-                                @click=${() => {
-                                  this.dispatchEvent(
-                                    new CustomEvent('enter-schedule-edit', {
-                                      detail: occ,
-                                      bubbles: true,
-                                      composed: true,
-                                    }),
-                                  );
-                                  this.selectedOcc = null;
-                                }}
-                              >
-                                Edit…
-                              </button>
-                            `
-                          : nothing
-                      }
-                      <button
-                        type="button"
-                        class="te-btn te-btn-sm"
-                        data-testid="cal-skip-btn"
-                        @click=${() => {
+                        @adjust-occurrence=${() => {
+                          this.dispatchEvent(
+                            new CustomEvent('enter-schedule-edit', {
+                              detail: occ,
+                              bubbles: true,
+                              composed: true,
+                            }),
+                          );
+                          this.selectedOcc = null;
+                        }}
+                        @skip-occurrence=${() => {
                           this.dispatchEvent(
                             new CustomEvent('skip-schedule', {
                               detail: occ,
@@ -425,9 +410,7 @@ export class TeScheduleCalendar extends LitElement {
                           );
                           this.selectedOcc = null;
                         }}
-                      >
-                        Skip
-                      </button>
+                      ></te-schedule-occurrence-actions>
                     </div>
                   </div>
                 `;

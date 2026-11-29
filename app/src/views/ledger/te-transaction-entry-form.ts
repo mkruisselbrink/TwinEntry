@@ -12,7 +12,6 @@
 import {
   ZERO_RATIONAL,
   absRational,
-  addDaysIso,
   buildTransactionFromDraft,
   decimalsForSmallestFraction,
   detectReconciledSplitImpact,
@@ -24,7 +23,6 @@ import {
   isNegativeRational,
   isPositiveRational,
   isStandardRootAccountId,
-  isValidIsoDate,
   mulRational,
   parseAmountExpression,
   smallestFractionForCommodity,
@@ -403,20 +401,6 @@ export class TeTransactionEntryForm extends LitElement {
     this.draftSplits = next;
   }
 
-  private handleDateKeyDown(ev: KeyboardEvent): void {
-    if (!isValidIsoDate(this.entryDate)) return;
-    if (ev.key === '+' || ev.key === '=') {
-      ev.preventDefault();
-      this.entryDate = addDaysIso(this.entryDate, 1);
-    } else if (ev.key === '-') {
-      ev.preventDefault();
-      this.entryDate = addDaysIso(this.entryDate, -1);
-    } else if (ev.key === 't' || ev.key === 'T') {
-      ev.preventDefault();
-      this.entryDate = this.referenceDate;
-    }
-  }
-
   private handleDeleteEditing(): void {
     const txId = this.editingTransactionId;
     if (!txId) return;
@@ -581,23 +565,21 @@ export class TeTransactionEntryForm extends LitElement {
           }}
         >
           <div class="row-grid-top">
-            <label class="field">
+            <div class="field">
               <span class="field-head">
                 <span class="field-label">Date</span>
                 <span class="field-hint">+ / − / T</span>
               </span>
-              <input
-                type="date"
-                class="te-input"
-                aria-label="Transaction date"
-                data-testid="entry-date-input"
+              <te-date-input
+                ariaLabel="Transaction date"
+                testId="entry-date-input"
                 .value=${this.entryDate}
-                @keydown=${(e: KeyboardEvent) => this.handleDateKeyDown(e)}
-                @input=${(e: Event) => {
-                  this.entryDate = (e.currentTarget as HTMLInputElement).value;
+                .referenceDate=${this.referenceDate}
+                @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
+                  this.entryDate = e.detail.date;
                 }}
-              />
-            </label>
+              ></te-date-input>
+            </div>
 
             <label class="field">
               <span class="field-label">Number / Ref</span>
