@@ -88,7 +88,7 @@ theme: light
 
 1. Under **Investments** in the Reports Catalog, open **Capital Gains**.
 2. Toggle between **`FIFO`** (First-In, First-Out) and **`Average Cost`** lot-matching methods, and optionally narrow the table to a single investment account using the searchable account picker.
-3. Review each realized disposal's **Acquired** and **Sold** dates, **Term** (`ST` short-term vs. `LT` long-term holding period), **Proceeds**, **Cost Basis**, and **Realized Gain / (Loss)**, plus separate Short-Term and Long-Term summary totals at the top.
+3. Review each realized disposal's **Acquired** and **Sold** dates, **Term** (`Short-Term` vs. `Long-Term` holding period), **Proceeds**, **Cost Basis**, and **Realized Gain / (Loss)**, plus separate Short-Term and Long-Term summary totals at the top.
 4. Click **`Export CSV`** to download the lot-level capital gains schedule for tax preparation.
 
 <!-- screenshot
@@ -102,7 +102,7 @@ theme: light
 
 1. Under **Budgets** in the Reports Catalog, open **Budget vs. Actual**.
 2. Select which saved **Budget** to compare and choose the comparison window (**Selected Month**, **Year-to-Date**, or **Full Year**).
-3. Inspect each Income and Expense category's **Budgeted**, **Actual**, **Variance**, and **% Used** progress bar—categories exceeding their budget are highlighted immediately.
+3. Inspect each Income and Expense category's **Budgeted**, **Actual**, **Variance**, and **% Used** column—categories exceeding their budget are highlighted immediately.
 4. Click any category row to drill down into the underlying transactions in **Ledgers**, or click **`Export CSV`** / **`Print / PDF`** to share the variance report.
 
 <!-- screenshot

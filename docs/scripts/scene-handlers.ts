@@ -18,7 +18,7 @@ export type SceneHandler = (
   spec: MarkdownScreenshotSpec,
 ) => Promise<void>;
 
-async function assertNoDialogHorizontalOverflow(page: Page, scene: string): Promise<void> {
+async function assertNoHorizontalOverflow(page: Page, scene: string): Promise<void> {
   const overflows = await page.evaluate(() => {
     const found: string[] = [];
     const scan = (root: ParentNode): void => {
@@ -29,6 +29,12 @@ async function assertNoDialogHorizontalOverflow(page: Page, scene: string): Prom
             found.push(
               `dialog[${dlg.getAttribute('data-testid') ?? ''}]: scrollWidth=${dlg.scrollWidth} > clientWidth=${dlg.clientWidth}`,
             );
+          }
+        }
+        if (el.classList.contains('toolbar')) {
+          const tb = el as HTMLElement;
+          if (tb.clientWidth > 0 && tb.scrollWidth > tb.clientWidth + 2) {
+            found.push(`toolbar: scrollWidth=${tb.scrollWidth} > clientWidth=${tb.clientWidth}`);
           }
         }
         if (el.shadowRoot) scan(el.shadowRoot);
@@ -50,7 +56,7 @@ async function captureSpec(
   defaultPadding?: number,
 ): Promise<void> {
   await driver.waitForUiSettled();
-  await assertNoDialogHorizontalOverflow(page, spec.scene);
+  await assertNoHorizontalOverflow(page, spec.scene);
   await driver.captureScreenshot({
     path: spec.outputAbsPath,
     region: spec.region ?? defaultRegion,
@@ -136,6 +142,8 @@ export const SCENE_HANDLERS: Readonly<Record<string, SceneHandler>> = {
     await driver.gotoDemo(baseUrl, 'reports', '2026-04-15');
     await driver.setColorScheme(spec.theme);
     await page.getByTestId('report-tab-reconciliation').click();
+    await driver.waitForUiSettled();
+    await driver.pickAccount('rec-report-account-select', 'A000001', 'pacific');
     await captureSpec(page, driver, spec);
   },
 

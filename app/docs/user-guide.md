@@ -23,7 +23,7 @@ theme: dark
 
 ## 1. Welcome Screen, Top Workspace Bar & Navigation Rail
 
-When you launch TwinEntry with no open book, the **Welcome Screen** lets you choose **Open `.kmy` / `.xml` File…**, **Create Blank Book**, or **Explore Demo Book** (you can also append `?demo=1` to the URL to jump straight into the Household Demo Ledger). When an external edit is detected on your local `.kmy` file on disk (for example, after saving in desktop KMyMoney), TwinEntry opens the **External File Conflict** dialog so you can **Merge Pending Changes**, **Reload Disk Version**, or **Overwrite Disk File**.
+When you launch TwinEntry with no open book, the **Welcome Screen** lets you choose **Open `.kmy` / `.xml` File…**, **Create Blank Book**, or **Explore Demo Book** (you can also append `?demo=1` to the URL to jump straight into the Household Demo Ledger). When an external edit is detected on your local `.kmy` file on disk (for example, after saving in desktop KMyMoney), TwinEntry opens the **External File Change Detected** dialog so you can **Merge Local Edits onto Disk File** or **Overwrite Disk File**.
 
 | Control                    | Shortcut                                | Behavior                                                                                                                                                                                                                     |
 | :------------------------- | :-------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -69,7 +69,7 @@ Displays Net Worth, Total Assets, Total Liabilities, and three core KMyMoney sum
 - **Accounts:** Star preferred accounts (`★`) for the Home Dashboard, create or edit accounts and amortized loans (`+ New Loan` / `Loan Details`), inspect security symbols and rollup balances, and manage statement reconciliation history.
 - **Institutions:** Store bank/brokerage routing codes, manager contacts, and street addresses, and view every linked account.
 - **Categories:** Organize hierarchical Income and Expense category trees with rollup balances and inline drilldown into category registers.
-- **Payees:** Configure default autofill categories, matching keys, and notes per payee, or merge duplicate payees in one click.
+- **Payees:** Configure default autofill categories, rename payees, inspect payee transaction history, or merge duplicate payees in one click.
 - **Tags:** Assign color-coded tags across splits and inspect all tagged transactions in one place.
 
 <!-- screenshot

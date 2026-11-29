@@ -377,14 +377,6 @@ export class TeReconciliationReport extends LitElement {
                   >
                     View Splits in Ledger
                   </button>
-                  <button
-                    type="button"
-                    class="te-btn te-btn-primary te-btn-sm"
-                    data-testid="rec-report-print-btn"
-                    @click=${() => window.print()}
-                  >
-                    Print / Save PDF
-                  </button>
                 `
               : nothing
           }
