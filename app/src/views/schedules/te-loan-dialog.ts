@@ -57,6 +57,7 @@ import {
 } from './loan-dialog-helpers.js';
 import { teLoanDialogCss } from './te-loan-dialog.css.js';
 import './te-loan-amortization-panel.js';
+import './te-loan-rate-history-editor.js';
 
 @customElement('te-loan-dialog')
 export class TeLoanDialog extends LitElement {
@@ -445,7 +446,6 @@ export class TeLoanDialog extends LitElement {
     const ccySpec = currencySpecForCommodity(this.ledgerState, this.activeCurrencyId);
     const sf = smallestFractionForCommodity(this.ledgerState, this.activeCurrencyId);
     const calculatedPmt = this.computeCalculatedPeriodicPayment();
-    const sortedRateDates = Object.keys(this.rateHistory).sort();
 
     const title =
       this.mode === 'create' ? 'New Amortized Loan' : `Loan Details — ${this.loanName || 'Loan'}`;
@@ -861,70 +861,20 @@ export class TeLoanDialog extends LitElement {
                             </div>
                           `
                         : html`
-                            <div class="section-box">
-                              <div class="section-head">
-                                <span>Interest Rate History (ir-YYYY-MM-DD)</span>
-                                <span class="field-hint">
-                                  Adding a rate change recalculates P&I from remaining balance
-                                </span>
-                              </div>
-                              ${sortedRateDates.map(
-                                (d) => html`
-                                  <div class="rate-row">
-                                    <span class="te-num">Effective ${d}</span>
-                                    <strong class="te-num">
-                                      ${formatDecimal(this.rateHistory[d], 4).replace(
-                                        /(\.\d{2})0+$/,
-                                        '$1',
-                                      )}%
-                                    </strong>
-                                    ${
-                                      sortedRateDates.length > 1
-                                        ? html`
-                                            <button
-                                              type="button"
-                                              class="te-btn te-btn-sm"
-                                              @click=${() => this.handleRemoveRateDate(d)}
-                                            >
-                                              Remove
-                                            </button>
-                                          `
-                                        : html`<span></span>`
-                                    }
-                                  </div>
-                                `,
-                              )}
-                              <div class="rate-row">
-                                <input
-                                  type="date"
-                                  class="te-input"
-                                  aria-label="New rate effective date"
-                                  data-testid="loan-new-rate-date"
-                                  .value=${this.newRateDate}
-                                  @input=${(e: Event) => {
-                                    this.newRateDate = (e.currentTarget as HTMLInputElement).value;
-                                  }}
-                                />
-                                <input
-                                  class="te-input te-num"
-                                  aria-label="New annual interest rate percent"
-                                  data-testid="loan-new-rate-input"
-                                  placeholder="New rate %"
-                                  .value=${this.newRateInput}
-                                  @input=${(e: Event) => {
-                                    this.newRateInput = (e.currentTarget as HTMLInputElement).value;
-                                  }}
-                                />
-                                <button
-                                  type="button"
-                                  class="te-btn te-btn-sm"
-                                  data-testid="loan-add-rate-btn"
-                                  @click=${this.handleAddRateChange}
-                                >
-                                  + Record Rate Change
-                                </button>
-                              </div>
-                            </div>
+                            <te-loan-rate-history-editor
+                              .rateHistory=${this.rateHistory}
+                              .newRateDate=${this.newRateDate}
+                              .newRateInput=${this.newRateInput}
+                              @remove-rate-date=${(e: CustomEvent<{ date: IsoDate }>) =>
+                                this.handleRemoveRateDate(e.detail.date)}
+                              @new-rate-date-input=${(e: CustomEvent<{ value: string }>) => {
+                                this.newRateDate = e.detail.value;
+                              }}
+                              @new-rate-input=${(e: CustomEvent<{ value: string }>) => {
+                                this.newRateInput = e.detail.value;
+                              }}
+                              @add-rate-change=${this.handleAddRateChange}
+                            ></te-loan-rate-history-editor>
                           `
                     }
 

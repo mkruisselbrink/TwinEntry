@@ -45,6 +45,7 @@ import {
 } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import '../../components/te-fx-conversion-bar.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
@@ -773,57 +774,30 @@ export class TeTransactionEntryForm extends LitElement {
           ${
             isCrossCurrency && counterAcct
               ? html`
-                  <div class="fx-bar" data-doc-region="fx-converter">
-                    <div class="fx-title">
-                      Currency Conversion (${ccy} → ${counterAcct.currencyId})
-                    </div>
-                    <label class="field">
-                      <span class="field-label">
-                        Converted Amount (${counterAcct.currencyId})
-                      </span>
-                      <input
-                        type="text"
-                        class="te-input te-num"
-                        .value=${this.fxTargetAmountInput}
-                        @input=${(e: Event) => {
-                          this.fxTargetAmountInput = (e.currentTarget as HTMLInputElement).value;
-                          const t = parseAmountExpression(this.fxTargetAmountInput);
-                          const p = this.parsedPrimaryMagnitude();
-                          if (t && p && p.num > 0n) {
-                            this.fxRateInput = formatDecimal(divRational(absRational(t), p), 4, {
-                              groupThousands: false,
-                            });
-                          }
-                        }}
-                      />
-                    </label>
-                    <label class="field">
-                      <span class="field-label">
-                        Exchange Rate (1 ${ccy} = X ${counterAcct.currencyId})
-                      </span>
-                      <input
-                        type="text"
-                        class="te-input te-num"
-                        .value=${this.fxRateInput}
-                        @input=${(e: Event) => {
-                          this.fxRateInput = (e.currentTarget as HTMLInputElement).value;
-                          this.syncFxTargetFromRate();
-                        }}
-                      />
-                    </label>
-                    <label
-                      style="display:inline-flex;align-items:center;gap:6px;padding-bottom:6px"
-                    >
-                      <input
-                        type="checkbox"
-                        .checked=${this.saveFxToPriceTable}
-                        @change=${(e: Event) => {
-                          this.saveFxToPriceTable = (e.currentTarget as HTMLInputElement).checked;
-                        }}
-                      />
-                      Save rate to Price Table
-                    </label>
-                  </div>
+                  <te-fx-conversion-bar
+                    .fromCurrency=${ccy}
+                    .toCurrency=${counterAcct.currencyId}
+                    .targetAmountInput=${this.fxTargetAmountInput}
+                    .rateInput=${this.fxRateInput}
+                    .saveToPriceTable=${this.saveFxToPriceTable}
+                    @target-amount-input=${(e: CustomEvent<{ value: string }>) => {
+                      this.fxTargetAmountInput = e.detail.value;
+                      const t = parseAmountExpression(this.fxTargetAmountInput);
+                      const p = this.parsedPrimaryMagnitude();
+                      if (t && p && p.num > 0n) {
+                        this.fxRateInput = formatDecimal(divRational(absRational(t), p), 4, {
+                          groupThousands: false,
+                        });
+                      }
+                    }}
+                    @rate-input=${(e: CustomEvent<{ value: string }>) => {
+                      this.fxRateInput = e.detail.value;
+                      this.syncFxTargetFromRate();
+                    }}
+                    @save-rate-toggle=${(e: CustomEvent<{ checked: boolean }>) => {
+                      this.saveFxToPriceTable = e.detail.checked;
+                    }}
+                  ></te-fx-conversion-bar>
                 `
               : nothing
           }

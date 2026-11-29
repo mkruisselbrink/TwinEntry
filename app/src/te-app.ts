@@ -39,6 +39,7 @@ import { teAppCss } from './te-app.css.js';
 import './components/te-conflict-dialog.js';
 import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';
+import './components/te-overdue-autoenter-banner.js';
 import './components/te-quick-switcher.js';
 import './components/te-topbar.js';
 import type { TeTopbar } from './components/te-topbar.js';
@@ -910,41 +911,16 @@ export class TeApp extends LitElement {
                     ${
                       showAutoBanner
                         ? html`
-                            <div class="auto-enter-banner" data-testid="overdue-autoenter-banner">
-                              <span>
-                                <strong>${overdueAuto.length}</strong>
-                                overdue auto-enter
-                                ${overdueAuto.length === 1 ? 'schedule is' : 'schedules are'} ready
-                                to post as of ${this.referenceDate}.
-                              </span>
-                              <div class="auto-enter-actions">
-                                <button
-                                  type="button"
-                                  class="te-btn te-btn-primary te-btn-sm"
-                                  data-testid="enter-overdue-autoenter-btn"
-                                  @click=${() =>
-                                    this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
-                                >
-                                  Enter ${overdueAuto.length} Overdue
-                                </button>
-                                <button
-                                  type="button"
-                                  class="te-btn te-btn-sm"
-                                  @click=${() => this.navigateTo('scheduled')}
-                                >
-                                  Review in Scheduled
-                                </button>
-                                <button
-                                  type="button"
-                                  class="te-btn te-btn-sm"
-                                  @click=${() => {
-                                    this.autoEnterBannerDismissedForBook = this.bookName;
-                                  }}
-                                >
-                                  Dismiss
-                                </button>
-                              </div>
-                            </div>
+                            <te-overdue-autoenter-banner
+                              .count=${overdueAuto.length}
+                              .referenceDate=${this.referenceDate}
+                              @enter-all=${() =>
+                                this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
+                              @review-schedules=${() => this.navigateTo('scheduled')}
+                              @dismiss-banner=${() => {
+                                this.autoEnterBannerDismissedForBook = this.bookName;
+                              }}
+                            ></te-overdue-autoenter-banner>
                           `
                         : nothing
                     }
