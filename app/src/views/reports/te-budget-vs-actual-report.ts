@@ -326,11 +326,11 @@ export class TeBudgetVsActualReport extends LitElement {
         [
           r.group === 'income' ? 'Income' : 'Expense',
           csvCell(r.accountPath),
-          formatDecimal(r.periodBudget, 2),
-          formatDecimal(r.periodActual, 2),
-          formatDecimal(r.periodVariance, 2),
-          formatDecimal(r.ytdActual, 2),
-          formatDecimal(r.annualBudget, 2),
+          formatDecimal(r.periodBudget, 2, { groupThousands: false }),
+          formatDecimal(r.periodActual, 2, { groupThousands: false }),
+          formatDecimal(r.periodVariance, 2, { groupThousands: false }),
+          formatDecimal(r.ytdActual, 2, { groupThousands: false }),
+          formatDecimal(r.annualBudget, 2, { groupThousands: false }),
           r.percentUsed !== null ? `${Math.round(r.percentUsed * 100)}%` : '',
           status,
         ].join(',')

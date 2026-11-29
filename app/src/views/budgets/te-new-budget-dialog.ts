@@ -157,7 +157,7 @@ export class TeNewBudgetDialog extends LitElement {
         modalTitle="New Budget"
         maxWidth="480px"
         dialogTestId="new-budget-modal"
-        @modal-close=${() => this.close()}
+        @close-modal=${() => this.close()}
       >
         <form class="dlg-form" @submit=${(e: Event) => this.handleSubmit(e)}>
           <div class="field">

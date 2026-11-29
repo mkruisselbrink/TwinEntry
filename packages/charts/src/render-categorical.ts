@@ -89,9 +89,9 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
 
     let pathD: string;
     if (share >= 0.9999) {
-      pathD = p.isRing
-        ? `M ${cx} ${cy - rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx - 0.01} ${cy - rOuter} Z M ${cx} ${cy - rInner} A ${rInner} ${rInner} 0 1 0 ${cx - 0.01} ${cy - rInner} Z`
-        : `M ${cx} ${cy - rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx - 0.01} ${cy - rOuter} Z`;
+      const outerCircle = `M ${cx} ${cy - rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx} ${cy + rOuter} A ${rOuter} ${rOuter} 0 1 1 ${cx} ${cy - rOuter} Z`;
+      const innerCircle = `M ${cx} ${cy - rInner} A ${rInner} ${rInner} 0 1 0 ${cx} ${cy + rInner} A ${rInner} ${rInner} 0 1 0 ${cx} ${cy - rInner} Z`;
+      pathD = p.isRing ? `${outerCircle} ${innerCircle}` : outerCircle;
     } else {
       const largeArc = sweep > Math.PI ? 1 : 0;
       const x1 = cx + rOuter * Math.cos(start);

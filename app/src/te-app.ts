@@ -432,6 +432,11 @@ export class TeApp extends LitElement {
     clearDrilldown: boolean = true
   ): void {
     this.activeView = view;
+    if (view !== 'reports') {
+      this.pendingReportFilter = undefined;
+      this.budgetReportTarget = undefined;
+      this.reconciliationReportTarget = undefined;
+    }
     if (clearDrilldown) {
       this.drilldownFilter = {};
     }

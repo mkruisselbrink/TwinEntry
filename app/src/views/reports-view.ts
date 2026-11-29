@@ -189,11 +189,21 @@ export class TeReportsView extends LitElement {
     return raw ? hydrateSavedReportConfig(raw) : undefined;
   }
 
+  private safeDateRange(): { startDate: IsoDate; endDate: IsoDate } {
+    const bounds = getLedgerDateBounds(this.ledgerState, this.referenceDate);
+    const rawStart = parseIsoDateParts(this.startDate) ? this.startDate : bounds.earliestDate;
+    const rawEnd = parseIsoDateParts(this.endDate) ? this.endDate : bounds.latestDate;
+    return rawStart <= rawEnd
+      ? { startDate: rawStart, endDate: rawEnd }
+      : { startDate: rawEnd, endDate: rawStart };
+  }
+
   private effectiveInterval(): ReportInterval {
     if (this.intervalChoice !== 'auto') return this.intervalChoice;
+    const { startDate, endDate } = this.safeDateRange();
     return resolveAutoReportInterval(
-      this.startDate,
-      this.endDate,
+      startDate,
+      endDate,
       this.reportKind === 'net-worth' ? 'net-worth' : 'income-expense'
     );
   }
@@ -381,11 +391,12 @@ export class TeReportsView extends LitElement {
       return;
     }
 
+    const { startDate, endDate } = this.safeDateRange();
     const csv = buildSummaryReportCsv({
       state: this.ledgerState,
       kind: this.reportKind,
-      startDate: this.startDate,
-      endDate: this.endDate,
+      startDate,
+      endDate,
       interval: this.effectiveInterval(),
       fiscalStartMonth: this.fiscalStartMonth,
       filter: this.hasNonDateFilters() ? this.activeFilter : undefined,
@@ -394,10 +405,11 @@ export class TeReportsView extends LitElement {
   }
 
   private buildPanelContext(baseCcy: string): ReportPanelContext {
+    const { startDate, endDate } = this.safeDateRange();
     return {
       ledgerState: this.ledgerState,
-      startDate: this.startDate,
-      endDate: this.endDate,
+      startDate,
+      endDate,
       interval: this.effectiveInterval(),
       fiscalStartMonth: this.fiscalStartMonth,
       baseCcy,
