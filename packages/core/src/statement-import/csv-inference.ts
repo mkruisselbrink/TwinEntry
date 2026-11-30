@@ -21,6 +21,15 @@ export interface InferredCsvPreview {
   readonly profile: CsvImportProfile;
 }
 
+function normalizeHeaderWords(raw: string): string {
+  return raw
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 function detectBestDelimiter(rawText: string): CsvDelimiter {
   const candidates: readonly CsvDelimiter[] = [',', ';', '\t'];
   let best: CsvDelimiter = ',';
@@ -101,14 +110,18 @@ function findHeaderRowIndex(rows: ReadonlyArray<readonly string[]>): number {
   let fallbackTwoColIdx = -1;
 
   for (let r = 0; r < limit; r++) {
-    const nonEmptyCells = rows[r].map((c) => c.trim().toLowerCase()).filter((c) => c.length > 0);
+    const nonEmptyCells = rows[r].map((c) => normalizeHeaderWords(c)).filter((c) => c.length > 0);
     if (nonEmptyCells.length < 2) continue;
-    const hasLiteralDate = nonEmptyCells.some((c) => parseCsvDate(c, 'auto') !== null);
+    const hasLiteralDate = rows[r].some(
+      (c) => c.trim().length > 0 && parseCsvDate(c, 'auto') !== null,
+    );
     if (hasLiteralDate) continue;
 
-    const hasDateWord = nonEmptyCells.some((h) => /date|posted|posting|datum|timestamp/.test(h));
+    const hasDateWord = nonEmptyCells.some((h) =>
+      /\b(?:date|posted|posting|datum|timestamp)\b/.test(h),
+    );
     const hasAmtWord = nonEmptyCells.some((h) =>
-      /amount|\bamt\b|debit|credit|withdrawal|deposit|outflow|inflow|payment|charge|money\s*(?:in|out)|paid\s*(?:in|out)/.test(
+      /\b(?:amount|amt|debit|debits|credit|credits|withdrawal|withdrawals|deposit|deposits|outflow|inflow|payment|payments|charge|charges|money\s*(?:in|out)|paid\s*(?:in|out))\b/.test(
         h,
       ),
     );
@@ -210,13 +223,6 @@ export function inferCsvImportProfile(
   const skipHeaderRows = hasHeader ? effectiveHeaderIdx + 1 : 0;
   const dataRows = trimmedRows.slice(skipHeaderRows);
 
-  const normalizeHeaderWords = (raw: string): string =>
-    raw
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .replace(/_/g, ' ')
-      .trim()
-      .toLowerCase();
-
   const findCol = (rx: RegExp, exclude: readonly number[] = []): number => {
     if (!hasHeader) return -1;
     return headers.findIndex((h, i) => !exclude.includes(i) && rx.test(normalizeHeaderWords(h)));
@@ -290,7 +296,7 @@ export function inferCsvImportProfile(
   const findAmountSplitCol = (rx: RegExp, exclude: readonly number[]): number => {
     if (!hasHeader) return -1;
     return headers.findIndex((h, i) => {
-      const lower = h.toLowerCase();
+      const lower = normalizeHeaderWords(h);
       return !exclude.includes(i) && !nonAmountDescriptorRx.test(lower) && rx.test(lower);
     });
   };
