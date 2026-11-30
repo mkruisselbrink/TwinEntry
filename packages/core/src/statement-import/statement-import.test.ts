@@ -652,4 +652,95 @@ describe('KMyMoney-style Statement Matcher, Batch Builder & Register CSV Export'
     expect(createdRebatePayee).toBeDefined();
     expect(createdRebatePayee?.defaultAccountId).toBeUndefined();
   });
+
+  it('parses toll/transit CSV exports with "-" split-amount placeholders, trailing header commas, EXIT PLAZA payee, and ENTRY PLAZA memo', () => {
+    const tollCsv = [
+      'POSTED DATE,TRANSACTION DATE,TRANSACTION TIME,TOLL TAG # / PLATE #,EXIT PLAZA,EXIT LANE,ENTRY DATE/TIME,ENTRY PLAZA,ENTRY LANE,DEBIT(-),CREDIT(+),BALANCE,,,,,,,,,,,,,,,,,',
+      '06/18/2026,06/18/2026,05:54:26 AM,-,Payments,-,-,-,-,-,$50.00,$66.05,',
+      '06/17/2026,06/10/2026,02:57:09 PM,01010000000001,I-880 Dixon Landing SB,01,06/10/2026 02:35:40 PM,I-880 Washington/238 Zn SB,01,$19.50,-,$16.05,',
+      '04/29/2026,04/29/2026,12:45:05 PM,ABC1234-CA,Dumbarton Bridge,05,-,-,-,$8.50,-,$26.80,',
+    ].join('\n');
+
+    const inferred = inferCsvImportProfile(tollCsv);
+    // Trailing 17 empty commas trimmed down to the 12 real columns
+    expect(inferred.headers).toHaveLength(12);
+    expect(inferred.profile.amountMode).toBe('inflow-outflow');
+    expect(inferred.profile.dateColumn).toBe(0); // POSTED DATE
+    expect(inferred.profile.payeeColumn).toBe(4); // EXIT PLAZA
+    expect(inferred.profile.memoColumn).toBe(7); // ENTRY PLAZA
+    expect(inferred.profile.outflowColumn).toBe(9); // DEBIT(-)
+    expect(inferred.profile.inflowColumn).toBe(10); // CREDIT(+)
+
+    const parsed = parseBankCsvStatement(tollCsv, inferred.profile);
+    expect(parsed.warnings).toEqual([]);
+    expect(parsed.skippedCount).toBe(0);
+    expect(parsed.candidates).toHaveLength(3);
+
+    expect(parsed.candidates[0]).toMatchObject({
+      postDate: '2026-06-18',
+      amount: rational(50, 1),
+      rawPayee: 'Payments',
+      rawMemo: '', // '-' stripped to blank
+    });
+    expect(parsed.candidates[1]).toMatchObject({
+      postDate: '2026-06-17',
+      amount: rational(-1950, 100),
+      rawPayee: 'I-880 Dixon Landing SB',
+      rawMemo: 'I-880 Washington/238 Zn SB',
+    });
+    expect(parsed.candidates[2]).toMatchObject({
+      postDate: '2026-04-29',
+      amount: rational(-850, 100),
+      rawPayee: 'Dumbarton Bridge',
+      rawMemo: '',
+    });
+  });
+
+  it('handles camelCase headers, >8 row preambles, headerless CSVs, month-name dates, and text-scored fallback payee columns', () => {
+    const longPreambleCsv = [
+      ...Array.from({ length: 11 }, (_, i) => `Bank Export Metadata Line ${i + 1}`),
+      'PostingDate,Timestamp,CounterpartyCode,MerchantText,TransactionAmount',
+      'Jan 15, 2026,09:30 AM,99120,Corner Bakery,-14.75',
+      '16-Feb-2026,01:15 PM,99121,Payroll Direct Deposit,1250.00',
+    ].join('\n');
+
+    // Quoted comma date test + camelCase header after 11 preamble rows
+    const quotedDateCsv = longPreambleCsv.replace('Jan 15, 2026', '"Jan 15, 2026"');
+    const inferred = inferCsvImportProfile(quotedDateCsv);
+    expect(inferred.profile.skipHeaderRows).toBe(12);
+    expect(inferred.profile.dateColumn).toBe(0);
+    expect(inferred.profile.signedAmountColumn).toBe(4);
+    expect(inferred.profile.payeeColumn).toBe(3); // MerchantText preferred over numeric CounterpartyCode / Timestamp
+
+    const parsed = parseBankCsvStatement(quotedDateCsv, inferred.profile);
+    expect(parsed.candidates).toHaveLength(2);
+    expect(parsed.candidates[0]).toMatchObject({
+      postDate: '2026-01-15',
+      rawPayee: 'Corner Bakery',
+      amount: rational(-1475, 100),
+    });
+    expect(parsed.candidates[1]).toMatchObject({
+      postDate: '2026-02-16',
+      rawPayee: 'Payroll Direct Deposit',
+      amount: rational(1250, 1),
+    });
+
+    // Headerless CSV fallback picks date column 0, amount column 2, and text payee column 1
+    const headerless = '20260305,Blue Bottle Coffee,-6.50\n03/06/2026, 08:15 AM,Refund,6.50\n';
+    const hlInferred = inferCsvImportProfile(
+      '20260305,Blue Bottle Coffee,-6.50\n"03/06/2026, 08:15 AM",Refund,6.50\n',
+    );
+    expect(hlInferred.profile.skipHeaderRows).toBe(0);
+    expect(hlInferred.profile.dateColumn).toBe(0);
+    expect(hlInferred.profile.payeeColumn).toBe(1);
+    expect(hlInferred.profile.signedAmountColumn).toBe(2);
+    const hlParsed = parseBankCsvStatement(
+      '20260305,Blue Bottle Coffee,-6.50\n"03/06/2026, 08:15 AM",Refund,6.50\n',
+      hlInferred.profile,
+    );
+    expect(hlParsed.candidates).toHaveLength(2);
+    expect(hlParsed.candidates[0].postDate).toBe('2026-03-05');
+    expect(hlParsed.candidates[1].postDate).toBe('2026-03-06');
+    void headerless;
+  });
 });

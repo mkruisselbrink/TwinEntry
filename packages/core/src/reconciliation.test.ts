@@ -9,6 +9,7 @@ import {
   computeAccountRegisterRows,
   createEmptyLedgerState,
   detectReconciledSplitImpact,
+  interleaveInProgressReconciliationDivider,
   interleaveReconciliationDividers,
   isRegisterReconciliationDivider,
   predictNextStatementDate,
@@ -217,5 +218,88 @@ describe('reconciliation history, dividers, and reconciled-split impact checks',
         '2026-11-29',
       ),
     ).toBe('2026-04-30');
+  });
+
+  it('interleaves an in-progress reconciliation cutoff bar at statementDate alongside post-statement rows', () => {
+    let state = createEmptyLedgerState('USD');
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000005',
+        name: 'Groceries',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    for (const [id, postDate, amt, rec] of [
+      ['T000000000000000001', '2026-04-10', -40, 'cleared'],
+      ['T000000000000000002', '2026-04-30', -60, 'not-reconciled'],
+      ['T000000000000000003', '2026-05-03', -25, 'not-reconciled'],
+    ] as const) {
+      state = applyLedgerCommand(state, {
+        type: 'upsert-transaction',
+        transaction: {
+          id,
+          postDate,
+          commodity: 'USD',
+          splits: [
+            {
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: rec,
+              value: rational(amt, 1),
+              shares: rational(amt, 1),
+            },
+            {
+              accountId: 'A000005',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-amt, 1),
+              shares: rational(-amt, 1),
+            },
+          ],
+        },
+      });
+    }
+
+    const rows = computeAccountRegisterRows(state, 'A000001');
+    const items = interleaveInProgressReconciliationDivider(rows, {
+      statementDate: '2026-04-30',
+      endingBalance: rational(-100, 1),
+      clearedBalance: rational(-40, 1),
+    });
+
+    expect(items).toHaveLength(4);
+    expect(isRegisterReconciliationDivider(items[2])).toBe(true);
+    if (isRegisterReconciliationDivider(items[2])) {
+      expect(items[2].key).toBe('rec-div:in-progress');
+      expect(items[2].status).toBe('in-progress');
+      expect(items[2].statementDate).toBe('2026-04-30');
+      expect(items[2].clearedBalance).toEqual(rational(-40, 1));
+    }
+    // When all visible rows are after statementDate, divider sits at index 0
+    const beforeAll = interleaveInProgressReconciliationDivider(rows.slice(2), {
+      statementDate: '2026-04-30',
+      endingBalance: rational(-100, 1),
+      clearedBalance: rational(-40, 1),
+    });
+    expect(isRegisterReconciliationDivider(beforeAll[0])).toBe(true);
   });
 });

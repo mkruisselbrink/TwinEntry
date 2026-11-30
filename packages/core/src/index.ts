@@ -182,6 +182,21 @@ export {
 } from './balances.js';
 
 export {
+  fromDisplayAccountBalance,
+  isLiabilityAccountType,
+  registerColumnLabelsForAccount,
+  toDisplayAccountBalance,
+  type RegisterColumnLabels,
+} from './liability-display.js';
+
+export {
+  buildHomeAccountSummaryRows,
+  type BuildHomeAccountSummaryRowsOptions,
+  type HomeAccountSummaryRow,
+  type HomeAccountSummaryRowKind,
+} from './account-summary-rows.js';
+
+export {
   computeAccountRegisterRows,
   summarizeTransactionForEntityView,
   type RegisterCounterSplitLink,
@@ -194,12 +209,14 @@ export {
   LEGACY_RECONCILED_FILTER_TOKEN,
   computeAccountReconciliationEntries,
   detectReconciledSplitImpact,
+  interleaveInProgressReconciliationDivider,
   interleaveReconciliationDividers,
   isRegisterDataRow,
   isRegisterReconciliationDivider,
   isRegisterScheduledRow,
   predictNextStatementDate,
   type AccountReconciliationEntry,
+  type InProgressReconciliationDividerSpec,
   type ProposedTransactionForReconcileCheck,
   type RegisterDisplayItem,
   type RegisterReconciliationDivider,
@@ -416,12 +433,17 @@ export {
 export { isLikelyOfxContent, parseOfxDate, parseOfxStatement } from './statement-import/ofx.js';
 
 export {
-  inferCsvImportProfile,
+  cleanCsvTextCell,
+  isCsvPlaceholderCell,
   parseBankCsvStatement,
   parseCsvDate,
   tokenizeCsvTable,
-  type InferredCsvPreview,
 } from './statement-import/csv.js';
+
+export {
+  inferCsvImportProfile,
+  type InferredCsvPreview,
+} from './statement-import/csv-inference.js';
 
 export {
   buildStatementImportBatchCommand,

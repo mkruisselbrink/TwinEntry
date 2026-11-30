@@ -19,9 +19,16 @@ import {
   type LedgerState,
   type TransactionFilterSpec,
 } from './entities.js';
+import { isLiabilityAccountType, toDisplayAccountBalance } from './liability-display.js';
 import { decimalsForCommodity, formatAccountPath } from './lookup.js';
 import { convertCommodityAmountWithStatus } from './prices.js';
-import { ZERO_RATIONAL, addRational, formatDecimal, type Rational } from './rational.js';
+import {
+  ZERO_RATIONAL,
+  addRational,
+  formatDecimal,
+  negRational,
+  type Rational,
+} from './rational.js';
 import { matchesAccountGroupFilter } from './transaction-filter.js';
 
 const ACCOUNT_TYPE_ORDER: readonly AccountType[] = [
@@ -66,19 +73,24 @@ export interface AccountBalanceReportRow {
   readonly accountNumber: string;
   readonly accountType: AccountType;
   readonly accountTypeLabel: string;
+  readonly isLiability: boolean;
   readonly institutionId: string | null;
   readonly institutionName: string;
   readonly commodityId: string;
   readonly nativeBalance: Rational;
   readonly baseBalance: Rational;
+  readonly displayNativeBalance: Rational;
+  readonly displayBaseBalance: Rational;
   readonly unpriced: boolean;
 }
 
 export interface AccountBalanceReportGroup {
   readonly groupKey: string;
   readonly groupLabel: string;
+  readonly isLiabilityGroup: boolean;
   readonly rows: readonly AccountBalanceReportRow[];
   readonly subtotalBase: Rational | null;
+  readonly displaySubtotalBase: Rational | null;
   readonly commodityId: string;
 }
 
@@ -211,6 +223,7 @@ export function computeAccountBalancesReport(
       ? (state.institutions[acct.institutionId]?.name ?? acct.institutionId)
       : 'No Institution';
 
+    const isLiability = isLiabilityAccountType(acct.type);
     rows.push({
       accountId: acct.id,
       accountName: acct.name,
@@ -218,11 +231,14 @@ export function computeAccountBalancesReport(
       accountNumber: acct.number ?? '',
       accountType: acct.type,
       accountTypeLabel: ACCOUNT_TYPE_LABELS[acct.type],
+      isLiability,
       institutionId: acct.institutionId,
       institutionName: instName,
       commodityId: acct.currencyId,
       nativeBalance,
       baseBalance,
+      displayNativeBalance: toDisplayAccountBalance(acct.type, nativeBalance),
+      displayBaseBalance: toDisplayAccountBalance(acct.type, baseBalance),
       unpriced,
     });
   }
@@ -282,11 +298,23 @@ export function computeAccountBalancesReport(
       grandSum = addRational(grandSum, sub);
     }
 
+    const isLiabilityGroup =
+      groupBy === 'type' && sortedRows.length > 0 && sortedRows.every((r) => r.isLiability);
+    const subtotalBase = groupMixed ? null : sub;
+    const displaySubtotalBase =
+      subtotalBase === null
+        ? null
+        : isLiabilityGroup && subtotalBase.num !== 0n
+          ? negRational(subtotalBase)
+          : subtotalBase;
+
     groups.push({
       groupKey,
       groupLabel: bucket.label,
+      isLiabilityGroup,
       rows: sortedRows,
-      subtotalBase: groupMixed ? null : sub,
+      subtotalBase,
+      displaySubtotalBase,
       commodityId: groupMixed ? baseId : groupCcy,
     });
   }

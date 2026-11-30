@@ -7,6 +7,7 @@
  * interleaving, and reconciled-split modification impact detection.
  */
 
+import { computeAccountBalances } from './balances.js';
 import {
   addDaysIso,
   addMonthsIso,
@@ -19,7 +20,7 @@ import {
 } from './calendar.js';
 import type { Account, LedgerState, Split } from './entities.js';
 import { sortTransactionsChronologically } from './index-cache.js';
-import { eqRational, type Rational } from './rational.js';
+import { ZERO_RATIONAL, eqRational, type Rational } from './rational.js';
 import type { RegisterRow } from './register.js';
 
 export const LEGACY_RECONCILED_FILTER_TOKEN = '__legacy__' as const;
@@ -46,6 +47,14 @@ export interface RegisterReconciliationDivider {
   readonly key: string;
   readonly statementDate: IsoDate;
   readonly endingBalance: Rational;
+  readonly status?: 'reconciled' | 'in-progress';
+  readonly clearedBalance?: Rational;
+}
+
+export interface InProgressReconciliationDividerSpec {
+  readonly statementDate: IsoDate;
+  readonly endingBalance: Rational;
+  readonly clearedBalance: Rational;
 }
 
 export interface RegisterScheduledRow {
@@ -214,23 +223,33 @@ export function computeAccountReconciliationEntries(
 
 /**
  * Interleaves KMyMoney-style statement divider rows (`kind: 'reconcile-divider'`) into
- * an unfiltered chronological account register.
+ * an unfiltered chronological account register, supporting both `reconciliationHistory` KVP
+ * entries and legacy `.kmy` dated `reconcileDate` statements.
  */
 export function interleaveReconciliationDividers(
   state: LedgerState,
   account: Account,
   rows: readonly RegisterRow[],
 ): readonly RegisterDisplayItem[] {
-  const history = account.reconciliationHistory;
-  if (!history) return rows;
-  const statementDates = Object.keys(history).sort();
-  if (statementDates.length === 0) return rows;
+  const datedEntries = computeAccountReconciliationEntries(state, account.id).filter(
+    (e): e is AccountReconciliationEntry & { readonly statementDate: IsoDate } =>
+      e.statementDate !== null && isValidIsoDate(e.statementDate),
+  );
+  if (datedEntries.length === 0) return rows;
+
+  const sortedEntries = [...datedEntries].sort((a, b) =>
+    a.statementDate.localeCompare(b.statementDate),
+  );
 
   // Map each statementDate -> row index after which the divider appears (-1 = before first row)
   const dividersAfterIndex = new Map<number, RegisterReconciliationDivider[]>();
 
-  for (const stmtDate of statementDates) {
-    const endingBalance = history[stmtDate];
+  for (const entry of sortedEntries) {
+    const stmtDate = entry.statementDate;
+    const endingBalance =
+      entry.endingBalance ??
+      computeAccountBalances(state, stmtDate).byAccount[account.id]?.nativeReconciled ??
+      ZERO_RATIONAL;
     let insertAfter = -1;
 
     for (let i = 0; i < rows.length; i++) {
@@ -263,6 +282,7 @@ export function interleaveReconciliationDividers(
       key: `rec-div:${stmtDate}`,
       statementDate: stmtDate,
       endingBalance,
+      status: 'reconciled',
     });
     dividersAfterIndex.set(insertAfter, list);
   }
@@ -277,6 +297,55 @@ export function interleaveReconciliationDividers(
     const afterRow = dividersAfterIndex.get(i);
     if (afterRow) {
       out.push(...afterRow);
+    }
+  }
+  return out;
+}
+
+/**
+ * Interleaves an active in-progress statement cutoff bar (`key: 'rec-div:in-progress'`)
+ * right after the last display item whose date is `<= inProgress.statementDate`, preserving
+ * chronological register order even while reconciled rows are hidden.
+ */
+export function interleaveInProgressReconciliationDivider(
+  items: readonly RegisterDisplayItem[],
+  inProgress: InProgressReconciliationDividerSpec,
+): readonly RegisterDisplayItem[] {
+  if (!isValidIsoDate(inProgress.statementDate)) return items;
+
+  let insertAfter = -1;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const itemDate = isRegisterDataRow(item)
+      ? item.postDate
+      : isRegisterReconciliationDivider(item)
+        ? item.statementDate
+        : item.adjustedDueDate;
+    if (itemDate <= inProgress.statementDate) {
+      insertAfter = i;
+    } else {
+      break;
+    }
+  }
+
+  const divider: RegisterReconciliationDivider = {
+    kind: 'reconcile-divider',
+    key: 'rec-div:in-progress',
+    statementDate: inProgress.statementDate,
+    endingBalance: inProgress.endingBalance,
+    status: 'in-progress',
+    clearedBalance: inProgress.clearedBalance,
+  };
+
+  const out: RegisterDisplayItem[] = [];
+  if (insertAfter < 0) {
+    out.push(divider, ...items);
+    return out;
+  }
+  for (let i = 0; i < items.length; i++) {
+    out.push(items[i]);
+    if (i === insertAfter) {
+      out.push(divider);
     }
   }
   return out;
