@@ -631,6 +631,7 @@ export class TeApp extends LitElement {
         .externalFilter=${isSplitPane ? {} : this.drilldownFilter}
         .showReconciliationDividers=${this.prefs.showReconciliationDividers}
         .reconciliationDrafts=${this.persistence.reconciliationDrafts}
+        .lastEnteredDates=${this.persistence.lastEnteredDates}
         @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
           this.updatePrefs({ showReconciliationDividers: e.detail.checked });
         }}
@@ -851,23 +852,17 @@ export class TeApp extends LitElement {
         confirmRequest: this.confirmRequest,
         toastMessage: this.toastMessage,
         toastTone: this.toastTone,
-        onCloseQuickSwitch: () => {
-          this.quickSwitchOpen = false;
-        },
+        onCloseQuickSwitch: () => (this.quickSwitchOpen = false),
         onOpenFindTransactions: () => {
           this.quickSwitchOpen = false;
           if (this.hasActiveBook) this.findTransactionsOpen = true;
         },
-        onCloseFindTransactions: () => {
-          this.findTransactionsOpen = false;
-        },
+        onCloseFindTransactions: () => (this.findTransactionsOpen = false),
         onOpenConsistencyCheck: () => {
           this.quickSwitchOpen = false;
           if (this.hasActiveBook) this.consistencyCheckOpen = true;
         },
-        onCloseConsistencyCheck: () => {
-          this.consistencyCheckOpen = false;
-        },
+        onCloseConsistencyCheck: () => (this.consistencyCheckOpen = false),
         onOpenStatementImport: (accountId) => {
           this.quickSwitchOpen = false;
           if (this.hasActiveBook) {

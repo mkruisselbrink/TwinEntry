@@ -27,6 +27,7 @@ import { teTokensCss, type TeVirtualLedger } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
+import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import {
   ReconciliationDraftStore,
   type InProgressReconciliation,
@@ -76,6 +77,9 @@ export class TeLedgerPane extends LitElement {
   @property({ attribute: false })
   public reconciliationDrafts: ReconciliationDraftStore = new ReconciliationDraftStore();
 
+  @property({ attribute: false })
+  public lastEnteredDates: LastEnteredDateStore = new LastEnteredDateStore();
+
   @state()
   private searchQuery = '';
 
@@ -96,6 +100,9 @@ export class TeLedgerPane extends LitElement {
 
   @state()
   private draftRevision = 0;
+
+  @state()
+  private dateStoreRevision = 0;
 
   private unsubDrafts?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
@@ -179,6 +186,7 @@ export class TeLedgerPane extends LitElement {
         searchQuery: this.searchQuery,
         externalFilter: this.externalFilter,
         isReconciling: Boolean(activeRec),
+        activeReconciliation: activeRec,
         hideReconciledDuringReconcile: Boolean(activeRec?.hideReconciled),
         showReconciliationDividers: this.showReconciliationDividers,
       });
@@ -406,6 +414,8 @@ export class TeLedgerPane extends LitElement {
       <div class="ledger-wrap" data-doc-region="ledger-grid">
         <te-virtual-ledger
           .rows=${this.displayItems}
+          .accountType=${acct.type}
+          .activeReconcileStatementDate=${this.activeReconciliation?.statementDate ?? ''}
           .currencyId=${ccy}
           .currencySpec=${ccySpec}
           .smallestFraction=${sf}
@@ -474,6 +484,16 @@ export class TeLedgerPane extends LitElement {
         .ledgerState=${this.ledgerState}
         .account=${acct}
         .referenceDate=${this.referenceDate}
+        .defaultDate=${this.lastEnteredDates.resolveDefaultDate(
+          acct.id,
+          this.activeReconciliation?.statementDate,
+          this.referenceDate,
+        )}
+        data-date-rev=${this.dateStoreRevision}
+        @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
+          this.lastEnteredDates.record(acct.id, e.detail.postDate);
+          this.dateStoreRevision += 1;
+        }}
       ></te-transaction-entry-form>
 
       <te-investment-transaction-dialog
@@ -487,6 +507,15 @@ export class TeLedgerPane extends LitElement {
         }
         .preferredSecurityId=${acct.type === 'stock' ? acct.currencyId : ''}
         .referenceDate=${this.referenceDate}
+        .defaultDate=${this.lastEnteredDates.resolveDefaultDate(
+          acct.id,
+          this.activeReconciliation?.statementDate,
+          this.referenceDate,
+        )}
+        @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
+          this.lastEnteredDates.record(acct.id, e.detail.postDate);
+          this.dateStoreRevision += 1;
+        }}
       ></te-investment-transaction-dialog>
       <te-reconcile-setup-dialog
         .ledgerState=${this.ledgerState}
@@ -495,7 +524,7 @@ export class TeLedgerPane extends LitElement {
         @reconcile-setup-confirmed=${(e: CustomEvent<ReconcileSetupConfirmedDetail>) => {
           this.reconciliationDrafts.set(acct.id, {
             ...e.detail,
-            hideReconciled: this.activeReconciliation?.hideReconciled ?? false,
+            hideReconciled: this.activeReconciliation?.hideReconciled ?? true,
           });
         }}
         @open-reconciliations-history=${() => {

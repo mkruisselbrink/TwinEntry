@@ -254,23 +254,27 @@ export class TeAccountBalancesReport extends LitElement {
                       </span>
                     </span>
                     ${
-                      group.subtotalBase !== null
+                      group.displaySubtotalBase !== null
                         ? html`
                             <span class="group-sub">
-                              Subtotal:
+                              ${group.isLiabilityGroup ? 'Subtotal Owed:' : 'Subtotal:'}
                               <strong
                                 class=${
-                                  group.subtotalBase.num < 0n
-                                    ? 'te-neg'
-                                    : group.subtotalBase.num > 0n
+                                  group.isLiabilityGroup
+                                    ? group.displaySubtotalBase.num < 0n
                                       ? 'te-pos'
                                       : ''
+                                    : group.displaySubtotalBase.num < 0n
+                                      ? 'te-neg'
+                                      : group.displaySubtotalBase.num > 0n
+                                        ? 'te-pos'
+                                        : ''
                                 }
                               >
                                 ${formatCommodityMoney(
                                   this.ledgerState,
                                   group.commodityId,
-                                  group.subtotalBase,
+                                  group.displaySubtotalBase,
                                 )}
                               </strong>
                             </span>
@@ -287,18 +291,26 @@ export class TeAccountBalancesReport extends LitElement {
                         </th>
                         ${hasForeignAccount ? html`<th scope="col" class="num">Native</th>` : nothing}
                         <th scope="col" class="num">
-                          Balance ${report.convertCurrency ? `(${baseCcy})` : ''}
+                          ${group.isLiabilityGroup ? 'Balance Owed' : 'Balance'}
+                          ${report.convertCurrency ? `(${baseCcy})` : ''}
                         </th>
                       </tr>
                     </thead>
                     <tbody>
                       ${group.rows.map((row) => {
                         const shownBal = report.convertCurrency
-                          ? row.baseBalance
-                          : row.nativeBalance;
+                          ? row.displayBaseBalance
+                          : row.displayNativeBalance;
                         const shownCcy = report.convertCurrency ? baseCcy : row.commodityId;
-                        const amtCls =
-                          shownBal.num < 0n ? 'te-neg' : shownBal.num > 0n ? 'te-pos' : '';
+                        const amtCls = row.isLiability
+                          ? shownBal.num < 0n
+                            ? 'te-pos'
+                            : ''
+                          : shownBal.num < 0n
+                            ? 'te-neg'
+                            : shownBal.num > 0n
+                              ? 'te-pos'
+                              : '';
                         return html`
                           <tr
                             class="drill-row"
@@ -325,7 +337,11 @@ export class TeAccountBalancesReport extends LitElement {
                             </td>
                             <td style="color:var(--_te-text-muted)">
                               ${
-                                this.groupBy === 'type' ? row.institutionName : row.accountTypeLabel
+                                this.groupBy === 'type'
+                                  ? row.institutionName
+                                  : row.isLiability
+                                    ? `${row.accountTypeLabel} (owed)`
+                                    : row.accountTypeLabel
                               }
                             </td>
                             ${
@@ -336,7 +352,7 @@ export class TeAccountBalancesReport extends LitElement {
                                         ? formatCommodityMoney(
                                             this.ledgerState,
                                             row.commodityId,
-                                            row.nativeBalance,
+                                            row.displayNativeBalance,
                                           )
                                         : '—'
                                     }

@@ -13,6 +13,8 @@
 import {
   computeAccountReconciliationEntries,
   formatCommodityMoney,
+  isLiabilityAccountType,
+  toDisplayAccountBalance,
   type Account,
   type AccountReconciliationEntry,
   type LedgerState,
@@ -191,10 +193,12 @@ export class TeReconciliationsDialog extends TeDialogBase {
   }
 
   private handleDeleteLatest(acct: Account, entry: AccountReconciliationEntry): void {
+    const displayBal =
+      entry.endingBalance !== null ? toDisplayAccountBalance(acct.type, entry.endingBalance) : null;
     const label = entry.statementDate
       ? `statement ${entry.statementDate}${
-          entry.endingBalance !== null
-            ? ` (${formatCommodityMoney(this.ledgerState, acct.currencyId, entry.endingBalance)})`
+          displayBal !== null
+            ? ` (${formatCommodityMoney(this.ledgerState, acct.currencyId, displayBal)})`
             : ''
         }`
       : 'legacy reconciled splits';
@@ -225,6 +229,7 @@ export class TeReconciliationsDialog extends TeDialogBase {
     }
 
     const ccy = acct.currencyId;
+    const isLiability = isLiabilityAccountType(acct.type);
     const entries = computeAccountReconciliationEntries(this.ledgerState, acct.id);
     const latestEntry = entries[0];
 
@@ -261,7 +266,9 @@ export class TeReconciliationsDialog extends TeDialogBase {
                       <thead>
                         <tr>
                           <th scope="col">Statement Date</th>
-                          <th scope="col" class="te-num">Ending Balance (${ccy})</th>
+                          <th scope="col" class="te-num">
+                            ${isLiability ? `Ending Balance Owed (${ccy})` : `Ending Balance (${ccy})`}
+                          </th>
                           <th scope="col" class="te-num">Splits</th>
                           <th scope="col" class="te-num" style="width:168px">Actions</th>
                         </tr>
@@ -314,7 +321,7 @@ export class TeReconciliationsDialog extends TeDialogBase {
                                     ? formatCommodityMoney(
                                         this.ledgerState,
                                         ccy,
-                                        entry.endingBalance,
+                                        toDisplayAccountBalance(acct.type, entry.endingBalance),
                                       )
                                     : '—'
                                 }

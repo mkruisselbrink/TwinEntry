@@ -9,36 +9,30 @@
  */
 
 import {
-  STANDARD_ACCOUNT_IDS,
-  buildAccountHierarchyRows,
   buildInvestmentTrade,
+  computeInvestmentTradePreview,
   decimalsForSmallestFraction,
   detectReconciledSplitImpact,
-  findExchangeRate,
   formatDecimal,
   formatRational,
   parseAmountExpression,
   parseInvestmentTransaction,
+  resolveDefaultBrokerageAccountId,
+  resolveDefaultCommissionCategoryId,
+  resolveDefaultDividendCategoryId,
+  resolveDefaultInvestmentAccountId,
   smallestFractionForCommodity,
   type InvestmentTradeAction,
   type InvestmentTradeSpec,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import { renderInvestmentTradeFields } from './investment-dialog-fields.js';
-import {
-  computeInvestmentTradePreview,
-  resolveDefaultBrokerageAccountId,
-  resolveDefaultCommissionCategoryId,
-  resolveDefaultDividendCategoryId,
-  resolveDefaultInvestmentAccountId,
-} from '@twinentry/core';
 
 @customElement('te-investment-transaction-dialog')
 export class TeInvestmentTransactionDialog extends LitElement {
@@ -55,6 +49,9 @@ export class TeInvestmentTransactionDialog extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
+
+  @property({ type: String })
+  public defaultDate: IsoDate = '';
 
   @state()
   private open = false;
@@ -131,7 +128,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
 
     this.editingTransactionId = null;
     this.investmentAccountId = invId;
-    this.tradeDate = this.referenceDate;
+    this.tradeDate = this.defaultDate || this.referenceDate;
     this.tradeAction = options?.action ?? 'buy';
     this.tradeSecurityId = options?.securityId || this.preferredSecurityId || firstSec;
     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
@@ -238,6 +235,16 @@ export class TeInvestmentTransactionDialog extends LitElement {
       return;
     }
 
+    if (!this.editingTransactionId) {
+      this.dispatchEvent(
+        new CustomEvent<{ postDate: IsoDate }>('transaction-created', {
+          detail: { postDate: spec.postDate },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+
     if (keepOpenForAnother) {
       this.editingTransactionId = null;
       this.tradeSharesInput = '';
@@ -328,29 +335,6 @@ export class TeInvestmentTransactionDialog extends LitElement {
       ></te-modal>`;
     }
 
-    const invAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => a.type === 'investment' && (!a.closed || a.id === this.investmentAccountId),
-    );
-    const activeSec = this.ledgerState.securities[this.tradeSecurityId];
-    const tradingCurrency = activeSec?.tradingCurrency || this.ledgerState.fileMeta.baseCurrencyId;
-    const latestKnownRate = activeSec
-      ? findExchangeRate(
-          this.ledgerState,
-          activeSec.id,
-          tradingCurrency,
-          this.tradeDate || this.referenceDate,
-        )
-      : null;
-
-    const cashAccountNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.asset, STANDARD_ACCOUNT_IDS.liability],
-      includeRootNodes: false,
-      includeClosed: false,
-      filterAccount: (a) => a.type !== 'stock' && a.type !== 'investment',
-    });
-
-    const parsedFee = this.tradeFeeInput.trim() ? parseAmountExpression(this.tradeFeeInput) : null;
-
     const previewSummary = computeInvestmentTradePreview({
       ledgerState: this.ledgerState,
       action: this.tradeAction,
@@ -385,11 +369,6 @@ export class TeInvestmentTransactionDialog extends LitElement {
           ${renderInvestmentTradeFields({
             ledgerState: this.ledgerState,
             referenceDate: this.referenceDate,
-            invAccounts,
-            cashAccounts: cashAccountNodes.map((n) => n.account),
-            tradingCurrency,
-            latestKnownRate,
-            parsedFee,
             tradeDate: this.tradeDate,
             tradeAction: this.tradeAction,
             investmentAccountId: this.investmentAccountId,

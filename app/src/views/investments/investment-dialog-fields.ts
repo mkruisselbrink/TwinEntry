@@ -6,25 +6,22 @@
  */
 
 import {
+  INVESTMENT_ACTIVITY_OPTIONS,
+  STANDARD_ACCOUNT_IDS,
+  buildAccountHierarchyRows,
+  findExchangeRate,
   formatDecimal,
-  type Account,
+  parseAmountExpression,
   type InvestmentTradeAction,
   type IsoDate,
   type LedgerState,
-  type Rational,
 } from '@twinentry/core';
 import { buildAccountPickerOptions, buildTagPickerOptions } from '@twinentry/ui';
 import { html, nothing, type TemplateResult } from 'lit';
-import { INVESTMENT_ACTIVITY_OPTIONS } from '@twinentry/core';
 
 export interface InvestmentTradeFieldsParams {
   readonly ledgerState: LedgerState;
   readonly referenceDate: IsoDate;
-  readonly invAccounts: readonly Account[];
-  readonly cashAccounts: readonly Account[];
-  readonly tradingCurrency: string;
-  readonly latestKnownRate: Rational | null;
-  readonly parsedFee: Rational | null;
   readonly tradeDate: IsoDate;
   readonly tradeAction: InvestmentTradeAction;
   readonly investmentAccountId: string;
@@ -56,6 +53,21 @@ export interface InvestmentTradeFieldsParams {
 }
 
 export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): TemplateResult {
+  const invAccounts = Object.values(p.ledgerState.accounts).filter(
+    (a) => a.type === 'investment' && (!a.closed || a.id === p.investmentAccountId),
+  );
+  const activeSec = p.ledgerState.securities[p.tradeSecurityId];
+  const tradingCurrency = activeSec?.tradingCurrency || p.ledgerState.fileMeta.baseCurrencyId;
+  const latestKnownRate = activeSec
+    ? findExchangeRate(p.ledgerState, activeSec.id, tradingCurrency, p.tradeDate || p.referenceDate)
+    : null;
+  const cashAccounts = buildAccountHierarchyRows(p.ledgerState, {
+    rootIds: [STANDARD_ACCOUNT_IDS.asset, STANDARD_ACCOUNT_IDS.liability],
+    includeRootNodes: false,
+    includeClosed: false,
+    filterAccount: (a) => a.type !== 'stock' && a.type !== 'investment',
+  }).map((n) => n.account);
+  const parsedFee = p.tradeFeeInput.trim() ? parseAmountExpression(p.tradeFeeInput) : null;
   const isCashDiv =
     p.tradeAction === 'dividend' ||
     p.tradeAction === 'yield' ||
@@ -104,7 +116,7 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
         <te-account-picker
           ariaLabel="Investment account"
           inputTestId="inv-portfolio-select"
-          .options=${p.invAccounts.map((a) => ({
+          .options=${invAccounts.map((a) => ({
             id: a.id,
             label: a.name,
             searchText: `${a.name} ${a.id}`.toLowerCase(),
@@ -141,9 +153,9 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
                 <te-account-picker
                   .options=${buildAccountPickerOptions(p.ledgerState, {
                     mode: 'payment-accounts',
-                    accounts: p.cashAccounts,
+                    accounts: cashAccounts,
                     selectedAccountId: p.tradeBrokerageAccountId,
-                    primaryCurrencyId: p.tradingCurrency,
+                    primaryCurrencyId: tradingCurrency,
                   })}
                   .value=${p.tradeBrokerageAccountId}
                   ariaLabel="Brokerage or settlement account"
@@ -232,7 +244,7 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
                           ? 'Return of Capital'
                           : 'Dividend'
                   }
-                  Amount (${p.tradingCurrency})
+                  Amount (${tradingCurrency})
                 </span>
                 <input
                   type="text"
@@ -266,11 +278,11 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
 
                 <label class="field">
                   <span class="field-head">
-                    <span class="field-label"> Price per Share (${p.tradingCurrency}) </span>
+                    <span class="field-label"> Price per Share (${tradingCurrency}) </span>
                     ${
-                      p.latestKnownRate
+                      latestKnownRate
                         ? html`<span class="field-hint">
-                            Last: ${formatDecimal(p.latestKnownRate, 2)}
+                            Last: ${formatDecimal(latestKnownRate, 2)}
                           </span>`
                         : nothing
                     }
@@ -279,8 +291,8 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
                     type="text"
                     class="te-input te-num"
                     placeholder=${
-                      p.latestKnownRate
-                        ? formatDecimal(p.latestKnownRate, 2, { groupThousands: false })
+                      latestKnownRate
+                        ? formatDecimal(latestKnownRate, 2, { groupThousands: false })
                         : '0.00'
                     }
                     data-testid="inv-price-input"
@@ -294,7 +306,7 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
                   isBuySell
                     ? html`
                         <label class="field">
-                          <span class="field-label"> Commission / Fee (${p.tradingCurrency}) </span>
+                          <span class="field-label"> Commission / Fee (${tradingCurrency}) </span>
                           <input
                             type="text"
                             class="te-input te-num"
@@ -311,7 +323,7 @@ export function renderInvestmentTradeFields(p: InvestmentTradeFieldsParams): Tem
               </div>
 
               ${
-                isBuySell && p.parsedFee && p.parsedFee.num > 0n
+                isBuySell && parsedFee && parsedFee.num > 0n
                   ? html`
                       <div class="field">
                         <span class="field-label">Fee / Commission Category</span>

@@ -13,6 +13,7 @@ import {
   buildAccountHierarchyRows,
   hasAccountParentCycle,
   isCategoryAccountType,
+  isLiabilityAccountType,
   isStandardRootAccountId,
   type AccountType,
   type IsoDate,
@@ -30,24 +31,11 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import {
+  ACCOUNT_TYPE_OPTIONS,
   countReferencedTransactions,
   hasChildAccounts,
   submitAccountDialogDraft,
 } from './account-form-submit.js';
-
-const ACCOUNT_TYPE_OPTIONS: ReadonlyArray<readonly [AccountType, string]> = [
-  ['checking', 'Checking'],
-  ['savings', 'Savings'],
-  ['cash', 'Cash'],
-  ['money-market', 'Money Market'],
-  ['certificate-dep', 'Certificate of Deposit'],
-  ['credit-card', 'Credit Card'],
-  ['investment', 'Investment Portfolio'],
-  ['asset', 'Other Asset'],
-  ['liability', 'Other Liability'],
-  ['loan', 'Loan'],
-  ['equity', 'Equity'],
-];
 
 @customElement('te-account-dialog')
 export class TeAccountDialog extends TeDialogBase {
@@ -467,9 +455,19 @@ export class TeAccountDialog extends TeDialogBase {
                 ? html`
                     <label class="field">
                       <span class="field-head">
-                        <span class="field-label"> Opening Balance (${this.currencyId}) </span>
+                        <span class="field-label">
+                          ${
+                            isLiabilityAccountType(this.accountType)
+                              ? `Opening Balance Owed (${this.currencyId})`
+                              : `Opening Balance (${this.currencyId})`
+                          }
+                        </span>
                         <span class="field-hint">
-                          Optional — creates an Opening Balances entry
+                          ${
+                            isLiabilityAccountType(this.accountType)
+                              ? 'Optional — enter positive amount owed'
+                              : 'Optional — creates an Opening Balances entry'
+                          }
                         </span>
                       </span>
                       <input

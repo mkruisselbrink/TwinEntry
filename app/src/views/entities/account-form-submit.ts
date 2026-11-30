@@ -9,18 +9,34 @@
 import {
   STANDARD_ACCOUNT_IDS,
   countAccountTransactions,
+  fromDisplayAccountBalance,
   hasChildAccounts,
   isStandardRootAccountId,
   isValidIsoDate,
   negRational,
   validateAccountDialogDraft,
   type AccountDialogDraft,
+  type AccountType,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
 import { emitLedgerCommand } from '../../state/command-event.js';
 
 export { hasChildAccounts, type AccountDialogDraft };
+
+export const ACCOUNT_TYPE_OPTIONS: ReadonlyArray<readonly [AccountType, string]> = [
+  ['checking', 'Checking'],
+  ['savings', 'Savings'],
+  ['cash', 'Cash'],
+  ['money-market', 'Money Market'],
+  ['certificate-dep', 'Certificate of Deposit'],
+  ['credit-card', 'Credit Card'],
+  ['investment', 'Investment Portfolio'],
+  ['asset', 'Other Asset'],
+  ['liability', 'Other Liability'],
+  ['loan', 'Loan'],
+  ['equity', 'Equity'],
+];
 
 export function countReferencedTransactions(ledgerState: LedgerState, accountId: string): number {
   return countAccountTransactions(ledgerState, accountId);
@@ -150,6 +166,7 @@ export function submitAccountDialogDraft(
         effectiveOpeningDate && isValidIsoDate(effectiveOpeningDate)
           ? effectiveOpeningDate
           : referenceDate;
+      const internalOpeningBal = fromDisplayAccountBalance(draft.accountType, parsedOpeningBal);
       const txOut = emitLedgerCommand(
         host,
         {
@@ -161,16 +178,16 @@ export function submitAccountDialogDraft(
             splits: [
               {
                 accountId: createdAccountId,
-                value: parsedOpeningBal,
-                shares: parsedOpeningBal,
+                value: internalOpeningBal,
+                shares: internalOpeningBal,
                 memo: 'Opening balance',
                 tagIds: [],
                 reconcileState: 'not-reconciled',
               },
               {
                 accountId: equityAcctId,
-                value: negRational(parsedOpeningBal),
-                shares: negRational(parsedOpeningBal),
+                value: negRational(internalOpeningBal),
+                shares: negRational(internalOpeningBal),
                 memo: 'Opening balance',
                 tagIds: [],
                 reconcileState: 'not-reconciled',

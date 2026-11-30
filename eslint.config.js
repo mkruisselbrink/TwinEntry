@@ -24,9 +24,6 @@ const LEGACY_LARGE_MODULE_RATCHET = [
   ['app/src/views/entities/te-account-dialog.ts', 550],
   ['app/src/views/investments-view.ts', 545],
   ['packages/core/src/reports.ts', 540],
-  ['app/src/views/ledger/te-reconcile-setup-dialog.ts', 530],
-  ['app/src/views/home-view.ts', 520],
-  ['app/src/views/reports/te-reconciliation-report.ts', 515],
   ['packages/core/src/budgets.ts', 515],
   ['app/src/views/budgets/te-budget-allocation-editor.ts', 510],
 ];

@@ -3,199 +3,38 @@
 
 /**
  * KMyMoney-inspired Home Dashboard (`<te-home-view>`):
- * 1. Assets & Liabilities + Net Worth summary in base currency,
+ * 1. Assets & Liabilities + Net Worth summary in base currency (with parent own balances,
+ *    `Total <Parent>` subtotals, and positive Liability Balance Owed presentation),
  * 2. Preferred Accounts (`★`) quick-access table,
  * 3. Upcoming & Overdue Scheduled Payments (`<te-upcoming-occurrences>`).
  */
 
 import {
   STANDARD_ACCOUNT_IDS,
-  buildAccountHierarchyRows,
+  buildHomeAccountSummaryRows,
   computeAccountBalances,
   currencySpecForCommodity,
   formatMoney,
   getUpcomingScheduleOccurrences,
+  isLiabilityAccountType,
   isNegativeRational,
   isStandardRootAccountId,
   smallestFractionForCommodity,
+  toDisplayAccountBalance,
   type Account,
+  type HomeAccountSummaryRow,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import '../components/te-upcoming-occurrences.js';
+import { teHomeViewCss } from './home-view.css.js';
 
 @customElement('te-home-view')
 export class TeHomeView extends LitElement {
-  static styles = [
-    teTokensCss,
-    teSurfaceCss,
-    teDataTableCss,
-    css`
-      :host {
-        display: block;
-        height: 100%;
-        overflow-y: auto;
-        padding: 16px 20px 28px;
-      }
-
-      .dash-grid {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        max-width: 1320px;
-        margin: 0 auto;
-      }
-
-      .kpi-strip {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-        gap: 12px;
-      }
-
-      .kpi-card {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        padding: 12px 14px;
-      }
-
-      .kpi-label {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: var(--_te-text-muted);
-      }
-
-      .kpi-value {
-        margin-top: 4px;
-        font-size: 20px;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-      }
-
-      .kpi-sub {
-        margin-top: 2px;
-        font-size: 11px;
-        color: var(--_te-text-muted);
-      }
-
-      .card {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        overflow: hidden;
-      }
-
-      .card-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 10px 14px;
-        background: var(--_te-bg-subtle);
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      .card-title {
-        margin: 0;
-        font-size: 13px;
-        font-weight: 700;
-      }
-
-      table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 12px;
-      }
-
-      th {
-        padding: 7px 12px;
-        text-align: left;
-        font-weight: 600;
-        color: var(--_te-text-muted);
-        border-bottom: 1px solid var(--_te-border);
-        background: var(--_te-bg-surface);
-      }
-
-      th.te-num {
-        text-align: right;
-      }
-
-      td {
-        padding: 7px 12px;
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      tr:last-child td {
-        border-bottom: none;
-      }
-
-      tr.clickable-row {
-        cursor: pointer;
-      }
-
-      tr.clickable-row:hover td {
-        background: var(--_te-bg-hover);
-      }
-
-      .acct-link {
-        border: none;
-        background: none;
-        padding: 0;
-        color: var(--_te-accent);
-        font-weight: 600;
-        cursor: pointer;
-        text-align: left;
-      }
-
-      .acct-link:hover {
-        text-decoration: underline;
-      }
-
-      .acct-link:focus-visible {
-        outline: 2px solid var(--_te-accent);
-        outline-offset: 2px;
-        border-radius: 2px;
-      }
-
-      .nw-columns {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-        gap: 0;
-      }
-
-      .nw-col {
-        border-inline-end: 1px solid var(--_te-border);
-      }
-
-      .nw-col:last-child {
-        border-inline-end: none;
-      }
-
-      .nw-col-head {
-        padding: 8px 12px;
-        font-size: 12px;
-        font-weight: 700;
-        background: color-mix(in srgb, var(--_te-bg-subtle) 55%, var(--_te-bg-surface));
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      .nw-footer {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 10px 14px;
-        background: var(--_te-bg-subtle);
-        border-top: 1px solid var(--_te-border-strong);
-        font-size: 13px;
-        font-weight: 700;
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teSurfaceCss, teDataTableCss, teHomeViewCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -227,6 +66,98 @@ export class TeHomeView extends LitElement {
     );
   }
 
+  private renderSummaryRow(
+    row: HomeAccountSummaryRow,
+    baseCcy: string,
+    baseSpec: ReturnType<typeof currencySpecForCommodity>,
+    baseSf: number,
+  ): TemplateResult {
+    const indentPx = 12 + row.depth * 16;
+
+    if (row.kind === 'subtotal') {
+      const amt = row.displayAmount!;
+      const ccySpec = currencySpecForCommodity(this.ledgerState, row.currencyId);
+      const ccySf = smallestFractionForCommodity(this.ledgerState, row.currencyId);
+      const isLiability = isLiabilityAccountType(row.account.type);
+      const negCls = !isLiability && isNegativeRational(amt) ? 'te-neg' : '';
+      return html`
+        <tr class="subtotal-row" data-testid="home-subtotal-row-${row.account.id}">
+          <td style="padding-inline-start:${indentPx}px">${row.label}</td>
+          <td class="te-num ${negCls}">
+            ${formatMoney(amt, ccySpec, ccySf)}
+            ${
+              row.unpriced
+                ? html`<span style="color:var(--_te-text-muted);font-size:11px"> (unpriced)</span>`
+                : nothing
+            }
+          </td>
+        </tr>
+      `;
+    }
+
+    const acct = row.account;
+    const isLiability = isLiabilityAccountType(acct.type);
+    const ccySpec = currencySpecForCommodity(this.ledgerState, row.currencyId);
+    const ccySf = smallestFractionForCommodity(this.ledgerState, row.currencyId);
+    const amtCls =
+      row.displayAmount === null
+        ? ''
+        : isLiability
+          ? row.displayAmount.num < 0n
+            ? 'te-pos'
+            : ''
+          : isNegativeRational(row.displayAmount)
+            ? 'te-neg'
+            : '';
+
+    return html`
+      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
+        <td style="padding-inline-start:${indentPx}px">
+          ${
+            row.depth > 0
+              ? html`<span style="color:var(--_te-text-muted);margin-right:4px">└</span>`
+              : nothing
+          }
+          <button
+            type="button"
+            class="acct-link"
+            style="color:inherit;font-weight:${row.kind === 'group-header' ? '600' : '500'}"
+            @click=${(e: Event) => {
+              e.stopPropagation();
+              this.activateAccount(acct);
+            }}
+          >
+            ${row.label}
+          </button>
+        </td>
+        <td class="te-num ${amtCls}">
+          ${
+            row.displayAmount === null
+              ? html`<span style="color:var(--_te-text-muted)">—</span>`
+              : html`
+                  ${formatMoney(row.displayAmount, ccySpec, ccySf)}
+                  ${
+                    row.currencyId !== baseCcy
+                      ? html`<span style="color:var(--_te-text-muted);font-size:11px">
+                          (${
+                            row.unpriced
+                              ? 'unpriced'
+                              : formatMoney(row.displayBaseEquivalent, baseSpec, baseSf)
+                          })
+                        </span>`
+                      : row.unpriced
+                        ? html`<span style="color:var(--_te-text-muted);font-size:11px">
+                            (unpriced)
+                          </span>`
+                        : nothing
+                  }
+                `
+          }
+        </td>
+      </tr>
+    `;
+  }
+
   protected render() {
     if (!this.ledgerState) return nothing;
 
@@ -246,19 +177,16 @@ export class TeHomeView extends LitElement {
       .filter((a) => a.type !== 'stock' && a.favorite)
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
-    const assetTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.asset],
-      includeRootNodes: false,
-      includeClosed: false,
+    const assetSummaryRows = buildHomeAccountSummaryRows(this.ledgerState, summary, {
+      rootId: STANDARD_ACCOUNT_IDS.asset,
       filterAccount: (a) => a.type !== 'stock',
     });
-    const liabilityTreeNodes = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [STANDARD_ACCOUNT_IDS.liability],
-      includeRootNodes: false,
-      includeClosed: false,
+    const liabilitySummaryRows = buildHomeAccountSummaryRows(this.ledgerState, summary, {
+      rootId: STANDARD_ACCOUNT_IDS.liability,
     });
-    const assetAccounts = assetTreeNodes.map((n) => n.account);
-    const liabilityAccounts = liabilityTreeNodes.map((n) => n.account);
+    const assetAccountCount = assetSummaryRows.filter((r) => r.kind !== 'subtotal').length;
+    const liabilityAccountCount = liabilitySummaryRows.filter((r) => r.kind !== 'subtotal').length;
+    const displayTotalLiabilities = toDisplayAccountBalance('liability', summary.totalLiabilities);
 
     return html`
       <div class="dash-grid" data-doc-region="home-dashboard">
@@ -286,15 +214,13 @@ export class TeHomeView extends LitElement {
             <div class="kpi-value te-pos">
               ${formatMoney(summary.totalAssets, baseSpec, baseSf)}
             </div>
-            <div class="kpi-sub">${assetAccounts.length} active asset accounts</div>
+            <div class="kpi-sub">${assetAccountCount} active asset accounts</div>
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-label">Total Liabilities</div>
-            <div class="kpi-value te-neg">
-              ${formatMoney(summary.totalLiabilities, baseSpec, baseSf)}
-            </div>
-            <div class="kpi-sub">${liabilityAccounts.length} active credit & loan accounts</div>
+            <div class="kpi-label">Total Liabilities Owed</div>
+            <div class="kpi-value">${formatMoney(displayTotalLiabilities, baseSpec, baseSf)}</div>
+            <div class="kpi-sub">${liabilityAccountCount} active credit & loan accounts</div>
           </div>
 
           <div class="kpi-card">
@@ -333,116 +259,22 @@ export class TeHomeView extends LitElement {
               </div>
               <table>
                 <tbody>
-                  ${assetTreeNodes.map((node) => {
-                    const acct = node.account;
-                    const bal = summary.byAccount[acct.id];
-                    const val =
-                      node.hasVisibleChildren || acct.type === 'investment'
-                        ? bal.rollupBaseTotal
-                        : bal.nativeTotal;
-                    const ccy =
-                      node.hasVisibleChildren || acct.type === 'investment'
-                        ? baseCcy
-                        : acct.currencyId;
-                    const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
-                    const ccySf = smallestFractionForCommodity(this.ledgerState, ccy);
-                    return html`
-                      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
-                        <td style="padding-inline-start:${12 + node.depth * 16}px">
-                          ${
-                            node.depth > 0
-                              ? html`<span style="color:var(--_te-text-muted);margin-right:4px"
-                                  >└</span
-                                >`
-                              : nothing
-                          }
-                          <button
-                            type="button"
-                            class="acct-link"
-                            style="color:inherit;font-weight:${
-                              node.hasVisibleChildren ? '600' : '500'
-                            }"
-                            @click=${(e: Event) => {
-                              e.stopPropagation();
-                              this.activateAccount(acct);
-                            }}
-                          >
-                            ${acct.name}
-                          </button>
-                        </td>
-                        <td class="te-num">
-                          ${formatMoney(val, ccySpec, ccySf)}
-                          ${
-                            ccy !== baseCcy
-                              ? html`<span style="color:var(--_te-text-muted);font-size:11px">
-                                  (${
-                                    bal.unpriced
-                                      ? 'unpriced'
-                                      : formatMoney(bal.baseTotal, baseSpec, baseSf)
-                                  })
-                                </span>`
-                              : nothing
-                          }
-                        </td>
-                      </tr>
-                    `;
-                  })}
+                  ${assetSummaryRows.map((row) =>
+                    this.renderSummaryRow(row, baseCcy, baseSpec, baseSf),
+                  )}
                 </tbody>
               </table>
             </div>
 
             <div class="nw-col">
               <div class="nw-col-head">
-                Liabilities (${formatMoney(summary.totalLiabilities, baseSpec, baseSf)})
+                Liabilities Owed (${formatMoney(displayTotalLiabilities, baseSpec, baseSf)})
               </div>
               <table>
                 <tbody>
-                  ${liabilityTreeNodes.map((node) => {
-                    const acct = node.account;
-                    const bal = summary.byAccount[acct.id];
-                    const ccySpec = currencySpecForCommodity(this.ledgerState, acct.currencyId);
-                    const ccySf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
-                    return html`
-                      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
-                        <td style="padding-inline-start:${12 + node.depth * 16}px">
-                          ${
-                            node.depth > 0
-                              ? html`<span style="color:var(--_te-text-muted);margin-right:4px"
-                                  >└</span
-                                >`
-                              : nothing
-                          }
-                          <button
-                            type="button"
-                            class="acct-link"
-                            style="color:inherit;font-weight:${
-                              node.hasVisibleChildren ? '600' : '500'
-                            }"
-                            @click=${(e: Event) => {
-                              e.stopPropagation();
-                              this.activateAccount(acct);
-                            }}
-                          >
-                            ${acct.name}
-                          </button>
-                        </td>
-                        <td class="te-num te-neg">
-                          ${formatMoney(bal.nativeTotal, ccySpec, ccySf)}
-                          ${
-                            acct.currencyId !== baseCcy
-                              ? html`<span style="color:var(--_te-text-muted);font-size:11px">
-                                  (${
-                                    bal.unpriced
-                                      ? 'unpriced'
-                                      : formatMoney(bal.baseTotal, baseSpec, baseSf)
-                                  })
-                                </span>`
-                              : nothing
-                          }
-                        </td>
-                      </tr>
-                    `;
-                  })}
+                  ${liabilitySummaryRows.map((row) =>
+                    this.renderSummaryRow(row, baseCcy, baseSpec, baseSf),
+                  )}
                 </tbody>
               </table>
             </div>
@@ -489,13 +321,24 @@ export class TeHomeView extends LitElement {
                       const bal = summary.byAccount[acct.id];
                       const acctSpec = currencySpecForCommodity(this.ledgerState, acct.currencyId);
                       const sf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
+                      const isLiability = isLiabilityAccountType(acct.type);
+                      const displayCleared = toDisplayAccountBalance(acct.type, bal.nativeCleared);
                       const displayVal =
-                        acct.type === 'investment' ? bal.rollupBaseTotal : bal.nativeTotal;
+                        acct.type === 'investment'
+                          ? bal.rollupBaseTotal
+                          : toDisplayAccountBalance(acct.type, bal.nativeTotal);
                       const displaySpec = acct.type === 'investment' ? baseSpec : acctSpec;
                       const displaySf = acct.type === 'investment' ? baseSf : sf;
                       const instName = acct.institutionId
                         ? (this.ledgerState.institutions[acct.institutionId]?.name ?? '')
                         : '';
+                      const curBalCls = isLiability
+                        ? displayVal.num < 0n
+                          ? 'te-pos'
+                          : ''
+                        : isNegativeRational(displayVal)
+                          ? 'te-neg'
+                          : '';
 
                       return html`
                         <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
@@ -511,6 +354,13 @@ export class TeHomeView extends LitElement {
                               ★ ${acct.name}
                             </button>
                             ${
+                              isLiability
+                                ? html`<span class="te-badge" style="margin-inline-start:4px">
+                                    owed
+                                  </span>`
+                                : nothing
+                            }
+                            ${
                               bal.unpriced
                                 ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
                                 : nothing
@@ -524,13 +374,10 @@ export class TeHomeView extends LitElement {
                             ${
                               acct.type === 'investment'
                                 ? '—'
-                                : formatMoney(bal.nativeCleared, acctSpec, sf)
+                                : formatMoney(displayCleared, acctSpec, sf)
                             }
                           </td>
-                          <td
-                            class="te-num ${isNegativeRational(displayVal) ? 'te-neg' : ''}"
-                            style="font-weight:600"
-                          >
+                          <td class="te-num ${curBalCls}" style="font-weight:600">
                             ${formatMoney(displayVal, displaySpec, displaySf)}
                           </td>
                         </tr>

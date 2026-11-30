@@ -13,8 +13,10 @@ import {
   computeAccountBalances,
   formatCommodityMoney,
   isCategoryAccountType,
+  isLiabilityAccountType,
   isNegativeRational,
   isStandardRootAccountId,
+  toDisplayAccountBalance,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
@@ -165,6 +167,12 @@ export class TeAccountsView extends LitElement {
                 const a = node.account;
                 const bal = summary.byAccount[a.id];
                 if (node.isRootGroup) {
+                  const isLiabilityRoot = a.id === STANDARD_ACCOUNT_IDS.liability;
+                  const rootRollup = isLiabilityRoot
+                    ? toDisplayAccountBalance('liability', bal.rollupBaseTotal)
+                    : bal.rollupBaseTotal;
+                  const rootNegCls =
+                    !isLiabilityRoot && isNegativeRational(rootRollup) ? 'te-neg' : '';
                   return html`
                     <tr class="tree-root-row" data-testid="acct-tree-row-${a.id}">
                       <td></td>
@@ -180,15 +188,15 @@ export class TeAccountsView extends LitElement {
                           >
                             ${node.isCollapsed ? '▸' : '▾'}
                           </button>
-                          <span>${a.name}</span>
+                          <span>${isLiabilityRoot ? `${a.name} (Owed)` : a.name}</span>
                         </span>
                       </td>
                       <td>—</td>
                       <td>${summary.baseCurrencyId}</td>
                       <td class="te-num">—</td>
                       <td class="te-num">—</td>
-                      <td class="te-num ${isNegativeRational(bal.rollupBaseTotal) ? 'te-neg' : ''}">
-                        ${formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)}
+                      <td class="te-num ${rootNegCls}">
+                        ${formatCommodityMoney(this.ledgerState, baseCcy, rootRollup)}
                       </td>
                       <td></td>
                     </tr>
@@ -199,6 +207,23 @@ export class TeAccountsView extends LitElement {
                   ? (this.ledgerState.institutions[a.institutionId]?.name ?? '')
                   : '';
                 const indentPx = Math.max(0, (node.depth - 1) * 18);
+                const isLiability = isLiabilityAccountType(a.type);
+                const dispOwn = toDisplayAccountBalance(a.type, bal.nativeTotal);
+                const dispRollup = toDisplayAccountBalance(a.type, bal.rollupBaseTotal);
+                const ownCls = isLiability
+                  ? dispOwn.num < 0n
+                    ? 'te-pos'
+                    : ''
+                  : isNegativeRational(dispOwn)
+                    ? 'te-neg'
+                    : '';
+                const rollupCls = isLiability
+                  ? dispRollup.num < 0n
+                    ? 'te-pos'
+                    : ''
+                  : isNegativeRational(dispRollup)
+                    ? 'te-neg'
+                    : '';
 
                 return html`
                   <tr data-testid="acct-tree-row-${a.id}">
@@ -255,17 +280,14 @@ export class TeAccountsView extends LitElement {
                     <td>${instName || '—'}</td>
                     <td>${this.ledgerState.securities[a.currencyId]?.symbol || a.currencyId}</td>
                     <td class="te-num">${bal.transactionCount}</td>
-                    <td class="te-num ${isNegativeRational(bal.nativeTotal) ? 'te-neg' : ''}">
-                      ${formatCommodityMoney(this.ledgerState, a.currencyId, bal.nativeTotal)}
+                    <td class="te-num ${ownCls}">
+                      ${formatCommodityMoney(this.ledgerState, a.currencyId, dispOwn)}
                     </td>
-                    <td
-                      class="te-num ${isNegativeRational(bal.rollupBaseTotal) ? 'te-neg' : ''}"
-                      style="font-weight:600"
-                    >
+                    <td class="te-num ${rollupCls}" style="font-weight:600">
                       ${
                         bal.unpriced && !node.hasVisibleChildren
                           ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                          : formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)
+                          : formatCommodityMoney(this.ledgerState, baseCcy, dispRollup)
                       }
                     </td>
                     <td class="te-num" style="white-space:nowrap">

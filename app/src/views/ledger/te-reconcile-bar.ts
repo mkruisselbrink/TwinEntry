@@ -11,10 +11,12 @@ import {
   ZERO_RATIONAL,
   computeAccountBalances,
   formatCommodityMoney,
+  isLiabilityAccountType,
   isValidIsoDate,
   quantizeRational,
   smallestFractionForCommodity,
   subRational,
+  toDisplayAccountBalance,
   type Account,
   type IsoDate,
   type LedgerState,
@@ -77,7 +79,7 @@ export class TeReconcileBar extends LitElement {
   public endingBalance: Rational = ZERO_RATIONAL;
 
   @property({ type: Boolean })
-  public hideReconciled = false;
+  public hideReconciled = true;
 
   private handleFinish(): void {
     if (!isValidIsoDate(this.statementDate)) return;
@@ -99,6 +101,7 @@ export class TeReconcileBar extends LitElement {
     }
     const ccy = this.account.currencyId;
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
+    const isLiability = isLiabilityAccountType(this.account.type);
 
     const snap = computeAccountBalances(this.ledgerState, this.statementDate);
     const acctBal = snap.byAccount[this.account.id];
@@ -106,7 +109,10 @@ export class TeReconcileBar extends LitElement {
     const clearedAsOfStmt = acctBal?.nativeCleared ?? ZERO_RATIONAL;
 
     const targetEnding = quantizeRational(this.endingBalance, sf);
-    const reconcileDiff = subRational(targetEnding, clearedAsOfStmt);
+    const displayStarting = toDisplayAccountBalance(this.account.type, startingReconciled);
+    const displayTarget = toDisplayAccountBalance(this.account.type, targetEnding);
+    const displayCleared = toDisplayAccountBalance(this.account.type, clearedAsOfStmt);
+    const reconcileDiff = subRational(displayTarget, displayCleared);
     const isBalanced = quantizeRational(reconcileDiff, sf).num === 0n;
 
     return html`
@@ -114,23 +120,23 @@ export class TeReconcileBar extends LitElement {
         <strong>Reconciling ${this.account.name} (${this.statementDate})</strong>
 
         <span>
-          Starting:
+          ${isLiability ? 'Starting Owed:' : 'Starting:'}
           <strong class="te-num">
-            ${formatCommodityMoney(this.ledgerState, ccy, startingReconciled)}
+            ${formatCommodityMoney(this.ledgerState, ccy, displayStarting)}
           </strong>
         </span>
 
         <span>
-          Statement Ending:
+          ${isLiability ? 'Statement Owed:' : 'Statement Ending:'}
           <strong class="te-num">
-            ${formatCommodityMoney(this.ledgerState, ccy, targetEnding)}
+            ${formatCommodityMoney(this.ledgerState, ccy, displayTarget)}
           </strong>
         </span>
 
         <span>
-          Cleared:
+          ${isLiability ? 'Cleared Owed:' : 'Cleared:'}
           <strong class="te-num">
-            ${formatCommodityMoney(this.ledgerState, ccy, clearedAsOfStmt)}
+            ${formatCommodityMoney(this.ledgerState, ccy, displayCleared)}
           </strong>
         </span>
 
@@ -146,6 +152,7 @@ export class TeReconcileBar extends LitElement {
         <label class="hide-rec-toggle">
           <input
             type="checkbox"
+            data-testid="reconcile-hide-reconciled-checkbox"
             .checked=${this.hideReconciled}
             @change=${(e: Event) => {
               this.dispatchEvent(

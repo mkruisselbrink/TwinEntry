@@ -12,19 +12,23 @@
 import {
   ZERO_RATIONAL,
   absRational,
+  buildCounterSplitsFromDraftForm,
   buildTransactionFromDraft,
+  computeDraftSplitUnassigned,
   decimalsForSmallestFraction,
   detectReconciledSplitImpact,
+  directionLabelsForAccount,
   divRational,
-  findExchangeRate,
   findPayeeAutofillTemplate,
   findPayeeByName,
   formatDecimal,
+  hydrateTransactionDraft,
+  inferredDirectionForCounterAccount,
   isNegativeRational,
   isPositiveRational,
   isStandardRootAccountId,
-  mulRational,
   parseAmountExpression,
+  parseSignedPrimaryAmount,
   smallestFractionForCommodity,
   type Account,
   type BuiltRegisterTransaction,
@@ -32,27 +36,22 @@ import {
   type IsoDate,
   type LedgerState,
   type Payee,
+  type PrimaryFlowDirection,
   type Rational,
   type SplitFlowDirection,
 } from '@twinentry/core';
-import '@twinentry/ui';
-import { teTokensCss, type TePayeeInput } from '@twinentry/ui';
+import { teTokensCss, type TeDateInput, type TePayeeInput } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../../components/te-fx-conversion-bar.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
-import { renderTransactionEntryFields } from './transaction-entry-fields.js';
 import {
-  buildCounterSplitsFromDraftForm,
-  computeDraftSplitUnassigned,
-  directionLabelsForAccount,
-  hydrateTransactionDraft,
-  inferredDirectionForCounterAccount,
-  parseSignedPrimaryAmount,
-  type PrimaryFlowDirection,
-} from '@twinentry/core';
+  computePrefilledFxInputs,
+  computeSyncedFxTargetInput,
+  renderTransactionEntryFields,
+} from './transaction-entry-fields.js';
 
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {
@@ -66,6 +65,9 @@ export class TeTransactionEntryForm extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
+
+  @property({ type: String })
+  public defaultDate: IsoDate = '';
 
   @state()
   private open = false;
@@ -123,8 +125,9 @@ export class TeTransactionEntryForm extends LitElement {
   private formError = '';
 
   protected willUpdate(changed: PropertyValues): void {
-    if (!this.entryDate && this.referenceDate) {
-      this.entryDate = this.referenceDate;
+    const fallbackDate = this.defaultDate || this.referenceDate;
+    if (!this.entryDate && fallbackDate) {
+      this.entryDate = fallbackDate;
     }
     if (changed.has('account') && this.open) {
       this.closeModal();
@@ -134,7 +137,7 @@ export class TeTransactionEntryForm extends LitElement {
   public resetFields(preserveDate: boolean = false): void {
     this.editingTransactionId = null;
     if (!preserveDate || !this.entryDate) {
-      this.entryDate = this.referenceDate;
+      this.entryDate = this.defaultDate || this.referenceDate;
     }
     this.entryNumber = '';
     this.entryPayeeName = '';
@@ -157,7 +160,7 @@ export class TeTransactionEntryForm extends LitElement {
   public openNew(): void {
     this.resetFields(false);
     this.open = true;
-    this.focusPrimaryField();
+    this.focusDateField();
   }
 
   public openEdit(transactionId: string): void {
@@ -169,6 +172,14 @@ export class TeTransactionEntryForm extends LitElement {
   public closeModal(): void {
     this.open = false;
     this.resetFields(false);
+  }
+
+  private focusDateField(): void {
+    queueMicrotask(() => {
+      void this.updateComplete.then(() => {
+        this.renderRoot.querySelector<TeDateInput>('te-date-input')?.focusInput();
+      });
+    });
   }
 
   private focusPrimaryField(): void {
@@ -291,56 +302,28 @@ export class TeTransactionEntryForm extends LitElement {
   }
 
   private prefillFxIfCrossCurrency(counterAccountId: string): void {
-    const counterAcct = this.ledgerState.accounts[counterAccountId];
-    if (!counterAcct || this.account.currencyId === counterAcct.currencyId) {
-      this.fxRateInput = '';
-      this.fxTargetAmountInput = '';
-      return;
-    }
-    const rate = findExchangeRate(
-      this.ledgerState,
-      this.account.currencyId,
-      counterAcct.currencyId,
-      this.entryDate || this.referenceDate,
-    );
-    if (!rate) {
-      this.fxRateInput = '';
-      this.fxTargetAmountInput = '';
-      return;
-    }
-    this.fxRateInput = formatDecimal(rate, 4, { groupThousands: false });
-    const primaryAbs = this.parsedPrimaryMagnitude();
-    if (primaryAbs) {
-      const counterDec = decimalsForSmallestFraction(
-        smallestFractionForCommodity(this.ledgerState, counterAcct.currencyId),
-      );
-      this.fxTargetAmountInput = formatDecimal(mulRational(primaryAbs, rate), counterDec, {
-        groupThousands: false,
-      });
-    }
+    const next = computePrefilledFxInputs({
+      ledgerState: this.ledgerState,
+      primaryCurrencyId: this.account.currencyId,
+      counterAccountId,
+      effectiveDate: this.entryDate || this.referenceDate,
+      primaryMagnitude: this.parsedPrimaryMagnitude(),
+    });
+    this.fxRateInput = next.fxRateInput;
+    this.fxTargetAmountInput = next.fxTargetAmountInput;
   }
 
   private syncFxTargetFromRate(): void {
-    const counterAcct = this.entryCounterAccountId
-      ? this.ledgerState.accounts[this.entryCounterAccountId]
-      : undefined;
-    if (
-      this.splitMode ||
-      !counterAcct ||
-      counterAcct.currencyId === this.account.currencyId ||
-      !this.fxRateInput.trim()
-    ) {
-      return;
-    }
-    const mag = this.parsedPrimaryMagnitude();
-    const rate = parseAmountExpression(this.fxRateInput);
-    if (mag && rate && rate.num > 0n) {
-      const counterDec = decimalsForSmallestFraction(
-        smallestFractionForCommodity(this.ledgerState, counterAcct.currencyId),
-      );
-      this.fxTargetAmountInput = formatDecimal(mulRational(mag, rate), counterDec, {
-        groupThousands: false,
-      });
+    const nextTarget = computeSyncedFxTargetInput({
+      ledgerState: this.ledgerState,
+      primaryCurrencyId: this.account.currencyId,
+      counterAccountId: this.entryCounterAccountId,
+      splitMode: this.splitMode,
+      fxRateInput: this.fxRateInput,
+      primaryMagnitude: this.parsedPrimaryMagnitude(),
+    });
+    if (nextTarget !== null) {
+      this.fxTargetAmountInput = nextTarget;
     }
   }
 
@@ -438,9 +421,20 @@ export class TeTransactionEntryForm extends LitElement {
       return;
     }
 
+    const wasCreatingNew = !this.editingTransactionId;
+    if (wasCreatingNew) {
+      this.dispatchEvent(
+        new CustomEvent<{ postDate: IsoDate }>('transaction-created', {
+          detail: { postDate: built.transaction.postDate },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
+
     if (keepOpenForAnother) {
       this.resetFields(true);
-      this.focusPrimaryField();
+      this.focusDateField();
     } else {
       this.closeModal();
     }

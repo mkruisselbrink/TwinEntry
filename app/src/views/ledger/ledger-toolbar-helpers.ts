@@ -9,15 +9,19 @@
 
 import {
   STANDARD_ACCOUNT_IDS,
+  ZERO_RATIONAL,
   appendDueScheduledRowsToRegister,
   buildAccountHierarchyRows,
+  computeAccountBalances,
   computeFilteredRegisterRows,
   exportAccountRegisterCsv,
+  interleaveInProgressReconciliationDivider,
   interleaveReconciliationDividers,
   isCategoryAccountType,
   type Account,
   type IsoDate,
   type LedgerState,
+  type Rational,
   type RegisterDisplayItem,
   type RegisterRow,
   type RegisterStatusFilter,
@@ -35,6 +39,10 @@ export interface LedgerDisplaySliceParams {
   readonly searchQuery: string;
   readonly externalFilter: LedgerFilterSpec;
   readonly isReconciling: boolean;
+  readonly activeReconciliation?: {
+    readonly statementDate: IsoDate;
+    readonly endingBalance: Rational;
+  } | null;
   readonly hideReconciledDuringReconcile: boolean;
   readonly showReconciliationDividers: boolean;
 }
@@ -73,15 +81,24 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
     Boolean(p.externalFilter.endDate) ||
     Boolean(p.externalFilter.reconcileStatementFilter);
 
-  const canShowDividers =
+  const canShowCompletedDividers =
     Boolean(acct) &&
     p.showReconciliationDividers &&
-    !p.isReconciling &&
     !hasQueryOrScopeFilter &&
     effectiveStatusFilter === 'all';
 
-  const withDividers =
-    canShowDividers && acct ? interleaveReconciliationDividers(p.state, acct, rows) : rows;
+  let withDividers: readonly RegisterDisplayItem[] =
+    canShowCompletedDividers && acct ? interleaveReconciliationDividers(p.state, acct, rows) : rows;
+
+  if (p.activeReconciliation && acct && !hasQueryOrScopeFilter) {
+    const snap = computeAccountBalances(p.state, p.activeReconciliation.statementDate);
+    const clearedBalance = snap.byAccount[acct.id]?.nativeCleared ?? ZERO_RATIONAL;
+    withDividers = interleaveInProgressReconciliationDivider(withDividers, {
+      statementDate: p.activeReconciliation.statementDate,
+      endingBalance: p.activeReconciliation.endingBalance,
+      clearedBalance,
+    });
+  }
 
   const canShowDueSchedules =
     Boolean(acct) &&

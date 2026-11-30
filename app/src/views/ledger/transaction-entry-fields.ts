@@ -6,8 +6,14 @@
  */
 
 import {
+  decimalsForSmallestFraction,
+  findExchangeRate,
   formatCommodityMoney,
+  formatDecimal,
+  mulRational,
+  parseAmountExpression,
   quantizeRational,
+  smallestFractionForCommodity,
   type Account,
   type DraftSplitRow,
   type IsoDate,
@@ -24,6 +30,72 @@ import {
 import { html, nothing, type TemplateResult } from 'lit';
 
 type EntryDirection = 'decrease' | 'increase';
+
+export function computePrefilledFxInputs(params: {
+  readonly ledgerState: LedgerState;
+  readonly primaryCurrencyId: string;
+  readonly counterAccountId: string;
+  readonly effectiveDate: IsoDate;
+  readonly primaryMagnitude: Rational | null;
+}): { readonly fxRateInput: string; readonly fxTargetAmountInput: string } {
+  const counterAcct = params.ledgerState.accounts[params.counterAccountId];
+  if (!counterAcct || params.primaryCurrencyId === counterAcct.currencyId) {
+    return { fxRateInput: '', fxTargetAmountInput: '' };
+  }
+  const rate = findExchangeRate(
+    params.ledgerState,
+    params.primaryCurrencyId,
+    counterAcct.currencyId,
+    params.effectiveDate,
+  );
+  if (!rate) {
+    return { fxRateInput: '', fxTargetAmountInput: '' };
+  }
+  const fxRateInput = formatDecimal(rate, 4, { groupThousands: false });
+  if (!params.primaryMagnitude) {
+    return { fxRateInput, fxTargetAmountInput: '' };
+  }
+  const counterDec = decimalsForSmallestFraction(
+    smallestFractionForCommodity(params.ledgerState, counterAcct.currencyId),
+  );
+  return {
+    fxRateInput,
+    fxTargetAmountInput: formatDecimal(mulRational(params.primaryMagnitude, rate), counterDec, {
+      groupThousands: false,
+    }),
+  };
+}
+
+export function computeSyncedFxTargetInput(params: {
+  readonly ledgerState: LedgerState;
+  readonly primaryCurrencyId: string;
+  readonly counterAccountId: string;
+  readonly splitMode: boolean;
+  readonly fxRateInput: string;
+  readonly primaryMagnitude: Rational | null;
+}): string | null {
+  const counterAcct = params.counterAccountId
+    ? params.ledgerState.accounts[params.counterAccountId]
+    : undefined;
+  if (
+    params.splitMode ||
+    !counterAcct ||
+    counterAcct.currencyId === params.primaryCurrencyId ||
+    !params.fxRateInput.trim()
+  ) {
+    return null;
+  }
+  const rate = parseAmountExpression(params.fxRateInput);
+  if (params.primaryMagnitude && rate && rate.num > 0n) {
+    const counterDec = decimalsForSmallestFraction(
+      smallestFractionForCommodity(params.ledgerState, counterAcct.currencyId),
+    );
+    return formatDecimal(mulRational(params.primaryMagnitude, rate), counterDec, {
+      groupThousands: false,
+    });
+  }
+  return null;
+}
 
 export interface TransactionEntryFieldsParams {
   readonly ledgerState: LedgerState;

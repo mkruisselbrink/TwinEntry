@@ -13,14 +13,13 @@ import {
   currencySpecForCommodity,
   evaluateStatementImport,
   formatMoney,
-  inferCsvImportProfile,
   isCategoryAccountType,
+  isLiabilityAccountType,
   isLikelyOfxContent,
-  isStandardRootAccountId,
   parseBankCsvStatement,
   parseOfxStatement,
   smallestFractionForCommodity,
-  type Account,
+  toDisplayAccountBalance,
   type CsvDelimiter,
   type CsvImportProfile,
   type LedgerState,
@@ -33,30 +32,16 @@ import { buildAccountPickerOptions, teSurfaceCss, teTokensCss } from '@twinentry
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
-import {
-  clearSavedCsvImportProfile,
-  isCsvProfileCompatibleWithColumnCount,
-  loadSavedCsvImportProfile,
-  saveCsvImportProfile,
-} from '../state/csv-import-profiles.js';
+import { clearSavedCsvImportProfile, saveCsvImportProfile } from '../state/csv-import-profiles.js';
 import './te-statement-import-csv-mapper.js';
 import { teStatementImportDialogCss } from './te-statement-import-dialog.css.js';
+import {
+  matchesStatementAccountNumber,
+  resolveCsvProfileForStatement,
+  resolveValidImportTargetAccountId,
+} from './te-statement-import-helpers.js';
 import './te-statement-import-preview-table.js';
 import type { RowOverrideChangeDetail } from './te-statement-import-preview-table.js';
-
-function matchesStatementAccountNumber(acct: Account, rawStmtAccountNumber: string): boolean {
-  if (!acct.number || !rawStmtAccountNumber.trim()) return false;
-  const acctDigits = acct.number.replace(/\D/g, '');
-  const stmtDigits = rawStmtAccountNumber.replace(/\D/g, '');
-  if (acctDigits.length >= 4 && stmtDigits.length >= 4) {
-    return (
-      acctDigits === stmtDigits ||
-      acctDigits.endsWith(stmtDigits) ||
-      stmtDigits.endsWith(acctDigits)
-    );
-  }
-  return acct.number.trim().toLowerCase() === rawStmtAccountNumber.trim().toLowerCase();
-}
 
 @customElement('te-statement-import-dialog')
 export class TeStatementImportDialog extends LitElement {
@@ -103,41 +88,24 @@ export class TeStatementImportDialog extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>): void {
     if (changed.has('open') && this.open && this.ledgerState) {
-      this.targetAccountId = this.resolveValidTargetAccountId(this.initialAccountId);
+      this.targetAccountId = resolveValidImportTargetAccountId(
+        this.ledgerState,
+        this.initialAccountId,
+      );
       if (!this.rawText) {
         this.rowOverrides = new Map();
       }
     }
   }
 
-  private resolveValidTargetAccountId(preferredId: string): string {
-    const preferred = this.ledgerState?.accounts[preferredId];
-    if (
-      preferred &&
-      !isStandardRootAccountId(preferred.id) &&
-      !preferred.closed &&
-      !isCategoryAccountType(preferred.type) &&
-      preferred.type !== 'investment' &&
-      preferred.type !== 'stock'
-    ) {
-      return preferred.id;
-    }
-    const first = Object.values(this.ledgerState?.accounts ?? {}).find(
-      (a) =>
-        !isStandardRootAccountId(a.id) &&
-        !a.closed &&
-        !isCategoryAccountType(a.type) &&
-        a.type !== 'investment' &&
-        a.type !== 'stock',
-    );
-    return first?.id ?? '';
-  }
-
   public loadStatementText(filename: string, text: string, targetAccountId?: string): void {
     if (targetAccountId) {
-      this.targetAccountId = this.resolveValidTargetAccountId(targetAccountId);
+      this.targetAccountId = resolveValidImportTargetAccountId(this.ledgerState, targetAccountId);
     } else if (!this.targetAccountId && this.ledgerState) {
-      this.targetAccountId = this.resolveValidTargetAccountId(this.initialAccountId);
+      this.targetAccountId = resolveValidImportTargetAccountId(
+        this.ledgerState,
+        this.initialAccountId,
+      );
     }
 
     this.loadedFilename = filename;
@@ -175,20 +143,10 @@ export class TeStatementImportDialog extends LitElement {
     accountId: string,
     forcedDelimiter?: CsvDelimiter,
   ): void {
-    const saved = !forcedDelimiter ? loadSavedCsvImportProfile(accountId) : null;
-    if (saved) {
-      const preview = inferCsvImportProfile(text, saved.delimiter);
-      if (isCsvProfileCompatibleWithColumnCount(saved, preview.headers.length)) {
-        this.csvHeaders = preview.headers;
-        this.csvProfile = saved;
-        this.hasSavedProfile = true;
-        return;
-      }
-    }
-    const inferred = inferCsvImportProfile(text, forcedDelimiter);
-    this.csvHeaders = inferred.headers;
-    this.csvProfile = inferred.profile;
-    this.hasSavedProfile = false;
+    const res = resolveCsvProfileForStatement(text, accountId, forcedDelimiter);
+    this.csvHeaders = res.headers;
+    this.csvProfile = res.profile;
+    this.hasSavedProfile = res.hasSavedProfile;
   }
 
   private close(): void {
@@ -444,8 +402,18 @@ export class TeStatementImportDialog extends LitElement {
                   ${
                     parsed?.ledgerBalance !== undefined
                       ? html`<span>
-                          Statement balance:
-                          <strong>${formatMoney(parsed.ledgerBalance, ccySpec, sf)}</strong>
+                          ${
+                            isLiabilityAccountType(targetAcct?.type)
+                              ? 'Statement balance owed:'
+                              : 'Statement balance:'
+                          }
+                          <strong
+                            >${formatMoney(
+                              toDisplayAccountBalance(targetAcct?.type, parsed.ledgerBalance),
+                              ccySpec,
+                              sf,
+                            )}</strong
+                          >
                           ${parsed.balanceAsOfDate ? `(${parsed.balanceAsOfDate})` : ''}
                         </span>`
                       : nothing
@@ -453,9 +421,26 @@ export class TeStatementImportDialog extends LitElement {
                 </div>
 
                 ${
-                  parsed && parsed.warnings.length > 0
-                    ? html`<div class="warn-box">${parsed.warnings.slice(0, 3).join(' ')}</div>`
+                  this.format === 'csv' && isLiabilityAccountType(targetAcct?.type)
+                    ? html`<div class="warn-box">
+                        Tip: If your card issuer exports purchases as positive numbers, enable
+                        <strong>Invert sign</strong> above so charges decrease the card account.
+                      </div>`
                     : nothing
+                }
+                ${
+                  parsed && parsed.candidates.length === 0
+                    ? html`<div class="alert-box" role="alert" data-testid="import-zero-rows-error">
+                        No transactions could be parsed with the current column
+                        mapping.${
+                          parsed.warnings.length > 0
+                            ? ` ${parsed.warnings.slice(0, 3).join(' ')}`
+                            : ' Check the Date and Amount column selections above.'
+                        }
+                      </div>`
+                    : parsed && parsed.warnings.length > 0
+                      ? html`<div class="warn-box">${parsed.warnings.slice(0, 3).join(' ')}</div>`
+                      : nothing
                 }
                 ${
                   built && built.missingFxRowIndices.length > 0

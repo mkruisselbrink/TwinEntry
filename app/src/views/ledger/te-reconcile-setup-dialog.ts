@@ -4,41 +4,49 @@
 /**
  * KMyMoney-style Statement Reconciliation Setup Modal (`<te-reconcile-setup-dialog>`).
  *
- * Prompts for Statement Date and Ending Balance (showing last reconciled date & starting
- * balance) plus optional cleared Bank Interest and Bank Charges entries posted on the
- * statement date before returning to the register to check off transactions.
+ * Prompts for Statement Date and Ending Balance (showing positive Balance Owed on credit cards
+ * and loans) plus optional cleared Statement Interest/Credits and Charges/Fees with an
+ * explicit shared Payee input (selecting existing payees or creating a new payee inline).
  */
 
 import {
-  STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
   absRational,
   addDaysIso,
-  addRational,
   computeAccountBalances,
   currencySpecForCommodity,
   decimalsForSmallestFraction,
-  findPayeeByName,
   formatDecimal,
   formatMoney,
   isValidIsoDate,
-  negRational,
   parseAmountExpression,
   predictNextStatementDate,
   quantizeRational,
   smallestFractionForCommodity,
-  subRational,
+  toDisplayAccountBalance,
   type Account,
   type IsoDate,
   type LedgerState,
   type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import { TeDialogBase, buildAccountPickerOptions, teTokensCss } from '@twinentry/ui';
-import { css, html, nothing } from 'lit';
+import {
+  TeDialogBase,
+  buildAccountPickerOptions,
+  buildPayeePickerOptions,
+  teTokensCss,
+} from '@twinentry/ui';
+import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
+import {
+  computeReconcileSetupPreview,
+  dispatchReconcileAdjustments,
+  parseInternalEndingBalanceInput,
+  resolveDefaultReconcileAdjustmentPayeeName,
+  resolveDefaultReconcileChargeCategoryId,
+  resolveDefaultReconcileInterestCategoryId,
+} from './reconcile-setup-helpers.js';
 
 export interface ReconcileSetupConfirmedDetail {
   readonly statementDate: IsoDate;
@@ -102,6 +110,9 @@ export class TeReconcileSetupDialog extends TeDialogBase {
   private endingTouchedByUser = false;
 
   @state()
+  private adjustmentPayeeName = '';
+
+  @state()
   private interestAmountInput = '';
 
   @state()
@@ -113,39 +124,18 @@ export class TeReconcileSetupDialog extends TeDialogBase {
   @state()
   private chargeCategoryId = '';
 
-  private resolveDefaultInterestCategoryId(): string {
-    const accounts = Object.values(this.ledgerState?.accounts ?? {});
-    return (
-      accounts.find((a) => a.type === 'income' && !a.closed && /interest|dividend/i.test(a.name))
-        ?.id ??
-      accounts.find((a) => a.type === 'income' && !a.closed)?.id ??
-      STANDARD_ACCOUNT_IDS.income
-    );
-  }
-
-  private resolveDefaultChargeCategoryId(): string {
-    const accounts = Object.values(this.ledgerState?.accounts ?? {});
-    return (
-      accounts.find(
-        (a) =>
-          a.type === 'expense' && !a.closed && /bank|fee|charge|service|interest/i.test(a.name),
-      )?.id ??
-      accounts.find((a) => a.type === 'expense' && !a.closed)?.id ??
-      STANDARD_ACCOUNT_IDS.expense
-    );
-  }
-
-  private formatAccountDecimal(amount: Rational): string {
+  private formatAccountDisplayDecimal(internalAmount: Rational): string {
     const sf = smallestFractionForCommodity(this.ledgerState, this.account.currencyId);
     const decimals = decimalsForSmallestFraction(sf);
-    return formatDecimal(amount, decimals, { groupThousands: false });
+    const displayAmt = toDisplayAccountBalance(this.account.type, internalAmount);
+    return formatDecimal(displayAmt, decimals, { groupThousands: false });
   }
 
   private prefillEndingForDate(date: IsoDate): void {
     if (!isValidIsoDate(date) || !this.ledgerState || !this.account) return;
     const snap = computeAccountBalances(this.ledgerState, date);
     const cleared = snap.byAccount[this.account.id]?.nativeCleared ?? ZERO_RATIONAL;
-    this.endingBalanceInput = this.formatAccountDecimal(cleared);
+    this.endingBalanceInput = this.formatAccountDisplayDecimal(cleared);
   }
 
   public openSetup(existing?: ReconcileSetupConfirmedDetail): void {
@@ -156,17 +146,21 @@ export class TeReconcileSetupDialog extends TeDialogBase {
       predictNextStatementDate(this.ledgerState, this.account.id, this.referenceDate);
     this.statementDate = initDate;
     if (existing) {
-      this.endingBalanceInput = this.formatAccountDecimal(existing.endingBalance);
+      this.endingBalanceInput = this.formatAccountDisplayDecimal(existing.endingBalance);
       this.endingTouchedByUser = true;
     } else {
       this.endingTouchedByUser = false;
       this.prefillEndingForDate(initDate);
     }
 
+    this.adjustmentPayeeName = resolveDefaultReconcileAdjustmentPayeeName(
+      this.ledgerState,
+      this.account,
+    );
     this.interestAmountInput = '';
-    this.interestCategoryId = this.resolveDefaultInterestCategoryId();
+    this.interestCategoryId = resolveDefaultReconcileInterestCategoryId(this.ledgerState);
     this.chargeAmountInput = '';
-    this.chargeCategoryId = this.resolveDefaultChargeCategoryId();
+    this.chargeCategoryId = resolveDefaultReconcileChargeCategoryId(this.ledgerState);
     this.formError = '';
     this.open = true;
 
@@ -199,8 +193,12 @@ export class TeReconcileSetupDialog extends TeDialogBase {
       return;
     }
 
-    const parsedEnding = parseAmountExpression(this.endingBalanceInput);
-    if (!parsedEnding) {
+    const qEnding = parseInternalEndingBalanceInput(
+      this.ledgerState,
+      this.account,
+      this.endingBalanceInput,
+    );
+    if (!qEnding) {
       this.formError = 'Enter the statement ending balance.';
       return;
     }
@@ -208,20 +206,18 @@ export class TeReconcileSetupDialog extends TeDialogBase {
     const rawInterest = this.interestAmountInput.trim();
     const parsedInterest = rawInterest ? parseAmountExpression(rawInterest) : null;
     if (rawInterest && (!parsedInterest || parsedInterest.num < 0n)) {
-      this.formError = 'Enter a non-negative interest amount (or leave blank).';
+      this.formError = 'Enter a non-negative interest / credit amount (or leave blank).';
       return;
     }
 
     const rawCharge = this.chargeAmountInput.trim();
     const parsedCharge = rawCharge ? parseAmountExpression(rawCharge) : null;
     if (rawCharge && (!parsedCharge || parsedCharge.num < 0n)) {
-      this.formError = 'Enter a non-negative bank charge amount (or leave blank).';
+      this.formError = 'Enter a non-negative charge / fee amount (or leave blank).';
       return;
     }
 
-    const ccy = this.account.currencyId;
-    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-    const qEnding = quantizeRational(parsedEnding, sf);
+    const sf = smallestFractionForCommodity(this.ledgerState, this.account.currencyId);
     const qInterest =
       parsedInterest && parsedInterest.num > 0n
         ? quantizeRational(absRational(parsedInterest), sf)
@@ -231,104 +227,112 @@ export class TeReconcileSetupDialog extends TeDialogBase {
         ? quantizeRational(absRational(parsedCharge), sf)
         : ZERO_RATIONAL;
 
-    const instName = this.account.institutionId
-      ? (this.ledgerState.institutions[this.account.institutionId]?.name ?? '')
-      : '';
-    const instPayee = instName ? findPayeeByName(this.ledgerState, instName) : undefined;
-    const txKey =
-      qInterest.num > 0n && qCharge.num > 0n ? `reconcile-adj-${Date.now()}` : undefined;
-
-    if (qInterest.num > 0n) {
-      const targetIncomeId = this.interestCategoryId || STANDARD_ACCOUNT_IDS.income;
-      const out = emitLedgerCommand(
-        this,
-        {
-          type: 'upsert-transaction',
-          transaction: {
-            postDate: this.statementDate,
-            commodity: ccy,
-            memo: 'Bank statement interest',
-            splits: [
-              {
-                accountId: this.account.id,
-                payeeId: instPayee?.id,
-                tagIds: [],
-                reconcileState: 'cleared',
-                value: qInterest,
-                shares: qInterest,
-                memo: 'Bank statement interest',
-              },
-              {
-                accountId: targetIncomeId,
-                payeeId: instPayee?.id,
-                tagIds: [],
-                reconcileState: 'not-reconciled',
-                value: negRational(qInterest),
-                shares: negRational(qInterest),
-                memo: 'Bank statement interest',
-              },
-            ],
-          },
-        },
-        txKey,
-      );
-      if (!out.ok) {
-        this.formError = out.error;
-        return;
-      }
-    }
-
-    if (qCharge.num > 0n) {
-      const targetExpenseId = this.chargeCategoryId || STANDARD_ACCOUNT_IDS.expense;
-      const out = emitLedgerCommand(
-        this,
-        {
-          type: 'upsert-transaction',
-          transaction: {
-            postDate: this.statementDate,
-            commodity: ccy,
-            memo: 'Bank statement charge',
-            splits: [
-              {
-                accountId: this.account.id,
-                payeeId: instPayee?.id,
-                tagIds: [],
-                reconcileState: 'cleared',
-                value: negRational(qCharge),
-                shares: negRational(qCharge),
-                memo: 'Bank statement charge',
-              },
-              {
-                accountId: targetExpenseId,
-                payeeId: instPayee?.id,
-                tagIds: [],
-                reconcileState: 'not-reconciled',
-                value: qCharge,
-                shares: qCharge,
-                memo: 'Bank statement charge',
-              },
-            ],
-          },
-        },
-        txKey,
-      );
-      if (!out.ok) {
-        this.formError = out.error;
-        return;
-      }
+    const adjError = dispatchReconcileAdjustments({
+      host: this,
+      ledgerState: this.ledgerState,
+      account: this.account,
+      statementDate: this.statementDate,
+      payeeNameInput: this.adjustmentPayeeName,
+      qInterest,
+      interestCategoryId: this.interestCategoryId,
+      qCharge,
+      chargeCategoryId: this.chargeCategoryId,
+    });
+    if (adjError) {
+      this.formError = adjError;
+      return;
     }
 
     this.closeModal();
     this.dispatchEvent(
       new CustomEvent<ReconcileSetupConfirmedDetail>('reconcile-setup-confirmed', {
-        detail: {
-          statementDate: this.statementDate,
-          endingBalance: qEnding,
-        },
+        detail: { statementDate: this.statementDate, endingBalance: qEnding },
         bubbles: true,
         composed: true,
       }),
     );
+  }
+
+  private renderInterestRow(ccy: string, isLiability: boolean): TemplateResult {
+    const label = isLiability
+      ? `Statement Credit / Rewards (${ccy})`
+      : `Bank Interest Earned (${ccy})`;
+    const catLabel = isLiability ? 'Credit / Income Category' : 'Interest Category';
+    return html`
+      <div class="grid-2">
+        <label class="field">
+          <span class="field-label">${label}</span>
+          <input
+            type="text"
+            class="te-input te-num"
+            placeholder="0.00"
+            data-testid="reconcile-interest-amount-input"
+            .value=${this.interestAmountInput}
+            @input=${(e: Event) => {
+              this.interestAmountInput = (e.currentTarget as HTMLInputElement).value;
+              this.formError = '';
+            }}
+          />
+        </label>
+        <div class="field">
+          <span class="field-label">${catLabel}</span>
+          <te-account-picker
+            .options=${buildAccountPickerOptions(this.ledgerState, {
+              mode: 'income-categories',
+              selectedAccountId: this.interestCategoryId,
+            })}
+            .value=${this.interestCategoryId}
+            ariaLabel=${catLabel}
+            inputTestId="reconcile-interest-category-select"
+            placeholder="Type to search income category…"
+            @account-pick=${(e: CustomEvent<{ value: string }>) => {
+              this.interestCategoryId = e.detail.value;
+            }}
+          ></te-account-picker>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderChargeRow(ccy: string, isLiability: boolean): TemplateResult {
+    const label = isLiability
+      ? `Interest / Finance Charge (${ccy})`
+      : `Bank Charges / Service Fee (${ccy})`;
+    const catLabel = isLiability ? 'Interest / Fee Category' : 'Charges Category';
+    return html`
+      <div class="grid-2">
+        <label class="field">
+          <span class="field-label">${label}</span>
+          <input
+            type="text"
+            class="te-input te-num"
+            placeholder="0.00"
+            data-testid="reconcile-charge-amount-input"
+            .value=${this.chargeAmountInput}
+            @input=${(e: Event) => {
+              this.chargeAmountInput = (e.currentTarget as HTMLInputElement).value;
+              this.formError = '';
+            }}
+          />
+        </label>
+        <div class="field">
+          <span class="field-label">${catLabel}</span>
+          <te-account-picker
+            .options=${buildAccountPickerOptions(this.ledgerState, {
+              mode: 'expense-categories',
+              selectedAccountId: this.chargeCategoryId,
+            })}
+            .value=${this.chargeCategoryId}
+            ariaLabel=${catLabel}
+            inputTestId="reconcile-charge-category-select"
+            placeholder="Type to search expense category…"
+            @account-pick=${(e: CustomEvent<{ value: string }>) => {
+              this.chargeCategoryId = e.detail.value;
+            }}
+          ></te-account-picker>
+        </div>
+      </div>
+    `;
   }
 
   protected render() {
@@ -345,35 +349,16 @@ export class TeReconcileSetupDialog extends TeDialogBase {
     const ccy = this.account.currencyId;
     const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
     const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-
-    const effectiveDate = isValidIsoDate(this.statementDate)
-      ? this.statementDate
-      : this.referenceDate;
-    const snap = computeAccountBalances(this.ledgerState, effectiveDate);
-    const acctBal = snap.byAccount[this.account.id];
-    const startingReconciled = acctBal?.nativeReconciled ?? ZERO_RATIONAL;
-    const currentCleared = acctBal?.nativeCleared ?? ZERO_RATIONAL;
-
-    const previewInterest = this.interestAmountInput.trim()
-      ? (parseAmountExpression(this.interestAmountInput) ?? ZERO_RATIONAL)
-      : ZERO_RATIONAL;
-    const previewCharge = this.chargeAmountInput.trim()
-      ? (parseAmountExpression(this.chargeAmountInput) ?? ZERO_RATIONAL)
-      : ZERO_RATIONAL;
-    const projectedCleared = subRational(
-      addRational(
-        currentCleared,
-        previewInterest.num > 0n ? quantizeRational(previewInterest, sf) : ZERO_RATIONAL,
-      ),
-      previewCharge.num > 0n ? quantizeRational(previewCharge, sf) : ZERO_RATIONAL,
-    );
-
-    const parsedEnding = this.endingBalanceInput.trim()
-      ? parseAmountExpression(this.endingBalanceInput)
-      : null;
-    const projectedDiff = parsedEnding
-      ? subRational(quantizeRational(parsedEnding, sf), projectedCleared)
-      : null;
+    const preview = computeReconcileSetupPreview({
+      ledgerState: this.ledgerState,
+      account: this.account,
+      statementDate: this.statementDate,
+      referenceDate: this.referenceDate,
+      endingBalanceInput: this.endingBalanceInput,
+      interestAmountInput: this.interestAmountInput,
+      chargeAmountInput: this.chargeAmountInput,
+    });
+    const { isLiability, effectiveDate } = preview;
 
     return html`
       <te-modal
@@ -408,8 +393,10 @@ export class TeReconcileSetupDialog extends TeDialogBase {
               </button>
             </span>
             <span>
-              Starting Balance:
-              <strong class="te-num"> ${formatMoney(startingReconciled, ccySpec, sf)} </strong>
+              ${isLiability ? 'Starting Balance Owed:' : 'Starting Balance:'}
+              <strong class="te-num">
+                ${formatMoney(preview.displayStartingReconciled, ccySpec, sf)}
+              </strong>
             </span>
           </div>
 
@@ -440,7 +427,15 @@ export class TeReconcileSetupDialog extends TeDialogBase {
             </div>
 
             <label class="field">
-              <span class="field-label">Ending Statement Balance (${ccy})</span>
+              <span class="field-head">
+                <span class="field-label">
+                  ${
+                    isLiability
+                      ? `Ending Statement Balance Owed (${ccy})`
+                      : `Ending Statement Balance (${ccy})`
+                  }
+                </span>
+              </span>
               <input
                 type="text"
                 class="te-input te-num"
@@ -460,86 +455,48 @@ export class TeReconcileSetupDialog extends TeDialogBase {
           <fieldset class="interest-fieldset">
             <legend>Statement Interest &amp; Charges (Optional — Posted as Cleared)</legend>
 
-            <div class="grid-2">
-              <label class="field">
-                <span class="field-label">Bank Interest Earned (${ccy})</span>
-                <input
-                  type="text"
-                  class="te-input te-num"
-                  placeholder="0.00"
-                  data-testid="reconcile-interest-amount-input"
-                  .value=${this.interestAmountInput}
-                  @input=${(e: Event) => {
-                    this.interestAmountInput = (e.currentTarget as HTMLInputElement).value;
-                    this.formError = '';
-                  }}
-                />
-              </label>
-
-              <div class="field">
-                <span class="field-label">Interest Category</span>
-                <te-account-picker
-                  .options=${buildAccountPickerOptions(this.ledgerState, {
-                    mode: 'income-categories',
-                    selectedAccountId: this.interestCategoryId,
-                  })}
-                  .value=${this.interestCategoryId}
-                  ariaLabel="Interest category"
-                  inputTestId="reconcile-interest-category-select"
-                  placeholder="Type to search income category…"
-                  @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                    this.interestCategoryId = e.detail.value;
-                  }}
-                ></te-account-picker>
-              </div>
+            <div class="field">
+              <span class="field-head">
+                <span class="field-label">Payee (Optional)</span>
+                <span class="field-hint">Select existing or type a new payee name</span>
+              </span>
+              <te-payee-input
+                .options=${buildPayeePickerOptions(this.ledgerState)}
+                .value=${this.adjustmentPayeeName}
+                ariaLabel="Statement adjustment payee"
+                inputTestId="reconcile-adjustment-payee-input"
+                placeholder="Bank or card issuer name…"
+                @payee-input=${(e: CustomEvent<{ name: string }>) => {
+                  this.adjustmentPayeeName = e.detail.name;
+                }}
+                @payee-pick=${(e: CustomEvent<{ name: string }>) => {
+                  this.adjustmentPayeeName = e.detail.name;
+                }}
+              ></te-payee-input>
             </div>
 
-            <div class="grid-2">
-              <label class="field">
-                <span class="field-label">Bank Charges / Service Fee (${ccy})</span>
-                <input
-                  type="text"
-                  class="te-input te-num"
-                  placeholder="0.00"
-                  data-testid="reconcile-charge-amount-input"
-                  .value=${this.chargeAmountInput}
-                  @input=${(e: Event) => {
-                    this.chargeAmountInput = (e.currentTarget as HTMLInputElement).value;
-                    this.formError = '';
-                  }}
-                />
-              </label>
-
-              <div class="field">
-                <span class="field-label">Charges Category</span>
-                <te-account-picker
-                  .options=${buildAccountPickerOptions(this.ledgerState, {
-                    mode: 'expense-categories',
-                    selectedAccountId: this.chargeCategoryId,
-                  })}
-                  .value=${this.chargeCategoryId}
-                  ariaLabel="Charges category"
-                  inputTestId="reconcile-charge-category-select"
-                  placeholder="Type to search expense category…"
-                  @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                    this.chargeCategoryId = e.detail.value;
-                  }}
-                ></te-account-picker>
-              </div>
-            </div>
+            ${
+              isLiability
+                ? html`${this.renderChargeRow(ccy, true)}${this.renderInterestRow(ccy, true)}`
+                : html`${this.renderInterestRow(ccy, false)}${this.renderChargeRow(ccy, false)}`
+            }
           </fieldset>
 
           <div class="checks-row" style="justify-content:space-between">
             <span>
-              Cleared as of ${effectiveDate}:
-              <strong class="te-num">${formatMoney(projectedCleared, ccySpec, sf)}</strong>
+              ${isLiability ? `Cleared Owed as of ${effectiveDate}:` : `Cleared as of ${effectiveDate}:`}
+              <strong class="te-num">
+                ${formatMoney(preview.displayProjectedCleared, ccySpec, sf)}
+              </strong>
             </span>
             ${
-              projectedDiff !== null
+              preview.displayProjectedDiff !== null
                 ? html`<span
-                    class="te-badge ${projectedDiff.num === 0n ? 'te-badge-ok' : 'te-badge-warn'}"
+                    class="te-badge ${
+                      preview.displayProjectedDiff.num === 0n ? 'te-badge-ok' : 'te-badge-warn'
+                    }"
                   >
-                    To Clear in Register: ${formatMoney(projectedDiff, ccySpec, sf)}
+                    To Clear in Register: ${formatMoney(preview.displayProjectedDiff, ccySpec, sf)}
                   </span>`
                 : nothing
             }

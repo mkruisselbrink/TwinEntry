@@ -23,6 +23,7 @@ import {
   type FileSystemFileHandleLike,
   type StorageBackend,
 } from '@twinentry/state';
+import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
 
 export interface FilePersistenceHost {
@@ -39,6 +40,7 @@ const PERSIST_DEBOUNCE_MS = 250;
 export class FilePersistenceController {
   public readonly sessionStore: LedgerSessionStore;
   public readonly reconciliationDrafts = new ReconciliationDraftStore();
+  public readonly lastEnteredDates = new LastEnteredDateStore();
   public readonly isDemoSession: boolean;
   public storageBackend: StorageBackend;
 
@@ -108,6 +110,7 @@ export class FilePersistenceController {
     const name = 'My Finances.kmy';
     this.storageBackend = new ManualFileBackend(name);
     this.reconciliationDrafts.clearAll();
+    this.lastEnteredDates.clearAll();
     this.sessionStore.loadBook(empty, name, null);
     this.hasBook = true;
     if (!this.isDemoSession) {
@@ -124,6 +127,7 @@ export class FilePersistenceController {
     const name = 'Maple Household.kmy';
     this.storageBackend = new ManualFileBackend(name);
     this.reconciliationDrafts.clearAll();
+    this.lastEnteredDates.clearAll();
     this.sessionStore.loadBook(demo, name, null);
     this.hasBook = true;
     if (!this.isDemoSession) {

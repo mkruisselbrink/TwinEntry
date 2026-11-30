@@ -10,7 +10,9 @@ import {
   currencySpecForCommodity,
   formatMoney,
   isCategoryAccountType,
+  isLiabilityAccountType,
   smallestFractionForCommodity,
+  toDisplayAccountBalance,
   type Account,
   type AccountBalanceSummary,
   type LedgerState,
@@ -58,6 +60,12 @@ export function renderLedgerPaneToolbar(p: LedgerPaneToolbarParams): TemplateRes
   const { account: acct } = p;
   const isCategoryLedger = isCategoryAccountType(acct.type);
   const isPortfolioContainer = acct.type === 'investment';
+  const isLiability = isLiabilityAccountType(acct.type);
+  const displayCleared = toDisplayAccountBalance(
+    acct.type,
+    p.acctBal?.nativeCleared ?? ZERO_RATIONAL,
+  );
+  const displayTotal = toDisplayAccountBalance(acct.type, p.acctBal?.nativeTotal ?? ZERO_RATIONAL);
 
   return html`
     <div class="toolbar">
@@ -166,16 +174,12 @@ export function renderLedgerPaneToolbar(p: LedgerPaneToolbarParams): TemplateRes
               `
             : html`
                 <span class="cleared-part">
-                  Cleared:
-                  <strong class="te-num">
-                    ${formatMoney(p.acctBal?.nativeCleared ?? ZERO_RATIONAL, p.ccySpec, p.sf)}
-                  </strong>
+                  ${isLiability ? 'Cleared Owed:' : 'Cleared:'}
+                  <strong class="te-num"> ${formatMoney(displayCleared, p.ccySpec, p.sf)} </strong>
                   ·
                 </span>
-                Balance:
-                <strong class="te-num">
-                  ${formatMoney(p.acctBal?.nativeTotal ?? ZERO_RATIONAL, p.ccySpec, p.sf)}
-                </strong>
+                ${isLiability ? 'Balance Owed:' : 'Balance:'}
+                <strong class="te-num"> ${formatMoney(displayTotal, p.ccySpec, p.sf)} </strong>
               `
         }
       </span>
