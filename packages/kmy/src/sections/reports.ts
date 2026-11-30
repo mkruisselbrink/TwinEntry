@@ -85,7 +85,9 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
       c.kind === 'element' && !REPORT_FILTER_CHILD_TAGS.has(c.tag.toUpperCase()),
   );
 
-  const filterRawKvp: Record<string, string> = {};
+  const filterRawKvp: Record<string, string> = {
+    __te_report_schema: '2',
+  };
   for (const child of rEl.children) {
     if (child.kind !== 'element') continue;
     const tag = child.tag.toUpperCase();
@@ -146,8 +148,10 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
 }
 
 /**
- * Re-parses a legacy cached `SavedReportConfig` whose raw `<REPORT>` element was stored
- * verbatim in `kmyMeta.extraChildren[0]` before filter/datelock parsing was added.
+ * Re-parses or upgrades a cached `SavedReportConfig` from `kmyMeta.extraChildren` or
+ * `kmyMeta.rawAttrs` so existing `IndexedDB` sessions pick up newly supported `<REPORT>`
+ * kinds (`account-balances`) and attributes (`columnsaredays`, `showrowtotals`, etc.)
+ * without requiring the user to re-import their `.kmy` file.
  */
 export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportConfig {
   const legacyRaw = rep.kmyMeta?.extraChildren?.find((c) => c.tag.toUpperCase() === 'REPORT');
@@ -161,7 +165,82 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
       favorite: rep.favorite ?? parsed.favorite,
     };
   }
-  return rep;
+
+  const raw = rep.kmyMeta?.rawAttrs;
+  if (!raw || raw.length === 0 || rep.kmyMeta?.kvp?.['__te_report_schema'] === '2') {
+    return rep;
+  }
+
+  const rowTypeAttr = findRawAttrValue(raw, 'rowtype') ?? '';
+  const colTypeAttr = findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '';
+  const colsAreDaysAttr = findRawAttrValue(raw, 'columnsaredays');
+  const chartByDefaultAttr = findRawAttrValue(raw, 'chartbydefault');
+  const rawKind = parseReportKind(
+    findRawAttrValue(raw, 'group') ?? '',
+    findRawAttrValue(raw, 'type') ?? '',
+    rowTypeAttr,
+    findRawAttrValue(raw, 'charttype') ?? '',
+    colTypeAttr,
+    findRawAttrValue(raw, 'investments') === '1',
+    chartByDefaultAttr,
+  );
+  const rawInterval = parseReportInterval(colTypeAttr, colsAreDaysAttr);
+
+  const kind =
+    rawKind === 'account-balances' && rep.kind === 'transactions' && rep.groupBy === undefined
+      ? 'account-balances'
+      : rawKind === 'income-expense' && rep.kind === 'category-breakdown'
+        ? 'income-expense'
+        : rep.kind;
+  const interval = rep.interval === 'month' && rawInterval !== 'month' ? rawInterval : rep.interval;
+  const accountBalanceGroupBy: AccountBalanceGroupBy | undefined =
+    kind === 'account-balances'
+      ? (rep.accountBalanceGroupBy ??
+        (rowTypeAttr.toLowerCase() === 'institution' ? 'institution' : 'type'))
+      : rep.accountBalanceGroupBy;
+
+  const hideTransactions =
+    rep.hideTransactions ?? parseOptionalBool(findRawAttrValue(raw, 'hidetransactions'));
+  const origDetailAttr = findRawAttrValue(raw, 'detail');
+  const rawDetail = parseReportDetailLevel(origDetailAttr);
+  const detailLevel =
+    (origDetailAttr === undefined && rep.detailLevel === 'groups' && hideTransactions === true) ||
+    (origDetailAttr?.toLowerCase() === 'none' && rep.detailLevel === 'total')
+      ? undefined
+      : (rep.detailLevel ?? rawDetail);
+
+  const showRowTotals =
+    rep.showRowTotals ?? parseOptionalBool(findRawAttrValue(raw, 'showrowtotals'));
+  const showColumnTotals =
+    rep.showColumnTotals ?? parseOptionalBool(findRawAttrValue(raw, 'showcolumntotals'));
+  const includeUnused =
+    rep.includeUnused ?? parseOptionalBool(findRawAttrValue(raw, 'includeunused'));
+  const skipZero =
+    rep.skipZero ??
+    parseOptionalBool(findRawAttrValue(raw, 'skipZero') ?? findRawAttrValue(raw, 'skipzero'));
+  const negateExpenses =
+    rep.negateExpenses ?? parseOptionalBool(findRawAttrValue(raw, 'negexpenses'));
+
+  return {
+    ...rep,
+    kind,
+    interval,
+    detailLevel,
+    ...(accountBalanceGroupBy ? { accountBalanceGroupBy } : {}),
+    ...(hideTransactions !== undefined ? { hideTransactions } : {}),
+    ...(showRowTotals !== undefined ? { showRowTotals } : {}),
+    ...(showColumnTotals !== undefined ? { showColumnTotals } : {}),
+    ...(includeUnused !== undefined ? { includeUnused } : {}),
+    ...(skipZero !== undefined ? { skipZero } : {}),
+    ...(negateExpenses !== undefined ? { negateExpenses } : {}),
+    kmyMeta: {
+      ...rep.kmyMeta,
+      kvp: {
+        ...(rep.kmyMeta?.kvp ?? {}),
+        __te_report_schema: '2',
+      },
+    },
+  };
 }
 
 export function parseReportsSection(reportsEl: RawXmlElement | undefined): {

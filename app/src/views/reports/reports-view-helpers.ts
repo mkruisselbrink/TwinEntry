@@ -248,7 +248,14 @@ export function buildUpsertReportCommand(
       skipZero: draft.skipZero,
       negateExpenses: draft.kind === 'income-expense' ? draft.negateExpenses : undefined,
       filter: isEmptyTransactionFilter(draft.filter) ? undefined : draft.filter,
-      ...(id && draft.kmyMeta ? { kmyMeta: draft.kmyMeta } : {}),
+      ...(id && draft.kmyMeta
+        ? {
+            kmyMeta: {
+              ...draft.kmyMeta,
+              kvp: { ...(draft.kmyMeta.kvp ?? {}), __te_report_schema: '2' },
+            },
+          }
+        : {}),
     },
   };
 }

@@ -16,6 +16,7 @@ import {
   decodeKmyBytes,
   diffXmlElements,
   encodeKmyBytes,
+  hydrateSavedReportConfig,
   isGzipBytes,
   parseKmyXmlString,
   parseXmlDocument,
@@ -659,5 +660,83 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(matchPayeeForImportedText(reparsed, 'POS ACME; INC SEATTLE')?.payee.id).toBe('P000001');
     expect(reparsed.payees['P000002']?.matchType).toBe('name-exact');
     expect(reparsed.payees['P000002']?.matchIgnoreCase).toBe(false);
+  });
+
+  it('hydrates pre-schema-v2 IndexedDB cached reports from kmyMeta.rawAttrs without reloading .kmy', () => {
+    const xmlWithReports = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">',
+    ).replace(
+      /<REPORTS[^>]*>[\s\S]*?<\/REPORTS>/,
+      `<REPORTS count="2">
+  <REPORT convertcurrency="1" detail="none" hidetransactions="0" showcolumntotals="1" type="querytable 1.15" group="Net Worth" investments="0" id="R000001" rowtype="accounttype" querycolumns="" includestransfers="0" tax="0" name="Account Balances by Type (Customized)" skipZero="0" datelock="yeartodate" favorite="0" loans="0" comment="Custom Report"/>
+  <REPORT chartlinewidth="2" group="Net Worth" id="R000008" skipZero="0" investments="0" dataRangeEnd="0" includestransfers="0" mixedtime="0" dataRangeStart="0" chartdatalabels="0" favorite="0" datelock="last6months" convertcurrency="1" charttype="line" chartsvgridlines="1" chartchgridlines="1" columntype="months" detail="all" dataMinorTick="0" includesforecast="0" chartpalette="application" dataMajorTick="0" includesmovingaverage="0" includesactuals="0" logYaxis="0" negexpenses="0" includesaverageprice="0" name="Main Accounts" yLabelsPrecision="2" chartbydefault="1" includeschedules="0" type="pivottable 1.15" datalock="automatic" showrowtotals="0" includeunused="0" comment="Custom Report" showcolumntotals="1" includesprice="0" rowtype="assetliability" columnsaredays="1">
+   <ACCOUNTGROUP group="asset"/>
+   <ACCOUNTGROUP group="liability"/>
+   <ACCOUNT id="A000001"/>
+  </REPORT>
+ </REPORTS>`,
+    );
+    const fresh = parseKmyXmlString(xmlWithReports);
+
+    // Simulate stale IndexedDB session cached prior to schema v2 (R000001 had kind='transactions',
+    // R000008 had interval='month', and neither had __te_report_schema or pivot boolean flags)
+    const staleR01 = {
+      id: 'R000001',
+      uuid: 'kmy:R000001',
+      name: 'Account Balances by Type (Customized)',
+      kind: 'transactions' as const,
+      group: 'Net Worth',
+      interval: 'month' as const,
+      dateLock: 'yeartodate',
+      comment: 'Custom Report',
+      favorite: false,
+      detailLevel: 'total' as const,
+      convertCurrency: true,
+      filter: { includeTransfers: false },
+      kmyMeta: { rawAttrs: fresh.reports['R000001']!.kmyMeta!.rawAttrs },
+    };
+    const staleR08 = {
+      id: 'R000008',
+      uuid: 'kmy:R000008',
+      name: 'Main Accounts',
+      kind: 'net-worth' as const,
+      group: 'Net Worth',
+      interval: 'month' as const,
+      dateLock: 'last6months',
+      comment: 'Custom Report',
+      favorite: false,
+      chartType: 'line' as const,
+      showChart: true,
+      detailLevel: 'all' as const,
+      convertCurrency: true,
+      filter: fresh.reports['R000008']!.filter,
+      kmyMeta: { rawAttrs: fresh.reports['R000008']!.kmyMeta!.rawAttrs },
+    };
+
+    const hydratedR01 = hydrateSavedReportConfig(staleR01);
+    expect(hydratedR01.kind).toBe('account-balances');
+    expect(hydratedR01.accountBalanceGroupBy).toBe('type');
+    expect(hydratedR01.interval).toBe('month');
+    expect(hydratedR01.showColumnTotals).toBe(true);
+    expect(hydratedR01.hideTransactions).toBe(false);
+    expect(hydratedR01.skipZero).toBe(false);
+
+    const hydratedR08 = hydrateSavedReportConfig(staleR08);
+    expect(hydratedR08.kind).toBe('net-worth');
+    expect(hydratedR08.interval).toBe('day');
+    expect(hydratedR08.showRowTotals).toBe(false);
+    expect(hydratedR08.showColumnTotals).toBe(true);
+    expect(hydratedR08.includeUnused).toBe(false);
+
+    // Exporting a stale IndexedDB state must preserve original XML attributes byte-for-byte
+    const staleState = {
+      ...fresh,
+      reports: { R000001: staleR01, R000008: staleR08 },
+    };
+    const exportedXml = serializeLedgerToKmyXml(staleState);
+    expect(
+      diffXmlElements(parseXmlDocument(xmlWithReports).root, parseXmlDocument(exportedXml).root),
+    ).toEqual([]);
   });
 });
