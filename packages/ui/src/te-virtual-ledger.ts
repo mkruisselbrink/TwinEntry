@@ -95,6 +95,7 @@ export class TeVirtualLedger extends LitElement {
   private pinnedToBottom = true;
   private pendingScrollAnchor: CapturedScrollAnchor | null = null;
   private suppressNextAnchorRestore = false;
+  private scrollJobSeq = 0;
   private resizeObserver?: ResizeObserver;
 
   private computeStartIdxForScrollTop(scrollTop: number): number {
@@ -171,10 +172,11 @@ export class TeVirtualLedger extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
+    const wasSuppressed = this.suppressNextAnchorRestore;
+    this.suppressNextAnchorRestore = false;
     if (!changed.has('rows')) return;
 
-    if (this.suppressNextAnchorRestore) {
-      this.suppressNextAnchorRestore = false;
+    if (wasSuppressed) {
       this.pendingScrollAnchor = null;
       if (this.pinnedToBottom) {
         this.applyScrollToBottom();
@@ -194,11 +196,11 @@ export class TeVirtualLedger extends LitElement {
     });
     this.pendingScrollAnchor = null;
 
-    if (action.mode === 'pin-bottom') {
+    if (action.mode === 'pin-bottom' || (action.mode === 'scroll-top' && action.pinnedToBottom)) {
       this.pinnedToBottom = true;
       this.applyScrollToBottom();
     } else if (action.mode === 'scroll-top') {
-      this.pinnedToBottom = action.pinnedToBottom;
+      this.pinnedToBottom = false;
       this.applyExactScrollTop(action.scrollTop);
     }
   }
@@ -210,6 +212,7 @@ export class TeVirtualLedger extends LitElement {
   }
 
   private applyExactScrollTop(targetScrollTop: number): void {
+    const seq = ++this.scrollJobSeq;
     const clamped = Math.max(0, targetScrollTop);
     this.syncWindowFromScrollTop(clamped);
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
@@ -218,6 +221,7 @@ export class TeVirtualLedger extends LitElement {
       this.lastScrollTop = vp.scrollTop;
     }
     void this.updateComplete.then(() => {
+      if (seq !== this.scrollJobSeq) return;
       const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
       if (latestVp) {
         latestVp.scrollTop = clamped;
@@ -354,6 +358,7 @@ export class TeVirtualLedger extends LitElement {
   }
 
   private applyScrollToBottom(): void {
+    const seq = ++this.scrollJobSeq;
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
     const bodyHeight = Math.max(
       ROW_HEIGHT_PX,
@@ -366,7 +371,7 @@ export class TeVirtualLedger extends LitElement {
       this.lastScrollTop = vp.scrollTop;
     }
     void this.updateComplete.then(() => {
-      if (!this.pinnedToBottom) return;
+      if (seq !== this.scrollJobSeq || !this.pinnedToBottom) return;
       const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
       if (latestVp) {
         latestVp.scrollTop = latestVp.scrollHeight;
@@ -376,7 +381,7 @@ export class TeVirtualLedger extends LitElement {
   }
 
   public scrollToBottom(): void {
-    this.suppressNextAnchorRestore = true;
+    this.suppressNextAnchorRestore = this.isUpdatePending;
     this.pendingScrollAnchor = null;
     this.pinnedToBottom = true;
     this.applyScrollToBottom();
@@ -389,7 +394,7 @@ export class TeVirtualLedger extends LitElement {
       this.selectedSplitId,
     );
     if (idx < 0) return;
-    this.suppressNextAnchorRestore = true;
+    this.suppressNextAnchorRestore = this.isUpdatePending;
     this.pendingScrollAnchor = null;
     this.pinnedToBottom = false;
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');

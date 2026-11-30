@@ -189,8 +189,19 @@ export function resolveAnchoredScrollTop(params: {
     }
   }
 
+  const bodyHeight = Math.max(rowHeightPx, viewportClientHeight - headerHeightPx);
+  const maxScrollTop = Math.max(0, newRows.length * rowHeightPx - bodyHeight);
+
   if (!matched) {
-    return anchor.prevPinnedToBottom ? { mode: 'pin-bottom' } : { mode: 'none' };
+    if (anchor.prevPinnedToBottom) {
+      return { mode: 'pin-bottom' };
+    }
+    const clampedPrev = Math.min(maxScrollTop, Math.max(0, anchor.prevScrollTop));
+    return {
+      mode: 'scroll-top',
+      scrollTop: clampedPrev,
+      pinnedToBottom: maxScrollTop - clampedPrev <= 2,
+    };
   }
 
   // If the user was pinned to the bottom and no rows were inserted/removed above the anchor
@@ -199,8 +210,6 @@ export function resolveAnchoredScrollTop(params: {
     return { mode: 'pin-bottom' };
   }
 
-  const bodyHeight = Math.max(rowHeightPx, viewportClientHeight - headerHeightPx);
-  const maxScrollTop = Math.max(0, newRows.length * rowHeightPx - bodyHeight);
   const rawTop = matched.newIndex * rowHeightPx - matched.cand.screenOffsetPx;
   const clampedTop = Math.min(maxScrollTop, Math.max(0, rawTop));
   const pinnedToBottom = maxScrollTop - clampedTop <= 2;

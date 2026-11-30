@@ -76,6 +76,15 @@ export function resolveComboboxKeyAction(p: ResolveComboboxKeyParams): ComboboxK
   }
 
   if (p.key === 'Enter' && p.isOpen) {
+    if (trimmed.length === 0 && p.hasTypedInSession && !p.userNavigatedList) {
+      if (!p.allowFreeText && p.allOptions[0]?.id === '') {
+        return { type: 'commit-option', option: p.allOptions[0], preventDefault: true };
+      }
+      if (p.allowFreeText) {
+        return { type: 'commit-free-text', text: '', preventDefault: true };
+      }
+      return { type: 'escape-close' };
+    }
     if (p.activeIndex >= 0 && p.activeIndex < p.filteredOptions.length) {
       return {
         type: 'commit-option',

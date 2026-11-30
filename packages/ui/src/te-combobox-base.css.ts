@@ -114,6 +114,7 @@ export const teComboboxBaseCss = css`
     text-overflow: ellipsis;
   }
 
+  .opt:hover,
   .opt.active {
     background: var(--_te-bg-hover);
   }
@@ -131,6 +132,7 @@ export const teComboboxBaseCss = css`
     margin-top: 2px;
   }
 
+  .opt.create-hint:hover,
   .opt.create-hint.active {
     background: var(--_te-bg-hover);
     font-weight: 600;

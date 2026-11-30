@@ -294,5 +294,29 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
       headerHeightPx: HDR_H,
     });
     expect(divResolved.mode).toBe('scroll-top');
+
+    // When filtering removes all visible anchor candidates while scrolled deep in history, clamp prevScrollTop safely
+    const unmatchedAnchor = captureVirtualScrollAnchor({
+      prevRows: historicalRows,
+      prevScrollTop: 9000,
+      viewportClientHeight: VP_H,
+      prevPinnedToBottom: false,
+      rowHeightPx: ROW_H,
+      headerHeightPx: HDR_H,
+    });
+    expect(
+      resolveAnchoredScrollTop({
+        anchor: unmatchedAnchor,
+        newRows: unreconciledRows, // 20 rows -> maxScrollTop = 20*31 - 490 = 130
+        viewportClientHeight: VP_H,
+        currentPinnedToBottom: false,
+        rowHeightPx: ROW_H,
+        headerHeightPx: HDR_H,
+      }),
+    ).toEqual({
+      mode: 'scroll-top',
+      scrollTop: 20 * ROW_H - (VP_H - HDR_H),
+      pinnedToBottom: true,
+    });
   });
 });

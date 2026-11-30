@@ -186,5 +186,35 @@ describe('te-payee-picker option building & filtering', () => {
         filteredOptions: filteredBall,
       }),
     ).toEqual({ type: 'none' });
+
+    // 7. Clearing input with Backspace + pressing Enter commits empty string / empty option instead of filteredOptions[0]
+    expect(
+      resolveComboboxKeyAction({
+        key: 'Enter',
+        disabled: false,
+        isOpen: true,
+        allowFreeText: true,
+        query: '',
+        activeIndex: 0,
+        hasTypedInSession: true,
+        userNavigatedList: false,
+        allOptions: options.slice(1),
+        filteredOptions: options.slice(1),
+      }),
+    ).toEqual({ type: 'commit-free-text', text: '', preventDefault: true });
+    expect(
+      resolveComboboxKeyAction({
+        key: 'Enter',
+        disabled: false,
+        isOpen: true,
+        allowFreeText: false,
+        query: '',
+        activeIndex: 0,
+        hasTypedInSession: true,
+        userNavigatedList: false,
+        allOptions: options,
+        filteredOptions: options,
+      }),
+    ).toEqual({ type: 'commit-option', option: options[0], preventDefault: true });
   });
 });

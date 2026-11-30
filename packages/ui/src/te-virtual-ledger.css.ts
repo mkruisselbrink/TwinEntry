@@ -251,6 +251,9 @@ export const teVirtualLedgerCss = css`
   }
 
   .rec-divider-badge {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-weight: 700;
     color: var(--_te-positive);
   }
@@ -266,6 +269,7 @@ export const teVirtualLedgerCss = css`
   }
 
   .rec-divider-right {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -385,7 +389,8 @@ export const teVirtualLedgerCss = css`
   @container (width < 760px) {
     .col-num,
     .col-memo,
-    .sched-wide-only {
+    .sched-wide-only,
+    .rec-divider-sub {
       display: none;
     }
 

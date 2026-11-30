@@ -207,7 +207,8 @@ export abstract class TeComboboxBase extends LitElement {
     this.hasTypedInSession = false;
     this.query = this.allowFreeText ? this.closedDisplayValue : '';
     const list = this.filteredOptions;
-    const idx = list.findIndex((o) => o.id === this.value);
+    const selId = this.selectedOption?.id;
+    const idx = selId !== undefined ? list.findIndex((o) => o.id === selId) : -1;
     this.activeIndex = idx >= 0 ? idx : 0;
     this.addGlobalListeners();
 
@@ -324,6 +325,7 @@ export abstract class TeComboboxBase extends LitElement {
       trimmedQuery.length > 0 &&
       !hasExactComboboxMatch(this.options, trimmedQuery);
     const activeOpt = this.activeIndex < list.length ? list[this.activeIndex] : undefined;
+    const selectedId = this.selectedOption?.id;
     const createOptDomId = `${this.listboxId}-opt-__create__`;
     const activeDescendantId = this.isOpen
       ? activeOpt
@@ -407,7 +409,7 @@ export abstract class TeComboboxBase extends LitElement {
                   const showGroup = opt.group && opt.group !== lastGroup;
                   lastGroup = opt.group;
                   const isActive = idx === this.activeIndex;
-                  const isSelected = opt.id === this.value;
+                  const isSelected = selectedId !== undefined && opt.id === selectedId;
                   return html`
                     ${
                       showGroup
@@ -421,10 +423,6 @@ export abstract class TeComboboxBase extends LitElement {
                       aria-selected=${isSelected ? 'true' : 'false'}
                       data-testid="${this.optionTestIdPrefix}${opt.id}"
                       title=${opt.label}
-                      @mouseenter=${() => {
-                        this.userNavigatedList = true;
-                        this.activeIndex = idx;
-                      }}
                       @mousedown=${(e: MouseEvent) => {
                         e.preventDefault();
                         this.onCommitOption(opt);
@@ -444,10 +442,6 @@ export abstract class TeComboboxBase extends LitElement {
                     role="option"
                     aria-selected="false"
                     data-testid="${this.optionTestIdPrefix}__create__"
-                    @mouseenter=${() => {
-                      this.userNavigatedList = true;
-                      this.activeIndex = list.length;
-                    }}
                     @mousedown=${(e: MouseEvent) => {
                       e.preventDefault();
                       this.onFreeTextChange(trimmedQuery);
