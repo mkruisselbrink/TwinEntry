@@ -1,8 +1,13 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { rational, type RegisterDisplayItem, type RegisterRow } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import { dispatchKeyboardShortcut, isEditableShortcutTarget } from './shortcut-router.js';
+import {
+  captureVirtualScrollAnchor,
+  resolveAnchoredScrollTop,
+} from './te-virtual-ledger-scroll.js';
 import {
   TOPBAR_THEME_COLOR_DARK,
   TOPBAR_THEME_COLOR_LIGHT,
@@ -164,5 +169,130 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
     expect(lightThemeMeta.content).toBe(TOPBAR_THEME_COLOR_LIGHT);
     expect(darkThemeMeta.content).toBe(TOPBAR_THEME_COLOR_DARK);
     expect(stored.has('te:color-scheme')).toBe(false);
+  });
+
+  it('preserves viewport scroll position when finishing reconciliation un-hides historical reconciled rows', () => {
+    const makeRow = (id: string, postDate: string): RegisterRow => ({
+      transactionId: id,
+      splitId: 'S0001',
+      accountId: 'A000001',
+      postDate,
+      number: '',
+      payeeId: '',
+      payeeName: 'Payee',
+      counterAccountId: 'A000005',
+      counterAccountLabel: 'Groceries',
+      counterSplits: [],
+      isMultiSplit: false,
+      memo: '',
+      tagIds: [],
+      reconcileState: 'cleared',
+      action: '',
+      amount: rational(-25, 1),
+      valueInTxCurrency: rational(-25, 1),
+      runningBalance: rational(-25, 1),
+    });
+
+    const ROW_H = 31;
+    const HDR_H = 30;
+    const VP_H = 520;
+
+    // Active reconciliation with Hide Reconciled: 20 unreconciled rows + in-progress bar + 15 post-statement rows
+    const unreconciledRows = Array.from({ length: 20 }, (_, i) =>
+      makeRow(`T-APR-${i}`, '2026-04-15'),
+    );
+    const inProgressBar: RegisterDisplayItem = {
+      kind: 'reconcile-divider',
+      key: 'rec-div:in-progress',
+      status: 'in-progress',
+      statementDate: '2026-04-30',
+      endingBalance: rational(-500, 1),
+      clearedBalance: rational(-500, 1),
+    };
+    const postStmtRows = Array.from({ length: 15 }, (_, i) => makeRow(`T-MAY-${i}`, '2026-05-05'));
+    const prevRows: RegisterDisplayItem[] = [...unreconciledRows, inProgressBar, ...postStmtRows];
+
+    // User scrolled to pixel 320 (viewing row index 10 = T-APR-10 at -10px offset)
+    const anchor = captureVirtualScrollAnchor({
+      prevRows,
+      prevScrollTop: 320,
+      viewportClientHeight: VP_H,
+      prevPinnedToBottom: false,
+      rowHeightPx: ROW_H,
+      headerHeightPx: HDR_H,
+    });
+
+    // Finish Reconciliation prepends 500 historical R rows and replaces rec-div:in-progress with rec-div:2026-04-30
+    const historicalRows = Array.from({ length: 500 }, (_, i) =>
+      makeRow(`T-HIST-${i}`, '2025-06-01'),
+    );
+    const completedBar: RegisterDisplayItem = {
+      kind: 'reconcile-divider',
+      key: 'rec-div:2026-04-30',
+      status: 'reconciled',
+      statementDate: '2026-04-30',
+      endingBalance: rational(-500, 1),
+    };
+    const newRows: RegisterDisplayItem[] = [
+      ...historicalRows,
+      ...unreconciledRows,
+      completedBar,
+      ...postStmtRows,
+    ];
+
+    const resolved = resolveAnchoredScrollTop({
+      anchor,
+      newRows,
+      viewportClientHeight: VP_H,
+      currentPinnedToBottom: false,
+      rowHeightPx: ROW_H,
+      headerHeightPx: HDR_H,
+    });
+
+    // T-APR-10 moved from index 10 to index 510 -> scrollTop shifts by +500 * 31 = +15500 -> 15820!
+    expect(resolved).toEqual({
+      mode: 'scroll-top',
+      scrollTop: 320 + 500 * ROW_H,
+      pinnedToBottom: false,
+    });
+
+    // Normal bottom append when pinnedToBottom === true and prefix unchanged stays mode: 'pin-bottom'
+    const bottomAnchor = captureVirtualScrollAnchor({
+      prevRows: unreconciledRows,
+      prevScrollTop: Math.max(0, unreconciledRows.length * ROW_H - (VP_H - HDR_H)),
+      viewportClientHeight: VP_H,
+      prevPinnedToBottom: true,
+      rowHeightPx: ROW_H,
+      headerHeightPx: HDR_H,
+    });
+    expect(
+      resolveAnchoredScrollTop({
+        anchor: bottomAnchor,
+        newRows: [...unreconciledRows, makeRow('T-NEW', '2026-04-20')],
+        viewportClientHeight: VP_H,
+        currentPinnedToBottom: true,
+        rowHeightPx: ROW_H,
+        headerHeightPx: HDR_H,
+      }),
+    ).toEqual({ mode: 'pin-bottom' });
+
+    // Fallback from rec-div:in-progress -> rec-div:2026-04-30 when only the divider survives
+    const divOnlyAnchor = captureVirtualScrollAnchor({
+      prevRows: [inProgressBar],
+      prevScrollTop: 0,
+      viewportClientHeight: VP_H,
+      prevPinnedToBottom: true,
+      rowHeightPx: ROW_H,
+      headerHeightPx: HDR_H,
+    });
+    const divResolved = resolveAnchoredScrollTop({
+      anchor: divOnlyAnchor,
+      newRows: [...historicalRows, completedBar],
+      viewportClientHeight: VP_H,
+      currentPinnedToBottom: true,
+      rowHeightPx: ROW_H,
+      headerHeightPx: HDR_H,
+    });
+    expect(divResolved.mode).toBe('scroll-top');
   });
 });

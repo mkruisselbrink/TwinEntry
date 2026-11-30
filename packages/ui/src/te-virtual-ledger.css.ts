@@ -70,6 +70,14 @@ export const teVirtualLedgerCss = css`
     background: color-mix(in srgb, var(--_te-bg-subtle) 42%, var(--_te-bg-surface));
   }
 
+  tbody tr.data-row.reconcile-included td {
+    background: color-mix(in srgb, var(--_te-positive-bg) 48%, var(--_te-bg-surface));
+  }
+
+  tbody tr.data-row.reconcile-included td:first-child {
+    box-shadow: inset 3px 0 0 var(--_te-positive);
+  }
+
   tbody tr.data-row:hover td {
     background: var(--_te-bg-hover);
   }
@@ -223,6 +231,18 @@ export const teVirtualLedgerCss = css`
     font-size: 11.5px;
   }
 
+  tbody tr.rec-divider-row.in-progress td.rec-divider-cell {
+    background: color-mix(in srgb, var(--_te-warning-bg) 65%, var(--_te-bg-subtle));
+    border-top: 1px dashed color-mix(in srgb, var(--_te-warning) 55%, var(--_te-border));
+    border-bottom: 1px solid color-mix(in srgb, var(--_te-warning) 60%, var(--_te-border));
+  }
+
+  tbody tr.rec-divider-row.in-progress.balanced td.rec-divider-cell {
+    background: color-mix(in srgb, var(--_te-positive-bg) 72%, var(--_te-bg-subtle));
+    border-top: 1px dashed color-mix(in srgb, var(--_te-positive) 55%, var(--_te-border));
+    border-bottom: 1px solid color-mix(in srgb, var(--_te-positive) 60%, var(--_te-border));
+  }
+
   .rec-divider-inner {
     display: flex;
     align-items: center;
@@ -233,6 +253,16 @@ export const teVirtualLedgerCss = css`
   .rec-divider-badge {
     font-weight: 700;
     color: var(--_te-positive);
+  }
+
+  tbody tr.rec-divider-row.in-progress:not(.balanced) .rec-divider-badge {
+    color: var(--_te-warning);
+  }
+
+  .rec-divider-sub {
+    font-weight: 500;
+    color: var(--_te-text-muted);
+    margin-inline-start: 4px;
   }
 
   .rec-divider-right {

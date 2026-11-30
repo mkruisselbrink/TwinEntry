@@ -385,7 +385,7 @@ export class TeTagPicker extends LitElement {
             this.openDropdown();
           }}
           @keydown=${(e: KeyboardEvent) => {
-            if (e.isComposing) return;
+            if (e.isComposing || e.keyCode === 229) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!this.open) this.openDropdown();
@@ -395,6 +395,13 @@ export class TeTagPicker extends LitElement {
               this.activeIdx = Math.max(0, clampedIdx - 1);
             } else if (e.key === 'Enter' && this.open && filtered[clampedIdx]) {
               e.preventDefault();
+              this.addOrToggle(filtered[clampedIdx]);
+            } else if (
+              e.key === 'Tab' &&
+              this.open &&
+              this.query.trim().length > 0 &&
+              filtered[clampedIdx]
+            ) {
               this.addOrToggle(filtered[clampedIdx]);
             } else if (e.key === 'Escape') {
               if (this.open) {

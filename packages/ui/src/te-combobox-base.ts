@@ -3,194 +3,43 @@
 
 /**
  * Shared accessible searchable combobox base class (`TeComboboxBase`) powering
- * `<te-account-picker>` and `<te-payee-picker>`.
+ * `<te-account-picker>`, `<te-payee-picker>`, `<te-payee-input>`,
+ * `<te-institution-picker>`, and `<te-commodity-picker>`.
  *
  * Provides:
  * - Multi-token substring filtering (`filterComboboxOptions`) with leaf/prefix ranking,
- * - Full ARIA combobox keyboard navigation (`ArrowDown`, `ArrowUp`, `Enter`, `Escape`, `Tab`),
- * - Top-layer Popover API (`popover="manual"`) with automatic viewport flip so dropdowns
- *   never clip inside `<dialog>` modals or scrollable containers,
- * - Strict `min-width: 0; width: 100%` containment to prevent CSS Grid overflow.
+ * - Full ARIA combobox keyboard navigation (`ArrowDown`, `ArrowUp`, `Enter`, `Tab`, `Escape`),
+ * - IME-safe `Enter` handling (`isComposing` + `keyCode === 229`),
+ * - Navigable `+ Use new payee "…"` free-text option + `Escape` dismissal for literal shorter names,
+ * - Top-layer Popover API (`popover="manual"`) with automatic viewport flip.
  */
 
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { teComboboxBaseCss } from './te-combobox-base.css.js';
+import {
+  filterComboboxOptions,
+  hasExactComboboxMatch,
+  resolveComboboxKeyAction,
+  type ComboboxKeyAction,
+  type ComboboxOption,
+  type ResolveComboboxKeyParams,
+} from './te-combobox-helpers.js';
 import { teTokensCss } from './tokens.css.js';
 
-export interface ComboboxOption {
-  readonly id: string;
-  readonly label: string;
-  readonly group?: string;
-  readonly searchText?: string;
-}
-
-/**
- * Filters `options` by space-separated case-insensitive substring tokens,
- * ranking leaf/prefix matches ahead of mid-path matches.
- */
-export function filterComboboxOptions(
-  options: readonly ComboboxOption[],
-  query: string,
-): ComboboxOption[] {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return [...options];
-  const tokens = trimmed.split(/\s+/).filter(Boolean);
-
-  const scored: Array<{ opt: ComboboxOption; rank: number }> = [];
-  for (const opt of options) {
-    const hay = opt.searchText ?? opt.label.toLowerCase();
-    if (!tokens.every((t) => hay.includes(t))) continue;
-
-    const lowerLabel = opt.label.toLowerCase();
-    const leaf = lowerLabel.split(':').pop() ?? lowerLabel;
-    let rank = 2;
-    if (leaf.startsWith(trimmed) || lowerLabel.startsWith(trimmed)) {
-      rank = 0;
-    } else if (leaf.includes(trimmed)) {
-      rank = 1;
-    }
-    scored.push({ opt, rank });
-  }
-
-  scored.sort((a, b) => a.rank - b.rank || a.opt.label.localeCompare(b.opt.label));
-  return scored.map((s) => s.opt);
-}
+export {
+  filterComboboxOptions,
+  hasExactComboboxMatch,
+  resolveComboboxKeyAction,
+  type ComboboxKeyAction,
+  type ComboboxOption,
+  type ResolveComboboxKeyParams,
+};
 
 let nextComboboxId = 0;
 
 export abstract class TeComboboxBase extends LitElement {
-  static styles = [
-    teTokensCss,
-    css`
-      :host {
-        display: block;
-        min-width: 0;
-        width: 100%;
-      }
-
-      .combo-wrap {
-        position: relative;
-        display: flex;
-        align-items: center;
-        min-width: 0;
-        width: 100%;
-      }
-
-      .combo-input {
-        width: 100%;
-        min-width: 0;
-        box-sizing: border-box;
-        height: 29px;
-        padding: 4px 24px 4px 8px;
-        border: 1px solid var(--_te-border-strong);
-        border-radius: var(--_te-radius-sm);
-        background: var(--_te-bg-surface);
-        color: var(--_te-text);
-        font: inherit;
-        font-size: 12px;
-        text-overflow: ellipsis;
-      }
-
-      .combo-input:focus {
-        outline: 2px solid var(--_te-accent);
-        outline-offset: -1px;
-        border-color: var(--_te-accent);
-      }
-
-      .combo-input:disabled {
-        opacity: 0.65;
-        cursor: not-allowed;
-        background: var(--_te-bg-subtle);
-      }
-
-      .chevron-btn {
-        position: absolute;
-        inset-inline-end: 2px;
-        top: 50%;
-        transform: translateY(-50%);
-        width: 20px;
-        height: 22px;
-        padding: 0;
-        border: none;
-        background: transparent;
-        color: var(--_te-text-muted);
-        font-size: 11px;
-        cursor: pointer;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-      }
-
-      .chevron-btn:disabled {
-        cursor: not-allowed;
-        opacity: 0.5;
-      }
-
-      .dropdown {
-        margin: 0;
-        padding: 4px;
-        border: 1px solid var(--_te-border-strong);
-        border-radius: var(--_te-radius-md);
-        background: var(--_te-bg-surface);
-        color: var(--_te-text);
-        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24);
-        max-height: 260px;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        box-sizing: border-box;
-        font-size: 12px;
-      }
-
-      .dropdown:not(:popover-open) {
-        display: none;
-      }
-
-      .group-lbl {
-        padding: 5px 8px 3px;
-        font-size: 10px;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.03em;
-        color: var(--_te-text-muted);
-      }
-
-      .opt {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 5px 8px;
-        border-radius: var(--_te-radius-sm);
-        cursor: pointer;
-        user-select: none;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-      .opt.active {
-        background: var(--_te-bg-hover);
-      }
-
-      .opt.selected {
-        background: var(--_te-bg-selected);
-        color: var(--_te-accent);
-        font-weight: 600;
-      }
-
-      .opt.create-hint {
-        color: var(--_te-accent);
-        font-style: italic;
-        border-top: 1px solid var(--_te-border);
-        margin-top: 2px;
-      }
-
-      .empty-msg {
-        padding: 8px 10px;
-        color: var(--_te-text-muted);
-        font-size: 11.5px;
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teComboboxBaseCss];
 
   @property({ attribute: false })
   public options: readonly ComboboxOption[] = [];
@@ -221,8 +70,9 @@ export abstract class TeComboboxBase extends LitElement {
 
   protected readonly listboxId = `te-combo-list-${++nextComboboxId}`;
   private suppressOpenOnNextFocus = false;
+  private userNavigatedList = false;
+  private hasTypedInSession = false;
 
-  /** Subclasses override to enable free-text typing (e.g. creating new payees). */
   protected get allowFreeText(): boolean {
     return false;
   }
@@ -270,10 +120,28 @@ export abstract class TeComboboxBase extends LitElement {
     // Optional hook invoked when the combobox input loses focus
   }
 
+  private commitPendingOnDismissIfTyped(): void {
+    if (!this.isOpen || (!this.hasTypedInSession && !this.userNavigatedList)) return;
+    const trimmed = this.query.trim();
+    if (trimmed.length === 0) {
+      if (!this.allowFreeText && this.hasTypedInSession && this.options[0]?.id === '') {
+        this.onCommitOption(this.options[0]);
+      }
+      return;
+    }
+    const list = this.filteredOptions;
+    if (this.activeIndex >= 0 && this.activeIndex < list.length) {
+      this.onCommitOption(list[this.activeIndex]);
+    } else if (this.allowFreeText) {
+      this.onFreeTextChange(trimmed);
+    }
+  }
+
   private handleDocPointerDown = (ev: PointerEvent): void => {
     if (!this.isOpen) return;
     const path = ev.composedPath();
     if (!path.includes(this) && (!this.dropdownEl || !path.includes(this.dropdownEl))) {
+      this.commitPendingOnDismissIfTyped();
       this.closeDropdown();
     }
   };
@@ -332,14 +200,14 @@ export abstract class TeComboboxBase extends LitElement {
     }
   }
 
-  private userNavigatedList = false;
-
   protected openDropdown(): void {
     if (this.disabled || this.isOpen) return;
     this.isOpen = true;
     this.userNavigatedList = false;
+    this.hasTypedInSession = false;
     this.query = this.allowFreeText ? this.closedDisplayValue : '';
-    const idx = this.options.findIndex((o) => o.id === this.value);
+    const list = this.filteredOptions;
+    const idx = list.findIndex((o) => o.id === this.value);
     this.activeIndex = idx >= 0 ? idx : 0;
     this.addGlobalListeners();
 
@@ -363,6 +231,8 @@ export abstract class TeComboboxBase extends LitElement {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.query = '';
+    this.hasTypedInSession = false;
+    this.userNavigatedList = false;
     this.removeGlobalListeners();
     const dd = this.dropdownEl;
     if (dd && typeof dd.hidePopover === 'function') {
@@ -391,6 +261,7 @@ export abstract class TeComboboxBase extends LitElement {
     this.query = text;
     this.activeIndex = 0;
     this.userNavigatedList = false;
+    this.hasTypedInSession = true;
     if (this.allowFreeText) {
       this.onFreeTextChange(text);
     }
@@ -398,52 +269,48 @@ export abstract class TeComboboxBase extends LitElement {
   }
 
   protected handleKeyDown(ev: KeyboardEvent): void {
-    if (this.disabled || ev.isComposing || ev.keyCode === 229) return;
     const list = this.filteredOptions;
+    const action = resolveComboboxKeyAction({
+      key: ev.key,
+      isComposing: ev.isComposing,
+      keyCode: ev.keyCode,
+      disabled: this.disabled,
+      isOpen: this.isOpen,
+      allowFreeText: this.allowFreeText,
+      query: this.query,
+      activeIndex: this.activeIndex,
+      hasTypedInSession: this.hasTypedInSession,
+      userNavigatedList: this.userNavigatedList,
+      allOptions: this.options,
+      filteredOptions: list,
+    });
 
-    if (ev.key === 'ArrowDown') {
-      ev.preventDefault();
-      if (!this.isOpen) {
-        this.openDropdown();
-      } else if (list.length > 0) {
-        this.userNavigatedList = true;
-        this.activeIndex = (this.activeIndex + 1) % list.length;
-        void this.updateComplete.then(() => this.scrollActiveIntoView());
-      }
-    } else if (ev.key === 'ArrowUp') {
-      ev.preventDefault();
-      if (!this.isOpen) {
-        this.openDropdown();
-      } else if (list.length > 0) {
-        this.userNavigatedList = true;
-        this.activeIndex = (this.activeIndex - 1 + list.length) % list.length;
-        void this.updateComplete.then(() => this.scrollActiveIntoView());
-      }
-    } else if (ev.key === 'Enter' && this.isOpen) {
-      ev.preventDefault();
-      if (this.allowFreeText && !this.userNavigatedList) {
-        const trimmed = this.query.trim().toLowerCase();
-        const exact = trimmed
-          ? this.options.find((o) => o.label.toLowerCase() === trimmed)
-          : undefined;
-        if (exact) {
-          this.onCommitOption(exact);
-        } else {
-          this.closeDropdown();
-        }
-      } else {
-        const target = list[this.activeIndex];
-        if (target) {
-          this.onCommitOption(target);
-        } else {
-          this.closeDropdown();
-        }
-      }
-    } else if (ev.key === 'Escape' && this.isOpen) {
+    if (action.type === 'none') return;
+    if (action.type === 'escape-close') {
       ev.preventDefault();
       ev.stopPropagation();
+      this.hasTypedInSession = false;
+      this.userNavigatedList = false;
       this.closeDropdown();
-    } else if (ev.key === 'Tab' && this.isOpen) {
+      return;
+    }
+    if (action.type === 'tab-close') {
+      this.closeDropdown();
+      return;
+    }
+    if (action.preventDefault) {
+      ev.preventDefault();
+    }
+    if (action.type === 'open') {
+      this.openDropdown();
+    } else if (action.type === 'move') {
+      this.userNavigatedList = true;
+      this.activeIndex = action.nextIndex;
+      void this.updateComplete.then(() => this.scrollActiveIntoView());
+    } else if (action.type === 'commit-option') {
+      this.onCommitOption(action.option);
+    } else if (action.type === 'commit-free-text') {
+      this.onFreeTextChange(action.text);
       this.closeDropdown();
     }
   }
@@ -451,11 +318,20 @@ export abstract class TeComboboxBase extends LitElement {
   protected render() {
     const list = this.isOpen ? this.filteredOptions : [];
     const displayValue = this.isOpen ? this.query : this.closedDisplayValue;
-    const activeOpt = list[this.activeIndex];
     const trimmedQuery = this.query.trim();
-    const hasExactMatch =
+    const showCreateOption =
+      this.allowFreeText &&
       trimmedQuery.length > 0 &&
-      this.options.some((o) => o.label.toLowerCase() === trimmedQuery.toLowerCase());
+      !hasExactComboboxMatch(this.options, trimmedQuery);
+    const activeOpt = this.activeIndex < list.length ? list[this.activeIndex] : undefined;
+    const createOptDomId = `${this.listboxId}-opt-__create__`;
+    const activeDescendantId = this.isOpen
+      ? activeOpt
+        ? `${this.listboxId}-opt-${activeOpt.id}`
+        : showCreateOption && this.activeIndex === list.length
+          ? createOptDomId
+          : nothing
+      : nothing;
 
     let lastGroup: string | undefined = undefined;
 
@@ -471,9 +347,7 @@ export abstract class TeComboboxBase extends LitElement {
           aria-autocomplete="list"
           aria-expanded=${this.isOpen ? 'true' : 'false'}
           aria-controls=${this.listboxId}
-          aria-activedescendant=${
-            this.isOpen && activeOpt ? `${this.listboxId}-opt-${activeOpt.id}` : nothing
-          }
+          aria-activedescendant=${activeDescendantId}
           data-testid=${this.inputTestId || nothing}
           data-selected-id=${this.selectedOption?.id ?? this.value}
           placeholder=${this.isOpen ? 'Type to filter…' : this.placeholder}
@@ -489,6 +363,7 @@ export abstract class TeComboboxBase extends LitElement {
             (e.currentTarget as HTMLInputElement).select();
           }}
           @blur=${(e: FocusEvent) => {
+            this.commitPendingOnDismissIfTyped();
             this.closeDropdown();
             this.onInputBlur(e);
           }}
@@ -526,7 +401,7 @@ export abstract class TeComboboxBase extends LitElement {
           @mousedown=${(e: MouseEvent) => e.preventDefault()}
         >
           ${
-            list.length === 0 && (!this.allowFreeText || !trimmedQuery)
+            list.length === 0 && !showCreateOption
               ? html`<div class="empty-msg">${this.emptyMessage}</div>`
               : list.map((opt, idx) => {
                   const showGroup = opt.group && opt.group !== lastGroup;
@@ -561,12 +436,18 @@ export abstract class TeComboboxBase extends LitElement {
                 })
           }
           ${
-            this.allowFreeText && trimmedQuery && !hasExactMatch
+            showCreateOption
               ? html`
                   <div
-                    class="opt create-hint"
+                    id=${createOptDomId}
+                    class="opt create-hint ${this.activeIndex === list.length ? 'active' : ''}"
                     role="option"
                     aria-selected="false"
+                    data-testid="${this.optionTestIdPrefix}__create__"
+                    @mouseenter=${() => {
+                      this.userNavigatedList = true;
+                      this.activeIndex = list.length;
+                    }}
                     @mousedown=${(e: MouseEvent) => {
                       e.preventDefault();
                       this.onFreeTextChange(trimmedQuery);

@@ -54,6 +54,11 @@ export class TeDateInput extends LitElement {
   @property({ type: String })
   public testId = '';
 
+  public focusInput(): void {
+    const input = this.renderRoot.querySelector<HTMLInputElement>('input');
+    input?.focus();
+  }
+
   private commit(nextDate: IsoDate): void {
     this.value = nextDate;
     this.dispatchEvent(

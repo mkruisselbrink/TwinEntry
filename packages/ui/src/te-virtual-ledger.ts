@@ -5,15 +5,19 @@
  * High-density virtualized double-entry account register (`<te-virtual-ledger>`).
  *
  * Renders 50,000+ rows at 60fps using fixed-height row windowing with `ResizeObserver`
- * viewport measurement, `${transactionId}:${splitId}` composite row selection, automatic
- * keyboard scroll-into-view, and `@container` responsive column adaptation.
+ * viewport measurement, `${transactionId}:${splitId}` composite row selection, viewport
+ * scroll-anchor preservation across filter/reconciliation transitions, and `@container`
+ * responsive column adaptation.
  */
 
 import {
   isRegisterDataRow,
   isRegisterReconciliationDivider,
   isRegisterScheduledRow,
+  registerColumnLabelsForAccount,
+  type AccountType,
   type CurrencyFormatSpec,
+  type IsoDate,
   type RegisterDisplayItem,
   type RegisterRow,
   type RegisterScheduledRow,
@@ -24,10 +28,19 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
   renderReconciliationDividerRow,
-  renderRegisterTransactionRow,
   renderScheduledDueRow,
+  renderRegisterTransactionRow,
   type LedgerRowRenderCallbacks,
 } from './render-ledger-rows.js';
+import {
+  captureVirtualScrollAnchor,
+  findAdjacentRegisterDataRowIndex,
+  findSelectedRegisterRowIndex,
+  getDisplayItemAnchorKey,
+  isRegisterRowSelected,
+  resolveAnchoredScrollTop,
+  type CapturedScrollAnchor,
+} from './te-virtual-ledger-scroll.js';
 import { teVirtualLedgerCss } from './te-virtual-ledger.css.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -41,6 +54,12 @@ export class TeVirtualLedger extends LitElement {
 
   @property({ attribute: false })
   public rows: readonly RegisterDisplayItem[] = [];
+
+  @property({ type: String })
+  public accountType?: AccountType;
+
+  @property({ type: String })
+  public activeReconcileStatementDate: IsoDate = '';
 
   @property({ type: String })
   public currencyId = 'USD';
@@ -73,9 +92,9 @@ export class TeVirtualLedger extends LitElement {
   private isNarrow = false;
 
   private lastScrollTop = 0;
-
   private pinnedToBottom = true;
-
+  private pendingScrollAnchor: CapturedScrollAnchor | null = null;
+  private suppressNextAnchorRestore = false;
   private resizeObserver?: ResizeObserver;
 
   private computeStartIdxForScrollTop(scrollTop: number): number {
@@ -88,6 +107,29 @@ export class TeVirtualLedger extends LitElement {
     const nextStart = this.computeStartIdxForScrollTop(clampedTop);
     if (nextStart !== this.windowStartIdx) {
       this.windowStartIdx = nextStart;
+    }
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
+    if (changed.has('rows')) {
+      const prevRows = changed.get('rows') as readonly RegisterDisplayItem[] | undefined;
+      if (this.suppressNextAnchorRestore) {
+        this.pendingScrollAnchor = null;
+      } else if (prevRows && prevRows.length > 0) {
+        const vp = this.renderRoot?.querySelector<HTMLElement>('.viewport');
+        const effectiveClientHeight =
+          vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight;
+        this.pendingScrollAnchor = captureVirtualScrollAnchor({
+          prevRows,
+          prevScrollTop: this.lastScrollTop,
+          viewportClientHeight: effectiveClientHeight,
+          prevPinnedToBottom: this.pinnedToBottom,
+          rowHeightPx: ROW_HEIGHT_PX,
+          headerHeightPx: HEADER_HEIGHT_PX,
+        });
+      } else {
+        this.pendingScrollAnchor = null;
+      }
     }
   }
 
@@ -129,8 +171,35 @@ export class TeVirtualLedger extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
-    if (changed.has('rows') && this.pinnedToBottom) {
+    if (!changed.has('rows')) return;
+
+    if (this.suppressNextAnchorRestore) {
+      this.suppressNextAnchorRestore = false;
+      this.pendingScrollAnchor = null;
+      if (this.pinnedToBottom) {
+        this.applyScrollToBottom();
+      }
+      return;
+    }
+
+    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+    const effectiveHeight = vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight;
+    const action = resolveAnchoredScrollTop({
+      anchor: this.pendingScrollAnchor,
+      newRows: this.rows,
+      viewportClientHeight: effectiveHeight,
+      currentPinnedToBottom: this.pinnedToBottom,
+      rowHeightPx: ROW_HEIGHT_PX,
+      headerHeightPx: HEADER_HEIGHT_PX,
+    });
+    this.pendingScrollAnchor = null;
+
+    if (action.mode === 'pin-bottom') {
+      this.pinnedToBottom = true;
       this.applyScrollToBottom();
+    } else if (action.mode === 'scroll-top') {
+      this.pinnedToBottom = action.pinnedToBottom;
+      this.applyExactScrollTop(action.scrollTop);
     }
   }
 
@@ -140,42 +209,21 @@ export class TeVirtualLedger extends LitElement {
     this.resizeObserver = undefined;
   }
 
-  private isRowSelected(row: RegisterRow): boolean {
-    if (!this.selectedTransactionId) return false;
-    if (this.selectedSplitId) {
-      return (
-        row.transactionId === this.selectedTransactionId && row.splitId === this.selectedSplitId
-      );
+  private applyExactScrollTop(targetScrollTop: number): void {
+    const clamped = Math.max(0, targetScrollTop);
+    this.syncWindowFromScrollTop(clamped);
+    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+    if (vp) {
+      vp.scrollTop = clamped;
+      this.lastScrollTop = vp.scrollTop;
     }
-    return row.transactionId === this.selectedTransactionId;
-  }
-
-  private findSelectedRowIndex(): number {
-    if (!this.selectedTransactionId) return -1;
-    if (this.selectedSplitId) {
-      const exact = this.rows.findIndex(
-        (r) =>
-          isRegisterDataRow(r) &&
-          r.transactionId === this.selectedTransactionId &&
-          r.splitId === this.selectedSplitId,
-      );
-      if (exact >= 0) return exact;
-    }
-    return this.rows.findIndex(
-      (r) => isRegisterDataRow(r) && r.transactionId === this.selectedTransactionId,
-    );
-  }
-
-  private findAdjacentDataRowIndex(fromIdx: number, delta: 1 | -1): number {
-    if (this.rows.length === 0) return -1;
-    let cursor = fromIdx < 0 ? (delta > 0 ? 0 : this.rows.length - 1) : fromIdx + delta;
-    while (cursor >= 0 && cursor < this.rows.length) {
-      if (isRegisterDataRow(this.rows[cursor])) {
-        return cursor;
+    void this.updateComplete.then(() => {
+      const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
+      if (latestVp) {
+        latestVp.scrollTop = clamped;
+        this.syncWindowFromScrollTop(latestVp.scrollTop);
       }
-      cursor += delta;
-    }
-    return fromIdx;
+    });
   }
 
   private ensureRowIndexVisible(index: number): void {
@@ -220,18 +268,22 @@ export class TeVirtualLedger extends LitElement {
     if (this.rows.length === 0) return;
     const target = ev.target as HTMLElement | null;
     const isInteractiveTarget = Boolean(target?.closest('button, a, input, select, textarea'));
-    const idx = this.findSelectedRowIndex();
+    const idx = findSelectedRegisterRowIndex(
+      this.rows,
+      this.selectedTransactionId,
+      this.selectedSplitId,
+    );
 
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
-      const nextIdx = this.findAdjacentDataRowIndex(idx, 1);
+      const nextIdx = findAdjacentRegisterDataRowIndex(this.rows, idx, 1);
       if (nextIdx >= 0 && isRegisterDataRow(this.rows[nextIdx])) {
         this.ensureRowIndexVisible(nextIdx);
         this.emitSelect(this.rows[nextIdx]);
       }
     } else if (ev.key === 'ArrowUp') {
       ev.preventDefault();
-      const prevIdx = this.findAdjacentDataRowIndex(idx, -1);
+      const prevIdx = findAdjacentRegisterDataRowIndex(this.rows, idx, -1);
       if (prevIdx >= 0 && isRegisterDataRow(this.rows[prevIdx])) {
         this.ensureRowIndexVisible(prevIdx);
         this.emitSelect(this.rows[prevIdx]);
@@ -259,49 +311,38 @@ export class TeVirtualLedger extends LitElement {
     }
   };
 
+  private emit<T>(eventName: string, detail: T): void {
+    this.dispatchEvent(new CustomEvent(eventName, { detail, bubbles: true, composed: true }));
+  }
+
   private emitScheduledAction(
     eventName: 'enter-schedule' | 'enter-schedule-edit' | 'skip-schedule',
     row: RegisterScheduledRow,
   ): void {
-    this.dispatchEvent(
-      new CustomEvent(eventName, {
-        detail: {
-          scheduleId: row.scheduleId,
-          name: row.name,
-          rawDueDate: row.rawDueDate,
-          adjustedDueDate: row.adjustedDueDate,
-        },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    this.emit(eventName, {
+      scheduleId: row.scheduleId,
+      name: row.name,
+      rawDueDate: row.rawDueDate,
+      adjustedDueDate: row.adjustedDueDate,
+    });
   }
 
   private emitSelect(row: RegisterRow): void {
-    this.dispatchEvent(
-      new CustomEvent('select-row', { detail: row, bubbles: true, composed: true }),
-    );
+    this.emit('select-row', row);
   }
 
   private emitEdit(row: RegisterRow): void {
-    this.dispatchEvent(new CustomEvent('edit-row', { detail: row, bubbles: true, composed: true }));
+    this.emit('edit-row', row);
   }
 
   private emitToggleReconcile(row: RegisterRow): void {
-    this.dispatchEvent(
-      new CustomEvent('toggle-reconcile', { detail: row, bubbles: true, composed: true }),
-    );
+    this.emit('toggle-reconcile', row);
   }
 
   private emitNavigatePayee(row: RegisterRow): void {
-    if (!row.payeeId) return;
-    this.dispatchEvent(
-      new CustomEvent('navigate-payee', {
-        detail: { payeeId: row.payeeId, transactionId: row.transactionId },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    if (row.payeeId) {
+      this.emit('navigate-payee', { payeeId: row.payeeId, transactionId: row.transactionId });
+    }
   }
 
   private emitNavigateCounterAccount(
@@ -309,13 +350,7 @@ export class TeVirtualLedger extends LitElement {
     accountId: string,
     splitId: string,
   ): void {
-    this.dispatchEvent(
-      new CustomEvent('navigate-counter-account', {
-        detail: { accountId, transactionId, splitId },
-        bubbles: true,
-        composed: true,
-      }),
-    );
+    this.emit('navigate-counter-account', { accountId, transactionId, splitId });
   }
 
   private applyScrollToBottom(): void {
@@ -341,13 +376,21 @@ export class TeVirtualLedger extends LitElement {
   }
 
   public scrollToBottom(): void {
+    this.suppressNextAnchorRestore = true;
+    this.pendingScrollAnchor = null;
     this.pinnedToBottom = true;
     this.applyScrollToBottom();
   }
 
   public scrollToSelectedRow(): void {
-    const idx = this.findSelectedRowIndex();
+    const idx = findSelectedRegisterRowIndex(
+      this.rows,
+      this.selectedTransactionId,
+      this.selectedSplitId,
+    );
     if (idx < 0) return;
+    this.suppressNextAnchorRestore = true;
+    this.pendingScrollAnchor = null;
     this.pinnedToBottom = false;
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
     const bodyHeight = Math.max(
@@ -358,17 +401,7 @@ export class TeVirtualLedger extends LitElement {
       0,
       idx * ROW_HEIGHT_PX - Math.floor((bodyHeight - ROW_HEIGHT_PX) / 2),
     );
-    this.syncWindowFromScrollTop(centeredTop);
-    if (vp) {
-      vp.scrollTop = centeredTop;
-    }
-    void this.updateComplete.then(() => {
-      const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
-      if (latestVp) {
-        latestVp.scrollTop = centeredTop;
-        this.lastScrollTop = latestVp.scrollTop;
-      }
-    });
+    this.applyExactScrollTop(centeredTop);
   }
 
   protected render() {
@@ -383,6 +416,7 @@ export class TeVirtualLedger extends LitElement {
     const slice = this.rows.slice(startIdx, endIdx);
     const ccyTarget = this.currencySpec ?? this.currencyId;
     const colSpan = this.isNarrow ? 7 : 9;
+    const colLabels = registerColumnLabelsForAccount(this.accountType);
 
     return html`
       <div
@@ -408,9 +442,9 @@ export class TeVirtualLedger extends LitElement {
               >
                 C/R
               </th>
-              <th scope="col" class="col-amt te-num">Decrease</th>
-              <th scope="col" class="col-amt te-num">Increase</th>
-              <th scope="col" class="col-bal te-num">Balance</th>
+              <th scope="col" class="col-amt te-num">${colLabels.decreaseLabel}</th>
+              <th scope="col" class="col-amt te-num">${colLabels.increaseLabel}</th>
+              <th scope="col" class="col-bal te-num">${colLabels.balanceLabel}</th>
             </tr>
           </thead>
           <tbody>
@@ -432,10 +466,7 @@ export class TeVirtualLedger extends LitElement {
                     }
                     ${repeat(
                       slice,
-                      (item) =>
-                        isRegisterReconciliationDivider(item) || isRegisterScheduledRow(item)
-                          ? item.key
-                          : `${item.transactionId}:${item.splitId}`,
+                      (item) => getDisplayItemAnchorKey(item),
                       (item, sliceIdx) => {
                         const rowCallbacks: LedgerRowRenderCallbacks = {
                           onSelectReconcileDivider: (statementDate) => {
@@ -463,6 +494,7 @@ export class TeVirtualLedger extends LitElement {
                             colSpan,
                             ccyTarget,
                             this.smallestFraction,
+                            this.accountType,
                             rowCallbacks,
                           );
                         }
@@ -471,15 +503,22 @@ export class TeVirtualLedger extends LitElement {
                             item,
                             ccyTarget,
                             this.smallestFraction,
+                            this.accountType,
                             rowCallbacks,
                           );
                         }
                         return renderRegisterTransactionRow(
                           item,
                           (startIdx + sliceIdx) % 2 === 1,
-                          this.isRowSelected(item),
+                          isRegisterRowSelected(
+                            item,
+                            this.selectedTransactionId,
+                            this.selectedSplitId,
+                          ),
                           ccyTarget,
                           this.smallestFraction,
+                          this.accountType,
+                          this.activeReconcileStatementDate,
                           this.tagsById,
                           rowCallbacks,
                         );

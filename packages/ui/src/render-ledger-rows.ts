@@ -2,16 +2,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Pure Lit row renderers for `<te-virtual-ledger>` (reconciliation divider rows,
- * scheduled due rows, and standard transaction register rows).
+ * Pure Lit row renderers for `<te-virtual-ledger>` (completed & in-progress reconciliation
+ * divider rows, scheduled due rows, and standard transaction register rows).
  */
 
 import {
+  ZERO_RATIONAL,
   absRational,
   formatMoney,
+  isLiabilityAccountType,
   isNegativeRational,
   isPositiveRational,
+  quantizeRational,
+  subRational,
+  toDisplayAccountBalance,
+  type AccountType,
   type CurrencyFormatSpec,
+  type IsoDate,
   type RegisterReconciliationDivider,
   type RegisterRow,
   type RegisterScheduledRow,
@@ -36,13 +43,68 @@ export interface LedgerRowRenderCallbacks {
   readonly onToggleReconcile: (row: RegisterRow) => void;
 }
 
+function balanceColorClass(
+  accountType: AccountType | undefined,
+  displayBal: { num: bigint },
+): string {
+  if (isLiabilityAccountType(accountType)) {
+    // Normal owed balance (> 0) uses neutral text; overpayment (< 0) highlights green
+    return displayBal.num < 0n ? 'te-pos' : '';
+  }
+  return displayBal.num < 0n ? 'te-neg' : '';
+}
+
 export function renderReconciliationDividerRow(
   item: RegisterReconciliationDivider,
   colSpan: number,
   ccyTarget: CurrencyFormatSpec | string,
   smallestFraction: number,
+  accountType: AccountType | undefined,
   callbacks: LedgerRowRenderCallbacks,
 ): TemplateResult {
+  const isLiability = isLiabilityAccountType(accountType);
+  const displayEnding = toDisplayAccountBalance(accountType, item.endingBalance);
+
+  if (item.status === 'in-progress') {
+    const displayCleared = toDisplayAccountBalance(
+      accountType,
+      item.clearedBalance ?? ZERO_RATIONAL,
+    );
+    const diff = quantizeRational(subRational(displayEnding, displayCleared), smallestFraction);
+    const isBalanced = diff.num === 0n;
+    const stmtLabel = isLiability ? 'Target Owed' : 'Statement';
+
+    return html`
+      <tr
+        class="rec-divider-row in-progress ${isBalanced ? 'balanced' : ''}"
+        data-testid="reconcile-divider-in-progress"
+      >
+        <td colspan=${colSpan} class="rec-divider-cell">
+          <span class="rec-divider-inner">
+            <span class="rec-divider-badge">
+              ${isBalanced ? '✓' : '⧗'} Reconciling through ${item.statementDate}
+              <span class="rec-divider-sub">· Statement cutoff</span>
+            </span>
+            <span class="rec-divider-right te-num">
+              <span>
+                Cleared:
+                <strong>${formatMoney(displayCleared, ccyTarget, smallestFraction)}</strong>
+              </span>
+              <span>
+                ${stmtLabel}:
+                <strong>${formatMoney(displayEnding, ccyTarget, smallestFraction)}</strong>
+              </span>
+              <span>
+                Diff:
+                <strong>${formatMoney(diff, ccyTarget, smallestFraction)}</strong>
+              </span>
+            </span>
+          </span>
+        </td>
+      </tr>
+    `;
+  }
+
   return html`
     <tr class="rec-divider-row" data-testid="reconcile-divider-${item.statementDate}">
       <td colspan=${colSpan} class="rec-divider-cell">
@@ -50,8 +112,8 @@ export function renderReconciliationDividerRow(
           <span class="rec-divider-badge">✓ Reconciled ${item.statementDate}</span>
           <span class="rec-divider-right">
             <span class="te-num">
-              Statement Balance:
-              <strong>${formatMoney(item.endingBalance, ccyTarget, smallestFraction)}</strong>
+              ${isLiability ? 'Statement Balance Owed:' : 'Statement Balance:'}
+              <strong>${formatMoney(displayEnding, ccyTarget, smallestFraction)}</strong>
             </span>
             <button
               type="button"
@@ -76,6 +138,7 @@ export function renderScheduledDueRow(
   item: RegisterScheduledRow,
   ccyTarget: CurrencyFormatSpec | string,
   smallestFraction: number,
+  accountType: AccountType | undefined,
   callbacks: LedgerRowRenderCallbacks,
 ): TemplateResult {
   const decreaseStr = isNegativeRational(item.amount)
@@ -84,7 +147,8 @@ export function renderScheduledDueRow(
   const increaseStr = isPositiveRational(item.amount)
     ? formatMoney(item.amount, ccyTarget, smallestFraction)
     : '';
-  const projBalStr = formatMoney(item.projectedBalance, ccyTarget, smallestFraction);
+  const displayProjBal = toDisplayAccountBalance(accountType, item.projectedBalance);
+  const projBalStr = formatMoney(displayProjBal, ccyTarget, smallestFraction);
   const statusLabel = item.isOverdue ? `Overdue ${Math.abs(item.daysFromReference)}d` : 'Due today';
 
   return html`
@@ -200,7 +264,7 @@ export function renderScheduledDueRow(
       </td>
       <td class="col-amt te-num te-neg">${decreaseStr}</td>
       <td class="col-amt te-num te-pos">${increaseStr}</td>
-      <td class="col-bal te-num ${isNegativeRational(item.projectedBalance) ? 'te-neg' : ''}">
+      <td class="col-bal te-num ${balanceColorClass(accountType, displayProjBal)}">
         ${projBalStr}
       </td>
     </tr>
@@ -213,6 +277,8 @@ export function renderRegisterTransactionRow(
   isSelected: boolean,
   ccyTarget: CurrencyFormatSpec | string,
   smallestFraction: number,
+  accountType: AccountType | undefined,
+  activeReconcileStatementDate: IsoDate,
   tagsById: Readonly<Record<string, Tag>>,
   callbacks: LedgerRowRenderCallbacks,
 ): TemplateResult {
@@ -231,11 +297,17 @@ export function renderRegisterTransactionRow(
   const increaseStr = isPositiveRational(row.amount)
     ? formatMoney(row.amount, ccyTarget, smallestFraction)
     : '';
-  const balStr = formatMoney(row.runningBalance, ccyTarget, smallestFraction);
+  const displayBal = toDisplayAccountBalance(accountType, row.runningBalance);
+  const balStr = formatMoney(displayBal, ccyTarget, smallestFraction);
+  const isIncludedInActiveReconcile = Boolean(
+    activeReconcileStatementDate &&
+    row.reconcileState === 'cleared' &&
+    row.postDate <= activeReconcileStatementDate,
+  );
 
   return html`
     <tr
-      class="data-row ${isEven ? 'even' : ''} ${isSelected ? 'selected' : ''}"
+      class="data-row ${isEven ? 'even' : ''} ${isIncludedInActiveReconcile ? 'reconcile-included' : ''} ${isSelected ? 'selected' : ''}"
       data-tx-id=${row.transactionId}
       data-split-id=${row.splitId}
       aria-selected=${isSelected ? 'true' : 'false'}
@@ -342,9 +414,7 @@ export function renderRegisterTransactionRow(
       </td>
       <td class="col-amt te-num te-neg">${decreaseStr}</td>
       <td class="col-amt te-num te-pos">${increaseStr}</td>
-      <td class="col-bal te-num ${isNegativeRational(row.runningBalance) ? 'te-neg' : ''}">
-        ${balStr}
-      </td>
+      <td class="col-bal te-num ${balanceColorClass(accountType, displayBal)}">${balStr}</td>
     </tr>
   `;
 }

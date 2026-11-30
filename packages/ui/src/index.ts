@@ -21,7 +21,15 @@ export {
   type ShortcutRouterConfig,
 } from './shortcut-router.js';
 export { TeModal } from './te-modal.js';
-export { TeComboboxBase, filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
+export {
+  TeComboboxBase,
+  filterComboboxOptions,
+  hasExactComboboxMatch,
+  resolveComboboxKeyAction,
+  type ComboboxKeyAction,
+  type ComboboxOption,
+  type ResolveComboboxKeyParams,
+} from './te-combobox-base.js';
 export {
   TeAccountPicker,
   buildAccountPickerOptions,
@@ -53,3 +61,11 @@ export { TeSplitsEditor, type EditableSplitRow } from './te-splits-editor.js';
 export { TeTransactionFilterPanel } from './te-transaction-filter-panel.js';
 export { TeToast } from './te-toast.js';
 export { TeVirtualLedger } from './te-virtual-ledger.js';
+export {
+  captureVirtualScrollAnchor,
+  getDisplayItemAnchorKey,
+  resolveAnchoredScrollTop,
+  type CapturedScrollAnchor,
+  type ResolvedScrollAction,
+  type ScrollAnchorCandidate,
+} from './te-virtual-ledger-scroll.js';
