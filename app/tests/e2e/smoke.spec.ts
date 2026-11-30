@@ -102,6 +102,27 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('reconcile-setup-modal')).not.toBeVisible();
     await expect(page.getByText('Bank statement interest')).toBeVisible();
+    // Overdue scheduled row remains visible during reconciliation (even with Hide reconciled checked)
+    await expect(page.getByTestId('ledger-sched-row-SCH000001')).toBeVisible();
+    await page.locator('te-reconcile-bar label.hide-rec-toggle input[type="checkbox"]').check();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('ledger-sched-row-SCH000001')).toBeVisible();
+
+    // Switching to another account tab and another workspace view preserves in-progress reconciliation
+    await page.locator('te-topbar button.acct-tab', { hasText: 'Summit Rewards Visa' }).click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-reconcile-bar')).toHaveCount(0);
+    await driver.navigate('home');
+    await page.locator('te-topbar button.acct-tab', { hasText: 'Pacific Checking' }).click();
+    await driver.waitForUiSettled();
+    await expect(page.locator('te-reconcile-bar')).toContainText(
+      'Reconciling Pacific Checking (2026-04-30)',
+    );
+    await expect(
+      page.locator('te-reconcile-bar label.hide-rec-toggle input[type="checkbox"]'),
+    ).toBeChecked();
+    await expect(page.getByTestId('ledger-sched-row-SCH000001')).toBeVisible();
+
     await expect(page.getByTestId('finish-reconcile-btn')).toBeEnabled();
     await page.getByTestId('finish-reconcile-btn').click();
     await driver.waitForUiSettled();

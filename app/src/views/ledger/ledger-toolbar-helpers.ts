@@ -63,10 +63,8 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
   });
 
   const acct = p.state.accounts[p.accountId];
-  const hasAnyFilter =
+  const hasQueryOrScopeFilter =
     p.searchAllAccounts ||
-    p.isReconciling ||
-    effectiveStatusFilter !== 'all' ||
     Boolean(p.searchQuery.trim()) ||
     Boolean(p.externalFilter.categoryId) ||
     Boolean(p.externalFilter.payeeId) ||
@@ -75,17 +73,26 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
     Boolean(p.externalFilter.endDate) ||
     Boolean(p.externalFilter.reconcileStatementFilter);
 
+  const canShowDividers =
+    Boolean(acct) &&
+    p.showReconciliationDividers &&
+    !p.isReconciling &&
+    !hasQueryOrScopeFilter &&
+    effectiveStatusFilter === 'all';
+
   const withDividers =
-    acct && p.showReconciliationDividers && !hasAnyFilter
-      ? interleaveReconciliationDividers(p.state, acct, rows)
-      : rows;
+    canShowDividers && acct ? interleaveReconciliationDividers(p.state, acct, rows) : rows;
+
+  const canShowDueSchedules =
+    Boolean(acct) &&
+    !isCategoryAccountType(acct!.type) &&
+    acct!.type !== 'investment' &&
+    acct!.type !== 'stock' &&
+    !hasQueryOrScopeFilter &&
+    (p.isReconciling ? effectiveStatusFilter !== 'cleared' : effectiveStatusFilter === 'all');
 
   const displayItems =
-    acct &&
-    !hasAnyFilter &&
-    !isCategoryAccountType(acct.type) &&
-    acct.type !== 'investment' &&
-    acct.type !== 'stock'
+    canShowDueSchedules && acct
       ? appendDueScheduledRowsToRegister(p.state, acct, withDividers, p.referenceDate)
       : withDividers;
 

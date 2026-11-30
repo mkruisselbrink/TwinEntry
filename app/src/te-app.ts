@@ -630,6 +630,7 @@ export class TeApp extends LitElement {
         .referenceDate=${this.referenceDate}
         .externalFilter=${isSplitPane ? {} : this.drilldownFilter}
         .showReconciliationDividers=${this.prefs.showReconciliationDividers}
+        .reconciliationDrafts=${this.persistence.reconciliationDrafts}
         @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
           this.updatePrefs({ showReconciliationDividers: e.detail.checked });
         }}

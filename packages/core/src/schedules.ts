@@ -16,6 +16,7 @@ import {
   type ScheduleType,
   type ScheduledTransaction,
 } from './entities.js';
+import { getLedgerIndex } from './index-cache.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from './loans.js';
 import { ZERO_RATIONAL, absRational, addRational, negRational, type Rational } from './rational.js';
 import {
@@ -452,12 +453,18 @@ export function appendDueScheduledRowsToRegister(
       a.occ.name.localeCompare(b.occ.name),
   );
 
-  let running = ZERO_RATIONAL;
-  for (let i = items.length - 1; i >= 0; i--) {
-    const it = items[i];
-    if (isRegisterDataRow(it)) {
-      running = it.runningBalance;
-      break;
+  const acctEntries = getLedgerIndex(state).accountEntries.get(account.id);
+  let running =
+    acctEntries && acctEntries.length > 0
+      ? acctEntries[acctEntries.length - 1]!.runningShares
+      : ZERO_RATIONAL;
+  if (!acctEntries || acctEntries.length === 0) {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (isRegisterDataRow(it)) {
+        running = it.runningBalance;
+        break;
+      }
     }
   }
 

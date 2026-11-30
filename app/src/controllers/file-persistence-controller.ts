@@ -23,6 +23,7 @@ import {
   type FileSystemFileHandleLike,
   type StorageBackend,
 } from '@twinentry/state';
+import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
 
 export interface FilePersistenceHost {
   onStateOrMetaChanged(): void;
@@ -37,6 +38,7 @@ const PERSIST_DEBOUNCE_MS = 250;
 
 export class FilePersistenceController {
   public readonly sessionStore: LedgerSessionStore;
+  public readonly reconciliationDrafts = new ReconciliationDraftStore();
   public readonly isDemoSession: boolean;
   public storageBackend: StorageBackend;
 
@@ -105,6 +107,7 @@ export class FilePersistenceController {
     const empty = createEmptyLedgerState(currencyId, todayIsoDate());
     const name = 'My Finances.kmy';
     this.storageBackend = new ManualFileBackend(name);
+    this.reconciliationDrafts.clearAll();
     this.sessionStore.loadBook(empty, name, null);
     this.hasBook = true;
     if (!this.isDemoSession) {
@@ -120,6 +123,7 @@ export class FilePersistenceController {
     const demo = createHouseholdDemoLedger();
     const name = 'Maple Household.kmy';
     this.storageBackend = new ManualFileBackend(name);
+    this.reconciliationDrafts.clearAll();
     this.sessionStore.loadBook(demo, name, null);
     this.hasBook = true;
     if (!this.isDemoSession) {
@@ -133,6 +137,7 @@ export class FilePersistenceController {
 
   public connect(): Promise<void> {
     this.unsubState = this.sessionStore.subscribe(() => {
+      this.reconciliationDrafts.pruneStale(this.sessionStore.state);
       this.host.onStateOrMetaChanged();
       if (this.hydrated && !this.isDemoSession) {
         this.schedulePersist();
@@ -304,6 +309,7 @@ export class FilePersistenceController {
         const loaded = await backend.load();
         const decoded = await decodeKmyBytes(loaded.bytes);
         this.storageBackend = backend;
+        this.reconciliationDrafts.clearAll();
         this.sessionStore.loadBook(decoded.state, loaded.fileName, loaded.revision);
         this.hasBook = true;
         if (!this.isDemoSession) {
@@ -332,6 +338,7 @@ export class FilePersistenceController {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const decoded = await decodeKmyBytes(bytes);
       this.storageBackend = new ManualFileBackend(file.name, bytes);
+      this.reconciliationDrafts.clearAll();
       this.sessionStore.loadBook(decoded.state, file.name, {
         etag: `import:${file.lastModified}:${file.size}`,
       });
