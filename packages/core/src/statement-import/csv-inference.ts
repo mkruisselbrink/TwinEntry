@@ -210,9 +210,16 @@ export function inferCsvImportProfile(
   const skipHeaderRows = hasHeader ? effectiveHeaderIdx + 1 : 0;
   const dataRows = trimmedRows.slice(skipHeaderRows);
 
+  const normalizeHeaderWords = (raw: string): string =>
+    raw
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/_/g, ' ')
+      .trim()
+      .toLowerCase();
+
   const findCol = (rx: RegExp, exclude: readonly number[] = []): number => {
     if (!hasHeader) return -1;
-    return headers.findIndex((h, i) => !exclude.includes(i) && rx.test(h.toLowerCase()));
+    return headers.findIndex((h, i) => !exclude.includes(i) && rx.test(normalizeHeaderWords(h)));
   };
 
   // Prefer explicit Posted Date first, then Transaction/Trade/Value Date
@@ -222,17 +229,33 @@ export function inferCsvImportProfile(
       /^(?:transaction\s*date|trade\s*date|date|tx\s*date|value\s*date|booking\s*date)$/,
     );
   }
-  if (dateColumn < 0) dateColumn = findCol(/date|posted|datum/);
+  if (dateColumn < 0) dateColumn = findCol(/\b(?:date|posted|datum)\b/);
   if (dateColumn < 0) {
     const sampleRow = dataRows.find((r) => r.some((cell) => parseCsvDate(cell, 'auto') !== null));
     dateColumn = sampleRow ? sampleRow.findIndex((cell) => parseCsvDate(cell, 'auto') !== null) : 0;
     if (dateColumn < 0) dateColumn = 0;
   }
 
-  const payeeColumn = findCol(
-    /\bpayee\b|\bmerchant\b|\bdescription\b|\bname\b|\bvendor\b|\bcounterparty\b|\bexit\s*plaza\b|\bparticulars\b|\bnarration\b/,
-    [dateColumn],
-  );
+  const nonPayeeIdRx = /\b(?:code|id|number|num|account|category|bank|card|institution|tag)\b/;
+  let payeeColumn = hasHeader
+    ? headers.findIndex((h, i) => {
+        if (i === dateColumn) return false;
+        const w = normalizeHeaderWords(h);
+        return (
+          !nonPayeeIdRx.test(w) &&
+          /\b(?:payee|merchant|description|vendor|counterparty|exit\s*plaza|particulars|narration)\b/.test(
+            w,
+          )
+        );
+      })
+    : -1;
+  if (payeeColumn < 0 && hasHeader) {
+    payeeColumn = headers.findIndex((h, i) => {
+      if (i === dateColumn) return false;
+      const w = normalizeHeaderWords(h);
+      return !nonPayeeIdRx.test(w) && /\bname\b/.test(w);
+    });
+  }
   const memoColumn = findCol(
     /\bmemo\b|\bnote(?:s)?\b|\bdetail(?:s)?\b|\breference\b|\bnarrative\b|\bentry\s*plaza\b/,
     [dateColumn, payeeColumn],
@@ -242,12 +265,15 @@ export function inferCsvImportProfile(
     payeeColumn,
     memoColumn,
   ]);
-  const categoryColumn = findCol(/\bcategory\b|\baccount\b/, [
-    dateColumn,
-    payeeColumn,
-    memoColumn,
-    numberColumn,
-  ]);
+  let categoryColumn = findCol(/\bcategory\b/, [dateColumn, payeeColumn, memoColumn, numberColumn]);
+  if (categoryColumn < 0) {
+    categoryColumn = findCol(/^(?:counter\s*account|transfer\s*account|account)$/, [
+      dateColumn,
+      payeeColumn,
+      memoColumn,
+      numberColumn,
+    ]);
+  }
   const bankIdColumn = findCol(/\bfitid\b|\bbank\s*id\b|\btransaction\s*id\b|^id$/, [
     dateColumn,
     payeeColumn,

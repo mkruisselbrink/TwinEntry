@@ -7,7 +7,6 @@
  * interleaving, and reconciled-split modification impact detection.
  */
 
-import { computeAccountBalances } from './balances.js';
 import {
   addDaysIso,
   addMonthsIso,
@@ -19,7 +18,11 @@ import {
   type IsoDate,
 } from './calendar.js';
 import type { Account, LedgerState, Split } from './entities.js';
-import { sortTransactionsChronologically } from './index-cache.js';
+import {
+  applySplitToShareBalance,
+  getLedgerIndex,
+  sortTransactionsChronologically,
+} from './index-cache.js';
 import { ZERO_RATIONAL, eqRational, type Rational } from './rational.js';
 import type { RegisterRow } from './register.js';
 
@@ -221,6 +224,29 @@ export function computeAccountReconciliationEntries(
   return chronologicalEntries.reverse();
 }
 
+function computeInferredReconciledBalanceAsOf(
+  state: LedgerState,
+  accountId: string,
+  stmtDate: IsoDate,
+): Rational {
+  const entries = getLedgerIndex(state).accountEntries.get(accountId) ?? [];
+  let running = ZERO_RATIONAL;
+  for (const { transaction: tx, split: sp } of entries) {
+    if (tx.postDate > stmtDate) break;
+    if (sp.action === 'split-shares') {
+      running = applySplitToShareBalance(running, sp);
+      continue;
+    }
+    const isReconciledByStmt =
+      (sp.reconcileState === 'reconciled' || sp.reconcileState === 'frozen') &&
+      (sp.reconcileDate ? sp.reconcileDate <= stmtDate : tx.postDate <= stmtDate);
+    if (isReconciledByStmt) {
+      running = applySplitToShareBalance(running, sp);
+    }
+  }
+  return running;
+}
+
 /**
  * Interleaves KMyMoney-style statement divider rows (`kind: 'reconcile-divider'`) into
  * an unfiltered chronological account register, supporting both `reconciliationHistory` KVP
@@ -247,9 +273,7 @@ export function interleaveReconciliationDividers(
   for (const entry of sortedEntries) {
     const stmtDate = entry.statementDate;
     const endingBalance =
-      entry.endingBalance ??
-      computeAccountBalances(state, stmtDate).byAccount[account.id]?.nativeReconciled ??
-      ZERO_RATIONAL;
+      entry.endingBalance ?? computeInferredReconciledBalanceAsOf(state, account.id, stmtDate);
     let insertAfter = -1;
 
     for (let i = 0; i < rows.length; i++) {
@@ -316,11 +340,10 @@ export function interleaveInProgressReconciliationDivider(
   let insertAfter = -1;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    const itemDate = isRegisterDataRow(item)
-      ? item.postDate
-      : isRegisterReconciliationDivider(item)
-        ? item.statementDate
-        : item.adjustedDueDate;
+    if (isRegisterScheduledRow(item)) {
+      break;
+    }
+    const itemDate = isRegisterDataRow(item) ? item.postDate : item.statementDate;
     if (itemDate <= inProgress.statementDate) {
       insertAfter = i;
     } else {

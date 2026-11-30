@@ -153,7 +153,6 @@ export function buildHomeAccountSummaryRows(
       (isInvestment ? ownBase.num !== 0n : ownNative.num !== 0n) || ownTxCount > 0;
     const headerRaw = isInvestment ? ownBase : ownNative;
     const headerCcy = isInvestment ? baseCcy : acct.currencyId;
-    const headerRowIndex = rows.length;
     rows.push({
       kind: 'group-header',
       key: acct.id,
@@ -186,8 +185,6 @@ export function buildHomeAccountSummaryRows(
       unpriced: subtreeUnpriced,
     });
 
-    // Ensure pure-container header doesn't lose unpriced warning if subtotal shows it
-    void headerRowIndex;
     return { subtreeBase, unpriced: subtreeUnpriced };
   };
 

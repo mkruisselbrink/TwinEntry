@@ -726,21 +726,25 @@ describe('KMyMoney-style Statement Matcher, Batch Builder & Register CSV Export'
     });
 
     // Headerless CSV fallback picks date column 0, amount column 2, and text payee column 1
-    const headerless = '20260305,Blue Bottle Coffee,-6.50\n03/06/2026, 08:15 AM,Refund,6.50\n';
-    const hlInferred = inferCsvImportProfile(
-      '20260305,Blue Bottle Coffee,-6.50\n"03/06/2026, 08:15 AM",Refund,6.50\n',
-    );
+    const hlRaw = '20260305,Blue Bottle Coffee,-6.50\n"03/06/2026, 08:15 AM",Refund,6.50\n';
+    const hlInferred = inferCsvImportProfile(hlRaw);
     expect(hlInferred.profile.skipHeaderRows).toBe(0);
     expect(hlInferred.profile.dateColumn).toBe(0);
     expect(hlInferred.profile.payeeColumn).toBe(1);
     expect(hlInferred.profile.signedAmountColumn).toBe(2);
-    const hlParsed = parseBankCsvStatement(
-      '20260305,Blue Bottle Coffee,-6.50\n"03/06/2026, 08:15 AM",Refund,6.50\n',
-      hlInferred.profile,
-    );
+    const hlParsed = parseBankCsvStatement(hlRaw, hlInferred.profile);
     expect(hlParsed.candidates).toHaveLength(2);
     expect(hlParsed.candidates[0].postDate).toBe('2026-03-05');
     expect(hlParsed.candidates[1].postDate).toBe('2026-03-06');
-    void headerless;
+
+    // Account Name / Category Name do not steal payeeColumn from Description, and non-months / 8-digit IDs do not false-positive as dates
+    const acctNameCsv =
+      'Date,Account Name,Category Name,Description,Amount\n2026-04-01,Checking,Groceries,Trader Joes,-42.10\n';
+    const acctNameInferred = inferCsvImportProfile(acctNameCsv);
+    expect(acctNameInferred.profile.payeeColumn).toBe(3);
+    expect(acctNameInferred.profile.categoryColumn).toBe(2);
+    expect(
+      parseBankCsvStatement(acctNameCsv, acctNameInferred.profile).candidates[0].rawPayee,
+    ).toBe('Trader Joes');
   });
 });

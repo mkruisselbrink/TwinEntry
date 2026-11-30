@@ -301,5 +301,103 @@ describe('reconciliation history, dividers, and reconciled-split impact checks',
       clearedBalance: rational(-40, 1),
     });
     expect(isRegisterReconciliationDivider(beforeAll[0])).toBe(true);
+
+    // Overdue unentered scheduled preview rows at the bottom remain AFTER the in-progress cutoff bar
+    const withOverdueSched = interleaveInProgressReconciliationDivider(
+      [
+        rows[0],
+        {
+          kind: 'scheduled-due',
+          key: 'sched-due:SCH001',
+          scheduleId: 'SCH001',
+          name: 'Rent',
+          rawDueDate: '2026-04-15',
+          adjustedDueDate: '2026-04-15',
+          isOverdue: true,
+          overdueCount: 1,
+          daysFromReference: -5,
+          fixed: true,
+          payeeName: 'Landlord',
+          counterAccountLabel: 'Rent',
+          memo: '',
+          amount: rational(-1500, 1),
+          projectedBalance: rational(-1540, 1),
+        },
+      ],
+      {
+        statementDate: '2026-04-30',
+        endingBalance: rational(-100, 1),
+        clearedBalance: rational(-40, 1),
+      },
+    );
+    expect(isRegisterReconciliationDivider(withOverdueSched[1])).toBe(true);
+
+    // Legacy inferred statement dividers exclude checks dated <= stmtDate that cleared on a later statement
+    let legacyState = createEmptyLedgerState('USD');
+    legacyState = applyLedgerCommand(legacyState, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000001',
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+        lastReconciledDate: '2026-04-30',
+      },
+    });
+    legacyState = applyLedgerCommand(legacyState, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000005',
+        name: 'Groceries',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    for (const [id, postDate, recDate, amt] of [
+      ['T1', '2026-03-15', '2026-03-31', -100],
+      ['T2', '2026-03-29', '2026-04-30', -60],
+    ] as const) {
+      legacyState = applyLedgerCommand(legacyState, {
+        type: 'upsert-transaction',
+        transaction: {
+          id,
+          postDate,
+          commodity: 'USD',
+          splits: [
+            {
+              accountId: 'A000001',
+              tagIds: [],
+              reconcileState: 'reconciled',
+              reconcileDate: recDate,
+              value: rational(amt, 1),
+              shares: rational(amt, 1),
+            },
+            {
+              accountId: 'A000005',
+              tagIds: [],
+              reconcileState: 'not-reconciled',
+              value: rational(-amt, 1),
+              shares: rational(-amt, 1),
+            },
+          ],
+        },
+      });
+    }
+    const legacyDivs = interleaveReconciliationDividers(
+      legacyState,
+      legacyState.accounts['A000001'],
+      computeAccountRegisterRows(legacyState, 'A000001'),
+    ).filter(isRegisterReconciliationDivider);
+    expect(legacyDivs).toHaveLength(2);
+    expect(legacyDivs[0].endingBalance).toEqual(rational(-100, 1));
+    expect(legacyDivs[1].endingBalance).toEqual(rational(-160, 1));
   });
 });

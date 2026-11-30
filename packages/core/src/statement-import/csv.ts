@@ -25,19 +25,31 @@ import {
   type ParsedStatementResult,
 } from './types.js';
 
-const MONTH_ABBREV_MAP: Readonly<Record<string, number>> = {
+const MONTH_NAME_MAP: Readonly<Record<string, number>> = {
   jan: 1,
+  january: 1,
   feb: 2,
+  february: 2,
   mar: 3,
+  march: 3,
   apr: 4,
+  april: 4,
   may: 5,
   jun: 6,
+  june: 6,
   jul: 7,
+  july: 7,
   aug: 8,
+  august: 8,
   sep: 9,
+  sept: 9,
+  september: 9,
   oct: 10,
+  october: 10,
   nov: 11,
+  november: 11,
   dec: 12,
+  december: 12,
 };
 
 export function isCsvPlaceholderCell(raw: string): boolean {
@@ -128,7 +140,7 @@ export function parseCsvDate(raw: string, format: CsvDateFormat = 'auto'): IsoDa
   const monthFirstMatch =
     /^([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{2,4})(?:\s+\d{1,2}:\d{2}.*)?$/.exec(trimmed);
   if (monthFirstMatch) {
-    const mm = MONTH_ABBREV_MAP[monthFirstMatch[1].slice(0, 3).toLowerCase()];
+    const mm = MONTH_NAME_MAP[monthFirstMatch[1].toLowerCase()];
     const yyyy = normalizeYear(monthFirstMatch[3]);
     if (mm && yyyy) {
       return buildCheckedIso(yyyy, mm, Number.parseInt(monthFirstMatch[2], 10));
@@ -138,7 +150,7 @@ export function parseCsvDate(raw: string, format: CsvDateFormat = 'auto'): IsoDa
   const dayFirstMonthMatch =
     /^(\d{1,2})[\s\-/]([A-Za-z]{3,9})\.?[\s\-/,]+(\d{2,4})(?:\s+\d{1,2}:\d{2}.*)?$/.exec(trimmed);
   if (dayFirstMonthMatch) {
-    const mm = MONTH_ABBREV_MAP[dayFirstMonthMatch[2].slice(0, 3).toLowerCase()];
+    const mm = MONTH_NAME_MAP[dayFirstMonthMatch[2].toLowerCase()];
     const yyyy = normalizeYear(dayFirstMonthMatch[3]);
     if (mm && yyyy) {
       return buildCheckedIso(yyyy, mm, Number.parseInt(dayFirstMonthMatch[1], 10));
@@ -148,8 +160,8 @@ export function parseCsvDate(raw: string, format: CsvDateFormat = 'auto'): IsoDa
   const token = (trimmed.split(/[T\s]/)[0] ?? '').replace(/,+$/, '');
   if (!token) return null;
 
-  // Compact 8-digit ISO (`20260115`)
-  if (/^\d{8}$/.test(token) && (format === 'auto' || format === 'YYYY-MM-DD')) {
+  // Compact 8-digit ISO (`20260115`, restricted to 19xx/20xx years so 8-digit IDs do not match)
+  if (/^(?:19|20)\d{6}$/.test(token) && (format === 'auto' || format === 'YYYY-MM-DD')) {
     return buildCheckedIso(
       token.slice(0, 4),
       Number.parseInt(token.slice(4, 6), 10),
