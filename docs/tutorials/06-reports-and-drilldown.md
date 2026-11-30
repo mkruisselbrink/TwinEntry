@@ -17,11 +17,11 @@ annotations:
     testid: report-fy-month-select
     label: Calendar or Fiscal Year start
     placement: bottom
+    offset: [-250, 4]
   - badge: 3
-    testid: report-configure-btn
+    target: '.report-actions'
     label: Configure, Save As & Export
-    placement: bottom
-    offset: [-210, 4]
+    placement: left
 -->
 
 ![Categorized Reports Hub — Income vs. Expenses](./images/t06-reports-drilldown.png)
@@ -193,7 +193,7 @@ view: reports
 theme: light
 viewport:
   width: 1440
-  height: 980
+  height: 1030
 steps:
   - click: report-tab-account-balances
 annotations:
@@ -204,7 +204,7 @@ annotations:
   - badge: 2
     testid: acct-balances-grand-total
     label: Exact Rational Net Worth total
-    placement: top
+    placement: bottom
     tone: ok
 -->
 
