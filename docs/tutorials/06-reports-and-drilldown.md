@@ -20,7 +20,8 @@ annotations:
   - badge: 3
     testid: report-configure-btn
     label: Configure, Save As & Export
-    placement: left
+    placement: bottom
+    offset: [-210, 4]
 -->
 
 ![Categorized Reports Hub — Income vs. Expenses](./images/t06-reports-drilldown.png)
@@ -32,13 +33,14 @@ annotations:
 1. Open **Reports** from the left navigation rail.
 2. Use the collapsible **Reports Catalog** sidebar (or its instant **Search reports…** input) to switch between groups:
    - **★ Favorites** — Reports you have explicitly starred (`★`). Saved custom reports also appear automatically inside their matching category below (persisted in `<REPORTS>` XML).
-   - **Income & Expenses** — **Income & Expenses** period bars + Net Savings trend and **Category Breakdown**.
-   - **Net Worth & Balances** — **Net Worth Over Time** converted to base currency using historical FX/security prices.
+   - **Income & Expenses** — **Income & Expenses** (with overview chart + hierarchical **2D Pivot Grid** and adaptive **Timeline Summary**) and **Category Breakdown**.
+   - **Net Worth & Balances** — **Net Worth Over Time** (2D account-by-period Pivot Grid + multi-series or overview chart) and **Account Balances** (point-in-time balance sheet grouped by **Account Type** or **Institution**).
    - **Transactions & Audits** — **Itemized Transactions**, **Transactions by Payee**, **Transactions by Tag**, and printable **Reconciliations** proofs.
    - **Budgets** — **Budget vs. Actual** with Period/YTD/Full-Year variance and over-budget highlights.
    - **Investments** — **Investment Performance** and **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term).
-3. Use the top report header chrome on any report to toggle **★ Favorite**, open **Configure…**, **Save As…**, export **CSV**, or **Print / PDF** (which automatically hides the catalog sidebar and controls).
-4. **Click-to-Drilldown:** Click any chart bar, line point, pie/ring slice, or table row to jump straight into **Ledgers** focused on those exact transactions.
+3. Use the top report header chrome on any report to show or hide the **`Chart`** (`chartbydefault` on saved `.kmy` reports), toggle **★ Favorite**, open **Configure…**, **Save As…**, export **CSV**, or **Print / PDF** (which automatically hides the catalog sidebar and controls).
+4. **Adaptive 2D Pivot Grid vs. Timeline Summary:** On **Income & Expenses** and **Net Worth Over Time**, ranges of `<= 24` periods display a full **2D Pivot Grid** with sticky category/account labels and optional row/column totals; wider ranges (`> 24` periods, such as 5 years of monthly buckets) automatically switch to a compact vertical **Timeline Summary**, and you can switch manually anytime via the **`Pivot Grid` | `Timeline`** toggle above the table.
+5. **Click-to-Drilldown:** Click any chart bar, line point, pie/ring slice, 2D pivot cell, or table row to jump straight into **Ledgers** focused on those exact transactions or accounts.
 
 <!-- screenshot
 id: t06-category-pie-chart
@@ -177,7 +179,36 @@ annotations:
 
 ---
 
-## 5. Specialized Reports: Capital Gains & Budget vs. Actual
+## 5. Specialized Reports: Account Balances, Capital Gains & Budget vs. Actual
+
+### Point-in-Time Account Balances (`Account Type` / `Institution`)
+
+1. Under **Net Worth & Balances** in the Reports Catalog, open **Account Balances** (also maps KMyMoney `querytable` reports with `rowtype="accounttype"` or `rowtype="institution"`).
+2. Switch **Group by** between **`Account Type`** (`Checking`, `Savings`, `Investment`, `Credit Card`, `Loan`, etc., with child stock holdings rolled into their parent investment accounts) and **`Institution`**.
+3. Inspect each group's exact `Rational` subtotal alongside the **Net Worth** grand total as of the Period Bar's **To** date, click **`CSV`** to export, or click any account row to open its register directly.
+
+<!-- screenshot
+id: t06-account-balances
+view: reports
+theme: light
+viewport:
+  width: 1440
+  height: 980
+steps:
+  - click: report-tab-account-balances
+annotations:
+  - badge: 1
+    testid: acct-balances-group-by
+    label: Group by Account Type or Institution
+    placement: right
+  - badge: 2
+    testid: acct-balances-grand-total
+    label: Exact Rational Net Worth total
+    placement: top
+    tone: ok
+-->
+
+![Account Balances Grouped by Account Type with Net Worth Total](./images/t06-account-balances.png)
 
 ### Realized Capital Gains (`FIFO` / `Average Cost`)
 
