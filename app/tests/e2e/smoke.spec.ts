@@ -94,6 +94,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await page.getByTestId('start-reconcile-btn').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('reconcile-setup-modal')).toBeVisible();
+    await expect(page.getByTestId('reconcile-statement-date-input')).toHaveValue('2026-04-30');
     // Cleared balance before interest is $25,596.00; add $4.00 statement interest -> $25,600.00 ending balance
     await page.getByTestId('reconcile-ending-input').fill('25600.00');
     await page.getByTestId('reconcile-interest-amount-input').fill('4.00');
@@ -104,13 +105,13 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('finish-reconcile-btn')).toBeEnabled();
     await page.getByTestId('finish-reconcile-btn').click();
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('reconcile-divider-2026-04-15')).toBeVisible();
+    await expect(page.getByTestId('reconcile-divider-2026-04-30')).toBeVisible();
 
-    // Open Reconciliations history modal, filter ledger to 2026-04-15 statement splits, then clear filter
+    // Open Reconciliations history modal, filter ledger to 2026-04-30 statement splits, then clear filter
     await page.getByTestId('open-reconciliations-btn').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('reconciliations-modal')).toBeVisible();
-    await page.getByTestId('filter-reconciliation-btn-2026-04-15').click();
+    await page.getByTestId('filter-reconciliation-btn-2026-04-30').click();
     await driver.waitForUiSettled();
     await expect(page.getByText('Bank statement interest')).toBeVisible();
     await expect(page.getByText('Midweek groceries')).toHaveCount(0);
@@ -123,7 +124,7 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await expect(page.getByTestId('ledger-inline-post-SCH000001')).toBeVisible();
 
     // Clicking Report -> on the inline statement divider opens the Reconciliation Statement Report in Reports
-    await page.getByTestId('reconcile-divider-report-btn-2026-04-15').click();
+    await page.getByTestId('reconcile-divider-report-btn-2026-04-30').click();
     await driver.waitForUiSettled();
     await expect(page.getByTestId('reconciliation-report-sheet')).toBeVisible();
     await expect(page.getByTestId('rec-report-beginning-bal')).toContainText('$20,931.40');

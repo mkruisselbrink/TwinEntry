@@ -24,6 +24,7 @@ import {
   isValidIsoDate,
   negRational,
   parseAmountExpression,
+  predictNextStatementDate,
   quantizeRational,
   smallestFractionForCommodity,
   subRational,
@@ -150,14 +151,9 @@ export class TeReconcileSetupDialog extends TeDialogBase {
   public openSetup(existing?: ReconcileSetupConfirmedDetail): void {
     if (!this.ledgerState || !this.account) return;
 
-    let initDate = existing?.statementDate || this.referenceDate;
-    if (
-      !existing &&
-      this.account.lastReconciledDate &&
-      initDate <= this.account.lastReconciledDate
-    ) {
-      initDate = addDaysIso(this.account.lastReconciledDate, 1);
-    }
+    const initDate =
+      existing?.statementDate ||
+      predictNextStatementDate(this.ledgerState, this.account.id, this.referenceDate);
     this.statementDate = initDate;
     if (existing) {
       this.endingBalanceInput = this.formatAccountDecimal(existing.endingBalance);

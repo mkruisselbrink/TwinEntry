@@ -198,6 +198,7 @@ export {
   isRegisterDataRow,
   isRegisterReconciliationDivider,
   isRegisterScheduledRow,
+  predictNextStatementDate,
   type AccountReconciliationEntry,
   type ProposedTransactionForReconcileCheck,
   type RegisterDisplayItem,

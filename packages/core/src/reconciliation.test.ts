@@ -11,6 +11,7 @@ import {
   detectReconciledSplitImpact,
   interleaveReconciliationDividers,
   isRegisterReconciliationDivider,
+  predictNextStatementDate,
   rational,
 } from './index.js';
 
@@ -92,5 +93,129 @@ describe('reconciliation history, dividers, and reconciled-split impact checks',
     const display = interleaveReconciliationDividers(state, state.accounts['A000001'], rows);
     expect(display.length).toBe(2);
     expect(isRegisterReconciliationDivider(display[1])).toBe(true);
+  });
+
+  it('predicts next statement date across month-end, mid-month/clamped cycles, quarterly/annual cadences, and never-reconciled accounts', () => {
+    const base = createEmptyLedgerState('USD');
+    const withAcct = (
+      lastReconciledDate?: string,
+      reconciliationHistory?: Record<string, ReturnType<typeof rational>>,
+    ) =>
+      applyLedgerCommand(base, {
+        type: 'upsert-account',
+        account: {
+          id: 'A000001',
+          name: 'Checking',
+          type: 'checking',
+          parentId: STANDARD_ACCOUNT_IDS.asset,
+          institutionId: null,
+          currencyId: 'USD',
+          closed: false,
+          favorite: false,
+          lastReconciledDate,
+          reconciliationHistory,
+        },
+      });
+
+    // 1. Never reconciled -> falls back to referenceDate
+    expect(predictNextStatementDate(withAcct(), 'A000001', '2026-04-15')).toBe('2026-04-15');
+
+    // 2. Single month-end statement (31-day, non-leap Feb, leap Feb) -> next month-end
+    expect(predictNextStatementDate(withAcct('2026-03-31'), 'A000001', '2026-04-15')).toBe(
+      '2026-04-30',
+    );
+    expect(predictNextStatementDate(withAcct('2026-02-28'), 'A000001', '2026-03-05')).toBe(
+      '2026-03-31',
+    );
+    expect(predictNextStatementDate(withAcct('2024-02-29'), 'A000001', '2024-03-05')).toBe(
+      '2024-03-31',
+    );
+
+    // 3. Consecutive month-end statements (Jan 31 -> Feb 28) -> Mar 31
+    expect(
+      predictNextStatementDate(
+        withAcct('2026-02-28', {
+          '2026-01-31': rational(1000, 1),
+          '2026-02-28': rational(1200, 1),
+        }),
+        'A000001',
+        '2026-03-05',
+      ),
+    ).toBe('2026-03-31');
+
+    // 4. Fixed 28th cycle day (Jan 28 -> Feb 28) -> Mar 28 (not Mar 31)
+    expect(
+      predictNextStatementDate(
+        withAcct('2026-02-28', {
+          '2026-01-28': rational(1000, 1),
+          '2026-02-28': rational(1200, 1),
+        }),
+        'A000001',
+        '2026-03-05',
+      ),
+    ).toBe('2026-03-28');
+
+    // 5. Fixed 30th cycle day clamped in February (Jan 30 -> Feb 28) -> snaps back to Mar 30, and Mar 30 -> Apr 30 -> May 30
+    expect(
+      predictNextStatementDate(
+        withAcct('2026-02-28', {
+          '2026-01-30': rational(1000, 1),
+          '2026-02-28': rational(1200, 1),
+        }),
+        'A000001',
+        '2026-03-05',
+      ),
+    ).toBe('2026-03-30');
+    expect(
+      predictNextStatementDate(
+        withAcct('2026-04-30', {
+          '2026-03-30': rational(1000, 1),
+          '2026-04-30': rational(1200, 1),
+        }),
+        'A000001',
+        '2026-05-05',
+      ),
+    ).toBe('2026-05-30');
+
+    // 6. Mid-month credit card closing date (Mar 18) -> Apr 18
+    expect(predictNextStatementDate(withAcct('2026-03-18'), 'A000001', '2026-04-20')).toBe(
+      '2026-04-18',
+    );
+
+    // 7. Quarterly statement cadence (Dec 31 -> Mar 31) -> Jun 30
+    expect(
+      predictNextStatementDate(
+        withAcct('2026-03-31', {
+          '2025-12-31': rational(5000, 1),
+          '2026-03-31': rational(5500, 1),
+        }),
+        'A000001',
+        '2026-07-02',
+      ),
+    ).toBe('2026-06-30');
+
+    // 8. Annual statement cadence (2024-12-31 -> 2025-12-31) -> 2026-12-31
+    expect(
+      predictNextStatementDate(
+        withAcct('2025-12-31', {
+          '2024-12-31': rational(5000, 1),
+          '2025-12-31': rational(5500, 1),
+        }),
+        'A000001',
+        '2027-01-04',
+      ),
+    ).toBe('2026-12-31');
+
+    // 9. Irregular multi-month catch-up gap (Oct 31 -> Mar 31) -> defaults safely to next month Apr 30
+    expect(
+      predictNextStatementDate(
+        withAcct('2026-03-31', {
+          '2025-10-31': rational(5000, 1),
+          '2026-03-31': rational(5500, 1),
+        }),
+        'A000001',
+        '2026-11-29',
+      ),
+    ).toBe('2026-04-30');
   });
 });
