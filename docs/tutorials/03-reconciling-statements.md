@@ -107,13 +107,13 @@ annotations:
     placement: bottom
   - badge: 3
     testid: finish-reconcile-btn
-    label: Promote cleared splits to Reconciled (R)
-    placement: right
-    offset: [110, 0]
+    label: Finish & lock Reconciled (R)
+    placement: bottom
+    offset: [235, -14]
     tone: ok
   - badge: 4
     testid: reconcile-divider-in-progress
-    subbox: [0.005, 0.08, 0.255, 0.84]
+    subbox: [0.005, 0.08, 0.275, 0.84]
     label: Live statement cutoff bar
     placement: right
     tone: ok
@@ -127,7 +127,7 @@ annotations:
    - Confirm **Statement Date** (automatically predicted from your prior statements—preserving month-end closing dates, fixed mid-month cycle days, and multi-month cadences, or defaulting to today on a first reconciliation) and enter **Ending Statement Balance** (enter credit-card and loan statement balances as positive **Ending Statement Balance Owed**, with no minus sign needed).
    - Optionally enter a **Payee** (pre-filled from the account's linked Institution, or select/type a new payee name) along with **Bank Interest Earned** / **Bank Charges / Service Fee** (labeled **Interest / Finance Charge** and **Statement Credit / Rewards** on liability accounts) — TwinEntry automatically posts them as **Cleared (`C`)** entries on the statement date when you click **`Continue to Reconcile`**.
 3. Back in the register, mark each transaction that appears on your statement as **Cleared (`C`)**:
-   - **Hide reconciled** starts checked by default so prior statements stay out of your way, a live **`⧗ Reconciling through YYYY-MM-DD · Statement cutoff`** bar marks the chronological statement boundary inside the register, and **`Cleared (C)`** rows on or before the statement date receive a subtle green highlight.
+   - **Hide reconciled** starts checked by default so prior statements stay out of your way, a live **`⧗` / `✓ Reconciling through YYYY-MM-DD · Statement cutoff`** bar (`⧗` while unbalanced, `✓` once balanced) marks the chronological statement boundary inside the register, and **`Cleared (C)`** rows on or before the statement date receive a subtle green highlight.
    - Click the **`·` / `C`** pill in the **C/R** column, or navigate rows with `ArrowUp` / `ArrowDown` and press `Space` or `C` (or click **`Statement Info…`** to adjust the statement date/balance). Overdue and due-today scheduled transactions stay visible at the bottom of the register so you can post any missing recurring bill or deposit inline.
    - You can freely switch to other account tabs or workspaces (such as **Scheduled** or **Payees**) to check counterpart entries—your in-progress reconciliation banner and **Hide reconciled** setting remain active when you return to the account's ledger.
    - Direct clicks in the register toggle strictly between **`·`** (Not Reconciled) and **`C`** (Cleared); **`R`** (Reconciled) is locked to completed statements.
