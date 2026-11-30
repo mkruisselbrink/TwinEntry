@@ -33,15 +33,29 @@ export async function cleanupOldCaches(cacheStorage, activeCacheName, prefix) {
   return obsolete;
 }
 
-export function shouldInterceptSameOriginGet(method, requestUrl, selfOrigin) {
+export function shouldInterceptSameOriginGet(method, requestUrl, selfOrigin, scopeUrl = '') {
   if (String(method).toUpperCase() !== 'GET') return false;
   try {
     const parsed = new URL(requestUrl);
     if (parsed.origin !== selfOrigin) return false;
+    if (scopeUrl) {
+      const scopeParsed = new URL(scopeUrl);
+      if (scopeParsed.origin === selfOrigin) {
+        const scopePath = scopeParsed.pathname.endsWith('/')
+          ? scopeParsed.pathname
+          : `${scopeParsed.pathname}/`;
+        if (!parsed.pathname.startsWith(scopePath) && `${parsed.pathname}/` !== scopePath) {
+          return false;
+        }
+      }
+    }
     if (
       parsed.pathname.startsWith('/@vite') ||
+      parsed.pathname.includes('/@vite/') ||
       parsed.pathname.startsWith('/@fs') ||
+      parsed.pathname.includes('/@fs/') ||
       parsed.pathname.startsWith('/node_modules/') ||
+      parsed.pathname.includes('/node_modules/') ||
       parsed.searchParams.has('html-proxy')
     ) {
       return false;
@@ -77,10 +91,15 @@ export async function handleServiceWorkerFetch(
       // Offline — fall through to cached application shell
     }
 
+    const scopeDirPath = indexShellPath.endsWith('index.html')
+      ? indexShellPath.slice(0, -'index.html'.length) || '/'
+      : '/';
     const cachedHtml =
       (await cache.match(indexShellPath)) ||
-      (await cache.match('/index.html')) ||
+      (await cache.match(scopeDirPath)) ||
       (await cache.match('./index.html')) ||
+      (await cache.match('./')) ||
+      (await cache.match('/index.html')) ||
       (await cache.match('/')) ||
       (await cache.match(request));
 
@@ -169,10 +188,10 @@ export function attachServiceWorkerListeners(swScope, config) {
   swScope.addEventListener('fetch', (event) => {
     const request = event.request;
     const selfOrigin = (swScope.location && swScope.location.origin) || '';
-    if (!shouldInterceptSameOriginGet(request.method, request.url, selfOrigin)) {
+    const scopeUrl = (swScope.registration && swScope.registration.scope) || selfOrigin;
+    if (!shouldInterceptSameOriginGet(request.method, request.url, selfOrigin, scopeUrl)) {
       return;
     }
-    const scopeUrl = (swScope.registration && swScope.registration.scope) || selfOrigin;
     const indexShellPath = resolveIndexShellPath(scopeUrl);
     event.respondWith(
       handleServiceWorkerFetch(request, swScope.caches, cacheName, fetchImpl, indexShellPath),

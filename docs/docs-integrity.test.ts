@@ -433,7 +433,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     const shots = manifest.screenshots ?? [];
     expect(shots.length).toBeGreaterThan(0);
     for (const shot of shots) {
-      const rel = shot.src.replace(/^\/+/, '');
+      const rel = shot.src.replace(/^(\.\/|\/)+/, '');
       const abs = path.join(REPO_ROOT, 'app/public', rel);
       expect(fs.existsSync(abs), `Missing manifest screenshot ${abs}`).toBe(true);
       const buf = fs.readFileSync(abs);

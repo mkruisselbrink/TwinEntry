@@ -42,6 +42,7 @@ export declare function shouldInterceptSameOriginGet(
   method: string,
   requestUrl: string,
   selfOrigin: string,
+  scopeUrl?: string,
 ): boolean;
 
 export declare function handleServiceWorkerFetch(

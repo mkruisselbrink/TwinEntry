@@ -4,7 +4,17 @@
 import { twinEntryPwaPlugin } from '@twinentry/pwa/vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
+function resolveBasePath(rawBase: string | undefined, command: 'build' | 'serve'): string {
+  const trimmed = rawBase?.trim();
+  if (!trimmed || trimmed === '.' || trimmed === './') {
+    return command === 'build' ? './' : '/';
+  }
+  const withLeading = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+}
+
+export default defineConfig(({ command }) => ({
+  base: resolveBasePath(process.env.TE_BASE_PATH, command),
   plugins: [
     twinEntryPwaPlugin({
       cachePrefix: 'te-precache-',
@@ -35,4 +45,4 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     environment: 'node',
   },
-});
+}));

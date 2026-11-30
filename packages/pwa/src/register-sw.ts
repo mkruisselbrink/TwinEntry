@@ -22,9 +22,24 @@ export interface ServiceWorkerContainerLike {
 }
 
 export interface RegisterServiceWorkerOptions {
+  readonly baseUrl?: string;
   readonly scriptUrl?: string;
   readonly scope?: string;
   readonly onUpdateWaiting?: (waitingWorker: ServiceWorkerLike) => void;
+}
+
+export interface ResolvedServiceWorkerPaths {
+  readonly scriptUrl: string;
+  readonly scope: string;
+}
+
+export function resolveServiceWorkerPaths(baseUrl: string = './'): ResolvedServiceWorkerPaths {
+  const trimmed = baseUrl.trim();
+  const normalizedScope = !trimmed ? './' : trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
+  return {
+    scriptUrl: `${normalizedScope}sw.js`,
+    scope: normalizedScope,
+  };
 }
 
 export {
@@ -51,8 +66,10 @@ export async function registerOfflineServiceWorker(
     typeof scriptUrlOrOptions === 'string'
       ? { scriptUrl: scriptUrlOrOptions, scope: scopeArg }
       : scriptUrlOrOptions;
-  const scriptUrl = options.scriptUrl ?? '/sw.js';
-  const scope = options.scope ?? '/';
+  const resolvedBase =
+    options.baseUrl !== undefined ? resolveServiceWorkerPaths(options.baseUrl) : undefined;
+  const scriptUrl = options.scriptUrl ?? resolvedBase?.scriptUrl ?? '/sw.js';
+  const scope = options.scope ?? resolvedBase?.scope ?? '/';
 
   try {
     const rawReg = await swContainer.register(scriptUrl, { scope });

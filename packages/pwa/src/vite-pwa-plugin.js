@@ -46,13 +46,26 @@ const DEFAULT_STATIC_PATHS = ['/index.html', '/manifest.webmanifest', '/icons/ic
 
 export function twinEntryPwaPlugin(options) {
   const { cachePrefix, cacheVersion = 'v1', staticPaths = DEFAULT_STATIC_PATHS } = options;
-  const devPrecache = ['/', ...staticPaths];
   const devCacheName = `${cachePrefix}${cacheVersion}-dev`;
   let publicDir = '';
+  let baseUrl = '/';
+
+  function resolveDevBase() {
+    if (!baseUrl || baseUrl === '.' || baseUrl === './') return '/';
+    const withLeading = baseUrl.startsWith('/') ? baseUrl : `/${baseUrl}`;
+    return withLeading.endsWith('/') ? withLeading : `${withLeading}/`;
+  }
 
   function handleSwRequest(req, res, next) {
     const reqUrl = req && req.url;
-    if (reqUrl && reqUrl.split('?')[0] === '/sw.js') {
+    const cleanPath = reqUrl ? reqUrl.split('?')[0] : '';
+    const devBase = resolveDevBase();
+    const scopedSwPath = `${devBase}sw.js`;
+    if (cleanPath === '/sw.js' || cleanPath === scopedSwPath) {
+      const devPrecache = [
+        devBase,
+        ...staticPaths.map((p) => `${devBase}${p.replace(/^(\.\/|\/)+/, '')}`),
+      ];
       res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
       res.end(buildServiceWorkerScript(cachePrefix, devCacheName, devPrecache));
@@ -65,6 +78,7 @@ export function twinEntryPwaPlugin(options) {
     name: 'twinentry-offline-sw-plugin',
     configResolved(config) {
       publicDir = config.publicDir || '';
+      baseUrl = config.base || '/';
     },
     configureServer(server) {
       server.middlewares.use(handleSwRequest);
@@ -75,8 +89,10 @@ export function twinEntryPwaPlugin(options) {
       const seenNames = new Set();
 
       for (const p of staticPaths) {
-        const cleanRel = p.replace(/^\/+/, '');
-        urls.add(p.startsWith('/') ? `.${p}` : p);
+        const cleanRel = p.replace(/^(\.\/|\/)+/, '');
+        if (cleanRel) {
+          urls.add(`./${cleanRel}`);
+        }
         if (publicDir && cleanRel && !bundle[cleanRel]) {
           const candidatePath = path.join(publicDir, cleanRel);
           if (fs.existsSync(candidatePath) && fs.statSync(candidatePath).isFile()) {

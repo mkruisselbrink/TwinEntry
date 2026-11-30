@@ -248,9 +248,10 @@ export class TeApp extends LitElement {
     applyThemePreferenceToDocument(this.themePref);
 
     // Register Service Worker strictly in production builds
-    const env = (import.meta as unknown as { env?: { PROD?: boolean } }).env;
+    const env = (import.meta as unknown as { env?: { PROD?: boolean; BASE_URL?: string } }).env;
     if (env?.PROD) {
       void registerOfflineServiceWorker(navigator.serviceWorker, {
+        baseUrl: env.BASE_URL,
         onUpdateWaiting: (sw) => {
           this.waitingServiceWorker = sw as unknown as ServiceWorker;
           this.swUpdateReady = true;

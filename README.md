@@ -39,6 +39,10 @@ npm run test:e2e
 npm run verify:kmy -- /path/to/finances.kmy
 ```
 
+### Static & Subpath Hosting (GitHub Pages)
+
+`npm run build` emits a self-contained static PWA in `app/dist/` using relative `./` asset URLs by default (or an explicit subpath via `TE_BASE_PATH=/TwinEntry/ npm run build`). Pushing `main` to GitHub automatically builds and deploys `app/dist/` via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) once **Settings → Pages → Source** is set to **GitHub Actions**.
+
 ## Documentation
 
 - **End-User Reference & Tutorials:**

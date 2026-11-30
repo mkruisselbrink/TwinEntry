@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { registerOfflineServiceWorker } from './register-sw.js';
-import { buildCacheName, selectObsoleteCaches, shouldInterceptSameOriginGet } from './sw-core.js';
+import { registerOfflineServiceWorker, resolveServiceWorkerPaths } from './register-sw.js';
+import {
+  buildCacheName,
+  resolveIndexShellPath,
+  selectObsoleteCaches,
+  shouldInterceptSameOriginGet,
+} from './sw-core.js';
 import {
   buildServiceWorkerScript,
   computeAssetDigest,
@@ -218,5 +223,129 @@ describe('@twinentry/pwa Service Worker runtime, content digest & update lifecyc
     stateListener?.();
     expect(waitingWorkers).toHaveLength(1);
     expect(await registerOfflineServiceWorker(undefined)).toBe(false);
+  });
+
+  it('supports GitHub Pages subpath hosting (/TwinEntry/) for SW registration, scope isolation, and offline shell fallback', async () => {
+    expect(resolveServiceWorkerPaths('./')).toEqual({
+      scriptUrl: './sw.js',
+      scope: './',
+    });
+    expect(resolveServiceWorkerPaths('/TwinEntry/')).toEqual({
+      scriptUrl: '/TwinEntry/sw.js',
+      scope: '/TwinEntry/',
+    });
+    expect(resolveServiceWorkerPaths('/TwinEntry')).toEqual({
+      scriptUrl: '/TwinEntry/sw.js',
+      scope: '/TwinEntry/',
+    });
+    expect(resolveServiceWorkerPaths('')).toEqual({
+      scriptUrl: './sw.js',
+      scope: './',
+    });
+
+    let subpathScriptUrl = '';
+    let subpathScope = '';
+    await registerOfflineServiceWorker(
+      {
+        async register(url, opts) {
+          subpathScriptUrl = url;
+          subpathScope = opts?.scope ?? '';
+          return {};
+        },
+      },
+      { baseUrl: '/TwinEntry/' },
+    );
+    expect(subpathScriptUrl).toBe('/TwinEntry/sw.js');
+    expect(subpathScope).toBe('/TwinEntry/');
+
+    const origin = 'https://mkruisselbrink.github.io';
+    const scopeUrl = 'https://mkruisselbrink.github.io/TwinEntry/';
+    expect(resolveIndexShellPath(scopeUrl)).toBe('/TwinEntry/index.html');
+
+    expect(
+      shouldInterceptSameOriginGet(
+        'GET',
+        'https://mkruisselbrink.github.io/TwinEntry/assets/index.js',
+        origin,
+        scopeUrl,
+      ),
+    ).toBe(true);
+    expect(
+      shouldInterceptSameOriginGet(
+        'GET',
+        'https://mkruisselbrink.github.io/TwinEntry',
+        origin,
+        scopeUrl,
+      ),
+    ).toBe(true);
+    expect(
+      shouldInterceptSameOriginGet(
+        'GET',
+        'https://mkruisselbrink.github.io/OtherRepo/index.html',
+        origin,
+        scopeUrl,
+      ),
+    ).toBe(false);
+    expect(
+      shouldInterceptSameOriginGet(
+        'GET',
+        'https://mkruisselbrink.github.io/TwinEntry/@vite/client',
+        origin,
+        scopeUrl,
+      ),
+    ).toBe(false);
+
+    const cacheStorage = createMemoryCacheStorage();
+    const listeners = new Map<string, (event: unknown) => void>();
+    const swSelf = {
+      caches: cacheStorage,
+      location: { origin },
+      registration: { scope: scopeUrl },
+      async fetch() {
+        throw new Error('Offline');
+      },
+      addEventListener(type: string, cb: (event: unknown) => void) {
+        listeners.set(type, cb);
+      },
+    };
+
+    const script = buildServiceWorkerScript('te-precache-', 'te-precache-v1-subpath', [
+      './',
+      './index.html',
+      './assets/app.js',
+    ]);
+    new Function('self', script)(swSelf);
+
+    let installPromise = Promise.resolve();
+    listeners.get('install')!({
+      waitUntil(p: Promise<void>) {
+        installPromise = p;
+      },
+    });
+    await installPromise;
+
+    // Out-of-scope same-origin sibling repo request is ignored
+    let interceptedSibling = false;
+    listeners.get('fetch')!({
+      request: new Request('https://mkruisselbrink.github.io/OtherRepo/data.json'),
+      respondWith() {
+        interceptedSibling = true;
+      },
+    });
+    expect(interceptedSibling).toBe(false);
+
+    // Offline subpath navigation falls back to precached ./index.html
+    let navResponsePromise!: Promise<Response>;
+    listeners.get('fetch')!({
+      request: new Request('https://mkruisselbrink.github.io/TwinEntry/?view=reports', {
+        headers: { accept: 'text/html' },
+      }),
+      respondWith(p: Promise<Response>) {
+        navResponsePromise = p;
+      },
+    });
+    const offlineSubpathRes = await navResponsePromise;
+    expect(offlineSubpathRes.status).toBe(200);
+    expect(await offlineSubpathRes.text()).toBe('precached:./index.html');
   });
 });
