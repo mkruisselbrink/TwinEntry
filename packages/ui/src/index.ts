@@ -7,6 +7,8 @@ export { TeDialogBase, type RenderModalFrameOptions } from './te-dialog-base.js'
 export { TeSearchableChecklist } from './te-searchable-checklist.js';
 export {
   COLOR_SCHEME_STORAGE_KEY,
+  TOPBAR_THEME_COLOR_DARK,
+  TOPBAR_THEME_COLOR_LIGHT,
   applyThemePreferenceToDocument,
   readThemePreference,
   resolveEffectiveColorScheme,

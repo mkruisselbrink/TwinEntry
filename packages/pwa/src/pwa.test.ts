@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import { registerOfflineServiceWorker, resolveServiceWorkerPaths } from './register-sw.js';
+import {
+  observeWindowControlsOverlay,
+  registerOfflineServiceWorker,
+  resolveServiceWorkerPaths,
+  type WindowControlsOverlaySnapshot,
+} from './register-sw.js';
 import {
   buildCacheName,
   resolveIndexShellPath,
@@ -347,5 +352,88 @@ describe('@twinentry/pwa Service Worker runtime, content digest & update lifecyc
     const offlineSubpathRes = await navResponsePromise;
     expect(offlineSubpathRes.status).toBe(200);
     expect(await offlineSubpathRes.text()).toBe('precached:./index.html');
+  });
+
+  it('computes left and right WCO insets across geometrychange, window resize, and collapse', () => {
+    let visible = true;
+    let rect = { x: 79.5, y: 0, width: 1165.2, height: 40.5 };
+    let viewportWidth = 1350;
+    let geometryCb: (() => void) | undefined;
+    let resizeCb: (() => void) | undefined;
+    let removedGeometry = 0;
+    let removedResize = 0;
+
+    const snapshots: WindowControlsOverlaySnapshot[] = [];
+    const unsubscribe = observeWindowControlsOverlay((snap) => snapshots.push(snap), {
+      windowControlsOverlay: {
+        get visible() {
+          return visible;
+        },
+        getTitlebarAreaRect: () => rect,
+        addEventListener(_type, listener) {
+          geometryCb = listener;
+        },
+        removeEventListener() {
+          removedGeometry += 1;
+        },
+      },
+      getViewportWidth: () => viewportWidth,
+      addResizeListener(listener) {
+        resizeCb = listener;
+      },
+      removeResizeListener() {
+        removedResize += 1;
+      },
+    });
+
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0]).toEqual({
+      visible: true,
+      x: 79.5,
+      y: 0,
+      width: 1165.2,
+      height: 41,
+      insetLeft: 80,
+      insetRight: 106, // ceil(1350 - (79.5 + 1165.2)) = ceil(105.3) = 106
+    });
+
+    // Window resize updates right inset if WCO rect lags or shifts
+    viewportWidth = 1360;
+    resizeCb?.();
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[1]!.insetRight).toBe(116);
+
+    // Collapsing WCO resets all insets to 0
+    visible = false;
+    geometryCb?.();
+    expect(snapshots).toHaveLength(3);
+    expect(snapshots[2]).toEqual({
+      visible: false,
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      insetLeft: 0,
+      insetRight: 0,
+    });
+
+    // Re-expanding emits fresh geometry
+    visible = true;
+    rect = { x: 80, y: 0, width: 1170, height: 38 };
+    geometryCb?.();
+    expect(snapshots).toHaveLength(4);
+    expect(snapshots[3]).toEqual({
+      visible: true,
+      x: 80,
+      y: 0,
+      width: 1170,
+      height: 38,
+      insetLeft: 80,
+      insetRight: 110,
+    });
+
+    unsubscribe();
+    expect(removedGeometry).toBe(1);
+    expect(removedResize).toBe(1);
   });
 });

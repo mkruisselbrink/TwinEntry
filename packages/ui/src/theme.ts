@@ -9,6 +9,8 @@
 export type ThemePreference = 'system' | 'light' | 'dark';
 
 export const COLOR_SCHEME_STORAGE_KEY = 'te:color-scheme';
+export const TOPBAR_THEME_COLOR_LIGHT = '#f1f5f9';
+export const TOPBAR_THEME_COLOR_DARK = '#162033';
 const LEGACY_STORAGE_KEY = 'color-scheme';
 
 export function readThemePreference(
@@ -42,6 +44,17 @@ export function applyThemePreferenceToDocument(
     }
     if (meta) {
       meta.content = metaContent;
+    }
+    const themeMetas = doc.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]');
+    for (const tm of themeMetas) {
+      const media = tm.getAttribute('media') ?? '';
+      if (pref === 'light') {
+        tm.content = TOPBAR_THEME_COLOR_LIGHT;
+      } else if (pref === 'dark') {
+        tm.content = TOPBAR_THEME_COLOR_DARK;
+      } else {
+        tm.content = media.includes('dark') ? TOPBAR_THEME_COLOR_DARK : TOPBAR_THEME_COLOR_LIGHT;
+      }
     }
     doc.documentElement.style.colorScheme = metaContent;
   }

@@ -24,7 +24,11 @@ import {
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
-import { observeWindowControlsOverlay, registerOfflineServiceWorker } from '@twinentry/pwa/client';
+import {
+  observeWindowControlsOverlay,
+  registerOfflineServiceWorker,
+  type WindowControlsOverlaySnapshot,
+} from '@twinentry/pwa/client';
 import type { BookDurabilityStatus } from '@twinentry/state';
 import {
   COLOR_SCHEME_STORAGE_KEY,
@@ -140,7 +144,7 @@ export class TeApp extends LitElement {
   private canRedo = false;
 
   @state()
-  private wcoInsetLeft = 0;
+  private wcoSnapshot?: WindowControlsOverlaySnapshot;
 
   @state()
   private quickSwitchOpen = false;
@@ -261,9 +265,7 @@ export class TeApp extends LitElement {
 
     void this.persistence.connect();
 
-    this.unsubWco = observeWindowControlsOverlay((snap) => {
-      this.wcoInsetLeft = snap.visible ? snap.x : 0;
-    });
+    this.unsubWco = observeWindowControlsOverlay((snap) => (this.wcoSnapshot = snap));
 
     window.addEventListener('keydown', this.handleGlobalKeyDown);
     window.addEventListener('popstate', this.handlePopState);
@@ -712,7 +714,7 @@ export class TeApp extends LitElement {
 
     return html`
       <te-topbar
-        .wcoInsetLeft=${this.wcoInsetLeft}
+        .wco=${this.wcoSnapshot}
         .bookName=${this.bookName}
         .hasUnsavedChanges=${this.hasUnsavedChanges}
         .supportsDirectSave=${this.supportsDirectSave}

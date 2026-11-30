@@ -2,134 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * 40px application topbar (`<te-topbar>`) supporting `window-controls-overlay` insets,
- * `.kmy` Open/Save controls, open account tab strip with close buttons, 2-pane split
+ * Application topbar (`<te-topbar>`) supporting `window-controls-overlay` left/right/height
+ * insets, `.kmy` Open/Save controls, open account tab strip with close buttons, 2-pane split
  * toggle, Quick Switcher, Undo/Redo, Theme toggle, and Service Worker update prompt.
  */
 
 import type { Account } from '@twinentry/core';
+import type { WindowControlsOverlaySnapshot } from '@twinentry/pwa/client';
 import type { BookDurabilityStatus } from '@twinentry/state';
 import { teTokensCss, type ThemePreference } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { teTopbarCss } from './te-topbar.css.js';
 
 @customElement('te-topbar')
 export class TeTopbar extends LitElement {
-  static styles = [
-    teTokensCss,
-    css`
-      :host {
-        display: block;
-      }
+  static styles = [teTokensCss, teTopbarCss];
 
-      header.topbar {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 40px;
-        min-height: 40px;
-        padding: 0 12px;
-        background: var(--_te-bg-subtle);
-        border-bottom: 1px solid var(--_te-border-strong);
-        user-select: none;
-        -webkit-app-region: drag;
-      }
-
-      header.topbar button,
-      header.topbar input {
-        -webkit-app-region: no-drag;
-        flex-shrink: 0;
-        white-space: nowrap;
-      }
-
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 7px;
-        flex-shrink: 0;
-        font-size: 13px;
-        font-weight: 800;
-        letter-spacing: -0.01em;
-      }
-
-      .book-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        flex-shrink: 0;
-        padding: 2px 8px;
-        border-radius: var(--_te-radius-sm);
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        font-size: 12px;
-        white-space: nowrap;
-      }
-
-      .tab-strip {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        overflow-x: auto;
-        flex: 1;
-        min-width: 0;
-      }
-
-      .tab-pill {
-        display: inline-flex;
-        align-items: center;
-        border-radius: var(--_te-radius-sm);
-        border: 1px solid transparent;
-      }
-
-      .tab-pill:hover {
-        background: var(--_te-bg-hover);
-      }
-
-      .tab-pill.active {
-        background: var(--_te-bg-surface);
-        border-color: var(--_te-border-strong);
-      }
-
-      .acct-tab {
-        display: inline-flex;
-        align-items: center;
-        height: 24px;
-        padding: 0 8px;
-        border: none;
-        background: transparent;
-        font-size: 12px;
-        color: var(--_te-text-muted);
-        cursor: pointer;
-        white-space: nowrap;
-      }
-
-      .tab-pill.active .acct-tab {
-        color: var(--_te-text);
-        font-weight: 600;
-      }
-
-      .tab-close {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 18px;
-        height: 20px;
-        padding: 0;
-        margin-inline-end: 2px;
-        border: none;
-        border-radius: 3px;
-        background: transparent;
-        color: var(--_te-text-muted);
-        font-size: 11px;
-        cursor: pointer;
-      }
-
-      .tab-close:hover {
-        background: var(--_te-bg-subtle);
-        color: var(--_te-text);
-      }
-    `,
-  ];
+  @property({ attribute: false })
+  public wco?: WindowControlsOverlaySnapshot;
 
   @property({ type: Number })
   public wcoInsetLeft = 0;
@@ -209,12 +100,18 @@ export class TeTopbar extends LitElement {
 
   protected render() {
     const canCloseTabs = this.openAccountTabs.length > 1;
+    const wcoActive = Boolean(this.wco?.visible || this.wcoInsetLeft > 0);
+    const wcoLeft = this.wco?.visible ? this.wco.insetLeft : this.wcoInsetLeft;
+    const wcoRight = this.wco?.visible ? this.wco.insetRight : 0;
+    const wcoHeight = this.wco?.visible ? this.wco.height : 0;
+    const wcoStyle = `--_wco-left:${wcoLeft}px;--_wco-right:${wcoRight}px;--_wco-height:${wcoHeight}px`;
 
     return html`
       <header
         class="topbar"
         data-doc-region="topbar"
-        style="padding-inline-start:${Math.max(12, this.wcoInsetLeft + 12)}px"
+        ?data-wco-active=${wcoActive}
+        style=${wcoStyle}
       >
         <button
           type="button"
@@ -226,13 +123,13 @@ export class TeTopbar extends LitElement {
           ☰
         </button>
 
-        <span class="brand">TwinEntry</span>
+        <span class="brand" aria-hidden="true">TwinEntry</span>
 
         ${
           this.hasActiveBook
             ? html`
                 <span class="book-pill" data-testid="book-pill">
-                  <strong>${this.bookName}</strong>
+                  <strong class="book-name" title=${this.bookName}>${this.bookName}</strong>
                   ${this.renderDurabilityBadge()}
                   ${
                     this.isMemoryFallback
@@ -402,7 +299,8 @@ export class TeTopbar extends LitElement {
           data-testid="theme-toggle-btn"
           @click=${() => this.emit('cycle-theme')}
         >
-          Theme: ${this.themePref}
+          <span class="theme-label-long">Theme: ${this.themePref}</span>
+          <span class="theme-label-short" aria-hidden="true">◐ ${this.themePref}</span>
         </button>
       </header>
     `;

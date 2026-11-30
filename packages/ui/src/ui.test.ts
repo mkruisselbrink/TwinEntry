@@ -3,7 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { dispatchKeyboardShortcut, isEditableShortcutTarget } from './shortcut-router.js';
-import { readThemePreference } from './theme.js';
+import {
+  TOPBAR_THEME_COLOR_DARK,
+  TOPBAR_THEME_COLOR_LIGHT,
+  applyThemePreferenceToDocument,
+  readThemePreference,
+} from './theme.js';
 
 describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
   it('routes Cmd/Ctrl+S, Cmd/Ctrl+K, Undo/Redo, and yields Escape to native <dialog> when overlay is closed', () => {
@@ -112,5 +117,52 @@ describe('@twinentry/ui keyboard shortcut router & theme preference', () => {
         getItem: (k) => (k === 'color-scheme' ? 'light' : null),
       }),
     ).toBe('light');
+  });
+
+  it('synchronizes color-scheme and media-scoped theme-color meta tags for WCO titlebar chrome', () => {
+    const colorSchemeMeta = { content: 'light dark' };
+    const lightThemeMeta = {
+      content: TOPBAR_THEME_COLOR_LIGHT,
+      getAttribute: (attr: string) => (attr === 'media' ? '(prefers-color-scheme: light)' : null),
+    };
+    const darkThemeMeta = {
+      content: TOPBAR_THEME_COLOR_DARK,
+      getAttribute: (attr: string) => (attr === 'media' ? '(prefers-color-scheme: dark)' : null),
+    };
+    const fakeDoc = {
+      documentElement: { style: { colorScheme: '' } },
+      querySelector: (sel: string) =>
+        sel === 'meta[name="color-scheme"]' ? colorSchemeMeta : null,
+      querySelectorAll: (sel: string) =>
+        sel === 'meta[name="theme-color"]' ? [lightThemeMeta, darkThemeMeta] : [],
+    } as unknown as Document;
+
+    const stored = new Map<string, string>();
+    const fakeStorage = {
+      setItem: (k: string, v: string) => {
+        stored.set(k, v);
+      },
+      removeItem: (k: string) => {
+        stored.delete(k);
+      },
+    };
+
+    applyThemePreferenceToDocument('dark', fakeDoc, fakeStorage);
+    expect(colorSchemeMeta.content).toBe('dark');
+    expect(lightThemeMeta.content).toBe(TOPBAR_THEME_COLOR_DARK);
+    expect(darkThemeMeta.content).toBe(TOPBAR_THEME_COLOR_DARK);
+    expect(stored.get('te:color-scheme')).toBe('dark');
+
+    applyThemePreferenceToDocument('light', fakeDoc, fakeStorage);
+    expect(colorSchemeMeta.content).toBe('light');
+    expect(lightThemeMeta.content).toBe(TOPBAR_THEME_COLOR_LIGHT);
+    expect(darkThemeMeta.content).toBe(TOPBAR_THEME_COLOR_LIGHT);
+    expect(stored.get('te:color-scheme')).toBe('light');
+
+    applyThemePreferenceToDocument('system', fakeDoc, fakeStorage);
+    expect(colorSchemeMeta.content).toBe('light dark');
+    expect(lightThemeMeta.content).toBe(TOPBAR_THEME_COLOR_LIGHT);
+    expect(darkThemeMeta.content).toBe(TOPBAR_THEME_COLOR_DARK);
+    expect(stored.has('te:color-scheme')).toBe(false);
   });
 });
