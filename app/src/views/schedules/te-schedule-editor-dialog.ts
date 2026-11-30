@@ -11,11 +11,9 @@
  */
 
 import {
-  ZERO_RATIONAL,
   absRational,
-  currencySpecForCommodity,
+  decimalsForSmallestFraction,
   formatDecimal,
-  formatMoney,
   isCategoryAccountType,
   isKmyAutoCalcSentinel,
   isStandardRootAccountId,
@@ -39,19 +37,20 @@ import {
   buildPayeePickerOptions,
   teTokensCss,
   type EditableSplitRow,
+  type TeSplitTotalBar,
 } from '@twinentry/ui';
-import { css, html, nothing } from 'lit';
+import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
-
-interface DraftCounterSplit {
-  id?: string;
-  accountId: string;
-  amountInput: string;
-  direction: 'out' | 'in';
-  memo: string;
-}
+import {
+  defaultScheduleCounterCategoryId,
+  initialExpectedNetDraft,
+  renderScheduleSplitsSection,
+  validateMultiSplitExpectedNet,
+  type ExpectedNetDraft,
+} from './schedule-splits-section.js';
+import { teScheduleEditorDialogCss } from './te-schedule-editor-dialog.css.js';
 
 const FREQUENCIES: ReadonlyArray<{ value: ScheduleFrequency; label: string }> = [
   { value: 'once', label: 'Once' },
@@ -74,61 +73,7 @@ const FREQUENCIES: ReadonlyArray<{ value: ScheduleFrequency; label: string }> = 
 
 @customElement('te-schedule-editor-dialog')
 export class TeScheduleEditorDialog extends TeDialogBase {
-  static styles = [
-    teTokensCss,
-    teModalFormCss,
-    css`
-      .section-box {
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-sm);
-        padding: 10px 12px;
-        background: var(--_te-bg-subtle);
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-
-      .section-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        font-size: 12px;
-        font-weight: 700;
-      }
-
-      .split-row {
-        display: grid;
-        grid-template-columns: minmax(0, 1.7fr) 70px 92px minmax(0, 1fr) 28px;
-        gap: 6px;
-        align-items: center;
-      }
-
-      .split-row > * {
-        min-width: 0;
-      }
-
-      @media (max-width: 680px) {
-        .split-row {
-          grid-template-columns: 1fr 1fr;
-        }
-      }
-
-      .checks-row {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 14px;
-        align-items: center;
-        font-size: 12px;
-      }
-
-      .check-lbl {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teModalFormCss, teScheduleEditorDialogCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -182,7 +127,15 @@ export class TeScheduleEditorDialog extends TeDialogBase {
   private memo = '';
 
   @state()
-  private counterSplits: DraftCounterSplit[] = [];
+  private counterSplits: EditableSplitRow[] = [];
+
+  @state()
+  private expectedNet: ExpectedNetDraft = {
+    direction: 'decrease',
+    amountInput: '',
+    touched: false,
+    invalid: false,
+  };
 
   private get defaultDate(): IsoDate {
     return this.referenceDate || todayIsoDate();
@@ -193,15 +146,6 @@ export class TeScheduleEditorDialog extends TeDialogBase {
     return (
       Object.values(this.ledgerState.accounts).find(
         (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed,
-      )?.id ?? ''
-    );
-  }
-
-  private firstCategoryAccountId(): string {
-    if (!this.ledgerState) return '';
-    return (
-      Object.values(this.ledgerState.accounts).find(
-        (a) => !isStandardRootAccountId(a.id) && isCategoryAccountType(a.type) && !a.closed,
       )?.id ?? ''
     );
   }
@@ -224,12 +168,19 @@ export class TeScheduleEditorDialog extends TeDialogBase {
     this.memo = '';
     this.counterSplits = [
       {
-        accountId: this.firstCategoryAccountId(),
+        key: 'se-0',
+        accountId: defaultScheduleCounterCategoryId(this.ledgerState, 'bill'),
         amountInput: '',
         direction: 'out',
         memo: '',
       },
     ];
+    this.expectedNet = {
+      direction: 'decrease',
+      amountInput: '',
+      touched: false,
+      invalid: false,
+    };
     this.formError = '';
     this.open = true;
   }
@@ -262,52 +213,48 @@ export class TeScheduleEditorDialog extends TeDialogBase {
     this.primaryAccountId = primarySplit?.accountId ?? this.firstPaymentAccountId();
     this.payeeId = primarySplit?.payeeId || splits.find((sp) => Boolean(sp.payeeId))?.payeeId || '';
 
+    const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
+    const ccy =
+      primaryAcct?.currencyId ??
+      sch.templateTransaction.commodity ??
+      this.ledgerState.fileMeta.baseCurrencyId;
+    const dec = decimalsForSmallestFraction(smallestFractionForCommodity(this.ledgerState, ccy));
+
     const others = splits.filter((sp) => sp.id !== primarySplit?.id);
     this.counterSplits =
       others.length > 0
-        ? others.map((sp) => ({
+        ? others.map((sp, i) => ({
             id: sp.id,
+            key: `se-${i}-${sp.id}`,
             accountId: sp.accountId,
             amountInput: isKmyAutoCalcSentinel(sp.value)
               ? ''
-              : formatDecimal(absRational(sp.value), 2),
+              : formatDecimal(absRational(sp.value), dec, { groupThousands: false }),
             // Positive counter-split means primary account paid money out
             direction: sp.value.num >= 0n ? 'out' : 'in',
+            directionTouched: true,
             memo: sp.memo ?? '',
           }))
         : [
             {
-              accountId: this.firstCategoryAccountId(),
+              key: 'se-0',
+              accountId: defaultScheduleCounterCategoryId(this.ledgerState, sch.type),
               amountInput: '',
               direction: sch.type === 'deposit' ? 'in' : 'out',
               memo: '',
             },
           ];
 
+    this.expectedNet = initialExpectedNetDraft({
+      ledgerState: this.ledgerState,
+      currencyId: ccy,
+      scheduleType: sch.type,
+      primarySplitValue:
+        primarySplit && !isKmyAutoCalcSentinel(primarySplit.value) ? primarySplit.value : undefined,
+      counterRowCount: this.counterSplits.length,
+    });
     this.formError = '';
     this.open = true;
-  }
-
-  private handleAddCounterSplit(): void {
-    this.counterSplits = [
-      ...this.counterSplits,
-      {
-        accountId: this.firstCategoryAccountId(),
-        amountInput: '',
-        direction: this.schType === 'deposit' ? 'in' : 'out',
-        memo: '',
-      },
-    ];
-  }
-
-  private computePrimarySignedTotal() {
-    const counterVals = this.counterSplits.map((row) => {
-      const parsed = parseAmountExpression(row.amountInput);
-      if (!parsed || parsed.num === 0n) return ZERO_RATIONAL;
-      const abs = absRational(parsed);
-      return row.direction === 'out' ? abs : negRational(abs);
-    });
-    return negRational(sumRationals(counterVals));
   }
 
   private handleSubmit(ev: Event): void {
@@ -332,11 +279,34 @@ export class TeScheduleEditorDialog extends TeDialogBase {
       return;
     }
 
+    const existing = this.editingId ? this.ledgerState.schedules[this.editingId] : undefined;
+    const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
+    const ccy =
+      primaryAcct?.currencyId ??
+      existing?.templateTransaction.commodity ??
+      this.ledgerState.fileMeta.baseCurrencyId;
+    const totalErr = validateMultiSplitExpectedNet({
+      rows: this.counterSplits,
+      expected: this.expectedNet,
+      ledgerState: this.ledgerState,
+      currencyId: ccy,
+    });
+    if (totalErr) {
+      this.expectedNet = { ...this.expectedNet, invalid: true };
+      this.formError = totalErr;
+      this.renderRoot.querySelector<TeSplitTotalBar>('te-split-total-bar')?.focusExpectedInput();
+      return;
+    }
+
     const builtCounters: Split[] = [];
     for (let i = 0; i < this.counterSplits.length; i++) {
       const row = this.counterSplits[i];
       const parsed = parseAmountExpression(row.amountInput);
-      if (!row.accountId || !parsed || parsed.num === 0n) continue;
+      if (!parsed || parsed.num === 0n) continue;
+      if (!row.accountId) {
+        this.formError = 'Select a category or counter account for every non-zero split.';
+        return;
+      }
       const abs = absRational(parsed);
       const signedVal = row.direction === 'out' ? abs : negRational(abs);
       builtCounters.push({
@@ -356,12 +326,6 @@ export class TeScheduleEditorDialog extends TeDialogBase {
       return;
     }
 
-    const existing = this.editingId ? this.ledgerState.schedules[this.editingId] : undefined;
-    const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
-    const ccy =
-      primaryAcct?.currencyId ??
-      existing?.templateTransaction.commodity ??
-      this.ledgerState.fileMeta.baseCurrencyId;
     const primarySigned = negRational(sumRationals(builtCounters.map((s) => s.value)));
 
     const existingPrimary = existing?.templateTransaction.splits.find(
@@ -439,9 +403,6 @@ export class TeScheduleEditorDialog extends TeDialogBase {
 
     const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
     const ccy = primaryAcct?.currencyId ?? this.ledgerState.fileMeta.baseCurrencyId;
-    const ccySpec = currencySpecForCommodity(this.ledgerState, ccy);
-    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-    const netPrimary = this.computePrimarySignedTotal();
 
     return html`
       <te-modal
@@ -479,7 +440,14 @@ export class TeScheduleEditorDialog extends TeDialogBase {
                 class="te-select"
                 .value=${this.schType}
                 @change=${(e: Event) => {
-                  this.schType = (e.currentTarget as HTMLSelectElement).value as ScheduleType;
+                  const nextType = (e.currentTarget as HTMLSelectElement).value as ScheduleType;
+                  this.schType = nextType;
+                  if (!this.expectedNet.touched && !this.expectedNet.amountInput.trim()) {
+                    this.expectedNet = {
+                      ...this.expectedNet,
+                      direction: nextType === 'deposit' ? 'increase' : 'decrease',
+                    };
+                  }
                 }}
               >
                 <option value="bill" ?selected=${this.schType === 'bill'}>Bill</option>
@@ -666,31 +634,40 @@ export class TeScheduleEditorDialog extends TeDialogBase {
             </label>
           </div>
 
-          <te-splits-editor
-            .rows=${this.counterSplits}
-            .options=${counterOptions}
-            addButtonTestId="se-add-split-btn"
-            .defaultDirection=${this.schType === 'deposit' ? 'in' : 'out'}
-            .defaultAccountId=${this.firstCategoryAccountId()}
-            @rows-change=${(e: CustomEvent<{ rows: readonly EditableSplitRow[] }>) => {
-              this.counterSplits = e.detail.rows.map((r) => ({
-                id: r.id,
-                accountId: r.accountId,
-                amountInput: r.amountInput,
-                direction: r.direction,
-                memo: r.memo,
-              }));
-            }}
-          >
-            <span slot="header">
-              Template Splits · Net on Primary Account:
-              <strong class="te-num">${formatMoney(netPrimary, ccySpec, sf)}</strong>
-            </span>
-          </te-splits-editor>
-
+          ${renderScheduleSplitsSection({
+            ledgerState: this.ledgerState,
+            primaryAccount: primaryAcct,
+            currencyId: ccy,
+            scheduleType: this.schType,
+            rows: this.counterSplits,
+            counterOptions,
+            expected: this.expectedNet,
+            defaultCategoryId: defaultScheduleCounterCategoryId(this.ledgerState, this.schType),
+            headerLabel: 'Template Splits',
+            testIdPrefix: 'se-',
+            addButtonTestId: 'se-add-split-btn',
+            accountTestIdPrefix: 'se-split-account-',
+            amountTestIdPrefix: 'se-split-amount-',
+            onExpectedChange: (next) => {
+              this.expectedNet = next;
+              this.formError = '';
+            },
+            onRowsChange: (rows, nextExpected) => {
+              this.counterSplits = [...rows];
+              this.expectedNet = nextExpected;
+              this.formError = '';
+            },
+          })}
           ${
             this.formError
-              ? html`<div class="te-neg" style="font-size:12px">${this.formError}</div>`
+              ? html`<div
+                  class="te-neg"
+                  role="alert"
+                  data-testid="se-form-error"
+                  style="font-size:12px"
+                >
+                  ${this.formError}
+                </div>`
               : nothing
           }
 

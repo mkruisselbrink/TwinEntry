@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 import {
   STANDARD_ACCOUNT_IDS,
   computeDraftSplitUnassigned,
+  computeScheduleMultiSplitBalance,
+  computeSplitRowRemainderFill,
+  computeSplitRowsPrimaryNet,
   createEmptyLedgerState,
   directionLabelsForAccount,
   formatDecimal,
@@ -205,5 +208,56 @@ describe('transaction-entry-helpers', () => {
     expect(hydrated!.draftSplits.map((s) => s.amountInput)).toEqual(['48.00', '32.00']);
     const unassigned = computeDraftSplitUnassigned(rational(-80, 1), hydrated!.draftSplits);
     expect(unassigned.num).toBe(0n);
+  });
+
+  it('evaluates multi-split schedule totals, unassigned remainders, and 1-click remainder fills', () => {
+    const paycheckRows = [
+      { direction: 'in' as const, amountInput: '6850.00' },
+      { direction: 'out' as const, amountInput: '1420.00' },
+      { direction: 'out' as const, amountInput: '950.00' },
+      { direction: 'out' as const, amountInput: '' },
+    ];
+    // Current net deposit before filling 4th line: 6850 - 1420 - 950 = +4480
+    expect(computeSplitRowsPrimaryNet(paycheckRows)).toEqual(rational(4480, 1));
+
+    // Unconfirmed expected total (blank) -> isBalanced = false, unassigned = null
+    const blankCheck = computeScheduleMultiSplitBalance({
+      rows: paycheckRows,
+      expectedDirection: 'increase',
+      expectedAmountInput: '',
+      smallestFraction: 100,
+    });
+    expect(blankCheck.expectedPrimarySigned).toBeNull();
+    expect(blankCheck.unassigned).toBeNull();
+    expect(blankCheck.isBalanced).toBe(false);
+
+    // Expected net deposit = 4215.80 -> unassigned = 4480 - 4215.80 = +264.20 (needs 264.20 more 'out')
+    const partialCheck = computeScheduleMultiSplitBalance({
+      rows: paycheckRows,
+      expectedDirection: 'increase',
+      expectedAmountInput: '4215.80',
+      smallestFraction: 100,
+    });
+    expect(partialCheck.isBalanced).toBe(false);
+    expect(partialCheck.unassigned).toEqual(rational(26420, 100));
+
+    // Fill remainder on row index 3 -> 'out' 264.20
+    const fill = computeSplitRowRemainderFill({
+      rows: paycheckRows,
+      rowIndex: 3,
+      expectedPrimarySigned: partialCheck.expectedPrimarySigned!,
+      decimals: 2,
+    });
+    expect(fill).toEqual({ direction: 'out', amountInput: '264.20' });
+
+    const completedRows = paycheckRows.map((r, i) => (i === 3 ? fill : r));
+    const balancedCheck = computeScheduleMultiSplitBalance({
+      rows: completedRows,
+      expectedDirection: 'increase',
+      expectedAmountInput: '4215.80',
+      smallestFraction: 100,
+    });
+    expect(balancedCheck.isBalanced).toBe(true);
+    expect(balancedCheck.unassigned?.num).toBe(0n);
   });
 });

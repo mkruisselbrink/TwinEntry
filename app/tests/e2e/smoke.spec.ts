@@ -273,21 +273,42 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
     await driver.waitForUiSettled();
     await expect(page.getByTestId('schedule-editor-dialog')).not.toBeVisible();
 
-    // Review & Post variable schedule: adjust amount & date and propagate both to the recurring schedule
+    // Review & Post variable schedule: adjust amount & date, verify multi-split sum & Remainder check, and propagate to recurring schedule
     await page.getByTestId('sched-enter-SCH000002').first().click();
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('enter-schedule-dialog')).toBeVisible();
+    const enterDlg = page.getByTestId('enter-schedule-dialog');
+    await expect(enterDlg).toBeVisible();
     await expect(page.getByTestId('es-primary-account-select')).toBeVisible();
     await expect(page.getByTestId('es-split-account-0')).toBeVisible();
     await page.getByTestId('es-post-date-input').fill('2026-04-20');
     await page.getByTestId('es-split-amount-0').fill('168.50');
     await driver.waitForUiSettled();
+    await expect(page.getByTestId('es-splits-sum-badge')).toContainText('-$168.50');
+
+    // Expand to 2 splits: Expected Net seeds to 168.50; mismatch blocks submit; Remainder balances
+    await page.getByTestId('es-add-split-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('es-total-bar')).toBeVisible();
+    await expect(page.getByTestId('es-total-expected-input')).toHaveValue('168.50');
+    await page.getByTestId('es-split-amount-0').fill('120.00');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('es-total-status-badge')).toContainText('Unassigned:');
+    await page.getByTestId('es-confirm-btn').click();
+    await driver.waitForUiSettled();
+    await expect(enterDlg).toBeVisible();
+    await expect(page.getByTestId('es-form-error')).toContainText('does not match expected net');
+
+    await page.locator('te-enter-schedule-dialog').getByTestId('split-remainder-1').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('es-split-amount-1')).toHaveValue('48.50');
+    await expect(page.getByTestId('es-total-status-badge')).toContainText('Matched');
+
     await expect(page.getByTestId('es-update-schedule-box')).toBeVisible();
     await page.getByTestId('es-update-template-checkbox').check();
     await page.getByTestId('es-update-dates-checkbox').check();
     await page.getByTestId('es-confirm-btn').click();
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('enter-schedule-dialog')).not.toBeVisible();
+    await expect(enterDlg).not.toBeVisible();
     await expect(page.getByText('2026-05-20').first()).toBeVisible();
     await expect(page.getByText('-$168.50').first()).toBeVisible();
 

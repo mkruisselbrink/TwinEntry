@@ -25,6 +25,7 @@ import {
   mulRational,
   negRational,
   parseAmountExpression,
+  quantizeRational,
   subRational,
   type Rational,
 } from './rational.js';
@@ -243,6 +244,91 @@ export function computeDraftSplitUnassigned(
   }
 
   return subRational(targetCounterSum, currentCounterSum);
+}
+
+export interface SplitAmountLineLike {
+  readonly direction: SplitFlowDirection;
+  readonly amountInput: string;
+}
+
+export interface ScheduleMultiSplitBalance {
+  readonly splitsPrimaryNet: Rational;
+  readonly expectedPrimarySigned: Rational | null;
+  readonly unassigned: Rational | null;
+  readonly isBalanced: boolean;
+}
+
+/**
+ * Computes the signed net impact on the primary account implied by summing counter-split rows
+ * (`< 0` = net outflow/charge on primary account; `> 0` = net inflow/deposit on primary account).
+ */
+export function computeSplitRowsPrimaryNet(rows: readonly SplitAmountLineLike[]): Rational {
+  let counterSum = ZERO_RATIONAL;
+  for (const row of rows) {
+    counterSum = addRational(
+      counterSum,
+      parseSignedSplitCounterValue(row.direction, row.amountInput),
+    );
+  }
+  return negRational(counterSum);
+}
+
+export function computeScheduleMultiSplitBalance(params: {
+  readonly rows: readonly SplitAmountLineLike[];
+  readonly expectedDirection: PrimaryFlowDirection;
+  readonly expectedAmountInput: string;
+  readonly smallestFraction: number;
+}): ScheduleMultiSplitBalance {
+  const splitsPrimaryNet = computeSplitRowsPrimaryNet(params.rows);
+  const rawExpected = parseSignedPrimaryAmount(
+    params.expectedDirection,
+    params.expectedAmountInput,
+  );
+  if (!rawExpected) {
+    return {
+      splitsPrimaryNet,
+      expectedPrimarySigned: null,
+      unassigned: null,
+      isBalanced: false,
+    };
+  }
+  const expectedPrimarySigned = quantizeRational(rawExpected, params.smallestFraction);
+  // Counter target is neg(expectedPrimarySigned), counter sum is neg(splitsPrimaryNet) => unassigned = splitsPrimaryNet - expectedPrimarySigned
+  const unassigned = quantizeRational(
+    subRational(splitsPrimaryNet, expectedPrimarySigned),
+    params.smallestFraction,
+  );
+  return {
+    splitsPrimaryNet,
+    expectedPrimarySigned,
+    unassigned,
+    isBalanced: unassigned.num === 0n,
+  };
+}
+
+export function computeSplitRowRemainderFill(params: {
+  readonly rows: readonly SplitAmountLineLike[];
+  readonly rowIndex: number;
+  readonly expectedPrimarySigned: Rational;
+  readonly decimals: number;
+}): { readonly direction: SplitFlowDirection; readonly amountInput: string } {
+  const targetCounterSum = negRational(params.expectedPrimarySigned);
+  let othersCounterSum = ZERO_RATIONAL;
+  for (let i = 0; i < params.rows.length; i++) {
+    if (i === params.rowIndex) continue;
+    const row = params.rows[i]!;
+    othersCounterSum = addRational(
+      othersCounterSum,
+      parseSignedSplitCounterValue(row.direction, row.amountInput),
+    );
+  }
+  const remainder = subRational(targetCounterSum, othersCounterSum);
+  return {
+    direction: isNegativeRational(remainder) ? 'in' : 'out',
+    amountInput: formatDecimal(absRational(remainder), params.decimals, {
+      groupThousands: false,
+    }),
+  };
 }
 
 export function buildCounterSplitsFromDraftForm(params: {

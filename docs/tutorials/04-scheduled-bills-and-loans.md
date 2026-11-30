@@ -38,7 +38,7 @@ annotations:
   - For **fixed** schedules, clicking **`Post Now`** (or **`Post`**) posts the occurrence immediately into the ledger and advances `nextDueDate` (click **`Adjust & Post…`** if you want to tweak a single occurrence's date, accounts, or splits before posting).
   - For **variable** (`fixed = false`) schedules, clicking **`Review & Post…`** opens the confirmation dialog so you can adjust exact bill amounts, change the funding or category accounts, add/remove splits, or (on loan schedules) add a one-time **Extra Principal** payment with a live principal/interest split preview. Whenever you modify the template or post date, contextual checkboxes let you optionally update the recurring schedule template and/or shift future schedule dates in the same undoable step.
 - **Safe Overdue `autoEnter` Banner:** TwinEntry never silently modifies your `.kmy` file on open. Instead, if overdue `autoEnter` schedules exist as of today, a top banner offers one-click **`Enter N Overdue`** batch entry (fully undoable with `Cmd/Ctrl + Z`).
-- **Full In-Place Schedule Editor:** Click **`+ New Schedule`** or **`Edit`** on any row in **Scheduled** to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed`, `autoEnter`, payee, memo, and multi-split templates.
+- **Full In-Place Schedule Editor & Multi-Split Sum Verification:** Click **`+ New Schedule`** or **`Edit`** on any row in **Scheduled** to configure frequency + multiplier, start/next/end dates, weekend rules, `lastDayInMonth`, `fixed`, `autoEnter`, payee, memo, and multi-split templates. Both the **Schedule Editor** and the **Enter Scheduled Transaction** dialog show a live **`Net on <Account>`** sum badge above the split rows; whenever a schedule has two or more splits (such as a paycheck with gross pay, tax withholdings, and retirement contributions, or a split utility bill), an **Expected Net** bar appears above the splits with **`= Splits Sum`**, a live **`Unassigned`** / **`✓ Matched`** check, and per-row **`Remainder`** buttons, requiring the expected net total to match the sum of all splits before saving or posting.
 - **Calendar View & Inline Ledger Rows:** Toggle **`List | Calendar`** in **Scheduled** for a monthly grid with daily net cash impact and click-to-enter/skip actions. In any account's **Ledger**, overdue and due-today scheduled transactions appear automatically as muted italic rows at the bottom of the register with projected balances and inline **`Post`**, **`Adjust…`** / **`Review & Post…`**, and **`Skip`** buttons (or check **`Upcoming`** in the Ledger toolbar to also preview future occurrences for the next 30 days).
 
 <!-- screenshot
@@ -76,15 +76,23 @@ steps:
     value: "2026-04-20"
   - fill: es-split-amount-0
     value: "168.50"
+  - click: es-add-split-btn
+  - pickAccount: es-split-account-1
+    account: A000024
+    filter: util
+  - fill: es-split-amount-0
+    value: "120.00"
+  - click: split-remainder-1
 annotations:
   - badge: 1
     testid: es-post-date-input
     label: Adjusted payment date
-    placement: top
+    placement: left
   - badge: 2
-    testid: es-split-amount-0
-    label: Exact variable bill amount
-    placement: top
+    testid: es-total-bar
+    label: Expected net & splits sum check
+    placement: left
+    tone: ok
   - badge: 3
     testid: es-update-schedule-box
     label: Optional template & date sync

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { filterComboboxOptions } from './te-combobox-base.js';
 import { buildCommodityPickerOptions } from './te-commodity-picker.js';
 import { buildInstitutionPickerOptions } from './te-institution-picker.js';
+import { TeSplitTotalBar } from './te-split-total-bar.js';
 import { TeTagPicker, buildTagPickerOptions } from './te-tag-picker.js';
 
 describe('@twinentry/ui shared picker option builders', () => {
@@ -75,6 +76,30 @@ describe('@twinentry/ui shared picker option builders', () => {
     expect(dispatched).toEqual([
       { type: 'tags-change', detail: { tagIds: [] } },
       { type: 'tag-pick', detail: { tagId: '', name: '' } },
+    ]);
+  });
+
+  it('emits direction-change, expected-amount-input, and use-splits-sum events from TeSplitTotalBar', () => {
+    const dispatched: Array<{ type: string; detail: unknown }> = [];
+    const fakeBar = {
+      dispatchEvent(ev: CustomEvent) {
+        dispatched.push({ type: ev.type, detail: ev.detail });
+        return true;
+      },
+    };
+    const proto = TeSplitTotalBar.prototype as unknown as {
+      emitDirection: (dir: 'decrease' | 'increase') => void;
+      emitExpectedAmount: (val: string) => void;
+      emitUseSplitsSum: () => void;
+    };
+    proto.emitDirection.call(fakeBar, 'increase');
+    proto.emitExpectedAmount.call(fakeBar, '4215.80');
+    proto.emitUseSplitsSum.call(fakeBar);
+
+    expect(dispatched).toEqual([
+      { type: 'direction-change', detail: { direction: 'increase' } },
+      { type: 'expected-amount-input', detail: { value: '4215.80' } },
+      { type: 'use-splits-sum', detail: null },
     ]);
   });
 });

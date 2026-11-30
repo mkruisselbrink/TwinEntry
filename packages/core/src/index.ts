@@ -434,6 +434,9 @@ export {
 export {
   buildCounterSplitsFromDraftForm,
   computeDraftSplitUnassigned,
+  computeScheduleMultiSplitBalance,
+  computeSplitRowRemainderFill,
+  computeSplitRowsPrimaryNet,
   directionLabelsForAccount,
   hydrateTransactionDraft,
   inferredDirectionForCounterAccount,
@@ -443,6 +446,8 @@ export {
   type DraftSplitRow,
   type HydratedTransactionDraft,
   type PrimaryFlowDirection,
+  type ScheduleMultiSplitBalance,
+  type SplitAmountLineLike,
   type SplitFlowDirection,
 } from './transaction-entry-helpers.js';
 export {
