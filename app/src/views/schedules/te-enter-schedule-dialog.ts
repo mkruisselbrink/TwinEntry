@@ -27,6 +27,7 @@ import {
   negRational,
   normalizeSplits,
   parseAmountExpression,
+  quantizeRational,
   smallestFractionForCommodity,
   sumRationals,
   type IsoDate,
@@ -52,6 +53,7 @@ import {
   initialExpectedNetDraft,
   renderScheduleSplitsSection,
   validateMultiSplitExpectedNet,
+  validateScheduleSplitRowAmounts,
   type ExpectedNetDraft,
 } from './schedule-splits-section.js';
 import { teEnterScheduleDialogCss } from './te-enter-schedule-dialog.css.js';
@@ -307,6 +309,12 @@ export class TeEnterScheduleDialog extends TeDialogBase {
       primaryAcct?.currencyId ??
       sch.templateTransaction.commodity ??
       this.ledgerState.fileMeta.baseCurrencyId;
+    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
+    const rowAmtErr = validateScheduleSplitRowAmounts(this.counterRows);
+    if (rowAmtErr) {
+      this.formError = rowAmtErr;
+      return;
+    }
     const totalErr = validateMultiSplitExpectedNet({
       rows: this.counterRows,
       expected: this.expectedNet,
@@ -323,12 +331,13 @@ export class TeEnterScheduleDialog extends TeDialogBase {
     const builtCounters: SplitInput[] = [];
     for (const row of this.counterRows) {
       const parsed = parseAmountExpression(row.amountInput);
-      if (!parsed || parsed.num === 0n) continue;
+      if (!parsed) continue;
+      const abs = quantizeRational(absRational(parsed), sf);
+      if (abs.num === 0n) continue;
       if (!row.accountId) {
         this.formError = 'Select a category or counter account for every non-zero split.';
         return;
       }
-      const abs = absRational(parsed);
       const signed = row.direction === 'out' ? abs : negRational(abs);
       builtCounters.push({
         id: row.id,

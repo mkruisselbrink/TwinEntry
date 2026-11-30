@@ -135,6 +135,9 @@ export class TeSplitTotalBar extends LitElement {
   public isBalanced = false;
 
   @property({ type: Boolean })
+  public hasInvalidSplitAmount = false;
+
+  @property({ type: Boolean })
   public invalid = false;
 
   @property({ type: String })
@@ -243,17 +246,21 @@ export class TeSplitTotalBar extends LitElement {
             </strong>
           </span>
           ${
-            !this.formattedUnassigned
+            this.hasInvalidSplitAmount
               ? html`<span class="te-badge te-badge-warn" data-testid="${pfx}status-badge">
-                  Confirm expected net
+                  Invalid split amount
                 </span>`
-              : this.isBalanced
-                ? html`<span class="te-badge te-badge-ok" data-testid="${pfx}status-badge">
-                    ✓ Matched
+              : !this.formattedUnassigned
+                ? html`<span class="te-badge te-badge-warn" data-testid="${pfx}status-badge">
+                    Confirm expected net
                   </span>`
-                : html`<span class="te-badge te-badge-warn" data-testid="${pfx}status-badge">
-                    Unassigned: ${this.formattedUnassigned}
-                  </span>`
+                : this.isBalanced
+                  ? html`<span class="te-badge te-badge-ok" data-testid="${pfx}status-badge">
+                      ✓ Matched
+                    </span>`
+                  : html`<span class="te-badge te-badge-warn" data-testid="${pfx}status-badge">
+                      Unassigned: ${this.formattedUnassigned}
+                    </span>`
           }
         </div>
       </div>

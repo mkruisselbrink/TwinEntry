@@ -18,6 +18,7 @@ import {
   formatMoney,
   isCategoryAccountType,
   isStandardRootAccountId,
+  parseAmountExpression,
   smallestFractionForCommodity,
   type Account,
   type LedgerState,
@@ -109,9 +110,9 @@ export function syncExpectedNetOnRowCountChange(params: {
     !params.currentExpected.touched &&
     !params.currentExpected.amountInput.trim()
   ) {
-    const prevNet = computeSplitRowsPrimaryNet(params.prevRows);
+    const sf = smallestFractionForCommodity(params.ledgerState, params.currencyId);
+    const prevNet = computeSplitRowsPrimaryNet(params.prevRows, sf);
     if (prevNet.num !== 0n) {
-      const sf = smallestFractionForCommodity(params.ledgerState, params.currencyId);
       const dec = decimalsForSmallestFraction(sf);
       return {
         direction: prevNet.num > 0n ? 'increase' : 'decrease',
@@ -130,8 +131,8 @@ export function buildExpectedNetFromSplitsSum(params: {
   readonly ledgerState: LedgerState;
   readonly currencyId: string;
 }): ExpectedNetDraft {
-  const net = computeSplitRowsPrimaryNet(params.rows);
   const sf = smallestFractionForCommodity(params.ledgerState, params.currencyId);
+  const net = computeSplitRowsPrimaryNet(params.rows, sf);
   const dec = decimalsForSmallestFraction(sf);
   return {
     direction: net.num === 0n ? params.fallbackDirection : net.num > 0n ? 'increase' : 'decrease',
@@ -141,12 +142,26 @@ export function buildExpectedNetFromSplitsSum(params: {
   };
 }
 
+export function validateScheduleSplitRowAmounts(
+  rows: readonly SplitAmountLineLike[],
+): string | null {
+  for (let i = 0; i < rows.length; i++) {
+    const raw = rows[i]!.amountInput.trim();
+    if (raw && !parseAmountExpression(raw)) {
+      return `Enter a valid amount expression on split ${i + 1}.`;
+    }
+  }
+  return null;
+}
+
 export function validateMultiSplitExpectedNet(params: {
   readonly rows: readonly SplitAmountLineLike[];
   readonly expected: ExpectedNetDraft;
   readonly ledgerState: LedgerState;
   readonly currencyId: string;
 }): string | null {
+  const rowErr = validateScheduleSplitRowAmounts(params.rows);
+  if (rowErr) return rowErr;
   if (params.rows.length <= 1) return null;
   const ccySpec = currencySpecForCommodity(params.ledgerState, params.currencyId);
   const sf = smallestFractionForCommodity(params.ledgerState, params.currencyId);
@@ -224,6 +239,7 @@ export function renderScheduleSplitsSection(p: RenderScheduleSplitsSectionParams
               formattedSplitsNet=${formattedSplitsNet}
               formattedUnassigned=${formattedUnassigned}
               .isBalanced=${bal.isBalanced}
+              .hasInvalidSplitAmount=${bal.invalidRowIndices.length > 0}
               .invalid=${p.expected.invalid}
               testIdPrefix="${p.testIdPrefix}total-"
               @direction-change=${(e: CustomEvent<{ direction: PrimaryFlowDirection }>) =>
@@ -293,10 +309,16 @@ export function renderScheduleSplitsSection(p: RenderScheduleSplitsSectionParams
           rowIndex: e.detail.index,
           expectedPrimarySigned: bal.expectedPrimarySigned,
           decimals,
+          smallestFraction: sf,
         });
         const updated = p.rows.map((r, i) =>
           i === e.detail.index
-            ? { ...r, direction: fill.direction, amountInput: fill.amountInput }
+            ? {
+                ...r,
+                direction: fill.direction,
+                directionTouched: true,
+                amountInput: fill.amountInput,
+              }
             : r,
         );
         p.onRowsChange(updated, { ...p.expected, invalid: false });

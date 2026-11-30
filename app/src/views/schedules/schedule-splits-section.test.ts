@@ -8,6 +8,7 @@ import {
   initialExpectedNetDraft,
   syncExpectedNetOnRowCountChange,
   validateMultiSplitExpectedNet,
+  validateScheduleSplitRowAmounts,
 } from './schedule-splits-section.js';
 
 describe('schedule-splits-section helpers', () => {
@@ -174,5 +175,21 @@ describe('schedule-splits-section helpers', () => {
         currencyId: 'USD',
       }),
     ).toBeNull();
+
+    // Malformed non-empty split expression is rejected on both 1-split and multi-split schedules
+    expect(validateScheduleSplitRowAmounts([{ direction: 'out', amountInput: '12..50' }])).toBe(
+      'Enter a valid amount expression on split 1.',
+    );
+    expect(
+      validateMultiSplitExpectedNet({
+        rows: [
+          { direction: 'out', amountInput: '120.00' },
+          { direction: 'out', amountInput: '45+' },
+        ],
+        expected: { direction: 'decrease', amountInput: '120.00', touched: true, invalid: false },
+        ledgerState: state,
+        currencyId: 'USD',
+      }),
+    ).toBe('Enter a valid amount expression on split 2.');
   });
 });

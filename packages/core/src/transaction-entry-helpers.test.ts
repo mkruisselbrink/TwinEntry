@@ -259,5 +259,33 @@ describe('transaction-entry-helpers', () => {
     });
     expect(balancedCheck.isBalanced).toBe(true);
     expect(balancedCheck.unassigned?.num).toBe(0n);
+
+    // Malformed non-empty split expression ("45+") must flag invalidRowIndices and prevent isBalanced
+    const malformedCheck = computeScheduleMultiSplitBalance({
+      rows: [
+        { direction: 'out', amountInput: '120.00' },
+        { direction: 'out', amountInput: '45+' },
+      ],
+      expectedDirection: 'decrease',
+      expectedAmountInput: '120.00',
+      smallestFraction: 100,
+    });
+    expect(malformedCheck.invalidRowIndices).toEqual([1]);
+    expect(malformedCheck.isBalanced).toBe(false);
+
+    // Per-row minor-unit quantization: three "100/3" splits quantize to 33.33 each (-99.99 != -100.00)
+    const quantizedThirds = computeScheduleMultiSplitBalance({
+      rows: [
+        { direction: 'out', amountInput: '100/3' },
+        { direction: 'out', amountInput: '100/3' },
+        { direction: 'out', amountInput: '100/3' },
+      ],
+      expectedDirection: 'decrease',
+      expectedAmountInput: '100.00',
+      smallestFraction: 100,
+    });
+    expect(quantizedThirds.splitsPrimaryNet).toEqual(rational(-9999, 100));
+    expect(quantizedThirds.unassigned).toEqual(rational(1, 100));
+    expect(quantizedThirds.isBalanced).toBe(false);
   });
 });

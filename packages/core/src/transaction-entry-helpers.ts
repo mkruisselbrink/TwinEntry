@@ -222,10 +222,13 @@ export function parseSignedPrimaryAmount(
 export function parseSignedSplitCounterValue(
   direction: SplitFlowDirection,
   amountInput: string,
+  smallestFraction?: number,
 ): Rational {
   const parsed = amountInput.trim() ? parseAmountExpression(amountInput) : null;
   if (!parsed) return ZERO_RATIONAL;
-  const mag = absRational(parsed);
+  const rawMag = absRational(parsed);
+  const mag =
+    smallestFraction && smallestFraction > 0 ? quantizeRational(rawMag, smallestFraction) : rawMag;
   return direction === 'in' ? negRational(mag) : mag;
 }
 
@@ -255,6 +258,7 @@ export interface ScheduleMultiSplitBalance {
   readonly splitsPrimaryNet: Rational;
   readonly expectedPrimarySigned: Rational | null;
   readonly unassigned: Rational | null;
+  readonly invalidRowIndices: readonly number[];
   readonly isBalanced: boolean;
 }
 
@@ -262,12 +266,15 @@ export interface ScheduleMultiSplitBalance {
  * Computes the signed net impact on the primary account implied by summing counter-split rows
  * (`< 0` = net outflow/charge on primary account; `> 0` = net inflow/deposit on primary account).
  */
-export function computeSplitRowsPrimaryNet(rows: readonly SplitAmountLineLike[]): Rational {
+export function computeSplitRowsPrimaryNet(
+  rows: readonly SplitAmountLineLike[],
+  smallestFraction?: number,
+): Rational {
   let counterSum = ZERO_RATIONAL;
   for (const row of rows) {
     counterSum = addRational(
       counterSum,
-      parseSignedSplitCounterValue(row.direction, row.amountInput),
+      parseSignedSplitCounterValue(row.direction, row.amountInput, smallestFraction),
     );
   }
   return negRational(counterSum);
@@ -279,7 +286,14 @@ export function computeScheduleMultiSplitBalance(params: {
   readonly expectedAmountInput: string;
   readonly smallestFraction: number;
 }): ScheduleMultiSplitBalance {
-  const splitsPrimaryNet = computeSplitRowsPrimaryNet(params.rows);
+  const invalidRowIndices: number[] = [];
+  for (let i = 0; i < params.rows.length; i++) {
+    const raw = params.rows[i]!.amountInput.trim();
+    if (raw && !parseAmountExpression(raw)) {
+      invalidRowIndices.push(i);
+    }
+  }
+  const splitsPrimaryNet = computeSplitRowsPrimaryNet(params.rows, params.smallestFraction);
   const rawExpected = parseSignedPrimaryAmount(
     params.expectedDirection,
     params.expectedAmountInput,
@@ -289,6 +303,7 @@ export function computeScheduleMultiSplitBalance(params: {
       splitsPrimaryNet,
       expectedPrimarySigned: null,
       unassigned: null,
+      invalidRowIndices,
       isBalanced: false,
     };
   }
@@ -302,7 +317,8 @@ export function computeScheduleMultiSplitBalance(params: {
     splitsPrimaryNet,
     expectedPrimarySigned,
     unassigned,
-    isBalanced: unassigned.num === 0n,
+    invalidRowIndices,
+    isBalanced: unassigned.num === 0n && invalidRowIndices.length === 0,
   };
 }
 
@@ -311,6 +327,7 @@ export function computeSplitRowRemainderFill(params: {
   readonly rowIndex: number;
   readonly expectedPrimarySigned: Rational;
   readonly decimals: number;
+  readonly smallestFraction?: number;
 }): { readonly direction: SplitFlowDirection; readonly amountInput: string } {
   const targetCounterSum = negRational(params.expectedPrimarySigned);
   let othersCounterSum = ZERO_RATIONAL;
@@ -319,10 +336,14 @@ export function computeSplitRowRemainderFill(params: {
     const row = params.rows[i]!;
     othersCounterSum = addRational(
       othersCounterSum,
-      parseSignedSplitCounterValue(row.direction, row.amountInput),
+      parseSignedSplitCounterValue(row.direction, row.amountInput, params.smallestFraction),
     );
   }
-  const remainder = subRational(targetCounterSum, othersCounterSum);
+  const rawRemainder = subRational(targetCounterSum, othersCounterSum);
+  const remainder =
+    params.smallestFraction && params.smallestFraction > 0
+      ? quantizeRational(rawRemainder, params.smallestFraction)
+      : rawRemainder;
   return {
     direction: isNegativeRational(remainder) ? 'in' : 'out',
     amountInput: formatDecimal(absRational(remainder), params.decimals, {
