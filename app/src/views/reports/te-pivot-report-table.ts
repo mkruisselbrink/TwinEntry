@@ -66,26 +66,29 @@ export class TePivotReportTable extends LitElement {
     }
   }
 
-  private handleRowLabelClick(row: PivotRow): void {
+  private handleRowLabelClick(row: PivotRow, secKey: PivotSection['key']): void {
     if (!row.accountId) return;
-    if (this.grid.mode === 'net-worth') {
+    if (this.grid.mode === 'net-worth' || secKey === 'transfer') {
       this.emitOpenAccount(row.accountId);
     } else {
       this.emitDrilldown({
         categoryId: row.accountId,
+        includeSubcategories:
+          this.grid.detailLevel === 'top-level' || row.kind === 'group-header' ? true : undefined,
         startDate: this.startDate,
         endDate: this.endDate,
       });
     }
   }
 
-  private handleCellClick(row: PivotRow, col: PivotColumn): void {
+  private handleCellClick(row: PivotRow, col: PivotColumn, secKey: PivotSection['key']): void {
     if (!row.accountId) return;
-    if (this.grid.mode === 'net-worth') {
+    if (this.grid.mode === 'net-worth' || secKey === 'transfer') {
       this.emitOpenAccount(row.accountId);
     } else {
       this.emitDrilldown({
         categoryId: row.accountId,
+        includeSubcategories: this.grid.detailLevel === 'top-level' ? true : undefined,
         startDate: col.startDate,
         endDate: col.endDate,
       });
@@ -135,86 +138,90 @@ export class TePivotReportTable extends LitElement {
     const showSecTotal = g.detailLevel !== 'total';
 
     return html`
-      ${
-        showDetailRows
-          ? html`
-              <tr class="section-banner" data-testid="pivot-section-${sec.key}">
-                <th scope="colgroup" colspan=${totalColSpan}>${sec.title}</th>
-              </tr>
-              ${sec.rows.map((row) => {
-                const rowClass =
-                  row.kind === 'group-header'
-                    ? 'group-header-row'
-                    : row.kind === 'subtotal'
-                      ? 'subtotal-row'
-                      : 'item-row';
-                const canClickRow = Boolean(row.accountId && row.kind !== 'subtotal');
-                const indentPx = 10 + row.depth * 16;
-                return html`
-                  <tr class=${rowClass} data-testid="pivot-row-${row.id}">
-                    <th
-                      scope="row"
-                      class="row-label ${canClickRow ? 'clickable' : ''}"
-                      style="padding-inline-start:${indentPx}px"
-                      title=${row.fullPath}
-                      tabindex=${canClickRow ? '0' : nothing}
-                      @click=${canClickRow ? () => this.handleRowLabelClick(row) : nothing}
-                      @keydown=${
-                        canClickRow
-                          ? (e: KeyboardEvent) =>
-                              this.onActivateKey(e, () => this.handleRowLabelClick(row))
+      <tbody data-testid="pivot-tbody-${sec.key}">
+        ${
+          showDetailRows
+            ? html`
+                <tr class="section-banner" data-testid="pivot-section-${sec.key}">
+                  <th scope="rowgroup" colspan=${totalColSpan}>${sec.title}</th>
+                </tr>
+                ${sec.rows.map((row) => {
+                  const rowClass =
+                    row.kind === 'group-header'
+                      ? 'group-header-row'
+                      : row.kind === 'subtotal'
+                        ? 'subtotal-row'
+                        : 'item-row';
+                  const canClickRow = Boolean(row.accountId && row.kind !== 'subtotal');
+                  const indentPx = 10 + row.depth * 16;
+                  return html`
+                    <tr class=${rowClass} data-testid="pivot-row-${row.id}">
+                      <th
+                        scope="row"
+                        class="row-label ${canClickRow ? 'clickable' : ''}"
+                        style="padding-inline-start:${indentPx}px"
+                        title=${row.fullPath}
+                        tabindex=${canClickRow ? '0' : nothing}
+                        @click=${
+                          canClickRow ? () => this.handleRowLabelClick(row, sec.key) : nothing
+                        }
+                        @keydown=${
+                          canClickRow
+                            ? (e: KeyboardEvent) =>
+                                this.onActivateKey(e, () => this.handleRowLabelClick(row, sec.key))
+                            : nothing
+                        }
+                      >
+                        ${row.label}${row.unpriced ? ' *' : ''}
+                      </th>
+                      ${row.cells.map((cell, idx) =>
+                        this.renderAmountCell(
+                          cell,
+                          row.commodityId,
+                          '',
+                          canClickRow && cell !== null
+                            ? () => this.handleCellClick(row, g.columns[idx], sec.key)
+                            : undefined,
+                        ),
+                      )}
+                      ${
+                        g.showRowTotals
+                          ? this.renderAmountCell(
+                              row.rowTotal,
+                              row.commodityId,
+                              'sticky-total',
+                              canClickRow && row.rowTotal !== null
+                                ? () => this.handleRowLabelClick(row, sec.key)
+                                : undefined,
+                            )
                           : nothing
                       }
-                    >
-                      ${row.label}${row.unpriced ? ' *' : ''}
-                    </th>
-                    ${row.cells.map((cell, idx) =>
-                      this.renderAmountCell(
-                        cell,
-                        row.commodityId,
-                        '',
-                        canClickRow && cell !== null
-                          ? () => this.handleCellClick(row, g.columns[idx])
-                          : undefined,
-                      ),
-                    )}
-                    ${
-                      g.showRowTotals
-                        ? this.renderAmountCell(
-                            row.rowTotal,
-                            row.commodityId,
-                            'sticky-total',
-                            canClickRow && row.rowTotal !== null
-                              ? () => this.handleRowLabelClick(row)
-                              : undefined,
-                          )
-                        : nothing
-                    }
-                  </tr>
-                `;
-              })}
-            `
-          : nothing
-      }
-      ${
-        showSecTotal
-          ? html`
-              <tr class="section-total-row" data-testid="pivot-section-total-${sec.key}">
-                <th scope="row" class="row-label" style="font-weight:700">${sec.totalLabel}</th>
-                ${sec.sectionTotals.map((tot, idx) =>
-                  this.renderAmountCell(tot, secCcy, '', () =>
-                    this.handlePeriodTotalClick(g.columns[idx]),
-                  ),
-                )}
-                ${
-                  g.showRowTotals
-                    ? this.renderAmountCell(sec.sectionRowTotal, secCcy, 'sticky-total')
-                    : nothing
-                }
-              </tr>
-            `
-          : nothing
-      }
+                    </tr>
+                  `;
+                })}
+              `
+            : nothing
+        }
+        ${
+          showSecTotal
+            ? html`
+                <tr class="section-total-row" data-testid="pivot-section-total-${sec.key}">
+                  <th scope="row" class="row-label" style="font-weight:700">${sec.totalLabel}</th>
+                  ${sec.sectionTotals.map((tot, idx) =>
+                    this.renderAmountCell(tot, secCcy, '', () =>
+                      this.handlePeriodTotalClick(g.columns[idx]),
+                    ),
+                  )}
+                  ${
+                    g.showRowTotals
+                      ? this.renderAmountCell(sec.sectionRowTotal, secCcy, 'sticky-total')
+                      : nothing
+                  }
+                </tr>
+              `
+            : nothing
+        }
+      </tbody>
     `;
   }
 
@@ -229,7 +236,7 @@ export class TePivotReportTable extends LitElement {
 
     const firstColLabel = g.mode === 'net-worth' ? 'Account' : 'Category';
     const showGrandRow =
-      g.showColumnTotals && (g.sections.length !== 1 || g.detailLevel === 'total');
+      g.detailLevel === 'total' || (g.showColumnTotals && g.sections.length !== 1);
 
     return html`
       <div
@@ -251,11 +258,11 @@ export class TePivotReportTable extends LitElement {
               }
             </tr>
           </thead>
-          <tbody>
-            ${g.sections.map((sec) => this.renderSection(sec))}
-            ${
-              showGrandRow
-                ? html`
+          ${g.sections.map((sec) => this.renderSection(sec))}
+          ${
+            showGrandRow
+              ? html`
+                  <tbody class="grand-total-body">
                     <tr class="grand-total-row" data-testid="pivot-grand-total-row">
                       <th scope="row" class="row-label" style="font-weight:800">
                         ${g.grandTotalLabel}
@@ -283,10 +290,10 @@ export class TePivotReportTable extends LitElement {
                           : nothing
                       }
                     </tr>
-                  `
-                : nothing
-            }
-          </tbody>
+                  </tbody>
+                `
+              : nothing
+          }
         </table>
       </div>
     `;

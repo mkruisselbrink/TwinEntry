@@ -26,6 +26,7 @@ import {
   type CurrencyFormatSpec,
   type IsoDate,
   type LedgerState,
+  type PivotReportGrid,
   type PivotTableLayoutMode,
   type ReportChartType,
   type ReportDetailLevel,
@@ -85,6 +86,17 @@ function cartesianStyleFor(chartType?: ReportChartType): CartesianChartStyle {
   if (chartType === 'line') return 'line';
   if (chartType === 'stacked-bar') return 'stacked-bar';
   return 'bar';
+}
+
+function multiSeriesCurrencyLabel(ctx: ReportPanelContext, grid: PivotReportGrid): string {
+  if (ctx.convertCurrency) return ctx.baseCcy;
+  const ccys = new Set<string>();
+  for (const sec of grid.sections) {
+    if (sec.commodityId === '__mixed__') return 'Native';
+    ccys.add(sec.commodityId);
+  }
+  if (ccys.size === 1) return Array.from(ccys)[0];
+  return ccys.size === 0 ? ctx.baseCcy : 'Native';
 }
 
 function renderTableModeBar(ctx: ReportPanelContext, columnCount: number): TemplateResult {
@@ -186,7 +198,7 @@ export function renderIncomeExpensePanel(ctx: ReportPanelContext): TemplateResul
   }));
 
   const chartTitle = useMultiSeries
-    ? `${ctx.activeTitle} (${ctx.baseCcy})`
+    ? `${ctx.activeTitle} (${multiSeriesCurrencyLabel(ctx, grid)})`
     : expenseOnly
       ? `Expenses (${ctx.baseCcy})`
       : incomeOnly
@@ -392,7 +404,7 @@ export function renderNetWorthPanel(ctx: ReportPanelContext): TemplateResult {
         ? useMultiSeries
           ? html`
               <te-financial-chart
-                chartTitle="${ctx.activeTitle} (${ctx.baseCcy})"
+                chartTitle="${ctx.activeTitle} (${multiSeriesCurrencyLabel(ctx, grid)})"
                 mode="multi-series"
                 .chartStyle=${chartStyle}
                 .skipZero=${ctx.skipZero}

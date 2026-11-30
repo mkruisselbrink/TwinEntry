@@ -127,8 +127,8 @@ export const tePivotReportTableCss = css`
     border-bottom: none;
   }
 
-  tbody tr:last-child th,
-  tbody tr:last-child td {
+  tbody:last-of-type tr:last-child th,
+  tbody:last-of-type tr:last-child td {
     border-bottom: none;
   }
 

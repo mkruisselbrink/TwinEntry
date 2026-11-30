@@ -143,7 +143,7 @@ export function hasMeaningfulNonDateFilter(
 
 export interface BuildReportConfigDraftInput {
   readonly saved: SavedReportConfig | undefined;
-  readonly activeSavedDateLock: string | undefined;
+  readonly activeDateLock: string | undefined;
   readonly activePreset: ReportRangePresetId;
   readonly reportKind: ReportKind;
   readonly effectiveInterval: ReportInterval;
@@ -164,7 +164,7 @@ export interface BuildReportConfigDraftInput {
   readonly overrides?: Partial<ReportConfigDraft>;
 }
 
-const PRESET_TO_DATELOCK: Partial<Record<ReportRangePresetId, string>> = {
+export const PRESET_TO_DATELOCK: Partial<Record<ReportRangePresetId, string>> = {
   ytd: 'yeartodate',
   'this-month': 'monthtodate',
   'this-quarter': 'currentquarter',
@@ -175,10 +175,9 @@ const PRESET_TO_DATELOCK: Partial<Record<ReportRangePresetId, string>> = {
 export function buildReportConfigDraft(input: BuildReportConfigDraftInput): ReportConfigDraft {
   const { saved, overrides } = input;
   const resolvedDateLock =
-    saved?.dateLock ??
-    (input.activePreset !== 'custom'
-      ? PRESET_TO_DATELOCK[input.activePreset]
-      : input.activeSavedDateLock);
+    overrides?.dateLock ??
+    input.activeDateLock ??
+    (input.activePreset !== 'custom' ? PRESET_TO_DATELOCK[input.activePreset] : 'userdefined');
   const hasDynamicDateLock = Boolean(resolvedDateLock && resolvedDateLock !== 'userdefined');
   const initialFilter: TransactionFilterSpec =
     overrides?.filter ??
@@ -189,24 +188,24 @@ export function buildReportConfigDraft(input: BuildReportConfigDraftInput): Repo
     id: saved?.id,
     name: overrides?.name ?? (saved ? saved.name : BUILTIN_REPORT_LABELS[input.reportKind]),
     comment: overrides?.comment ?? saved?.comment ?? '',
-    kind: overrides?.kind ?? saved?.kind ?? input.reportKind,
-    group: saved?.group,
+    kind: overrides?.kind ?? input.reportKind,
+    group: overrides?.group ?? saved?.group,
     favorite: overrides?.favorite ?? saved?.favorite ?? false,
     dateLock: resolvedDateLock,
-    budgetId: saved?.budgetId,
-    interval: saved?.interval ?? input.effectiveInterval,
-    groupBy: overrides?.groupBy ?? saved?.groupBy ?? input.groupBy,
-    accountBalanceGroupBy: saved?.accountBalanceGroupBy ?? input.accountBalanceGroupBy,
-    hideTransactions: saved?.hideTransactions ?? input.hideTransactions,
-    detailLevel: saved?.detailLevel ?? input.detailLevel,
-    chartType: saved?.chartType ?? input.chartType,
-    showChart: saved?.showChart ?? input.showChart,
-    convertCurrency: saved?.convertCurrency ?? input.convertCurrency,
-    showRowTotals: saved?.showRowTotals ?? input.showRowTotals,
-    showColumnTotals: saved?.showColumnTotals ?? input.showColumnTotals,
-    includeUnused: saved?.includeUnused ?? input.includeUnused,
-    skipZero: saved?.skipZero ?? input.skipZero,
-    negateExpenses: saved?.negateExpenses ?? input.negateExpenses,
+    budgetId: overrides?.budgetId ?? saved?.budgetId,
+    interval: overrides?.interval ?? input.effectiveInterval,
+    groupBy: overrides?.groupBy ?? input.groupBy,
+    accountBalanceGroupBy: overrides?.accountBalanceGroupBy ?? input.accountBalanceGroupBy,
+    hideTransactions: overrides?.hideTransactions ?? input.hideTransactions,
+    detailLevel: overrides?.detailLevel ?? input.detailLevel,
+    chartType: overrides?.chartType ?? input.chartType,
+    showChart: overrides?.showChart ?? input.showChart,
+    convertCurrency: overrides?.convertCurrency ?? input.convertCurrency,
+    showRowTotals: overrides?.showRowTotals ?? input.showRowTotals,
+    showColumnTotals: overrides?.showColumnTotals ?? input.showColumnTotals,
+    includeUnused: overrides?.includeUnused ?? input.includeUnused,
+    skipZero: overrides?.skipZero ?? input.skipZero,
+    negateExpenses: overrides?.negateExpenses ?? input.negateExpenses,
     filter: initialFilter,
     kmyMeta: saved?.kmyMeta,
   };

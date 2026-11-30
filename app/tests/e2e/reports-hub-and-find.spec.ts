@@ -170,7 +170,7 @@ test.describe('Reports Hub, Itemized Transactions & Global Find Transactions', (
     await driver.waitForUiSettled();
     await expect(page.locator('te-ledger-pane')).toBeVisible();
 
-    // 3. Account Balances report: grouped by Account Type -> switch to Institution -> open account ledger
+    // 3. Account Balances report: save custom report, verify toolbar/Configure sync + Undo/Redo, and open ledger
     await driver.navigate('reports');
     await page.getByTestId('report-tab-account-balances').click();
     await driver.waitForUiSettled();
@@ -178,9 +178,28 @@ test.describe('Reports Hub, Itemized Transactions & Global Find Transactions', (
     await expect(page.locator('te-account-balances-report')).toBeVisible();
     await expect(page.getByTestId('acct-balances-grand-total')).toBeVisible();
 
+    await page.getByTestId('report-save-as-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-cfg-col-totals')).toBeVisible();
+    await expect(page.getByTestId('report-cfg-skip-zero')).toBeVisible();
+    await page.getByTestId('report-cfg-name').fill('Custom Balance Sheet');
+    await page.getByTestId('report-cfg-save-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('report-active-title')).toHaveText('Custom Balance Sheet');
+
+    // Toolbar Group-by edit survives re-opening Configure… and Undo reverts saved changes cleanly
     await page.getByTestId('acct-balances-group-by').selectOption('institution');
     await driver.waitForUiSettled();
-    await expect(page.getByTestId('acct-balances-grand-total')).toBeVisible();
+    await page.getByTestId('report-configure-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('report-cfg-tab-layout').click();
+    await expect(page.getByTestId('report-cfg-acct-group-by')).toHaveValue('institution');
+    await page.getByTestId('report-cfg-save-btn').click();
+    await driver.waitForUiSettled();
+
+    await page.keyboard.press('Control+z');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('acct-balances-group-by')).toHaveValue('type');
 
     await page.locator('te-account-balances-report tr.drill-row').first().click();
     await driver.waitForUiSettled();

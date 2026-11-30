@@ -308,6 +308,12 @@ export function renderReportConfigLayoutTab(params: {
                   />
                   Show row totals column
                 </label>
+              `
+            : nothing
+        }
+        ${
+          isPivotKind || draft.kind === 'account-balances'
+            ? html`
                 <label class="check-item">
                   <input
                     type="checkbox"
@@ -331,6 +337,28 @@ export function renderReportConfigLayoutTab(params: {
                       })}
                   />
                   Include unused accounts/categories
+                </label>
+              `
+            : nothing
+        }
+        ${
+          isPivotKind || draft.kind === 'account-balances' || draft.kind === 'investment-worth'
+            ? html`
+                <label class="check-item">
+                  <input
+                    type="checkbox"
+                    data-testid="report-cfg-skip-zero"
+                    .checked=${draft.skipZero}
+                    @change=${(e: Event) =>
+                      patchDraft({
+                        skipZero: (e.currentTarget as HTMLInputElement).checked,
+                      })}
+                  />
+                  ${
+                    draft.kind === 'account-balances'
+                      ? 'Hide zero-balance accounts'
+                      : 'Skip zero values on line charts'
+                  }
                 </label>
               `
             : nothing

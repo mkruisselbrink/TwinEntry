@@ -13,12 +13,12 @@ import tseslint from 'typescript-eslint';
  */
 const LEGACY_LARGE_MODULE_RATCHET = [
   ['app/src/te-app.ts', 845],
-  ['app/src/views/reports-view.ts', 655],
   ['app/src/views/schedules/te-schedule-editor-dialog.ts', 650],
   ['app/src/views/schedules/te-enter-schedule-dialog.ts', 645],
   ['app/src/views/ledger-pane.ts', 645],
   ['app/src/views/ledger/te-transaction-entry-form.ts', 635],
   ['packages/state/src/ledger-session-store.ts', 615],
+  ['app/src/views/reports-view.ts', 615],
   ['packages/core/src/transaction-filter.ts', 590],
   ['app/src/views/budgets-view.ts', 570],
   ['app/src/views/schedules/te-loan-dialog.ts', 560],
