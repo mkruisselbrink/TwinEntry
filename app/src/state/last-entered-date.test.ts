@@ -9,6 +9,8 @@ import {
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import { LAST_ENTERED_DATE_IDLE_MS, LastEnteredDateStore } from './last-entered-date.js';
+import { saveCsvImportProfile, type CsvProfileStorage } from './csv-import-profiles.js';
+import { resolveCsvProfileForStatement } from '../components/te-statement-import-helpers.js';
 import {
   computeReconcileSetupPreview,
   parseInternalEndingBalanceInput,
@@ -115,5 +117,49 @@ describe('LastEnteredDateStore & credit-card reconcile setup helpers', () => {
 
     // Internal ending balance converts +1225.00 owed -> -1225/1
     expect(parseInternalEndingBalanceInput(state, card, '1225.00')).toEqual(rational(-1225, 1));
+  });
+
+  it('falls back to inferred CSV profile when a saved profile yields 0 candidate rows', () => {
+    const map = new Map<string, string>();
+    const memStorage: CsvProfileStorage = {
+      getItem: (k) => map.get(k) ?? null,
+      setItem: (k, v) => {
+        map.set(k, v);
+      },
+    };
+
+    // Save an old 3-column semicolon profile on A000001
+    saveCsvImportProfile(
+      'A000001',
+      {
+        delimiter: ';',
+        skipHeaderRows: 1,
+        skipFooterRows: 0,
+        dateFormat: 'DD.MM.YYYY',
+        amountMode: 'signed',
+        invertSign: false,
+        dateColumn: 0,
+        payeeColumn: 1,
+        memoColumn: -1,
+        signedAmountColumn: 2,
+        inflowColumn: -1,
+        outflowColumn: -1,
+        numberColumn: -1,
+        categoryColumn: -1,
+        bankIdColumn: -1,
+      },
+      memStorage,
+    );
+
+    // Upload a comma-delimited 12-column toll report -> saved profile has <= headers.length or 0 rows, so it falls back to inference!
+    const tollCsv = [
+      'POSTED DATE,TRANSACTION DATE,TRANSACTION TYPE,ENTRY TIME,ENTRY PLAZA,EXIT TIME,EXIT PLAZA,TAG/PLATE #,VEHICLE CLASS,DEBIT(-),CREDIT(+),BALANCE,,,,,,',
+      '03/28/2026,03/27/2026,TOLL,-,-,17:04:12,BAY BRIDGE,TAG 0100999888,2,$8.00,-,$32.00,,,,,,',
+    ].join('\n');
+
+    const resolved = resolveCsvProfileForStatement(tollCsv, 'A000001', undefined, memStorage);
+    expect(resolved.hasSavedProfile).toBe(false);
+    expect(resolved.profile.delimiter).toBe(',');
+    expect(resolved.profile.amountMode).toBe('inflow-outflow');
   });
 });

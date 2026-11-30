@@ -19,6 +19,7 @@ import {
 import {
   isCsvProfileCompatibleWithColumnCount,
   loadSavedCsvImportProfile,
+  type CsvProfileStorage,
 } from '../state/csv-import-profiles.js';
 
 export function matchesStatementAccountNumber(
@@ -63,12 +64,13 @@ export function resolveCsvProfileForStatement(
   text: string,
   accountId: string,
   forcedDelimiter?: CsvDelimiter,
+  storage?: CsvProfileStorage,
 ): {
   readonly headers: readonly string[];
   readonly profile: CsvImportProfile;
   readonly hasSavedProfile: boolean;
 } {
-  const saved = !forcedDelimiter ? loadSavedCsvImportProfile(accountId) : null;
+  const saved = !forcedDelimiter ? loadSavedCsvImportProfile(accountId, storage) : null;
   if (saved) {
     const preview = inferCsvImportProfile(text, saved.delimiter);
     if (isCsvProfileCompatibleWithColumnCount(saved, preview.headers.length)) {

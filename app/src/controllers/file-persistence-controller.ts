@@ -141,8 +141,8 @@ export class FilePersistenceController {
 
   public connect(): Promise<void> {
     this.unsubState = this.sessionStore.subscribe(() => {
-      this.reconciliationDrafts.pruneStale(this.sessionStore.state);
       this.host.onStateOrMetaChanged();
+      this.reconciliationDrafts.pruneStale(this.sessionStore.state);
       if (this.hydrated && !this.isDemoSession) {
         this.schedulePersist();
       }
@@ -314,6 +314,7 @@ export class FilePersistenceController {
         const decoded = await decodeKmyBytes(loaded.bytes);
         this.storageBackend = backend;
         this.reconciliationDrafts.clearAll();
+        this.lastEnteredDates.clearAll();
         this.sessionStore.loadBook(decoded.state, loaded.fileName, loaded.revision);
         this.hasBook = true;
         if (!this.isDemoSession) {
@@ -343,6 +344,7 @@ export class FilePersistenceController {
       const decoded = await decodeKmyBytes(bytes);
       this.storageBackend = new ManualFileBackend(file.name, bytes);
       this.reconciliationDrafts.clearAll();
+      this.lastEnteredDates.clearAll();
       this.sessionStore.loadBook(decoded.state, file.name, {
         etag: `import:${file.lastModified}:${file.size}`,
       });

@@ -88,6 +88,7 @@ export interface AccountBalanceReportGroup {
   readonly groupKey: string;
   readonly groupLabel: string;
   readonly isLiabilityGroup: boolean;
+  readonly hasMixedAssetAndLiability: boolean;
   readonly rows: readonly AccountBalanceReportRow[];
   readonly subtotalBase: Rational | null;
   readonly displaySubtotalBase: Rational | null;
@@ -298,8 +299,9 @@ export function computeAccountBalancesReport(
       grandSum = addRational(grandSum, sub);
     }
 
-    const isLiabilityGroup =
-      groupBy === 'type' && sortedRows.length > 0 && sortedRows.every((r) => r.isLiability);
+    const isLiabilityGroup = sortedRows.length > 0 && sortedRows.every((r) => r.isLiability);
+    const hasMixedAssetAndLiability =
+      sortedRows.some((r) => r.isLiability) && sortedRows.some((r) => !r.isLiability);
     const subtotalBase = groupMixed ? null : sub;
     const displaySubtotalBase =
       subtotalBase === null
@@ -312,6 +314,7 @@ export function computeAccountBalancesReport(
       groupKey,
       groupLabel: bucket.label,
       isLiabilityGroup,
+      hasMixedAssetAndLiability,
       rows: sortedRows,
       subtotalBase,
       displaySubtotalBase,

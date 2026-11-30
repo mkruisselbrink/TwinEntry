@@ -35,12 +35,23 @@ export class TePayeeInput extends TeComboboxBase {
     );
   }
 
-  protected override onCommitOption(option: ComboboxOption): void {
+  protected override onCommitOption(
+    option: ComboboxOption,
+    relatedTarget: EventTarget | null = null,
+  ): void {
     this.value = option.label;
     this.closeDropdown();
     this.dispatchEvent(
-      new CustomEvent<{ payeeId: string; name: string }>('payee-pick', {
-        detail: { payeeId: option.id, name: option.id ? option.label : '' },
+      new CustomEvent<{
+        payeeId: string;
+        name: string;
+        relatedTarget: EventTarget | null;
+      }>('payee-pick', {
+        detail: {
+          payeeId: option.id,
+          name: option.id ? option.label : '',
+          relatedTarget,
+        },
         bubbles: true,
         composed: true,
       }),

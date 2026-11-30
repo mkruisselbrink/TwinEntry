@@ -257,7 +257,13 @@ export class TeAccountBalancesReport extends LitElement {
                       group.displaySubtotalBase !== null
                         ? html`
                             <span class="group-sub">
-                              ${group.isLiabilityGroup ? 'Subtotal Owed:' : 'Subtotal:'}
+                              ${
+                                group.isLiabilityGroup
+                                  ? 'Subtotal Owed:'
+                                  : group.hasMixedAssetAndLiability
+                                    ? 'Net:'
+                                    : 'Subtotal:'
+                              }
                               <strong
                                 class=${
                                   group.isLiabilityGroup

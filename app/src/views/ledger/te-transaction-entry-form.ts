@@ -157,8 +157,11 @@ export class TeTransactionEntryForm extends LitElement {
     this.formError = '';
   }
 
-  public openNew(): void {
+  public openNew(initialDate?: IsoDate): void {
     this.resetFields(false);
+    if (initialDate) {
+      this.entryDate = initialDate;
+    }
     this.open = true;
     this.focusDateField();
   }
@@ -290,12 +293,11 @@ export class TeTransactionEntryForm extends LitElement {
         const amountInput = this.renderRoot.querySelector<HTMLInputElement>(
           '[data-testid="entry-amount-input"]',
         );
-        if (
-          amountInput &&
-          (relatedTarget === amountInput || this.shadowRoot?.activeElement === amountInput)
-        ) {
+        if (amountInput) {
           amountInput.value = this.entryAmount;
-          amountInput.select();
+          if (relatedTarget === amountInput || this.shadowRoot?.activeElement === amountInput) {
+            amountInput.select();
+          }
         }
       }
     }
@@ -586,7 +588,8 @@ export class TeTransactionEntryForm extends LitElement {
               this.entryNumber = value;
             },
             onPayeeInput: (name) => this.handlePayeeInput(name),
-            onPayeePick: (name, payeeId) => this.applyPayeeAutofill(name, payeeId),
+            onPayeePick: (name, payeeId, relatedTarget) =>
+              this.applyPayeeAutofill(name, payeeId, relatedTarget),
             onPayeeBlur: (name, payeeId, relatedTarget) =>
               this.applyPayeeAutofill(name, payeeId, relatedTarget),
             onToggleSplits: () => this.toggleSplitEditor(),

@@ -291,11 +291,44 @@ describe('buildHomeAccountSummaryRows & Account Balances liability display', () 
     const acctReport = computeAccountBalancesReport(state, '2026-06-15', { groupBy: 'type' });
     const ccGroup = acctReport.groups.find((g) => g.groupKey === 'credit-card')!;
     expect(ccGroup.isLiabilityGroup).toBe(true);
+    expect(ccGroup.hasMixedAssetAndLiability).toBe(false);
     expect(ccGroup.displaySubtotalBase).toEqual(rational(1200, 1));
     expect(ccGroup.rows.map((r) => r.displayBaseBalance)).toEqual([
       rational(400, 1),
       rational(800, 1),
     ]);
     expect(acctReport.grandTotalBase).toEqual(rational(10800, 1));
+
+    // Institution grouping also marks pure-liability institutions as isLiabilityGroup and mixed institutions as hasMixedAssetAndLiability
+    let instState = applyLedgerCommand(state, {
+      type: 'upsert-institution',
+      institution: { id: 'I000001', name: 'Card Issuer Only' },
+    });
+    instState = applyLedgerCommand(instState, {
+      type: 'upsert-institution',
+      institution: { id: 'I000002', name: 'Full Service Bank' },
+    });
+    instState = applyLedgerCommand(instState, {
+      type: 'upsert-account',
+      account: { ...instState.accounts['A000011'], institutionId: 'I000001' },
+    });
+    instState = applyLedgerCommand(instState, {
+      type: 'upsert-account',
+      account: { ...instState.accounts['A000001'], institutionId: 'I000002' },
+    });
+    instState = applyLedgerCommand(instState, {
+      type: 'upsert-account',
+      account: { ...instState.accounts['A000012'], institutionId: 'I000002' },
+    });
+    const instReport = computeAccountBalancesReport(instState, '2026-06-15', {
+      groupBy: 'institution',
+    });
+    const cardOnlyGroup = instReport.groups.find((g) => g.groupKey === 'I000001')!;
+    expect(cardOnlyGroup.isLiabilityGroup).toBe(true);
+    expect(cardOnlyGroup.displaySubtotalBase).toEqual(rational(800, 1));
+    const mixedGroup = instReport.groups.find((g) => g.groupKey === 'I000002')!;
+    expect(mixedGroup.isLiabilityGroup).toBe(false);
+    expect(mixedGroup.hasMixedAssetAndLiability).toBe(true);
+    expect(mixedGroup.displaySubtotalBase).toEqual(rational(9600, 1));
   });
 });

@@ -118,10 +118,12 @@ function findHeaderRowIndex(rows: ReadonlyArray<readonly string[]>): number {
     if (hasLiteralDate) continue;
 
     const hasDateWord = nonEmptyCells.some((h) =>
-      /\b(?:date|posted|posting|datum|timestamp)\b/.test(h),
+      /\b(?:date|posted|posting|datum|timestamp)\b|(?:post(?:ed|ing)?|trans(?:action)?|tx|txn|trade|value|booking|entry|eff(?:ective)?)date\b|datum\b/.test(
+        h,
+      ),
     );
     const hasAmtWord = nonEmptyCells.some((h) =>
-      /\b(?:amount|amt|debit|debits|credit|credits|withdrawal|withdrawals|deposit|deposits|outflow|inflow|payment|payments|charge|charges|money\s*(?:in|out)|paid\s*(?:in|out))\b/.test(
+      /\b(?:amount|amounts|amt|amts|debit|debits|credit|credits|withdrawal|withdrawals|deposit|deposits|outflow|outflows|inflow|inflows|payment|payments|charge|charges|receipt|receipts|money\s*(?:in|out)|paid\s*(?:in|out))\b|(?:trans(?:action)?|tx|txn|trn|net|gross|total|stmt|statement|debit|credit|withdrawal|deposit|payment|charge)\s*(?:amount|amt)s?\b/.test(
         h,
       ),
     );
@@ -232,10 +234,14 @@ export function inferCsvImportProfile(
   let dateColumn = findCol(/^(?:post(?:ed|ing)?\s*date)$/);
   if (dateColumn < 0) {
     dateColumn = findCol(
-      /^(?:transaction\s*date|trade\s*date|date|tx\s*date|value\s*date|booking\s*date)$/,
+      /^(?:trans(?:action)?\s*date|trade\s*date|date|tx\s*date|txn\s*date|value\s*date|booking\s*date)$/,
     );
   }
-  if (dateColumn < 0) dateColumn = findCol(/\b(?:date|posted|datum)\b/);
+  if (dateColumn < 0) {
+    dateColumn = findCol(
+      /\b(?:date|posted|datum)\b|(?:post(?:ed|ing)?|trans(?:action)?|tx|txn|trade|value|booking|entry|eff(?:ective)?)date\b|datum\b/,
+    );
+  }
   if (dateColumn < 0) {
     const sampleRow = dataRows.find((r) => r.some((cell) => parseCsvDate(cell, 'auto') !== null));
     dateColumn = sampleRow ? sampleRow.findIndex((cell) => parseCsvDate(cell, 'auto') !== null) : 0;
@@ -289,7 +295,7 @@ export function inferCsvImportProfile(
   ]);
 
   const signedAmountColumn = findCol(
-    /^(?:amount|amt|transaction\s*amount|net\s*amount|value)(?:\s*\([^)]*\))?$/,
+    /^(?:amount|amounts|amt|trans(?:action)?\s*(?:amount|amt)|tx\s*(?:amount|amt)|net\s*(?:amount|amt)|value)(?:\s*\([^)]*\))?$/,
     [dateColumn, payeeColumn, memoColumn, numberColumn],
   );
   const nonAmountDescriptorRx = /\b(?:type|method|status|card|mode|indicator|account|number|id)\b/;
@@ -301,11 +307,11 @@ export function inferCsvImportProfile(
     });
   };
   const rawOutflowCol = findAmountSplitCol(
-    /\bdebit(?:s)?\b|\bwithdrawal(?:s)?\b|\boutflow\b|\bpayment(?:s)?\b|\bcharge(?:s)?\b|\bmoney\s*out\b|\bpaid\s*out\b/,
+    /\b(?:debit(?:s)?|withdrawal(?:s)?|outflow(?:s)?|payment(?:s)?|charge(?:s)?)(?:\s*(?:amount|amt)s?)?\b|\bmoney\s*out\b|\bpaid\s*out\b/,
     [dateColumn, payeeColumn, memoColumn, numberColumn, signedAmountColumn],
   );
   const rawInflowCol = findAmountSplitCol(
-    /\bcredit(?:s)?\b|\bdeposit(?:s)?\b|\binflow\b|\breceipt(?:s)?\b|\bmoney\s*in\b|\bpaid\s*in\b/,
+    /\b(?:credit(?:s)?|deposit(?:s)?|inflow(?:s)?|receipt(?:s)?)(?:\s*(?:amount|amt)s?)?\b|\bmoney\s*in\b|\bpaid\s*in\b/,
     [dateColumn, payeeColumn, memoColumn, numberColumn, signedAmountColumn, rawOutflowCol],
   );
 

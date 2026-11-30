@@ -110,7 +110,10 @@ export abstract class TeComboboxBase extends LitElement {
     return this.selectedOption?.label ?? (this.allowFreeText ? this.value : '');
   }
 
-  protected abstract onCommitOption(option: ComboboxOption): void;
+  protected abstract onCommitOption(
+    option: ComboboxOption,
+    relatedTarget?: EventTarget | null,
+  ): void;
 
   protected onFreeTextChange(_text: string): void {
     // Optional hook for free-text subclasses
@@ -120,18 +123,18 @@ export abstract class TeComboboxBase extends LitElement {
     // Optional hook invoked when the combobox input loses focus
   }
 
-  private commitPendingOnDismissIfTyped(): void {
+  private commitPendingOnDismissIfTyped(relatedTarget: EventTarget | null = null): void {
     if (!this.isOpen || (!this.hasTypedInSession && !this.userNavigatedList)) return;
     const trimmed = this.query.trim();
     if (trimmed.length === 0) {
       if (!this.allowFreeText && this.hasTypedInSession && this.options[0]?.id === '') {
-        this.onCommitOption(this.options[0]);
+        this.onCommitOption(this.options[0], relatedTarget);
       }
       return;
     }
     const list = this.filteredOptions;
     if (this.activeIndex >= 0 && this.activeIndex < list.length) {
-      this.onCommitOption(list[this.activeIndex]);
+      this.onCommitOption(list[this.activeIndex], relatedTarget);
     } else if (this.allowFreeText) {
       this.onFreeTextChange(trimmed);
     }
@@ -141,7 +144,7 @@ export abstract class TeComboboxBase extends LitElement {
     if (!this.isOpen) return;
     const path = ev.composedPath();
     if (!path.includes(this) && (!this.dropdownEl || !path.includes(this.dropdownEl))) {
-      this.commitPendingOnDismissIfTyped();
+      this.commitPendingOnDismissIfTyped(path[0] ?? null);
       this.closeDropdown();
     }
   };
@@ -365,7 +368,7 @@ export abstract class TeComboboxBase extends LitElement {
             (e.currentTarget as HTMLInputElement).select();
           }}
           @blur=${(e: FocusEvent) => {
-            this.commitPendingOnDismissIfTyped();
+            this.commitPendingOnDismissIfTyped(e.relatedTarget);
             this.closeDropdown();
             this.onInputBlur(e);
           }}

@@ -38,6 +38,11 @@ export const teVirtualLedgerCss = css`
     table-layout: fixed;
   }
 
+  th,
+  td {
+    box-sizing: border-box;
+  }
+
   thead {
     position: sticky;
     inset-block-start: 0;
@@ -46,6 +51,7 @@ export const teVirtualLedgerCss = css`
 
   thead th {
     height: 30px;
+    line-height: 28px;
     padding: 0 8px;
     background: var(--_te-bg-subtle);
     border-bottom: 1px solid var(--_te-border-strong);
@@ -89,7 +95,7 @@ export const teVirtualLedgerCss = css`
   td {
     height: 31px;
     max-height: 31px;
-    line-height: 30px;
+    line-height: 28px;
     padding: 0 8px;
     border-bottom: 1px solid var(--_te-border);
     background: var(--_te-bg-surface);
@@ -187,7 +193,8 @@ export const teVirtualLedgerCss = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    vertical-align: bottom;
+    vertical-align: middle;
+    line-height: 24px;
     padding: 0;
     margin: 0;
     border: none;
@@ -224,6 +231,7 @@ export const teVirtualLedgerCss = css`
   tbody tr.rec-divider-row td.rec-divider-cell {
     height: 31px;
     max-height: 31px;
+    line-height: 28px;
     padding: 0 10px;
     background: color-mix(in srgb, var(--_te-positive-bg) 55%, var(--_te-bg-subtle));
     border-bottom: 1px solid color-mix(in srgb, var(--_te-positive) 45%, var(--_te-border));

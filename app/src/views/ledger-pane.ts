@@ -101,9 +101,6 @@ export class TeLedgerPane extends LitElement {
   @state()
   private draftRevision = 0;
 
-  @state()
-  private dateStoreRevision = 0;
-
   private unsubDrafts?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
   private cachedRows: RegisterRow[] = [];
@@ -258,18 +255,26 @@ export class TeLedgerPane extends LitElement {
 
   public openNewTransactionModal(): void {
     const acct = this.currentAccount;
+    const resolvedDate = acct
+      ? this.lastEnteredDates.resolveDefaultDate(
+          acct.id,
+          this.activeReconciliation?.statementDate,
+          this.referenceDate,
+        )
+      : this.referenceDate;
     if (acct?.type === 'investment') {
-      this.investmentDialog?.openNew({ investmentAccountId: acct.id });
+      this.investmentDialog?.openNew({ investmentAccountId: acct.id, initialDate: resolvedDate });
       return;
     }
     if (acct?.type === 'stock') {
       this.investmentDialog?.openNew({
         investmentAccountId: acct.parentId ?? undefined,
         securityId: acct.currencyId,
+        initialDate: resolvedDate,
       });
       return;
     }
-    this.transactionForm?.openNew();
+    this.transactionForm?.openNew(resolvedDate);
   }
 
   private openEditForTransaction(transactionId: string): void {
@@ -489,10 +494,8 @@ export class TeLedgerPane extends LitElement {
           this.activeReconciliation?.statementDate,
           this.referenceDate,
         )}
-        data-date-rev=${this.dateStoreRevision}
         @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
           this.lastEnteredDates.record(acct.id, e.detail.postDate);
-          this.dateStoreRevision += 1;
         }}
       ></te-transaction-entry-form>
 
@@ -514,7 +517,6 @@ export class TeLedgerPane extends LitElement {
         )}
         @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
           this.lastEnteredDates.record(acct.id, e.detail.postDate);
-          this.dateStoreRevision += 1;
         }}
       ></te-investment-transaction-dialog>
       <te-reconcile-setup-dialog

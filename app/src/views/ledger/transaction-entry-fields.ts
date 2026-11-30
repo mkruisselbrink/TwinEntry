@@ -125,7 +125,7 @@ export interface TransactionEntryFieldsParams {
   readonly onDateChange: (date: IsoDate) => void;
   readonly onNumberInput: (value: string) => void;
   readonly onPayeeInput: (name: string) => void;
-  readonly onPayeePick: (name: string, payeeId: string) => void;
+  readonly onPayeePick: (name: string, payeeId: string, relatedTarget?: EventTarget | null) => void;
   readonly onPayeeBlur: (
     name: string,
     payeeId?: string,
@@ -191,8 +191,13 @@ export function renderTransactionEntryFields(p: TransactionEntryFieldsParams): T
           ariaLabel="Payee"
           inputTestId="entry-payee-input"
           @payee-input=${(e: CustomEvent<{ name: string }>) => p.onPayeeInput(e.detail.name)}
-          @payee-pick=${(e: CustomEvent<{ payeeId: string; name: string }>) =>
-            p.onPayeePick(e.detail.name, e.detail.payeeId)}
+          @payee-pick=${(
+            e: CustomEvent<{
+              payeeId: string;
+              name: string;
+              relatedTarget?: EventTarget | null;
+            }>,
+          ) => p.onPayeePick(e.detail.name, e.detail.payeeId, e.detail.relatedTarget ?? null)}
           @payee-blur=${(
             e: CustomEvent<{ name: string; payeeId?: string; relatedTarget: EventTarget | null }>,
           ) => p.onPayeeBlur(e.detail.name, e.detail.payeeId, e.detail.relatedTarget)}

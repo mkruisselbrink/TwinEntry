@@ -118,6 +118,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
     readonly investmentAccountId?: string;
     readonly securityId?: string;
     readonly action?: InvestmentTradeAction;
+    readonly initialDate?: IsoDate;
   }): void {
     const invId = resolveDefaultInvestmentAccountId(
       this.ledgerState,
@@ -128,7 +129,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
 
     this.editingTransactionId = null;
     this.investmentAccountId = invId;
-    this.tradeDate = this.defaultDate || this.referenceDate;
+    this.tradeDate = options?.initialDate || this.defaultDate || this.referenceDate;
     this.tradeAction = options?.action ?? 'buy';
     this.tradeSecurityId = options?.securityId || this.preferredSecurityId || firstSec;
     this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(

@@ -756,12 +756,28 @@ describe('KMyMoney-style Statement Matcher, Batch Builder & Register CSV Export'
     expect(parseCsvDate('Sept 15, 2026')).toBe('2026-09-15');
     expect(parseCsvDate('September 15, 2026')).toBe('2026-09-15');
 
-    // camelCase & snake_case DebitAmount/CreditAmount split columns infer inflow-outflow mode
+    // camelCase, snake_case, ALL-CAPS compound, and German *datum headers infer cleanly
     const camelSplitCsv =
       'TXDate,Payee,DebitAmount,Credit_Amount\n2026-04-02,Coffee,5.25,\n2026-04-03,Refund,,5.25\n';
     const camelSplitInferred = inferCsvImportProfile(camelSplitCsv);
     expect(camelSplitInferred.profile.amountMode).toBe('inflow-outflow');
     expect(camelSplitInferred.profile.outflowColumn).toBe(2);
     expect(camelSplitInferred.profile.inflowColumn).toBe(3);
+
+    const allCapsCsv =
+      'TXDATE,PAYEE,DEBITAMOUNT,CREDITAMOUNT\n2026-04-02,Coffee,5.25,\n2026-04-03,Refund,,5.25\n';
+    const allCapsInferred = inferCsvImportProfile(allCapsCsv);
+    expect(allCapsInferred.profile.skipHeaderRows).toBe(1);
+    expect(allCapsInferred.profile.dateColumn).toBe(0);
+    expect(allCapsInferred.profile.amountMode).toBe('inflow-outflow');
+    expect(allCapsInferred.profile.outflowColumn).toBe(2);
+    expect(allCapsInferred.profile.inflowColumn).toBe(3);
+
+    const germanCsv = 'Buchungsdatum;Counterparty;Amount\n2026-04-02;Baeckerei;-8.40\n';
+    const germanInferred = inferCsvImportProfile(germanCsv);
+    expect(germanInferred.profile.skipHeaderRows).toBe(1);
+    expect(germanInferred.profile.dateColumn).toBe(0);
+    expect(germanInferred.profile.payeeColumn).toBe(1);
+    expect(germanInferred.profile.signedAmountColumn).toBe(2);
   });
 });
