@@ -49,9 +49,10 @@ annotations:
 
 1. Open **Ledgers** from the left navigation rail (or click any account on **Home**).
 2. Click **`+ New`** or press **`N`** to open the transaction dialog (or double-click / press **`Enter`** on an existing row to edit it).
-3. In **Payee**, start typing an existing payee name — TwinEntry automatically fills the category, **Direction** (`Payment` / `Deposit`, or `Charge` / `Payment` on credit cards), and previous amount from your most recent transaction with that payee (`Shift + Tab` reaches **Date**, where `+` / `-` steps days and `T` jumps to today).
-4. Pick a **Category or Transfer Account** (selecting an Income or Expense category automatically sets **Direction** unless you toggle it manually) and type the **Amount**. You can enter arithmetic expressions directly, such as `48.20 + 12.50` or `150 / 3`.
-5. Click **`Enter Transaction`** (or **`Save & New`** to keep the dialog open on the same date for rapid batch entry). Press **`Esc`** or click **`Cancel`** at any time to discard unsaved changes.
+3. Confirm or adjust **Date** (focused first when creating a transaction; `+` / `-` steps days and `T` jumps to today). TwinEntry remembers the last date you entered in the current account for 30 minutes—falling back to an active reconciliation's statement date, or today—so entering a stack of receipts stays on your working date without surprising you the next day.
+4. Tab to **Payee** and type a partial match—the top matching payee highlights automatically, so pressing **`Tab`** or **`Enter`** selects it and fills the category, **Direction** (`Payment` / `Deposit`, or `Charge` / `Payment` on credit cards), and previous amount from your most recent transaction with that payee. To create a brand-new payee whose name is a prefix of an existing payee, press **`Esc`** to dismiss the suggestions (or **`ArrowDown`** to **`+ Use new payee`**) before tabbing onward.
+5. Pick or partial-match a **Category or Transfer Account** (`Tab` / `Enter` commits the highlighted match and sets **Direction** automatically unless you toggle it manually) and type the **Amount** (arithmetic expressions such as `48.20 + 12.50` or `150 / 3` are evaluated on the fly).
+6. Click **`Enter Transaction`** (or **`Save & New`** to keep the dialog open on the same date for rapid batch entry). Newly entered transactions start as **Unreconciled (`·`)**. Press **`Esc`** or click **`Cancel`** at any time to discard unsaved changes.
 
 ---
 
