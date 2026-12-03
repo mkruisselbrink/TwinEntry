@@ -13,6 +13,7 @@
 | **Bank reconciliation & historical reports**                  | Two-step setup modal (+ bank interest/fees), locked `R` status, LIFO history, inline statement dividers, multi-page printable **Account Reconciliation Report** (including historical uncleared checks)                                                                                     | `Tools > Bank Reconciliation` + printable Bank Reconciliation PDF with signature lines                                                    | **At parity** (minus optional signature block)                                    |
 | **Fiscal year reporting**                                     | Configurable Fiscal Year start month + Calendar/FY stepper across the Reports Hub                                                                                                                                                                                                           | Fiscal-year-scoped books and reports                                                                                                      | **At parity**                                                                     |
 | **Budgets & Budget-vs-Actual**                                | First-class `<BUDGETS>` codec, top-level **Budgets** workspace (Monthly / Yearly / Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals, any fiscal start month), and **Reports → Budget vs. Actual** with CSV & print/PDF                                           | Annual & monthly budgets (even or seasonal), copy from prior year, Budget-vs-Actual                                                       | **At parity**                                                                     |
+| **PTA Budget Approval & Dated Fund Releases**                 | Not implemented                                                                                                                                                                                                                                                                             | Manual notes / external meeting minutes (no native dated release tranches)                                                                | **Planned (Beyond myPTEZ)**                                                       |
 | **Nonprofit / PTA Board Reports**                             | Master-detail **Reports Hub** (11 built-in reports incl. 2D Pivot Grids, Account Balances, Itemized Transactions, Budget vs. Actual, Reconciliation, saved `<REPORTS>`, and Global Find `Ctrl+Shift+F`)                                                                                     | Treasurer's Report, Financial Secretary's Report, Fundraiser Net Profit                                                                   | **Partial** (hub & query engines exist; PTA board layouts missing)                |
 | **Paired Fundraiser & Program/Event Groups (+ Pass-Through)** | Separate `Income:` and `Expense:` category trees + Tags + Liability accounts                                                                                                                                                                                                                | Paired Income + Expense under one **Fundraiser** (Net Profit) or **Program / Event** (Net Cost) group, plus **Pass-Through / Non-Budget** | **Missing**                                                                       |
 | **Tax Worksheets (Form 990 / 990-EZ / CA 199)**               | Not implemented                                                                                                                                                                                                                                                                             | IRS 990 / 990-EZ & state tax category mapping + out-of-balance audit checks (paid add-on)                                                 | **Missing**                                                                       |
@@ -77,6 +78,49 @@ Any parity features added to TwinEntry follow four invariants from [`AGENTS.md`]
 - **UI (`Budgets` workspace + `Reports → Budget vs. Actual`):**
   - Hierarchical income/expense tree editor supporting **Monthly**, **Yearly**, and **Month-by-Month** seasonal allocations with `Include Subaccounts` rollups.
   - **Budget vs. Actual Report** in the Reports Hub with exact `Rational` variance and `% Used`, over-budget badges, click-to-drilldown into Ledgers, CSV export, and `@media print` board-packet formatting.
+
+#### Planned PTA Governance Extensions: Budget Approval Date & Dated Fund Releases
+
+Under PTA parliamentary procedure (e.g., California State PTA / National PTA financial guidelines), **adopting a budget** approves the annual plan, while actual authority to write checks requires an association motion to **release funds**—often in dated tranches across fall and winter association meetings—and auditors check both that the budget was formally approved and that disbursements never exceeded cumulative released funds.
+
+- **First-Class Sibling Domain Model (`@twinentry/core`):**
+  - Keep `BudgetAccountAllocation.periods` strictly for planned budget amounts (`yearly` / `monthly` / `month-by-month`), and model governance approval + fund releases as explicit sibling fields on `Budget` rather than overloading monthly period buckets:
+    ```ts
+    export interface BudgetAmendmentRecord {
+      readonly date: IsoDate; // Association meeting date approving the revision
+      readonly memo?: string; // e.g. "Jan General Mtg — added Jogathon shade structure"
+    }
+
+    export interface BudgetFundRelease {
+      readonly id: string; // REL0001
+      readonly accountId: string; // Expense category ID (or ProgramGroup expense category)
+      readonly releaseDate: IsoDate; // Effective association / board authorization date
+      readonly amount: Rational; // Exact Rational tranche released on releaseDate (can be negative to rescind)
+      readonly memo?: string; // e.g. "Sept Association Mtg motion"
+    }
+
+    export interface BudgetGovernance {
+      readonly approvedDate?: IsoDate; // Initial association adoption date (undefined = Draft)
+      readonly approvalMemo?: string; // e.g. "Adopted at May 2026 General Association Mtg"
+      readonly amendments?: readonly BudgetAmendmentRecord[];
+      readonly releases: readonly BudgetFundRelease[];
+    }
+    ```
+  - Optional `governance?: BudgetGovernance` on `Budget`, keeping personal household budgets completely uncluttered when unused.
+- **Lossless Stage-1 `.kmy` Persistence (`@twinentry/kmy`):**
+  - Upstream `KDE/kmymoney`'s `MyMoneyBudget` does **not** inherit `MyMoneyKeyValueContainer`, so desktop KMyMoney strips unknown attributes or child elements inside `<BUDGET>`. Instead, serialize `Budget.governance` into top-level `<KMYMONEY-FILE><KEYVALUEPAIRS>` (`PAIR key="te-budget-governance-B000001"` with exact `"num/denom"` `Rational` strings), which `MyMoneyFile` preserves untouched across desktop KMyMoney open/save round-trips.
+- **Exact `Rational` Authorization Rules & Warnings:**
+  1. **Cumulative Released Amount (`computeBudgetReleasedAsOf`):** For each expense category as of `asOfDate`, sum all `releases` matching that category (respecting `includeSubaccounts` rollup without double-counting) where `releaseDate <= asOfDate`. Distinguish three states cleanly:
+     - **Unapproved / Pre-Approval:** `governance.approvedDate` is unset (`Draft`), or `asOfDate < governance.approvedDate`.
+     - **Over Released (Warning):** Cumulative actual expenses through `asOfDate` exceed cumulative released funds as of `asOfDate` (even when still within the annual `Budget`!).
+     - **Over Budget (Warning):** Cumulative actual expenses exceed the adopted annual/period `Budget`.
+  2. **Budgets Workspace (`<te-budgets-view>`):**
+     - Header governance bar showing **`Draft`** vs. **`Approved YYYY-MM-DD`** (with 1-click **`Record Approval / Amendment…`**) and a **`Release Funds…`** batch dialog to select a meeting date, check multiple expense lines (or an entire section), and release 100% of remaining budgeted amounts or custom tranche amounts in one undoable command.
+     - Optional **`Released`** and **`Unreleased`** columns alongside **`Annual Budget`**.
+  3. **Live Transaction & Check Entry Guardrail (`<te-transaction-entry-form>`, `<te-enter-schedule-dialog>`):**
+     - Non-blocking warning callout when entering an expense split on `postDate` against an active governed budget whose `approvedDate` is unset / after `postDate`, or where the split pushes cumulative category spending through `postDate` past `releasedAsOf(postDate)` (displaying `Actual + Draft`, `Released as of YYYY-MM-DD`, and `Over Released by $X`).
+  4. **Board Reports & Consistency Audit (`Budget vs. Actual`, `Treasurer's Report`, `checkLedgerConsistency`):**
+     - Show budget `Approved: YYYY-MM-DD` (and latest `Amended: YYYY-MM-DD`) in report headers, optional **`Released`** / **`Remaining Released`** columns and **`Over Released`** badges in **Budget vs. Actual** and **Treasurer's Report**, and a consistency audit check flagging historical expense splits that exceeded released funds or preceded budget approval on their `postDate`.
 
 ---
 

@@ -53,7 +53,7 @@ flowchart TD
 
   subgraph PhaseC["Phase C: PTA / myPTEZ Migration, Reports & Checks (.kmy)"]
     M7["M7: myPTEZ .xlsx/.csv Importer + Org Print Signatures"]
-    M8["M8: ProgramGroup + Pass-Through + PTA Board Reports"]
+    M8["M8: ProgramGroup + Budget Approvals/Releases + Board Reports"]
     M9["M9: Form 990-EZ Tax Worksheet + Check Printing + Fiscal Close"]
     M7 --> M8 --> M9
   end
@@ -154,12 +154,13 @@ All Phase C milestones remain **100% lossless `.kmy`-compatible** via `<KEYVALUE
 - **Refs:** [myPTEZ §3.3](./myptez-feature-parity.md#33-nonprofit--pta-board-reports--print-polish), [myPTEZ §3.6](./myptez-feature-parity.md#36-myptez-excel-export-importer-required-migration-path).
 - **Why first in Phase C:** Importing real historical PTA books up front lets M8 and M9 be validated directly against real volunteer treasurer statements and prior tax filings.
 
-#### M8. `ProgramGroup` (Fundraisers, Programs & Pass-Through Funds) & PTA Board Reports
+#### M8. `ProgramGroup`, PTA Budget Governance (Approvals & Releases) & Board Reports
 
 - **Scope:**
   - First-class `ProgramGroup` (`fundraiser` vs. `program` pairing `Income:` + `Expense:` categories via `.kmy` KVP) and `te-pass-through` flag on Liability accounts (e.g., State/National PTA dues payable).
-  - Collapsible **Nonprofit / PTA** group in `<te-reports-catalog>` adding **Treasurer's Report**, **Financial Secretary's Report**, and **Fundraiser & Program Net Profit Report**, plus paired `ProgramGroup` net views in **Budgets** and **Budget vs. Actual**.
-- **Refs:** [myPTEZ §3.3](./myptez-feature-parity.md#33-nonprofit--pta-board-reports--print-polish).
+  - **PTA Budget Approval & Dated Fund Releases** (`Budget.governance` persisted losslessly in root `<KEYVALUEPAIRS>`): budget `approvedDate` + amendment log, batch/per-category dated `BudgetFundRelease` tranches, live **Over Released** / **Pre-Approval** warnings during expense & check entry, and `checkLedgerConsistency` audit rules.
+  - Collapsible **Nonprofit / PTA** group in `<te-reports-catalog>` adding **Treasurer's Report**, **Financial Secretary's Report**, and **Fundraiser & Program Net Profit Report**, plus paired `ProgramGroup` net views and `Approved Date` / `Released` / `Over Released` columns in **Budgets** and **Budget vs. Actual**.
+- **Refs:** [myPTEZ §3.1](./myptez-feature-parity.md#31-budgets--budget-vs-actual-reporting), [myPTEZ §3.3](./myptez-feature-parity.md#33-nonprofit--pta-board-reports--print-polish).
 - **Why before M9:** Both the PTA board packet and IRS Form 990-EZ Part I (Lines 6a–6c fundraising vs. Line 2 program service revenue vs. excluded pass-through dues) depend on `ProgramGroup` and `te-pass-through` semantics.
 
 #### M9. Tax Mapping (Form 990 / 990-EZ / CA 199), Check Stock Printing & Fiscal Year Close
@@ -204,7 +205,7 @@ Initiated only after Stage-1 `.kmy` workflows across Phases A–C are complete a
 | **M5**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | Home widgets, Preferences, QIF/GnuCash/Account Templates (**100% KMyMoney parity**) |
 | **M6**    | Planned  | Phase B | Shared        | Primary (lossless)  | Google Drive / WebDAV `StorageBackend` + automatic milestone backups                |
 | **M7**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish        |
-| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup` (Fundraiser/Program) + Pass-Through + PTA Board Reports              |
+| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup`, Budget Approval & Dated Fund Releases, Pass-Through & Board Reports |
 | **M9**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close        |
 | **M10**   | Planned  | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                     |
 | **M11**   | Planned  | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                    |
