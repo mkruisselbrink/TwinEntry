@@ -116,6 +116,7 @@ Completes every remaining personal desktop KMyMoney workflow and adds zero-serve
 
 - **Scope:**
   - Pure `computeCashFlowForecast(state, options)` engine in `@twinentry/core` supporting **Scheduled & Future Transactions** (including dynamic loan amortization splits) and **History-Based Moving Average** across KMyMoney's 5 tabs (_Summary_ with M3's Account Balance Limit alerts, _Details_, _Advanced_, _Budget Forecast_, and _Chart_).
+  - **Forecast & Scheduled Pivot `<REPORT>` Projection:** Parse and honor KMyMoney's `includesforecast`, `includeschedules`, `includesactuals`, and `includesmovingaverage` attributes in `@twinentry/kmy` + `computePivotReport` so saved Forecast-group pivot reports (e.g., `Net Worth Forecast Graph (1 year)` with `datelock="next12months"`, `columnsaredays="1"`, `includesforecast="1"`) project upcoming scheduled transactions into future report columns and charts.
   - Remaining KMyMoney catalog reports: **Tax Transactions Report** (`Tax=Yes` category KVP + `<te-category-dialog>` flag), **Cash Flow Transactions (Liquidity-Only)**, **Investment Holdings by Account/Type & Annualized IRR**, and **Information Reports** (Accounts, Loans, Schedules).
 - **Refs:** [KMyMoney §3.4](./kmymoney-feature-parity.md#34-scalable-reports-hub-saved-reports-shared-filter-engine-forecast--consistency-check).
 - **Why now:** Builds cleanly on the shipped Reports Hub, `<REPORTS>` codec, `@twinentry/charts`, and M3's Account Balance Limits.

@@ -112,8 +112,9 @@ flowchart LR
 
 #### Remaining to Implement
 
-1. **5-Tab Cash Flow Forecast (`Reports → Forecast`):**
+1. **5-Tab Cash Flow Forecast (`Reports → Forecast`) & Forecast Pivot `<REPORT>` Parity:**
    - Pure `computeCashFlowForecast(state, options)` engine in `@twinentry/core` supporting KMyMoney's two methods (**Scheduled & Future Transactions** including dynamic loan splits, and **History-Based Moving Average**) across KMyMoney's **5 forecast views**: _Summary_ (account cycle balances + low-balance/overdraft alerts), _Details_ (per-date columns + net change), _Advanced_ (min/max/average per cycle), _Budget Forecast_ (category-level monthly projection), and _Chart_ (`@twinentry/charts`).
+   - **Saved Forecast & Scheduled Pivot Reports (`<REPORT type="pivottable 1.15">`):** Parse and honor KMyMoney's `includesforecast="1"`, `includeschedules="1"`, `includesactuals`, and `includesmovingaverage` attributes on `SavedReportConfig` and wire them into `computePivotReport` so saved Forecast-group reports (e.g., _Net Worth Forecast Graph (1 year)_ with `group="Forecast"`, `datelock="next12months"`, `rowtype="assetliability"`, `columnsaredays="1"`, `includesforecast="1"`, `includesactuals="0"`) project upcoming scheduled transactions (including dynamic loan interest/principal splits) across future date columns instead of rendering flat balances.
 2. **Remaining Built-In Report Kinds:**
    - **Tax Transactions Report:** Filter splits across categories flagged `Tax=Yes` (`<ACCOUNT><KEYVALUEPAIRS><PAIR key="Tax" value="Yes"/>`, plus a `Tax-related` checkbox in `<te-category-dialog>`) grouped by category or payee for a tax year.
    - **Cash Flow Transactions (Liquidity-Only)**.
