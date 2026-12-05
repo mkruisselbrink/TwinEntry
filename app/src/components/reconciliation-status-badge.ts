@@ -23,21 +23,13 @@ export function renderReconciliationStatusBadge(
   if (!status) return nothing;
   if (status.kind === 'in-progress') {
     const tip = formatReconciliationStatusTooltip(status);
-    return html`<span
-      class="te-badge te-badge-info"
-      title=${tip}
-      aria-label=${tip}
-      data-testid=${testId ?? nothing}
+    return html`<span class="te-badge te-badge-info" title=${tip} data-testid=${testId ?? nothing}
       >In progress</span
     >`;
   }
   if (status.kind === 'overdue') {
     const tip = formatReconciliationStatusTooltip(status);
-    return html`<span
-      class="te-badge te-badge-warn"
-      title=${tip}
-      aria-label=${tip}
-      data-testid=${testId ?? nothing}
+    return html`<span class="te-badge te-badge-warn" title=${tip} data-testid=${testId ?? nothing}
       >Due</span
     >`;
   }

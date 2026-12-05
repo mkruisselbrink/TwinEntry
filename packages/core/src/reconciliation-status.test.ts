@@ -50,7 +50,7 @@ function makeTx(
   id: string,
   accountId: string,
   postDate: string,
-  reconcileState: 'not-reconciled' | 'cleared' | 'reconciled' = 'not-reconciled',
+  reconcileState: 'not-reconciled' | 'cleared' | 'reconciled' | 'frozen' = 'not-reconciled',
   reconcileDate?: string,
 ): Transaction {
   return {
@@ -275,5 +275,42 @@ describe('reconciliation-status', () => {
     expect(status?.kind).toBe('overdue');
     expect(status?.historyCount).toBe(2);
     expect(status?.expectedNextDate).toBe('2026-03-31');
+  });
+
+  it('treats frozen splits as reconciled so dormant accounts with frozen splits do not nag', () => {
+    const frozenAcct = makeAccount({
+      id: 'A1',
+      lastReconciledDate: '2026-03-31',
+      reconciliationHistory: {
+        '2026-02-28': rational(500n, 1n),
+        '2026-03-31': rational(500n, 1n),
+      },
+    });
+    const state = makeState(
+      [frozenAcct],
+      [makeTx('T1', 'A1', '2026-03-10', 'frozen', '2026-03-31')],
+    );
+
+    const status = computeAccountReconciliationStatus(state, 'A1', '2026-05-20');
+    expect(status?.kind).toBe('current');
+    expect(status?.unreconciledCount).toBe(0);
+  });
+
+  it('preserves clamped non-month-end cycle day across February (30th -> Feb 28 -> Mar 30)', () => {
+    const card = makeAccount({
+      id: 'A1',
+      type: 'credit-card',
+      lastReconciledDate: '2026-02-28',
+      reconciliationHistory: {
+        '2026-01-30': rational(-100n, 1n),
+        '2026-02-28': rational(-150n, 1n),
+      },
+    });
+    const state = makeState([card], [makeTx('T1', 'A1', '2026-03-15', 'not-reconciled')]);
+
+    const status = computeAccountReconciliationStatus(state, 'A1', '2026-04-06');
+    expect(status?.expectedNextDate).toBe('2026-03-30');
+    expect(status?.kind).toBe('overdue');
+    expect(status?.daysOverdue).toBe(7);
   });
 });

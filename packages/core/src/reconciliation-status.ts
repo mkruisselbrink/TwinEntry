@@ -80,7 +80,7 @@ export function isReconcilableAccount(account: Account): boolean {
   );
 }
 
-function matchStandardStepMonths(
+export function matchStandardStepMonths(
   prevDate: IsoDate,
   lastDate: IsoDate,
   gapDays: number,
@@ -97,7 +97,7 @@ function matchStandardStepMonths(
   return null;
 }
 
-function projectNextMonthlyDate(
+export function projectNextMonthlyDate(
   prevDate: IsoDate | undefined,
   lastDate: IsoDate,
   stepMonths: number,
@@ -291,7 +291,7 @@ export function computeAllAccountReconciliationStatuses(
         acc = { reconciledDates: new Set<IsoDate>(), unreconciledCount: 0 };
         scans.set(sp.accountId, acc);
       }
-      if (sp.reconcileState === 'reconciled') {
+      if (sp.reconcileState === 'reconciled' || sp.reconcileState === 'frozen') {
         if (sp.reconcileDate && isValidIsoDate(sp.reconcileDate)) {
           acc.reconciledDates.add(sp.reconcileDate);
         }
@@ -335,7 +335,7 @@ export function computeAccountReconciliationStatus(
     const isPostedOnOrBeforeRef = !hasValidRef || tx.postDate <= referenceDate;
     for (const sp of tx.splits) {
       if (sp.accountId !== accountId) continue;
-      if (sp.reconcileState === 'reconciled') {
+      if (sp.reconcileState === 'reconciled' || sp.reconcileState === 'frozen') {
         if (sp.reconcileDate && isValidIsoDate(sp.reconcileDate)) {
           scan.reconciledDates.add(sp.reconcileDate);
         }

@@ -7,16 +7,7 @@
  * interleaving, and reconciled-split modification impact detection.
  */
 
-import {
-  addDaysIso,
-  addMonthsIso,
-  daysBetweenIso,
-  endOfMonthIso,
-  isValidIsoDate,
-  parseIsoDateParts,
-  startOfMonthIso,
-  type IsoDate,
-} from './calendar.js';
+import { addDaysIso, daysBetweenIso, isValidIsoDate, type IsoDate } from './calendar.js';
 import type { Account, LedgerState, Split } from './entities.js';
 import {
   applySplitToShareBalance,
@@ -24,6 +15,7 @@ import {
   sortTransactionsChronologically,
 } from './index-cache.js';
 import { ZERO_RATIONAL, eqRational, type Rational } from './rational.js';
+import { matchStandardStepMonths, projectNextMonthlyDate } from './reconciliation-status.js';
 import type { RegisterRow } from './register.js';
 
 export const LEGACY_RECONCILED_FILTER_TOKEN = '__legacy__' as const;
@@ -442,20 +434,6 @@ export function detectReconciledSplitImpact(
   return `This edit changes the date, account, or amount of a Reconciled (R) split in ${impactedLabels.join(', ')}, which may throw off a previously reconciled statement balance. Save changes anyway?`;
 }
 
-function inferStatementStepMonths(prevDate: IsoDate | undefined, lastDate: IsoDate): number {
-  if (!prevDate) return 1;
-  const prevParts = parseIsoDateParts(prevDate);
-  const lastParts = parseIsoDateParts(lastDate);
-  if (!prevParts || !lastParts) return 1;
-  const monthDelta = (lastParts.year - prevParts.year) * 12 + (lastParts.month - prevParts.month);
-  const gapDays = daysBetweenIso(prevDate, lastDate);
-  if (monthDelta === 2 && gapDays >= 55 && gapDays <= 66) return 2;
-  if (monthDelta === 3 && gapDays >= 80 && gapDays <= 100) return 3;
-  if (monthDelta === 6 && gapDays >= 175 && gapDays <= 190) return 6;
-  if (monthDelta === 12 && gapDays >= 350 && gapDays <= 380) return 12;
-  return 1;
-}
-
 /**
  * Predicts the next statement closing date for `accountId` from its prior reconciliation
  * history (`reconciliationHistory`, reconciled split dates, and `lastReconciledDate`),
@@ -491,25 +469,11 @@ export function predictNextStatementDate(
   const lastDate = sortedDates[sortedDates.length - 1]!;
   const prevDate = sortedDates.length >= 2 ? sortedDates[sortedDates.length - 2] : undefined;
 
-  const lastParts = parseIsoDateParts(lastDate);
-  if (!lastParts) return referenceDate;
-
-  const stepMonths = inferStatementStepMonths(prevDate, lastDate);
-  const lastIsMonthEnd = lastDate === endOfMonthIso(lastDate);
-  const prevParts = prevDate ? parseIsoDateParts(prevDate) : null;
-  const prevIsMonthEnd = prevDate ? prevDate === endOfMonthIso(prevDate) : false;
-
-  let isMonthEndCycle = lastIsMonthEnd;
-  let anchorDay = lastParts.day;
-  if (lastIsMonthEnd && prevParts && !prevIsMonthEnd && prevParts.day >= lastParts.day) {
-    isMonthEndCycle = false;
-    anchorDay = prevParts.day;
-  }
-
-  const nextMonthFirst = addMonthsIso(startOfMonthIso(lastDate), stepMonths, 1);
-  const candidate = isMonthEndCycle
-    ? endOfMonthIso(nextMonthFirst)
-    : addMonthsIso(startOfMonthIso(lastDate), stepMonths, anchorDay);
+  const stepMonths =
+    prevDate !== undefined
+      ? (matchStandardStepMonths(prevDate, lastDate, daysBetweenIso(prevDate, lastDate)) ?? 1)
+      : 1;
+  const candidate = projectNextMonthlyDate(prevDate, lastDate, stepMonths);
 
   if (account.lastReconciledDate && candidate <= account.lastReconciledDate) {
     return addDaysIso(account.lastReconciledDate, 1);
