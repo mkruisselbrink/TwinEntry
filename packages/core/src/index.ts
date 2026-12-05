@@ -230,6 +230,16 @@ export {
   type ReconciliationStatementReport,
 } from './reconciliation-report.js';
 
+export {
+  computeAccountReconciliationStatus,
+  computeAllAccountReconciliationStatuses,
+  formatReconciliationStatusTooltip,
+  isReconcilableAccount,
+  type AccountReconciliationStatus,
+  type ReconciliationDueKind,
+  type ReconciliationStatusOptions,
+} from './reconciliation-status.js';
+
 export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
 
 export {
