@@ -28,6 +28,7 @@ export interface MainWorkspaceViewParams {
   readonly activeAccountId: string;
   readonly splitAccountId: string | null;
   readonly focusedPayeeId: string;
+  readonly inProgressReconciliationAccountIds: ReadonlySet<string>;
   readonly reconciliationReportTarget: ReconciliationReportTarget | undefined;
   readonly budgetReportTarget: BudgetReportTarget | undefined;
   readonly pendingReportFilter: PendingReportFilterTarget | undefined;
@@ -53,6 +54,7 @@ export function renderMainWorkspaceView(p: MainWorkspaceViewParams): TemplateRes
         <te-home-view
           .ledgerState=${p.ledgerState}
           .referenceDate=${p.referenceDate}
+          .inProgressReconciliationAccountIds=${p.inProgressReconciliationAccountIds}
           @open-account-ledger=${handleOpenAccount}
           @navigate-view=${(e: CustomEvent<{ view: NavSection }>) => p.onNavigateTo(e.detail.view)}
         ></te-home-view>
@@ -73,6 +75,7 @@ export function renderMainWorkspaceView(p: MainWorkspaceViewParams): TemplateRes
         <te-accounts-view
           .ledgerState=${p.ledgerState}
           .referenceDate=${p.referenceDate}
+          .inProgressReconciliationAccountIds=${p.inProgressReconciliationAccountIds}
           @open-account-ledger=${handleOpenAccount}
           @filter-account-reconciliation=${(
             e: CustomEvent<{

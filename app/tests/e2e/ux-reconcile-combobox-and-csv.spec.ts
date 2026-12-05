@@ -297,4 +297,66 @@ test.describe('Credit-Card Balance Owed, Combobox Keyboard Completion, 30m Stick
     await expect(totalSubRow).toBeVisible();
     await expect(totalSubRow).toContainText('Total Summit Rewards Visa');
   });
+
+  test('shows overdue and in-progress reconciliation indicators on Home and Accounts once a cadence is established', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await driver.gotoDemo('', 'home', '2026-06-15');
+
+    // A000001 only has 1 historical reconciliation (2026-03-31) initially -> no Due badge yet
+    await expect(page.getByTestId('home-preferred-reconcile-badge-A000001')).toHaveCount(0);
+    await expect(page.getByTestId('home-summary-reconcile-dot-A000001')).toHaveCount(0);
+
+    // Complete a second monthly statement reconciliation (2026-04-30) via the real Reconcile flow
+    await driver.navigate('ledgers');
+    await driver.pickAccount('ledger-account-select', 'A000001', 'pacific checking');
+    await page.getByTestId('start-reconcile-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('reconcile-setup-continue-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('finish-reconcile-btn').click();
+    await driver.waitForUiSettled();
+
+    // Return to Home: A000001 now has a monthly cadence (2026-03-31 -> 2026-04-30),
+    // expected ~2026-05-31, and referenceDate is 2026-06-15 (15 days overdue) with unreconciled activity.
+    await driver.navigate('home');
+    const preferredBadge = page.getByTestId('home-preferred-reconcile-badge-A000001');
+    await expect(preferredBadge).toBeVisible();
+    await expect(preferredBadge).toHaveText('Due');
+    await expect(preferredBadge).toHaveAttribute(
+      'title',
+      /Last reconciled 2026-04-30 · usually monthly · expected ~2026-05-31 \(15 days overdue\)/,
+    );
+
+    const summaryDot = page.getByTestId('home-summary-reconcile-dot-A000001');
+    await expect(summaryDot).toBeVisible();
+    await expect(summaryDot).toHaveAttribute('title', /15 days overdue/);
+
+    // Verify Accounts hierarchy view also shows the Reconciled column + Due badge
+    await driver.navigate('accounts');
+    const accountsBadge = page.getByTestId('account-reconcile-badge-A000001');
+    await expect(accountsBadge).toBeVisible();
+    await expect(accountsBadge).toHaveText('Due');
+
+    // Start an in-progress reconciliation on A000001 -> indicators switch to In progress
+    await driver.navigate('ledgers');
+    await driver.pickAccount('ledger-account-select', 'A000001', 'pacific checking');
+    await page.getByTestId('start-reconcile-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('reconcile-setup-continue-btn').click();
+    await driver.waitForUiSettled();
+
+    await driver.navigate('home');
+    await expect(page.getByTestId('home-preferred-reconcile-badge-A000001')).toHaveText(
+      'In progress',
+    );
+    await expect(page.getByTestId('home-summary-reconcile-dot-A000001')).toHaveAttribute(
+      'title',
+      /Reconciliation in progress/,
+    );
+
+    await driver.navigate('accounts');
+    await expect(page.getByTestId('account-reconcile-badge-A000001')).toHaveText('In progress');
+  });
 });

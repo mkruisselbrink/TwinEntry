@@ -13,6 +13,7 @@ import {
   STANDARD_ACCOUNT_IDS,
   buildHomeAccountSummaryRows,
   computeAccountBalances,
+  computeAllAccountReconciliationStatuses,
   currencySpecForCommodity,
   formatMoney,
   getUpcomingScheduleOccurrences,
@@ -22,6 +23,7 @@ import {
   smallestFractionForCommodity,
   toDisplayAccountBalance,
   type Account,
+  type AccountReconciliationStatus,
   type HomeAccountSummaryRow,
   type IsoDate,
   type LedgerState,
@@ -29,6 +31,10 @@ import {
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import {
+  renderReconciliationStatusBadge,
+  renderReconciliationStatusDot,
+} from '../components/reconciliation-status-badge.js';
 import '../components/te-upcoming-occurrences.js';
 import { teHomeViewCss } from './home-view.css.js';
 
@@ -41,6 +47,9 @@ export class TeHomeView extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
+
+  @property({ attribute: false })
+  public inProgressReconciliationAccountIds: ReadonlySet<string> = new Set();
 
   private activateAccount(acct: Account): void {
     if (acct.type === 'investment') {
@@ -71,6 +80,7 @@ export class TeHomeView extends LitElement {
     baseCcy: string,
     baseSpec: ReturnType<typeof currencySpecForCommodity>,
     baseSf: number,
+    reconcileStatus?: AccountReconciliationStatus,
   ): TemplateResult {
     const indentPx = 12 + row.depth * 16;
 
@@ -129,6 +139,7 @@ export class TeHomeView extends LitElement {
           >
             ${row.label}
           </button>
+          ${renderReconciliationStatusDot(reconcileStatus, `home-summary-reconcile-dot-${acct.id}`)}
         </td>
         <td class="te-num ${amtCls}">
           ${
@@ -162,6 +173,11 @@ export class TeHomeView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
+    const reconcileStatuses = computeAllAccountReconciliationStatuses(
+      this.ledgerState,
+      this.referenceDate,
+      { inProgressAccountIds: this.inProgressReconciliationAccountIds },
+    );
     const baseCcy = summary.baseCurrencyId;
     const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
     const baseSf = smallestFractionForCommodity(this.ledgerState, baseCcy);
@@ -260,7 +276,13 @@ export class TeHomeView extends LitElement {
               <table>
                 <tbody>
                   ${assetSummaryRows.map((row) =>
-                    this.renderSummaryRow(row, baseCcy, baseSpec, baseSf),
+                    this.renderSummaryRow(
+                      row,
+                      baseCcy,
+                      baseSpec,
+                      baseSf,
+                      row.kind === 'subtotal' ? undefined : reconcileStatuses[row.account.id],
+                    ),
                   )}
                 </tbody>
               </table>
@@ -273,7 +295,13 @@ export class TeHomeView extends LitElement {
               <table>
                 <tbody>
                   ${liabilitySummaryRows.map((row) =>
-                    this.renderSummaryRow(row, baseCcy, baseSpec, baseSf),
+                    this.renderSummaryRow(
+                      row,
+                      baseCcy,
+                      baseSpec,
+                      baseSf,
+                      row.kind === 'subtotal' ? undefined : reconcileStatuses[row.account.id],
+                    ),
                   )}
                 </tbody>
               </table>
@@ -367,8 +395,14 @@ export class TeHomeView extends LitElement {
                             }
                           </td>
                           <td style="color:var(--_te-text-muted)">${instName || '—'}</td>
-                          <td style="color:var(--_te-text-muted)">
-                            ${acct.lastReconciledDate || 'Never'}
+                          <td style="color:var(--_te-text-muted);white-space:nowrap">
+                            <span style="display:inline-flex;align-items:center;gap:6px">
+                              <span>${acct.lastReconciledDate || 'Never'}</span>
+                              ${renderReconciliationStatusBadge(
+                                reconcileStatuses[acct.id],
+                                `home-preferred-reconcile-badge-${acct.id}`,
+                              )}
+                            </span>
                           </td>
                           <td class="te-num">
                             ${

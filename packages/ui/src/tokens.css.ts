@@ -191,4 +191,27 @@ export const teTokensCss = css`
     color: var(--_te-positive);
     border-color: var(--_te-positive);
   }
+
+  .te-badge-info {
+    background: var(--_te-bg-selected);
+    color: var(--_te-accent);
+    border-color: var(--_te-accent);
+  }
+
+  .te-status-dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    vertical-align: middle;
+    flex-shrink: 0;
+  }
+
+  .te-status-dot-warn {
+    background: var(--_te-warning);
+  }
+
+  .te-status-dot-info {
+    background: var(--_te-accent);
+  }
 `;

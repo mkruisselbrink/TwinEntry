@@ -685,6 +685,9 @@ export class TeApp extends LitElement {
       activeAccountId: this.prefs.activeAccountId,
       splitAccountId: this.prefs.splitAccountId,
       focusedPayeeId: this.focusedPayeeId,
+      inProgressReconciliationAccountIds: new Set(
+        Object.keys(this.persistence.reconciliationDrafts.snapshot),
+      ),
       reconciliationReportTarget: this.reconciliationReportTarget,
       budgetReportTarget: this.budgetReportTarget,
       pendingReportFilter: this.pendingReportFilter,

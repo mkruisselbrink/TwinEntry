@@ -11,10 +11,12 @@ import {
   STANDARD_ACCOUNT_IDS,
   buildAccountHierarchyRows,
   computeAccountBalances,
+  computeAllAccountReconciliationStatuses,
   formatCommodityMoney,
   isCategoryAccountType,
   isLiabilityAccountType,
   isNegativeRational,
+  isReconcilableAccount,
   isStandardRootAccountId,
   toDisplayAccountBalance,
   type IsoDate,
@@ -23,6 +25,7 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { renderReconciliationStatusBadge } from '../../components/reconciliation-status-badge.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import '../ledger/te-reconciliations-dialog.js';
 import type { TeReconciliationsDialog } from '../ledger/te-reconciliations-dialog.js';
@@ -41,6 +44,9 @@ export class TeAccountsView extends LitElement {
 
   @property({ type: String })
   public referenceDate: IsoDate = '';
+
+  @property({ attribute: false })
+  public inProgressReconciliationAccountIds: ReadonlySet<string> = new Set();
 
   @state()
   private showClosedAccounts = false;
@@ -74,6 +80,11 @@ export class TeAccountsView extends LitElement {
     if (!this.ledgerState) return nothing;
 
     const summary = computeAccountBalances(this.ledgerState, this.referenceDate);
+    const reconcileStatuses = computeAllAccountReconciliationStatuses(
+      this.ledgerState,
+      this.referenceDate,
+      { inProgressAccountIds: this.inProgressReconciliationAccountIds },
+    );
     const baseCcy = summary.baseCurrencyId;
     const accountRoots = [
       STANDARD_ACCOUNT_IDS.asset,
@@ -155,6 +166,7 @@ export class TeAccountsView extends LitElement {
                 <th scope="col" title="Preferred on Home Dashboard" aria-label="Preferred">★</th>
                 <th scope="col">Account Hierarchy</th>
                 <th scope="col">Institution</th>
+                <th scope="col">Reconciled</th>
                 <th scope="col" title="Currency">Ccy</th>
                 <th scope="col" class="te-num" title="Transactions">Txns</th>
                 <th scope="col" class="te-num">Own Balance</th>
@@ -191,6 +203,7 @@ export class TeAccountsView extends LitElement {
                           <span>${isLiabilityRoot ? `${a.name} (Owed)` : a.name}</span>
                         </span>
                       </td>
+                      <td>—</td>
                       <td>—</td>
                       <td>${summary.baseCurrencyId}</td>
                       <td class="te-num">—</td>
@@ -278,6 +291,21 @@ export class TeAccountsView extends LitElement {
                       </span>
                     </td>
                     <td>${instName || '—'}</td>
+                    <td style="color:var(--_te-text-muted);white-space:nowrap">
+                      ${
+                        isReconcilableAccount(a)
+                          ? html`
+                              <span style="display:inline-flex;align-items:center;gap:6px">
+                                <span>${a.lastReconciledDate || 'Never'}</span>
+                                ${renderReconciliationStatusBadge(
+                                  reconcileStatuses[a.id],
+                                  `account-reconcile-badge-${a.id}`,
+                                )}
+                              </span>
+                            `
+                          : '—'
+                      }
+                    </td>
                     <td>${this.ledgerState.securities[a.currencyId]?.symbol || a.currencyId}</td>
                     <td class="te-num">${bal.transactionCount}</td>
                     <td class="te-num ${ownCls}">

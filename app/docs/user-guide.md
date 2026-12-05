@@ -59,8 +59,8 @@ steps:
 
 Displays Net Worth, Total Assets, **Total Liabilities Owed** (shown as positive amounts owed without negative minus signs), and three core KMyMoney summary cards:
 
-1. **Assets & Liabilities Summary** — Groups active asset and liability accounts side-by-side in native and base currencies. When an account has child sub-accounts, the parent row displays its own direct balance (`—` when `$0.00` with no direct transactions), indented child rows appear underneath, and an explicit **`Total <Parent>`** subtotal row summarizes the rolled-up group total.
-2. **Preferred Accounts** — Shows your starred (`★`) preferred accounts with institution, last reconciled date, cleared balance, and current balance (with an `owed` badge on credit cards and loans).
+1. **Assets & Liabilities Summary** — Groups active asset and liability accounts side-by-side in native and base currencies. When an account has child sub-accounts, the parent row displays its own direct balance (`—` when `$0.00` with no direct transactions), indented child rows appear underneath, and an explicit **`Total <Parent>`** subtotal row summarizes the rolled-up group total. Regularly reconciled accounts that are past their expected statement closing date (plus a 5-day grace window, with unreconciled activity) show a subtle amber indicator dot with an explanatory tooltip (or a blue dot while a reconciliation is in progress).
+2. **Preferred Accounts** — Shows your starred (`★`) preferred accounts with institution, last reconciled date (plus an amber **`Due`** badge when overdue or a blue **`In progress`** badge while reconciling), cleared balance, and current balance (with an `owed` badge on credit cards and loans).
 3. **Upcoming & Overdue Scheduled Payments** — Lists overdue items and bills/deposits/loan payments due within 30 days with 1-click **`Enter`**, **`Adjust…`**, and **`Skip`** buttons.
 
 ### Ledgers
@@ -73,7 +73,7 @@ Displays Net Worth, Total Assets, **Total Liabilities Owed** (shown as positive 
 
 ### Accounts, Institutions, Categories, Payees & Tags
 
-- **Accounts:** Star preferred accounts (`★`) for the Home Dashboard, create or edit accounts (entering positive **Opening Balance Owed** on credit cards and loans) and amortized loans (`+ New Loan` / `Loan Details`), inspect security symbols and positive liability rollup balances, and manage statement reconciliation history.
+- **Accounts:** Star preferred accounts (`★`) for the Home Dashboard, create or edit accounts (entering positive **Opening Balance Owed** on credit cards and loans) and amortized loans (`+ New Loan` / `Loan Details`), check each account's **Reconciled** date along with **`Due`** / **`In progress`** reconciliation status badges, inspect security symbols and positive liability rollup balances, and manage statement reconciliation history.
 - **Institutions:** Store bank/brokerage routing codes, manager contacts, and street addresses, and view every linked account.
 - **Categories:** Organize hierarchical Income and Expense category trees with rollup balances and inline drilldown into category registers.
 - **Payees:** Configure default autofill categories, edit KMyMoney **`<PAYEE>` Bank Import Matching Rules** (**`No auto-matching`**, **`Payee name (substring)`**, **`Payee name (exact)`**, or **`Match patterns`** with newline-separated substring/regex keys, **`Ignore case`**, and live sample bank-text testing), rename payees, inspect payee transaction history, or merge duplicate payees in one click.
