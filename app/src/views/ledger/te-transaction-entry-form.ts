@@ -53,6 +53,7 @@ import {
   renderTransactionEntryFields,
 } from './transaction-entry-fields.js';
 
+/** Labeled modal dialog (`<te-transaction-entry-form>`) for creating and editing register transactions and splits. */
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {
   static styles = [teTokensCss, teModalFormCss, teTransactionEntryFormCss];

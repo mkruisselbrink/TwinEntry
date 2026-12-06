@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Shared Shadow-DOM stylesheet for labeled modal dialog forms. */
+
 import { css } from 'lit';
 
 /**

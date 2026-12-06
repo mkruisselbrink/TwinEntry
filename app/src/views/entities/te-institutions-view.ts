@@ -14,6 +14,7 @@ import { teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-institution-dialog.js';
 import type { TeInstitutionDialog } from './te-institution-dialog.js';
 
+/** Institutions directory workspace view (`<te-institutions-view>`). */
 @customElement('te-institutions-view')
 export class TeInstitutionsView extends LitElement {
   static styles = [teTokensCss, teEntitiesSharedCss];

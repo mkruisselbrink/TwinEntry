@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Shared Shadow-DOM styles and ledger-navigation event helper for entity directory views. */
+
 import { css } from 'lit';
 import { teDataTableCss, teSurfaceCss } from '@twinentry/ui';
 

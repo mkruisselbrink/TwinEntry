@@ -36,6 +36,7 @@ export function buildInstitutionPickerOptions(
   return list;
 }
 
+/** Searchable financial institution combobox (`<te-institution-picker>`). */
 @customElement('te-institution-picker')
 export class TeInstitutionPicker extends TeComboboxBase {
   protected override get emptyMessage(): string {

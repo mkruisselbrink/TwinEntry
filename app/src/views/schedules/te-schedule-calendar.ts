@@ -47,6 +47,7 @@ const MONTH_NAMES = [
   'December',
 ] as const;
 
+/** Monthly calendar grid (`<te-schedule-calendar>`) visualizing scheduled bill, deposit, and transfer occurrences. */
 @customElement('te-schedule-calendar')
 export class TeScheduleCalendar extends LitElement {
   static styles = [

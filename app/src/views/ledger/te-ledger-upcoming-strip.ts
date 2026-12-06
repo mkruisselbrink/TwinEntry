@@ -20,6 +20,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Inline upcoming-schedules preview strip (`<te-ledger-upcoming-strip>`) inside `<te-ledger-pane>`. */
 @customElement('te-ledger-upcoming-strip')
 export class TeLedgerUpcomingStrip extends LitElement {
   static styles = [

@@ -120,6 +120,7 @@ export function buildAccountPickerOptions(
 
 export const filterAccountPickerOptions = filterComboboxOptions;
 
+/** Searchable hierarchical account and category combobox (`<te-account-picker>`). */
 @customElement('te-account-picker')
 export class TeAccountPicker extends TeComboboxBase {
   protected override get emptyMessage(): string {

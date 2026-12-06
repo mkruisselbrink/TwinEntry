@@ -11,6 +11,7 @@ import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teModalFormCss } from '../styles/modal-form.css.js';
 
+/** Two-way foreign-currency converted-amount and exchange-rate editor bar (`<te-fx-conversion-bar>`). */
 @customElement('te-fx-conversion-bar')
 export class TeFxConversionBar extends LitElement {
   static styles = [

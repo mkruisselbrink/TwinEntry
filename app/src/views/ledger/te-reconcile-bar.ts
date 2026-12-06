@@ -27,6 +27,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 
+/** Active statement reconciliation progress bar (`<te-reconcile-bar>`) with live difference, Hide reconciled toggle, and Finish/Postpone actions. */
 @customElement('te-reconcile-bar')
 export class TeReconcileBar extends LitElement {
   static styles = [

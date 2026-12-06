@@ -25,6 +25,7 @@ import {
 
 export type { ReportConfigDraft } from './report-config-layout-fields.js';
 
+/** Modal dialog (`<te-report-config-dialog>`) for configuring saved `<REPORT>` layout, chart, date lock, and filters. */
 @customElement('te-report-config-dialog')
 export class TeReportConfigDialog extends LitElement {
   static styles = [

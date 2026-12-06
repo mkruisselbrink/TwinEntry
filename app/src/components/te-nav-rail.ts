@@ -31,6 +31,7 @@ const NAV_ITEMS: readonly NavItemSpec[] = [
   { id: 'reports', label: 'Reports', short: 'RP' },
 ];
 
+/** Primary workspace navigation rail (`<te-nav-rail>`). */
 @customElement('te-nav-rail')
 export class TeNavRail extends LitElement {
   static styles = [

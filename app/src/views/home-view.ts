@@ -38,6 +38,7 @@ import {
 import '../components/te-upcoming-occurrences.js';
 import { teHomeViewCss } from './home-view.css.js';
 
+/** Home Dashboard workspace view (`<te-home-view>`) with Net Worth summary, Preferred Accounts, and Upcoming Schedules. */
 @customElement('te-home-view')
 export class TeHomeView extends LitElement {
   static styles = [teTokensCss, teSurfaceCss, teDataTableCss, teHomeViewCss];

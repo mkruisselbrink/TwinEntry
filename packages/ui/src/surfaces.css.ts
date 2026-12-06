@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Shared Shadow-DOM surface, card, KPI summary grid, data-table, and empty-state stylesheets. */
+
 import { css } from 'lit';
 
 /**

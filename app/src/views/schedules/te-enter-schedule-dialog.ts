@@ -75,6 +75,7 @@ function snapshotCounterRows(rows: readonly EditableSplitRow[]): string {
   );
 }
 
+/** Modal dialog (`<te-enter-schedule-dialog>`) for reviewing, adjusting, and posting a due scheduled transaction. */
 @customElement('te-enter-schedule-dialog')
 export class TeEnterScheduleDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss, teEnterScheduleDialogCss];

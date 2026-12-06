@@ -15,6 +15,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teTopbarCss } from './te-topbar.css.js';
 
+/** Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle. */
 @customElement('te-topbar')
 export class TeTopbar extends LitElement {
   static styles = [teTokensCss, teTopbarCss];

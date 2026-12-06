@@ -72,6 +72,7 @@ export function pruneStaleReconciliationDrafts(
   return changed ? kept : drafts;
 }
 
+/** In-memory store tracking active in-progress statement reconciliation drafts per account. */
 export class ReconciliationDraftStore {
   private map: ReconciliationDraftMap = {};
   private readonly listeners = new Set<() => void>();

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Accessible top-layer modal dialog primitive (`<te-modal>`) built on native `<dialog>`. */
+
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';

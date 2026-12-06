@@ -86,6 +86,7 @@ import './views/schedules-view.js';
 import './views/schedules/te-enter-schedule-dialog.js';
 import type { TeEnterScheduleDialog } from './views/schedules/te-enter-schedule-dialog.js';
 
+/** Root TwinEntry application shell (`<te-app>`) coordinating persistence, routing, dialogs, and global shortcuts. */
 @customElement('te-app')
 export class TeApp extends LitElement {
   static styles = [teTokensCss, teAppCss];

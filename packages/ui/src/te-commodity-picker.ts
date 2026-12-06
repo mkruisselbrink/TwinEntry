@@ -48,6 +48,7 @@ export function buildCommodityPickerOptions(
   return out;
 }
 
+/** Searchable currency and security combobox (`<te-commodity-picker>`). */
 @customElement('te-commodity-picker')
 export class TeCommodityPicker extends TeComboboxBase {
   protected override get emptyMessage(): string {

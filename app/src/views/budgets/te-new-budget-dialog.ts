@@ -39,6 +39,7 @@ const MONTHS = [
   { value: 12, label: 'December' },
 ] as const;
 
+/** Modal dialog (`<te-new-budget-dialog>`) for creating, cloning, or seeding a budget from prior actuals. */
 @customElement('te-new-budget-dialog')
 export class TeNewBudgetDialog extends LitElement {
   static styles = [

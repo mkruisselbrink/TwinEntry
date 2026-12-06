@@ -11,6 +11,7 @@ import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 
+/** Inline form (`<te-new-security-form>`) for adding a new security/stock sub-account to an investment account. */
 @customElement('te-new-security-form')
 export class TeNewSecurityForm extends LitElement {
   static styles = [

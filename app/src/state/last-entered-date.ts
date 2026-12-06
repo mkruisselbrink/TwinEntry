@@ -21,6 +21,7 @@ interface RecordedAccountDate {
   readonly recordedAtMs: number;
 }
 
+/** In-memory per-account sticky transaction date store with a 30-minute expiration window. */
 export class LastEnteredDateStore {
   private readonly byAccount = new Map<string, RecordedAccountDate>();
   private readonly nowMs: () => number;

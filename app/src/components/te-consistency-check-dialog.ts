@@ -41,6 +41,7 @@ const CATEGORY_ORDER: readonly ConsistencyCategory[] = [
   'reconciliation-anomaly',
 ];
 
+/** Modal dialog (`<te-consistency-check-dialog>`) displaying book consistency findings and 1-click batch repair. */
 @customElement('te-consistency-check-dialog')
 export class TeConsistencyCheckDialog extends LitElement {
   static styles = [teTokensCss, teSurfaceCss, teDataTableCss, teConsistencyCheckDialogCss];

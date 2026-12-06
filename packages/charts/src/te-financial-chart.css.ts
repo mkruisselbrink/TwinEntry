@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Shadow DOM stylesheet for `<te-financial-chart>`. */
+
 import { css } from 'lit';
 
 export const teFinancialChartCss = css`

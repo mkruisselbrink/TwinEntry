@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Window Controls Overlay (`navigator.windowControlsOverlay`) geometry tracking for installed PWAs. */
+
 export interface TitlebarAreaRectLike {
   readonly x: number;
   readonly y: number;

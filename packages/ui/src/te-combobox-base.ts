@@ -38,6 +38,7 @@ export {
 
 let nextComboboxId = 0;
 
+/** Abstract WAI-ARIA combobox base class with filtering, keyboard completion, and listbox navigation. */
 export abstract class TeComboboxBase extends LitElement {
   static styles = [teTokensCss, teComboboxBaseCss];
 

@@ -23,6 +23,7 @@ import { customElement, property } from 'lit/decorators.js';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
 import { tePivotReportTableCss } from './te-pivot-report-table.css.js';
 
+/** Hierarchical 2D financial pivot table (`<te-pivot-report-table>`) for Income & Expenses and Net Worth reports. */
 @customElement('te-pivot-report-table')
 export class TePivotReportTable extends LitElement {
   static styles = [teTokensCss, tePivotReportTableCss];

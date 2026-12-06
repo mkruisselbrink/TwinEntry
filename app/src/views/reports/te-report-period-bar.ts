@@ -32,6 +32,7 @@ const MONTH_SHORT_NAMES = [
   'Dec',
 ] as const;
 
+/** Shared report date-range, calendar/fiscal year stepper, and interval selector bar (`<te-report-period-bar>`). */
 @customElement('te-report-period-bar')
 export class TeReportPeriodBar extends LitElement {
   static styles = [

@@ -55,6 +55,7 @@ import type { TeTransactionEntryForm } from './ledger/te-transaction-entry-form.
 import './schedules/te-loan-dialog.js';
 import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
 
+/** Single-account ledger workspace pane (`<te-ledger-pane>`) combining toolbar, reconciliation bar, virtual register, and entry dialog. */
 @customElement('te-ledger-pane')
 export class TeLedgerPane extends LitElement {
   static styles = [teTokensCss, teLedgerPaneCss];

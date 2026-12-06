@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Generic immutable state store with coalesced undo/redo history and subscriber notifications. */
+
 export type UndoStoreListener<T> = (state: T, isInteractive: boolean) => void;
 
 export interface ReactiveUndoStoreOptions {

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** LocalStorage accessors and workspace preference persistence helpers. */
+
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;

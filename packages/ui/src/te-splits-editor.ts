@@ -27,6 +27,7 @@ export interface EditableSplitRow {
   readonly fxTargetCurrencyId?: string;
 }
 
+/** Multi-line transaction split editor (`<te-splits-editor>`) with exact `Rational` balancing. */
 @customElement('te-splits-editor')
 export class TeSplitsEditor extends LitElement {
   static styles = [

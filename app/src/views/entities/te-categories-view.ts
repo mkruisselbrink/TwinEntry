@@ -23,6 +23,7 @@ import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.cs
 import './te-category-dialog.js';
 import type { TeCategoryDialog } from './te-category-dialog.js';
 
+/** Hierarchical Income and Expense Categories directory view (`<te-categories-view>`). */
 @customElement('te-categories-view')
 export class TeCategoriesView extends LitElement {
   static styles = [teTokensCss, teEntitiesSharedCss];

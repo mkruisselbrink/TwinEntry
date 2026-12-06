@@ -54,6 +54,7 @@ export interface IdbFactoryLike {
   open(name: string, version?: number): IdbOpenRequestLike;
 }
 
+/** Error thrown when IndexedDB or storage-backend persistence fails. */
 export class StoragePersistenceError extends Error {
   public readonly isQuotaExceeded: boolean;
 
@@ -141,6 +142,7 @@ function getGlobalIndexedDb(): IdbFactoryLike | undefined {
   return g.indexedDB;
 }
 
+/** IndexedDB-backed `SnapshotRepository` with an automatic in-memory fallback for non-browser runtimes. */
 export class IdbRepository implements SnapshotRepository {
   public readonly dbName: string;
   public readonly dbVersion: number;

@@ -53,6 +53,7 @@ export interface ReconcileSetupConfirmedDetail {
   readonly endingBalance: Rational;
 }
 
+/** Statement reconciliation setup modal (`<te-reconcile-setup-dialog>`) with balance preview and optional interest/fee adjustments. */
 @customElement('te-reconcile-setup-dialog')
 export class TeReconcileSetupDialog extends TeDialogBase {
   static styles = [

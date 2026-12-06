@@ -41,6 +41,7 @@ export interface OpenReconciliationReportDetail {
   readonly statementDate: IsoDate;
 }
 
+/** Print-ready Account Reconciliation Statement Report view (`<te-reconciliation-report>`). */
 @customElement('te-reconciliation-report')
 export class TeReconciliationReport extends LitElement {
   static styles = [teTokensCss, teReconciliationReportCss];

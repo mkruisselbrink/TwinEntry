@@ -12,6 +12,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
+/** Command palette and account/view quick switcher (`<te-quick-switcher>`, `Jump ⌘K`). */
 @customElement('te-quick-switcher')
 export class TeQuickSwitcher extends LitElement {
   static styles = [

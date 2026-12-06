@@ -12,6 +12,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 
+/** Interactive CSV column-mapping form (`<te-statement-import-csv-mapper>`) for bank statement imports. */
 @customElement('te-statement-import-csv-mapper')
 export class TeStatementImportCsvMapper extends LitElement {
   static styles = [

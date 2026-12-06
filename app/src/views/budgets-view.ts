@@ -34,6 +34,7 @@ import './budgets/te-budget-allocation-editor.js';
 import './budgets/te-new-budget-dialog.js';
 import type { TeNewBudgetDialog } from './budgets/te-new-budget-dialog.js';
 
+/** Top-level Budgets workspace view (`<te-budgets-view>`). */
 @customElement('te-budgets-view')
 export class TeBudgetsView extends LitElement {
   static styles = [

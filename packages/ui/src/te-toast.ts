@@ -1,10 +1,13 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Floating live-region toast notification component (`<te-toast>`). */
+
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
+/** Transient status/action toast banner anchored at the bottom of the viewport. */
 @customElement('te-toast')
 export class TeToast extends LitElement {
   static styles = [

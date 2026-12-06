@@ -48,6 +48,7 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: TransactionTypeFilter; label: string 
   { value: 'transfer', label: 'Transfers' },
 ];
 
+/** Shared 8-dimension transaction filter panel (`<te-transaction-filter-panel>`) for reports and global search. */
 @customElement('te-transaction-filter-panel')
 export class TeTransactionFilterPanel extends LitElement {
   static styles = [teTokensCss, teTransactionFilterPanelCss];

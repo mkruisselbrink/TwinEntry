@@ -29,6 +29,7 @@ export {
   type NiceAxisScale,
 } from './scale.js';
 
+/** Interactive SVG line, bar, stacked-bar, pie, and ring chart component (`<te-financial-chart>`). */
 @customElement('te-financial-chart')
 export class TeFinancialChart extends LitElement {
   static styles = [teTokensCss, teFinancialChartCss];

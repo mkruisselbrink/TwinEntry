@@ -22,6 +22,7 @@ export interface RenderModalFrameOptions {
   readonly footer?: TemplateResult;
 }
 
+/** Abstract base class for modal dialog components wrapping `<te-modal>`. */
 export abstract class TeDialogBase extends LitElement {
   @state()
   protected open = false;

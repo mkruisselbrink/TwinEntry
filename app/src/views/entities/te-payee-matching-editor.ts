@@ -29,6 +29,7 @@ const MATCH_MODE_OPTIONS: ReadonlyArray<{
   { value: 'keys', label: 'Match patterns' },
 ];
 
+/** Editor (`<te-payee-matching-editor>`) for KMyMoney `<PAYEE>` bank-import matching rules with live sample testing. */
 @customElement('te-payee-matching-editor')
 export class TePayeeMatchingEditor extends LitElement {
   static styles = [

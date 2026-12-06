@@ -17,6 +17,7 @@ import { teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-entity-transactions-table.js';
 import './te-payee-matching-editor.js';
 
+/** Payees directory workspace view (`<te-payees-view>`) with default categories, matching rules, and merge tools. */
 @customElement('te-payees-view')
 export class TePayeesView extends LitElement {
   static styles = [teTokensCss, teEntitiesSharedCss];

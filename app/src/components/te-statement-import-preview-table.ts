@@ -27,6 +27,7 @@ export interface RowOverrideChangeDetail {
   readonly patch: StatementImportRowOverride;
 }
 
+/** Preview table (`<te-statement-import-preview-table>`) showing parsed statement rows, match status, and categories. */
 @customElement('te-statement-import-preview-table')
 export class TeStatementImportPreviewTable extends LitElement {
   static styles = [teTokensCss, teSurfaceCss, teDataTableCss, teStatementImportDialogCss];

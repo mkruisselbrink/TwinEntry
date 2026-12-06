@@ -22,6 +22,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
+/** Open tax-lots breakdown panel (`<te-investment-lots-panel>`) for investment holdings. */
 @customElement('te-investment-lots-panel')
 export class TeInvestmentLotsPanel extends LitElement {
   static styles = [

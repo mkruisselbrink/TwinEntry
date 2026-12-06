@@ -41,6 +41,7 @@ import './investments/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
 
+/** Investments portfolio workspace view (`<te-investments-view>`) with holdings, quotes, and trade entry. */
 @customElement('te-investments-view')
 export class TeInvestmentsView extends LitElement {
   static styles = [

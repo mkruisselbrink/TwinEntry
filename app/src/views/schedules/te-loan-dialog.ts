@@ -58,6 +58,7 @@ import { teLoanDialogCss } from './te-loan-dialog.css.js';
 import './te-loan-amortization-panel.js';
 import './te-loan-rate-history-editor.js';
 
+/** Modal dialog (`<te-loan-dialog>`) for creating and editing amortized loans, escrow splits, and rate history. */
 @customElement('te-loan-dialog')
 export class TeLoanDialog extends LitElement {
   static styles = [teTokensCss, teModalFormCss, teLoanDialogCss];

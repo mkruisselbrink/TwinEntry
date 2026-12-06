@@ -37,6 +37,7 @@ export interface FilePersistenceHost {
 const SESSION_BROADCAST_CHANNEL = 'twin-entry:session-sync';
 const PERSIST_DEBOUNCE_MS = 250;
 
+/** Reactive Lit controller coordinating `StorageBackend` I/O, autosave, conflict detection, and reconciliation drafts. */
 export class FilePersistenceController {
   public readonly sessionStore: LedgerSessionStore;
   public readonly reconciliationDrafts = new ReconciliationDraftStore();

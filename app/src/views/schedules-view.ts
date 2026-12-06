@@ -37,6 +37,7 @@ import './schedules/te-schedule-calendar.js';
 import './schedules/te-schedule-editor-dialog.js';
 import type { TeScheduleEditorDialog } from './schedules/te-schedule-editor-dialog.js';
 
+/** Scheduled Transactions workspace view (`<te-schedules-view>`) with Upcoming, All Schedules, and Calendar tabs. */
 @customElement('te-schedules-view')
 export class TeSchedulesView extends LitElement {
   static styles = [

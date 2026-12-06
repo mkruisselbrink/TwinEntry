@@ -42,6 +42,7 @@ export function buildPayeePickerOptions(
   return list;
 }
 
+/** Searchable existing-payee combobox (`<te-payee-picker>`). */
 @customElement('te-payee-picker')
 export class TePayeePicker extends TeComboboxBase {
   protected override get allowFreeText(): boolean {

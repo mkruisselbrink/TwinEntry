@@ -25,6 +25,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { downloadTextFile } from './report-csv.js';
 
+/** Realized short-term and long-term Capital Gains report view (`<te-capital-gains-report>`). */
 @customElement('te-capital-gains-report')
 export class TeCapitalGainsReport extends LitElement {
   static styles = [

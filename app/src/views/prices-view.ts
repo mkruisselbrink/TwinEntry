@@ -29,6 +29,7 @@ import type {
 } from '../components/te-finnhub-settings-dialog.js';
 import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-provider.js';
 
+/** Security and FX Prices workspace view (`<te-prices-view>`) with manual entry, CSV import, and Finnhub quote updates. */
 @customElement('te-prices-view')
 export class TePricesView extends LitElement {
   static styles = [

@@ -11,6 +11,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Top-of-app banner (`<te-overdue-autoenter-banner>`) for reviewing and posting overdue `autoEnter` schedules. */
 @customElement('te-overdue-autoenter-banner')
 export class TeOverdueAutoenterBanner extends LitElement {
   static styles = [

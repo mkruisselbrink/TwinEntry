@@ -12,6 +12,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html } from 'lit';
 import { customElement } from 'lit/decorators.js';
 
+/** Initial landing screen (`<te-welcome-screen>`) for opening `.kmy` files, creating a new book, or launching the demo. */
 @customElement('te-welcome-screen')
 export class TeWelcomeScreen extends LitElement {
   static styles = [

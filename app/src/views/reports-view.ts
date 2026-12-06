@@ -80,6 +80,7 @@ export interface PendingReportFilterTarget {
   readonly seq: number;
 }
 
+/** Master-detail Reports Hub workspace view (`<te-reports-view>`). */
 @customElement('te-reports-view')
 export class TeReportsView extends LitElement {
   static styles = [teTokensCss, teReportsViewCss];

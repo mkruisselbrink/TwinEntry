@@ -28,6 +28,7 @@ import {
   submitAccountDialogDraft,
 } from './account-form-submit.js';
 
+/** Modal dialog (`<te-category-dialog>`) for creating and editing income/expense categories. */
 @customElement('te-category-dialog')
 export class TeCategoryDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss];

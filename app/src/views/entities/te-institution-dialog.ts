@@ -14,6 +14,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 
+/** Modal dialog (`<te-institution-dialog>`) for creating and editing bank/brokerage institutions. */
 @customElement('te-institution-dialog')
 export class TeInstitutionDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss];

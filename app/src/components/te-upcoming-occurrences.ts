@@ -16,6 +16,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Reusable upcoming and overdue scheduled-occurrences table (`<te-upcoming-occurrences>`). */
 @customElement('te-upcoming-occurrences')
 export class TeUpcomingOccurrences extends LitElement {
   static styles = [

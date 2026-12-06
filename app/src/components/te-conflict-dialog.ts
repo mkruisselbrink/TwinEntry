@@ -11,6 +11,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Modal dialog (`<te-conflict-dialog>`) for resolving concurrent external `.kmy` file modification conflicts. */
 @customElement('te-conflict-dialog')
 export class TeConflictDialog extends LitElement {
   static styles = [teTokensCss];
@@ -57,6 +58,7 @@ export class TeConflictDialog extends LitElement {
   }
 }
 
+/** Reusable confirmation modal (`<te-confirm-dialog>`) for destructive or reconciled-split actions. */
 @customElement('te-confirm-dialog')
 export class TeConfirmDialog extends LitElement {
   static styles = [teTokensCss];

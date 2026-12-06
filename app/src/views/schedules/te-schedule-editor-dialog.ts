@@ -73,6 +73,7 @@ const FREQUENCIES: ReadonlyArray<{ value: ScheduleFrequency; label: string }> = 
   { value: 'every-other-year', label: 'Every 2 years' },
 ];
 
+/** Modal dialog (`<te-schedule-editor-dialog>`) for creating and editing recurring scheduled transactions. */
 @customElement('te-schedule-editor-dialog')
 export class TeScheduleEditorDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss, teScheduleEditorDialogCss];

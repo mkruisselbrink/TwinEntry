@@ -43,6 +43,7 @@ import {
 import './te-statement-import-preview-table.js';
 import type { RowOverrideChangeDetail } from './te-statement-import-preview-table.js';
 
+/** Local OFX/QFX/CSV bank statement import wizard modal (`<te-statement-import-dialog>`). */
 @customElement('te-statement-import-dialog')
 export class TeStatementImportDialog extends LitElement {
   static styles = [teTokensCss, teSurfaceCss, teStatementImportDialogCss];

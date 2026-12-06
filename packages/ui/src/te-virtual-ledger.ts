@@ -48,6 +48,7 @@ const ROW_HEIGHT_PX = 31;
 const HEADER_HEIGHT_PX = 30;
 const OVERSCAN_ROWS = 18;
 
+/** Virtualized high-volume account register grid (`<te-virtual-ledger>`) with keyboard navigation and inline dividers. */
 @customElement('te-virtual-ledger')
 export class TeVirtualLedger extends LitElement {
   static styles = [teTokensCss, teVirtualLedgerCss];

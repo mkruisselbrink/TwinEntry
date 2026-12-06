@@ -50,6 +50,7 @@ const MONTH_SHORT = [
 
 const TWELVE = rational(12n, 1n);
 
+/** Interactive monthly/yearly budget allocation grid (`<te-budget-allocation-editor>`) with subaccount rollups. */
 @customElement('te-budget-allocation-editor')
 export class TeBudgetAllocationEditor extends LitElement {
   static styles = [

@@ -25,6 +25,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 
 const MAX_RENDERED_HITS = 250;
 
+/** Global cross-account transaction search dialog (`<te-find-transactions-dialog>`, `Ctrl+Shift+F`). */
 @customElement('te-find-transactions-dialog')
 export class TeFindTransactionsDialog extends LitElement {
   static styles = [

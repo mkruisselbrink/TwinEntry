@@ -18,6 +18,7 @@ export interface FinnhubKeySavedDetail {
   readonly fetchNow: boolean;
 }
 
+/** Settings modal (`<te-finnhub-settings-dialog>`) for configuring Finnhub stock quote API access. */
 @customElement('te-finnhub-settings-dialog')
 export class TeFinnhubSettingsDialog extends TeDialogBase {
   static styles = [

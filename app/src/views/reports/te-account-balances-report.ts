@@ -19,6 +19,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Point-in-time Account Balances report view (`<te-account-balances-report>`) grouped by Account Type or Institution. */
 @customElement('te-account-balances-report')
 export class TeAccountBalancesReport extends LitElement {
   static styles = [

@@ -51,6 +51,7 @@ const MONTH_SHORT = [
 
 type PeriodChoice = 'full-year' | 'ytd' | `m:${number}`;
 
+/** Budget vs. Actual variance report view (`<te-budget-vs-actual-report>`). */
 @customElement('te-budget-vs-actual-report')
 export class TeBudgetVsActualReport extends LitElement {
   static styles = [

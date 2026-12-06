@@ -11,6 +11,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Inline variable-interest-rate (`ir-YYYY-MM-DD`) history editor (`<te-loan-rate-history-editor>`). */
 @customElement('te-loan-rate-history-editor')
 export class TeLoanRateHistoryEditor extends LitElement {
   static styles = [

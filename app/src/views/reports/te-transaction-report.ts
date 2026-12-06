@@ -23,6 +23,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 
+/** Grouped or flat Itemized Transactions report view (`<te-transaction-report>`) with running balances and drilldown. */
 @customElement('te-transaction-report')
 export class TeTransactionReport extends LitElement {
   static styles = [

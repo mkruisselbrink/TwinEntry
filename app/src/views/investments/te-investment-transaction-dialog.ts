@@ -34,6 +34,7 @@ import { emitLedgerCommand, requestActionConfirmation } from '../../state/comman
 import { teModalFormCss } from '../../styles/modal-form.css.js';
 import { renderInvestmentTradeFields } from './investment-dialog-fields.js';
 
+/** Modal dialog (`<te-investment-transaction-dialog>`) for recording buys, sells, dividends, reinvestments, and splits. */
 @customElement('te-investment-transaction-dialog')
 export class TeInvestmentTransactionDialog extends LitElement {
   static styles = [teTokensCss, teModalFormCss];

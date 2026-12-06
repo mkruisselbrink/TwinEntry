@@ -120,6 +120,7 @@ export function catalogGroupForSavedReport(rep: SavedReportConfig): CatalogGroup
   }
 }
 
+/** Categorized Reports Hub sidebar catalog (`<te-reports-catalog>`) with search, Favorites, and custom saved reports. */
 @customElement('te-reports-catalog')
 export class TeReportsCatalog extends LitElement {
   static styles = [

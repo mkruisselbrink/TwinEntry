@@ -382,6 +382,7 @@ function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
   };
 }
 
+/** Command-sourced ledger session store with undo/redo history, dirty tracking, and offline sync replay. */
 export class LedgerSessionStore {
   private readonly history: ReactiveUndoStore<SessionHistoryEntry>;
   private readonly repository: SnapshotRepository;

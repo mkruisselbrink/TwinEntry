@@ -43,6 +43,7 @@ export function buildTagPickerOptions(
   return list;
 }
 
+/** Searchable multi-tag chip picker (`<te-tag-picker>`) with inline tag creation. */
 @customElement('te-tag-picker')
 export class TeTagPicker extends LitElement {
   static styles = [

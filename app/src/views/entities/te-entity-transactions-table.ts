@@ -19,6 +19,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.css.js';
 
+/** Reusable transaction history table (`<te-entity-transactions-table>`) for payees, tags, and institutions. */
 @customElement('te-entity-transactions-table')
 export class TeEntityTransactionsTable extends LitElement {
   static styles = [

@@ -1,6 +1,8 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+/** Shared Shadow-DOM `light-dark()` design tokens, utility classes, buttons, and badges. */
+
 import { css } from 'lit';
 
 /**

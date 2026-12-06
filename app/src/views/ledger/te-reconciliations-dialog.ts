@@ -32,6 +32,7 @@ export interface FilterReconciliationStatementDetail {
   readonly filterToken: ReconcileStatementFilterTarget;
 }
 
+/** Reconciliation history modal (`<te-reconciliations-dialog>`) with statement report links and LIFO delete. */
 @customElement('te-reconciliations-dialog')
 export class TeReconciliationsDialog extends TeDialogBase {
   static styles = [
