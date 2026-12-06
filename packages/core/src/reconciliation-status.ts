@@ -27,9 +27,11 @@ import {
   type LedgerState,
 } from './entities.js';
 
+/** Classification of an account's reconciliation cadence and due state. */
 export type ReconciliationDueKind =
   'not-applicable' | 'in-progress' | 'no-cadence' | 'current' | 'overdue';
 
+/** Computed reconciliation cadence, overdue metrics, and activity summary for one account. */
 export interface AccountReconciliationStatus {
   readonly accountId: string;
   readonly kind: ReconciliationDueKind;
@@ -42,6 +44,7 @@ export interface AccountReconciliationStatus {
   readonly unreconciledCount: number;
 }
 
+/** Optional thresholds and active-draft context for reconciliation status evaluation. */
 export interface ReconciliationStatusOptions {
   /**
    * Statement-delivery grace period in days after `expectedNextDate` before flagging
@@ -68,6 +71,7 @@ const DEFAULT_GRACE_DAYS = 5;
 const DEFAULT_MIN_HISTORY_COUNT = 2;
 const MIN_CUSTOM_CADENCE_DAYS = 7;
 
+/** Returns `true` for active non-root asset/liability accounts that support statement reconciliation. */
 export function isReconcilableAccount(account: Account): boolean {
   if (account.closed || isStandardRootAccountId(account.id)) {
     return false;
@@ -80,6 +84,10 @@ export function isReconcilableAccount(account: Account): boolean {
   );
 }
 
+/**
+ * Matches a consecutive statement-date pair against standard monthly/multi-month
+ * cadences (`1`, `2`, `3`, `6`, or `12` months), returning `null` for non-standard gaps.
+ */
 export function matchStandardStepMonths(
   prevDate: IsoDate,
   lastDate: IsoDate,
@@ -97,6 +105,10 @@ export function matchStandardStepMonths(
   return null;
 }
 
+/**
+ * Projects the next statement closing date `stepMonths` after `lastDate`, preserving
+ * month-end anchoring vs. clamped mid-month cycle days (e.g., 30th -> Feb 28 -> Mar 30).
+ */
 export function projectNextMonthlyDate(
   prevDate: IsoDate | undefined,
   lastDate: IsoDate,
