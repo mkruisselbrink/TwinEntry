@@ -31,6 +31,7 @@ const LEGACY_LARGE_MODULE_RATCHET = [
 /**
  * Custom lightweight plugin enforcing TwinEntry's AGENTS.md invariants:
  * - Compact GPL-3.0-or-later SPDX header on every source file
+ * - Top-of-file summary comment and class JSDoc on every non-test source module
  * - Zero `:host-context()` in Shadow DOM styles
  * - Use `todayIsoDate()` instead of `.toISOString().slice(0, 10)`
  */
@@ -109,6 +110,52 @@ const twinEntryPlugin = {
         };
       },
     },
+    'require-doc-comments': {
+      meta: {
+        type: 'suggestion',
+        docs: {
+          description:
+            'Require a top-of-file summary comment and JSDoc comment on every exported class.',
+        },
+        schema: [],
+      },
+      create(context) {
+        const isSpdxLine = (c) =>
+          c.type === 'Line' &&
+          (c.value.trim().startsWith('Copyright (C)') ||
+            c.value.trim().startsWith('SPDX-License-Identifier:'));
+        return {
+          Program(node) {
+            const firstStmt = node.body[0];
+            if (!firstStmt) return;
+            const leading = context.sourceCode.getCommentsBefore(firstStmt);
+            const hasSummary = leading.some((c) => !isSpdxLine(c));
+            if (!hasSummary) {
+              context.report({
+                node: firstStmt,
+                message:
+                  'Source modules must include a brief top-of-file summary comment after the SPDX header (see AGENTS.md).',
+              });
+            }
+          },
+          ExportNamedDeclaration(node) {
+            if (node.declaration?.type !== 'ClassDeclaration') return;
+            const firstDecorator = node.declaration.decorators?.[0];
+            const anchor =
+              firstDecorator && firstDecorator.range[0] < node.range[0] ? firstDecorator : node;
+            const leading = context.sourceCode.getCommentsBefore(anchor);
+            const hasDoc = leading.some((c) => !isSpdxLine(c));
+            if (!hasDoc) {
+              context.report({
+                node: node.declaration.id ?? node.declaration,
+                message:
+                  'Exported classes must have a brief JSDoc comment directly above the class or its decorators (see AGENTS.md).',
+              });
+            }
+          },
+        };
+      },
+    },
   },
 };
 
@@ -174,6 +221,15 @@ export default tseslint.config(
     ],
     rules: {
       'twinentry/spdx-header': 'error',
+    },
+  },
+
+  // Top-of-file summary & exported class JSDoc enforcement (AGENTS.md)
+  {
+    files: ['packages/*/src/**/*.ts', 'app/src/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/*.d.ts', '**/index.ts'],
+    rules: {
+      'twinentry/require-doc-comments': 'error',
     },
   },
 
