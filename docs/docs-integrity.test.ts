@@ -211,7 +211,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
     expect(issues).toEqual([]);
   });
 
-  it('keeps runtime third-party dependencies strictly limited to lit', () => {
+  it('keeps runtime third-party dependencies strictly limited to lit and stagebus', () => {
     const pkgFiles = [
       path.join(REPO_ROOT, 'package.json'),
       ...collectFiles(path.join(REPO_ROOT, 'packages'), 'package.json', IGNORE_DIRS),
@@ -224,7 +224,7 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
         dependencies?: Record<string, string>;
       };
       for (const dep of Object.keys(parsed.dependencies ?? {})) {
-        if (dep !== 'lit' && !dep.startsWith('@twinentry/')) {
+        if (dep !== 'lit' && dep !== 'stagebus' && !dep.startsWith('@twinentry/')) {
           disallowed.push(`${path.relative(REPO_ROOT, pf)} -> unexpected dependency "${dep}"`);
         }
       }

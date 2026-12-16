@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@twinentry/core": "0.1.0",
-    "lit": "^3.3.3"
+    "lit": "^3.3.3",
+    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#e254be19a3ba608efe8e7a71bc8da9829fe47364"
   }
 }

@@ -1,7 +1,9 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import path from 'node:path';
 import { twinEntryPwaPlugin } from '@twinentry/pwa/vite';
+import { sbusLocalDevPlugin } from 'stagebus/pwa/vite';
 import { defineConfig } from 'vitest/config';
 
 function resolveBasePath(rawBase: string | undefined, command: 'build' | 'serve'): string {
@@ -15,7 +17,13 @@ function resolveBasePath(rawBase: string | undefined, command: 'build' | 'serve'
 
 export default defineConfig(({ command }) => ({
   base: resolveBasePath(process.env.TE_BASE_PATH, command),
+  resolve: {
+    dedupe: ['lit'],
+  },
   plugins: [
+    sbusLocalDevPlugin({
+      baseDir: path.resolve(import.meta.dirname, '..'),
+    }),
     twinEntryPwaPlugin({
       cachePrefix: 'te-precache-',
       cacheVersion: 'v1',
