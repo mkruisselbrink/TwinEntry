@@ -8,8 +8,8 @@
  */
 
 import type { Page } from '@playwright/test';
+import { assertNoHorizontalOverflow, captureDocScreenshot } from 'stagebus/doc-tools';
 import type { TwinEntryPageDriver } from '../../app/tests/e2e/te-page-driver.ts';
-import { captureDocScreenshot } from './annotation-overlay.ts';
 import type { MarkdownScreenshotSpec, ScreenshotStepSpec } from './screenshot-spec.ts';
 
 export type CustomScreenshotSetup = (
@@ -29,38 +29,6 @@ export const CUSTOM_SCREENSHOT_SETUPS: Readonly<Record<string, CustomScreenshotS
 export const REGISTERED_SETUP_IDS: ReadonlySet<string> = new Set(
   Object.keys(CUSTOM_SCREENSHOT_SETUPS),
 );
-
-async function assertNoHorizontalOverflow(page: Page, specId: string): Promise<void> {
-  const overflows = await page.evaluate(() => {
-    const found: string[] = [];
-    const scan = (root: ParentNode): void => {
-      for (const el of Array.from(root.querySelectorAll('*'))) {
-        if (el.tagName === 'DIALOG' && el.hasAttribute('open')) {
-          const dlg = el as HTMLElement;
-          if (dlg.clientWidth > 0 && dlg.scrollWidth > dlg.clientWidth + 2) {
-            found.push(
-              `dialog[${dlg.getAttribute('data-testid') ?? ''}]: scrollWidth=${dlg.scrollWidth} > clientWidth=${dlg.clientWidth}`,
-            );
-          }
-        }
-        if (el.classList.contains('toolbar')) {
-          const tb = el as HTMLElement;
-          if (tb.clientWidth > 0 && tb.scrollWidth > tb.clientWidth + 2) {
-            found.push(`toolbar: scrollWidth=${tb.scrollWidth} > clientWidth=${tb.clientWidth}`);
-          }
-        }
-        if (el.shadowRoot) scan(el.shadowRoot);
-      }
-    };
-    scan(document);
-    return found;
-  });
-  if (overflows.length > 0) {
-    throw new Error(
-      `Horizontal overflow detected in screenshot "${specId}": ${overflows.join('; ')}`,
-    );
-  }
-}
 
 async function openInitialBookState(
   page: Page,
@@ -153,5 +121,13 @@ export async function executeScreenshotSpec(
   }
 
   await assertNoHorizontalOverflow(page, spec.id);
-  await captureDocScreenshot(page, driver, spec, cleanPwaCopyAbsPath);
+  await captureDocScreenshot(
+    page,
+    { ...spec, steps: [] },
+    {
+      waitForUiSettled: () => driver.waitForUiSettled(),
+      cleanPwaCopyAbsPath,
+      colorScheme: spec.theme,
+    },
+  );
 }

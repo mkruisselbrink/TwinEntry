@@ -8,7 +8,24 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  MAX_SCREENSHOT_STEPS,
+  type AnnotationPlacement,
+  type AnnotationTone,
+  type ScreenshotAnnotationSpec,
+  type ScreenshotPadding,
+  type ScreenshotViewportSpec,
+} from 'stagebus/doc-tools';
 import { parse as parseYaml } from 'yaml';
+
+export {
+  MAX_SCREENSHOT_STEPS,
+  type AnnotationPlacement,
+  type AnnotationTone,
+  type ScreenshotAnnotationSpec,
+  type ScreenshotPadding,
+  type ScreenshotViewportSpec,
+};
 
 export type ScreenshotBookMode = 'demo' | 'welcome' | 'blank';
 
@@ -26,24 +43,6 @@ export type ScreenshotViewId =
   | 'budgets'
   | 'reports';
 
-export type AnnotationTone = 'accent' | 'ok' | 'warn' | 'danger';
-export type AnnotationPlacement = 'top' | 'bottom' | 'left' | 'right';
-
-export type ScreenshotPadding =
-  | number
-  | {
-      readonly top?: number;
-      readonly right?: number;
-      readonly bottom?: number;
-      readonly left?: number;
-    };
-
-export interface ScreenshotViewportSpec {
-  readonly width: number;
-  readonly height: number;
-  readonly touch: boolean;
-}
-
 export type ScreenshotStepSpec =
   | { readonly kind: 'click'; readonly testid: string; readonly nth?: number }
   | {
@@ -60,21 +59,6 @@ export type ScreenshotStepSpec =
       readonly filter?: string;
     }
   | { readonly kind: 'press'; readonly key: string };
-
-export interface ScreenshotAnnotationSpec {
-  readonly badge?: number | string;
-  readonly testid?: string;
-  readonly target?: string;
-  readonly nth?: number;
-  /** Optional normalized `[x, y, width, height]` (`0..1`) sub-box inside the target element. */
-  readonly subbox?: readonly [number, number, number, number];
-  /** Optional `[dx, dy]` pixel nudge applied to the callout pill (leader line connects automatically). */
-  readonly offset?: readonly [number, number];
-  readonly label?: string;
-  readonly placement?: AnnotationPlacement;
-  readonly tone?: AnnotationTone;
-  readonly highlightPadding?: number;
-}
 
 export interface MarkdownScreenshotSpec {
   readonly id: string;
@@ -94,8 +78,6 @@ export interface MarkdownScreenshotSpec {
   readonly outputAbsPath: string;
   readonly sourceMarkdownPath: string;
 }
-
-export const MAX_SCREENSHOT_STEPS = 12;
 
 const VALID_BOOKS = new Set<string>(['demo', 'welcome', 'blank']);
 const VALID_VIEWS = new Set<string>([

@@ -13,6 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { validateDocImagesAcrossFiles, validateDocsIntegrity } from 'stagebus/doc-tools';
 import { describe, expect, it } from 'vitest';
 import { REGISTERED_SETUP_IDS } from './scripts/screenshot-runner.ts';
 import {
@@ -38,13 +39,14 @@ function collectFiles(dir: string, ext: string, ignoreDirs: ReadonlySet<string>)
   return results.sort();
 }
 
-function stripCodeBlocksAndSpans(markdown: string): string {
-  const withoutFenced = markdown.replace(
-    /^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})\s*$/gm,
-    '',
-  );
-  return withoutFenced.replace(/`[^`\n]+`/g, '');
-}
+const IGNORE_DIRS = new Set([
+  'node_modules',
+  'dist',
+  '.git',
+  'test-results',
+  'playwright-report',
+  '.vite',
+]);
 
 function githubSlugifyHeading(rawHeading: string): string {
   const plain = rawHeading
@@ -82,133 +84,75 @@ function extractHeadingSlugs(mdPath: string, cache: Map<string, Set<string>>): S
   return slugs;
 }
 
-interface ParsedMarkdownLink {
-  readonly sourceFile: string;
-  readonly rawTarget: string;
-  readonly isImage: boolean;
-}
-
-function extractMarkdownLinks(mdFile: string): ParsedMarkdownLink[] {
-  const raw = fs.readFileSync(mdFile, 'utf8');
-  const cleaned = stripCodeBlocksAndSpans(raw);
-  const links: ParsedMarkdownLink[] = [];
-  const linkRegex = /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-  let m: RegExpExecArray | null;
-  while ((m = linkRegex.exec(cleaned)) !== null) {
-    links.push({
-      sourceFile: mdFile,
-      rawTarget: m[2].trim(),
-      isImage: m[1] === '!',
-    });
-  }
-  return links;
-}
-
-const IGNORE_DIRS = new Set([
-  'node_modules',
-  'dist',
-  '.git',
-  'test-results',
-  'playwright-report',
-  '.vite',
-]);
-
 describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity', () => {
   const allMarkdownFiles = collectFiles(REPO_ROOT, '.md', IGNORE_DIRS);
-  const docRoots = [path.join(REPO_ROOT, 'docs'), path.join(REPO_ROOT, 'app/docs')];
-  const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'] as const;
 
-  it('resolves every relative Markdown link, image embed, and #heading anchor across the monorepo', () => {
+  it('resolves every relative Markdown link, image embed, #heading anchor, and PWA manifest asset', () => {
     expect(allMarkdownFiles.length).toBeGreaterThanOrEqual(8);
+    const issues = validateDocsIntegrity({
+      rootDir: REPO_ROOT,
+      markdownDirs: ['.'],
+      ignoreDirs: Array.from(IGNORE_DIRS),
+      manifestPath: 'app/public/manifest.webmanifest',
+      publicDir: 'app/public',
+      validateAnchors: false,
+    });
+    expect(issues).toEqual([]);
+
+    // GitHub preserves double hyphens where punctuation like `&` sat between spaces;
+    // verify #heading anchors with GitHub's exact single-space replacement rule.
     const headingCache = new Map<string, Set<string>>();
-    const broken: string[] = [];
+    const brokenAnchors: string[] = [];
+    const linkRegex = /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 
     for (const mdFile of allMarkdownFiles) {
       const relSource = path.relative(REPO_ROOT, mdFile);
-      for (const link of extractMarkdownLinks(mdFile)) {
-        const { rawTarget } = link;
-        if (
-          rawTarget.startsWith('http://') ||
-          rawTarget.startsWith('https://') ||
-          rawTarget.startsWith('mailto:') ||
-          rawTarget.startsWith('file://') ||
-          rawTarget.startsWith('conversation://')
-        ) {
-          continue;
-        }
-
+      const cleaned = fs
+        .readFileSync(mdFile, 'utf8')
+        .replace(/^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})\s*$/gm, '')
+        .replace(/`[^`\n]+`/g, '');
+      let m: RegExpExecArray | null;
+      while ((m = linkRegex.exec(cleaned)) !== null) {
+        const rawTarget = m[2].trim();
+        if (/^(?:https?:|mailto:|file:|conversation:)/i.test(rawTarget)) continue;
         const hashIdx = rawTarget.indexOf('#');
-        const pathPart = hashIdx >= 0 ? rawTarget.slice(0, hashIdx) : rawTarget;
-        const fragment = hashIdx >= 0 ? decodeURIComponent(rawTarget.slice(hashIdx + 1)) : '';
-
+        if (hashIdx < 0) continue;
+        const pathPart = rawTarget.slice(0, hashIdx);
+        const fragment = decodeURIComponent(rawTarget.slice(hashIdx + 1));
         const resolvedFile =
           pathPart.length === 0 ? mdFile : path.resolve(path.dirname(mdFile), pathPart);
-
-        if (!fs.existsSync(resolvedFile)) {
-          broken.push(`${relSource} -> missing target "${rawTarget}"`);
-          continue;
-        }
-        const stat = fs.statSync(resolvedFile);
-        if (link.isImage && !stat.isFile()) {
-          broken.push(`${relSource} -> image target is not a file "${rawTarget}"`);
-          continue;
-        }
-
-        if (fragment.length > 0 && stat.isFile() && resolvedFile.endsWith('.md')) {
+        if (fragment.length > 0 && fs.existsSync(resolvedFile) && resolvedFile.endsWith('.md')) {
           const slugs = extractHeadingSlugs(resolvedFile, headingCache);
           if (!slugs.has(fragment.toLowerCase())) {
-            broken.push(
+            brokenAnchors.push(
               `${relSource} -> missing #${fragment} in ${path.relative(REPO_ROOT, resolvedFile)}`,
             );
           }
         }
       }
     }
-
-    expect(broken).toEqual([]);
+    expect(brokenAnchors).toEqual([]);
   });
 
   it('validates PNG headers/dimensions and ensures zero orphaned documentation images', () => {
-    const isImagePath = (p: string) =>
-      IMAGE_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext));
-
-    const referencedImages = new Set<string>();
-    for (const mdFile of allMarkdownFiles) {
-      for (const link of extractMarkdownLinks(mdFile)) {
-        const cleanTarget = link.rawTarget.split('#')[0];
-        if (!isImagePath(cleanTarget)) continue;
-        if (/^[a-z]+:\/\//i.test(cleanTarget)) continue;
-        referencedImages.add(path.resolve(path.dirname(mdFile), cleanTarget));
-      }
-    }
-
-    const docImages = docRoots.flatMap((root) =>
-      IMAGE_EXTENSIONS.flatMap((ext) => collectFiles(root, ext, IGNORE_DIRS)),
-    );
-
-    const issues: string[] = [];
-    const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-
-    for (const imgPath of docImages) {
-      const relImg = path.relative(REPO_ROOT, imgPath);
-      if (imgPath.toLowerCase().endsWith('.png')) {
-        const buf = fs.readFileSync(imgPath);
-        if (buf.length < 24 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) {
-          issues.push(`${relImg}: invalid PNG signature`);
-          continue;
-        }
-        const width = buf.readUInt32BE(16);
-        const height = buf.readUInt32BE(20);
-        if (width < 200 || height < 120) {
-          issues.push(`${relImg}: implausibly small PNG (${width}x${height})`);
-        }
-      }
-      if (!referencedImages.has(imgPath)) {
-        issues.push(`${relImg}: orphaned image (not referenced in any .md file)`);
-      }
-    }
-
-    expect(issues).toEqual([]);
+    const guideIssues = validateDocImagesAcrossFiles({
+      rootDir: REPO_ROOT,
+      docFiles: ['app/docs/user-guide.md'],
+      imagesDir: 'app/docs/images',
+      validatePngHeader: true,
+      minWidth: 200,
+      minHeight: 120,
+    });
+    const tutorialDocs = collectFiles(path.join(REPO_ROOT, 'docs/tutorials'), '.md', IGNORE_DIRS);
+    const tutorialIssues = validateDocImagesAcrossFiles({
+      rootDir: REPO_ROOT,
+      docFiles: tutorialDocs,
+      imagesDir: 'docs/tutorials/images',
+      validatePngHeader: true,
+      minWidth: 200,
+      minHeight: 120,
+    });
+    expect([...guideIssues, ...tutorialIssues]).toEqual([]);
   });
 
   it('keeps runtime third-party dependencies strictly limited to lit and stagebus', () => {
