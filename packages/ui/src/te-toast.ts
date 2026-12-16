@@ -16,8 +16,15 @@ export class TeToast extends LitElement {
   @property({ type: String })
   public tone: 'info' | 'error' = 'info';
 
+  @property({ type: Number })
+  public seq = 0;
+
   protected render() {
-    return html` <sbus-toast .message=${this.message} .variant=${this.tone}></sbus-toast> `;
+    return html`<sbus-toast
+      .message=${this.message}
+      .variant=${this.tone}
+      .seq=${this.seq}
+    ></sbus-toast>`;
   }
 }
 

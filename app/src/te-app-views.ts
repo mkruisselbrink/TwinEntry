@@ -197,6 +197,8 @@ export interface GlobalAppDialogsParams {
   readonly confirmRequest: ConfirmActionRequest | null;
   readonly toastMessage: string;
   readonly toastTone: 'info' | 'error';
+  readonly toastSeq: number;
+  readonly onDismissToast: () => void;
   readonly onCloseQuickSwitch: () => void;
   readonly onOpenFindTransactions: () => void;
   readonly onCloseFindTransactions: () => void;
@@ -285,7 +287,12 @@ export function renderGlobalAppDialogs(p: GlobalAppDialogsParams): TemplateResul
 
     <te-enter-schedule-dialog .ledgerState=${p.ledgerState}></te-enter-schedule-dialog>
 
-    <te-toast .message=${p.toastMessage} .tone=${p.toastTone}></te-toast>
+    <te-toast
+      .message=${p.toastMessage}
+      .tone=${p.toastTone}
+      .seq=${p.toastSeq}
+      @dismiss-toast=${p.onDismissToast}
+    ></te-toast>
   `;
 }
 

@@ -8,7 +8,7 @@ Operational rules and invariants for coding agents working in `TwinEntry`. Read 
 - **Lint & architectural checks:** `npm run lint`
 - **Check / apply Prettier formatting:** `npm run format:check` / `npm run format`
 - **Run all unit, integration & docs-integrity tests:** `npm test`
-- **Run a single workspace project's tests:** `npx vitest run --project <name>` (`@twinentry/core`, `@twinentry/kmy`, `@twinentry/state`, `@twinentry/pwa`, `@twinentry/ui`, `@twinentry/charts`, `twin-entry-web`, `docs`)
+- **Run a single workspace project's tests:** `npx vitest run --project <name>` (`@twinentry/core`, `@twinentry/kmy`, `@twinentry/state`, `@twinentry/ui`, `@twinentry/charts`, `twin-entry-web`, `docs`)
 - **Build production PWA bundle (`app/dist/`):** `npm run build`
 - **Run Playwright E2E suites:** `npm run test:e2e` (`http://localhost:5173`)
 - **Verify lossless `.kmy` round-tripping locally:** `npm run verify:kmy -- <path-to-file.kmy>`
@@ -16,15 +16,14 @@ Operational rules and invariants for coding agents working in `TwinEntry`. Read 
 
 ## Strict Package Dependency DAG
 
-Imports must flow strictly top-down with **zero circular dependencies** and **`lit` as the sole runtime third-party dependency**:
+Imports must flow strictly top-down with **zero circular dependencies** and **`lit` + `stagebus` (Generic Web Foundation subpaths only — never audio/live-sound subpaths) as the sole runtime third-party dependencies**:
 
 1. **Zero-DOM / Worker & Node-Safe Core (`0` `lit` or browser DOM dependencies):**
    - `@twinentry/core` (`0` dependencies; `"lib": ["es2022"]`)
    - `@twinentry/kmy` (depends only on `@twinentry/core`; `"lib": ["es2022"]`)
-   - `@twinentry/state` (depends only on `@twinentry/core`; `"lib": ["es2022"]`; `IndexedDB` must preserve `'memory'` fallback for Node tests)
-   - `@twinentry/pwa` (`./client`, `./sw`, `./vite` entrypoints; `0` dependencies)
+   - `@twinentry/state` (depends only on `@twinentry/core` and `stagebus/state|utils`; `"lib": ["es2022"]`; `IndexedDB` must preserve `'memory'` fallback for Node tests)
 2. **Browser Rendering & UI Layer (`lit` dependency):**
-   - `@twinentry/ui` (depends on `lit`, `@twinentry/core`)
+   - `@twinentry/ui` (depends on `lit`, `@twinentry/core`, and `stagebus/ui|utils`)
    - `@twinentry/charts` (depends on `lit`, `@twinentry/core`, `@twinentry/ui`)
 3. **Applications & Tooling (`app/`, `tools/`, `docs/`):**
    - Never import from `app/`, `tools/*`, or `docs/*` back into `packages/*`.

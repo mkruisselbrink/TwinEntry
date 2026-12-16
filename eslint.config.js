@@ -169,7 +169,7 @@ export default createSbusEslintConfig({
                 message: '@twinentry/kmy may only depend on @twinentry/core.',
               },
               {
-                group: ['@twinentry/state', '@twinentry/ui', '@twinentry/charts', '@twinentry/pwa'],
+                group: ['@twinentry/state', '@twinentry/ui', '@twinentry/charts'],
                 message: '@twinentry/kmy may only depend on @twinentry/core.',
               },
               {
@@ -195,41 +195,19 @@ export default createSbusEslintConfig({
                   'lit',
                   'lit/*',
                   'stagebus/ui',
+                  'stagebus/pwa',
+                  'stagebus/pwa/*',
                   'stagebus/doc-tools',
                   'stagebus/doc-tools/*',
+                  'stagebus/eslint',
                 ],
-                message: '@twinentry/state must remain zero-DOM (no lit or UI imports).',
+                message:
+                  '@twinentry/state must remain zero-DOM (only stagebus/state|utils allowed).',
               },
               {
-                group: ['@twinentry/kmy', '@twinentry/ui', '@twinentry/charts', '@twinentry/pwa'],
+                group: ['@twinentry/kmy', '@twinentry/ui', '@twinentry/charts'],
                 message:
                   '@twinentry/state may only depend on @twinentry/core and stagebus/state|utils.',
-              },
-              {
-                group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
-                message:
-                  'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      files: ['packages/pwa/src/**/*.{ts,js}'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [
-              FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
-              {
-                group: ['lit', 'lit/*'],
-                message: '@twinentry/pwa must have zero lit dependencies.',
-              },
-              {
-                group: ['@twinentry/*'],
-                message: '@twinentry/pwa must have zero @twinentry/* dependencies.',
               },
               {
                 group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
@@ -251,11 +229,18 @@ export default createSbusEslintConfig({
               FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
               {
                 group: [
-                  '@twinentry/kmy',
-                  '@twinentry/state',
-                  '@twinentry/charts',
-                  '@twinentry/pwa',
+                  'stagebus/state',
+                  'stagebus/pwa',
+                  'stagebus/pwa/*',
+                  'stagebus/doc-tools',
+                  'stagebus/doc-tools/*',
+                  'stagebus/eslint',
                 ],
+                message:
+                  '@twinentry/ui may only depend on lit, @twinentry/core, and stagebus/ui|utils.',
+              },
+              {
+                group: ['@twinentry/kmy', '@twinentry/state', '@twinentry/charts'],
                 message:
                   '@twinentry/ui may only depend on lit, @twinentry/core, and stagebus/ui|utils.',
               },
@@ -278,7 +263,12 @@ export default createSbusEslintConfig({
             patterns: [
               FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
               {
-                group: ['@twinentry/kmy', '@twinentry/state', '@twinentry/pwa'],
+                group: ['stagebus', 'stagebus/*'],
+                message:
+                  '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
+              },
+              {
+                group: ['@twinentry/kmy', '@twinentry/state'],
                 message:
                   '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
               },

@@ -17,7 +17,6 @@
     "@twinentry/charts": "0.1.0",
     "@twinentry/core": "0.1.0",
     "@twinentry/kmy": "0.1.0",
-    "@twinentry/pwa": "0.1.0",
     "@twinentry/state": "0.1.0",
     "@twinentry/ui": "0.1.0",
     "lit": "^3.3.3",

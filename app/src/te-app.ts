@@ -194,6 +194,9 @@ export class TeApp extends LitElement {
   private toastTone: 'info' | 'error' = 'info';
 
   @state()
+  private toastSeq = 0;
+
+  @state()
   private autoEnterBannerDismissedForBook = '';
 
   constructor() {
@@ -318,10 +321,19 @@ export class TeApp extends LitElement {
   private showToast(message: string, tone: 'info' | 'error' = 'info'): void {
     this.toastMessage = message;
     this.toastTone = tone;
+    this.toastSeq += 1;
     if (this.toastTimer) clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => {
       this.toastMessage = '';
     }, 3400);
+  }
+
+  private dismissToast(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = undefined;
+    }
+    this.toastMessage = '';
   }
 
   private handleChildLedgerCommand = (
@@ -839,6 +851,8 @@ export class TeApp extends LitElement {
         confirmRequest: this.confirmRequest,
         toastMessage: this.toastMessage,
         toastTone: this.toastTone,
+        toastSeq: this.toastSeq,
+        onDismissToast: () => this.dismissToast(),
         onCloseQuickSwitch: () => (this.quickSwitchOpen = false),
         onOpenFindTransactions: () => {
           this.quickSwitchOpen = false;

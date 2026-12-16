@@ -17,11 +17,13 @@ import {
 
 export { isEditableShortcutTarget, isOpenModalDialogTarget, type ShortcutEventLike };
 
+/** Configuration extending `stagebus/ui`'s shortcut router with TwinEntry Quick Switch and Find handlers. */
 export interface ShortcutRouterConfig extends SbusShortcutRouterConfig {
   readonly onQuickSwitch?: () => void;
   readonly onFindTransactions?: () => void;
 }
 
+/** Dispatches a Shadow-DOM keyboard shortcut against `config` and returns `true` when handled. */
 export function dispatchKeyboardShortcut(
   ev: ShortcutEventLike,
   config: ShortcutRouterConfig,
