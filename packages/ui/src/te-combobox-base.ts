@@ -103,7 +103,7 @@ export abstract class TeComboboxBase extends LitElement {
     return this.options.find((o) => o.id === this.value);
   }
 
-  protected get filteredOptions(): ComboboxOption[] {
+  protected get filteredOptions(): readonly ComboboxOption[] {
     return filterComboboxOptions(this.options, this.query);
   }
 

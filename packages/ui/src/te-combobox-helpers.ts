@@ -5,12 +5,9 @@
  * Pure filtering and keyboard transition helpers for `TeComboboxBase`.
  */
 
-export interface ComboboxOption {
-  readonly id: string;
-  readonly label: string;
-  readonly group?: string;
-  readonly searchText?: string;
-}
+import { filterComboboxOptions, type ComboboxOption } from 'stagebus/ui';
+
+export { filterComboboxOptions, type ComboboxOption };
 
 export interface ResolveComboboxKeyParams {
   readonly key: string;
@@ -126,36 +123,4 @@ export function resolveComboboxKeyAction(p: ResolveComboboxKeyParams): ComboboxK
   }
 
   return { type: 'none' };
-}
-
-/**
- * Filters `options` by space-separated case-insensitive substring tokens,
- * ranking leaf/prefix matches ahead of mid-path matches.
- */
-export function filterComboboxOptions(
-  options: readonly ComboboxOption[],
-  query: string,
-): ComboboxOption[] {
-  const trimmed = query.trim().toLowerCase();
-  if (!trimmed) return [...options];
-  const tokens = trimmed.split(/\s+/).filter(Boolean);
-
-  const scored: Array<{ opt: ComboboxOption; rank: number }> = [];
-  for (const opt of options) {
-    const hay = opt.searchText ?? opt.label.toLowerCase();
-    if (!tokens.every((t) => hay.includes(t))) continue;
-
-    const lowerLabel = opt.label.toLowerCase();
-    const leaf = lowerLabel.split(':').pop() ?? lowerLabel;
-    let rank = 2;
-    if (leaf.startsWith(trimmed) || lowerLabel.startsWith(trimmed)) {
-      rank = 0;
-    } else if (leaf.includes(trimmed)) {
-      rank = 1;
-    }
-    scored.push({ opt, rank });
-  }
-
-  scored.sort((a, b) => a.rank - b.rank || a.opt.label.localeCompare(b.opt.label));
-  return scored.map((s) => s.opt);
 }

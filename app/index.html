@@ -17,6 +17,37 @@
     <style>
       :root {
         color-scheme: light dark;
+        --sbus-color-scheme: light dark;
+        --sbus-bg-app: light-dark(#f8fafc, #0b1120);
+        --sbus-bg-panel: light-dark(#ffffff, #0f172a);
+        --sbus-bg-header: light-dark(#f1f5f9, #162033);
+        --sbus-bg-elevated: light-dark(#e2e8f0, #1e293b);
+        --sbus-bg-hover: light-dark(#e2e8f0, #1e293b);
+        --sbus-bg-card: light-dark(#f8fafc, #0f172a);
+        --sbus-bg-input: light-dark(#ffffff, #0f172a);
+        --sbus-border-subtle: light-dark(#cbd5e1, #263449);
+        --sbus-border-card: light-dark(#cbd5e1, #263449);
+        --sbus-border-strong: light-dark(#94a3b8, #3b4f6b);
+        --sbus-control-border: light-dark(#94a3b8, #3b4f6b);
+        --sbus-text-primary: light-dark(#0f172a, #f1f5f9);
+        --sbus-text-secondary: light-dark(#334155, #cbd5e1);
+        --sbus-text-muted: light-dark(#475569, #94a3b8);
+        --sbus-placeholder: light-dark(#64748b, #64748b);
+        --sbus-text-on-accent: #ffffff;
+        --sbus-accent: light-dark(#1e40af, #2563eb);
+        --sbus-accent-hover: light-dark(#1d4ed8, #3b82f6);
+        --sbus-accent-bright: light-dark(#1d4ed8, #60a5fa);
+        --sbus-accent-bg: light-dark(#dbeafe, #1e3a5f);
+        --sbus-success: light-dark(#047857, #34d399);
+        --sbus-success-bg: light-dark(#ecfdf5, #063327);
+        --sbus-warning: light-dark(#b45309, #fbbf24);
+        --sbus-warning-bg: light-dark(#fffbeb, #3b2608);
+        --sbus-danger: light-dark(#b91c1c, #f87171);
+        --sbus-danger-text: light-dark(#b91c1c, #f87171);
+        --sbus-danger-bg: light-dark(#fef2f2, #3b1219);
+        --sbus-radius-sm: 4px;
+        --sbus-radius-md: 6px;
+        --sbus-radius-lg: 8px;
         font-family:
           -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell,
           sans-serif;
@@ -26,10 +57,12 @@
 
       :root:has(> head > meta[name='color-scheme'][content='dark']) {
         color-scheme: dark;
+        --sbus-color-scheme: dark;
       }
 
       :root:has(> head > meta[name='color-scheme'][content='light']) {
         color-scheme: light;
+        --sbus-color-scheme: light;
       }
 
       html,
@@ -43,6 +76,7 @@
       @media print {
         :root {
           color-scheme: light !important;
+          --sbus-color-scheme: light !important;
           background: #ffffff !important;
           color: #0f172a !important;
         }
