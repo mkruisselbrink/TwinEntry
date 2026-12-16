@@ -299,6 +299,7 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
       dbName: 'quota-test-db',
       dbVersion: 1,
       storeNames: ['sessions'],
+      strictErrors: true,
       indexedDbFactory: fakeFactory,
       onError: (err) => {
         reported = err;

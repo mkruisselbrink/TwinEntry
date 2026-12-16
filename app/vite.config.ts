@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import path from 'node:path';
-import { twinEntryPwaPlugin } from '@twinentry/pwa/vite';
-import { sbusLocalDevPlugin } from 'stagebus/pwa/vite';
+import { sbusLocalDevPlugin, sbusPwaPlugin } from 'stagebus/pwa/vite';
 import { defineConfig } from 'vitest/config';
 
 function resolveBasePath(rawBase: string | undefined, command: 'build' | 'serve'): string {
@@ -24,9 +23,10 @@ export default defineConfig(({ command }) => ({
     sbusLocalDevPlugin({
       baseDir: path.resolve(import.meta.dirname, '..'),
     }),
-    twinEntryPwaPlugin({
+    sbusPwaPlugin({
       cachePrefix: 'te-precache-',
       cacheVersion: 'v1',
+      crossOriginIsolation: false,
       staticPaths: [
         '/index.html',
         '/theme-init.js',

@@ -128,6 +128,7 @@ export async function executeScreenshotSpec(
       waitForUiSettled: () => driver.waitForUiSettled(),
       cleanPwaCopyAbsPath,
       colorScheme: spec.theme,
+      defaultPadding: 12,
     },
   );
 }

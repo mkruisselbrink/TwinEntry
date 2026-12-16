@@ -23,6 +23,7 @@ import {
   type FileSystemFileHandleLike,
   type StorageBackend,
 } from '@twinentry/state';
+import { downloadBinaryFile } from 'stagebus/utils';
 import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
 
@@ -456,15 +457,7 @@ export class FilePersistenceController {
     }
 
     // Browser download fallback (Safari / Firefox)
-    const blob = new Blob([bytes.slice().buffer], {
-      type: compress ? 'application/gzip' : 'application/xml',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = bookName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBinaryFile(bytes, bookName, compress ? 'application/gzip' : 'application/xml');
 
     const saved = await this.storageBackend.save(bytes);
     if (saved.ok) {

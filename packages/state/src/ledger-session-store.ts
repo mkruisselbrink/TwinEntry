@@ -27,12 +27,13 @@ import {
   type ResolvedAtomicCommand,
   type ResolvedLedgerCommand,
 } from '@twinentry/core';
-import { IdbRepository, type SnapshotRepository } from './idb-repository.js';
 import {
+  IdbRepository,
   ReactiveUndoStore,
   type ReactiveUndoStoreOptions,
+  type SnapshotRepository,
   type UndoStoreListener,
-} from './reactive-undo-store.js';
+} from 'stagebus/state';
 import type { FileSystemFileHandleLike, StorageRevision } from './storage-backend.js';
 
 export interface PersistedLedgerSnapshot {
@@ -421,6 +422,7 @@ export class LedgerSessionStore {
         dbName: 'twin-entry-db',
         dbVersion: 1,
         storeNames: ['sessions', 'file-handles'],
+        strictErrors: true,
       });
 
     this.history = new ReactiveUndoStore<SessionHistoryEntry>(

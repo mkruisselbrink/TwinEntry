@@ -8,11 +8,11 @@
  */
 
 import type { Account } from '@twinentry/core';
-import type { WindowControlsOverlaySnapshot } from '@twinentry/pwa/client';
 import type { BookDurabilityStatus } from '@twinentry/state';
 import { teTokensCss, type ThemePreference } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import type { WcoSafeInsets } from 'stagebus/ui';
 import { teTopbarCss } from './te-topbar.css.js';
 
 /** Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle. */
@@ -20,8 +20,11 @@ import { teTopbarCss } from './te-topbar.css.js';
 export class TeTopbar extends LitElement {
   static styles = [teTokensCss, teTopbarCss];
 
+  @property({ type: Boolean })
+  public wcoVisible = false;
+
   @property({ attribute: false })
-  public wco?: WindowControlsOverlaySnapshot;
+  public wcoInsets?: WcoSafeInsets;
 
   @property({ type: Number })
   public wcoInsetLeft = 0;
@@ -101,10 +104,10 @@ export class TeTopbar extends LitElement {
 
   protected render() {
     const canCloseTabs = this.openAccountTabs.length > 1;
-    const wcoActive = Boolean(this.wco?.visible || this.wcoInsetLeft > 0);
-    const wcoLeft = this.wco?.visible ? this.wco.insetLeft : this.wcoInsetLeft;
-    const wcoRight = this.wco?.visible ? this.wco.insetRight : 0;
-    const wcoHeight = this.wco?.visible ? this.wco.height : 0;
+    const wcoActive = Boolean(this.wcoVisible || this.wcoInsetLeft > 0);
+    const wcoLeft = this.wcoVisible ? (this.wcoInsets?.left ?? 0) : this.wcoInsetLeft;
+    const wcoRight = this.wcoVisible ? (this.wcoInsets?.right ?? 0) : 0;
+    const wcoHeight = this.wcoVisible ? (this.wcoInsets?.height ?? 0) : 0;
     const wcoStyle = `--_wco-left:${wcoLeft}px;--_wco-right:${wcoRight}px;--_wco-height:${wcoHeight}px`;
 
     return html`

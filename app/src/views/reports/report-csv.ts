@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Browser file download helper and thin re-export of `@twinentry/core` report CSV builders.
+ * Browser file download helper (backed by `stagebus/utils`) and thin re-export
+ * of `@twinentry/core` report CSV builders.
  */
+
+import { downloadTextFile as sbusDownloadTextFile } from 'stagebus/utils';
 
 export { exportSummaryReportCsv as buildSummaryReportCsv } from '@twinentry/core';
 
@@ -12,13 +15,5 @@ export function downloadTextFile(
   content: string,
   mime = 'text/csv;charset=utf-8',
 ): void {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  sbusDownloadTextFile(content, filename, mime);
 }

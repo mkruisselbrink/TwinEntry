@@ -2,24 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 export {
-  ReactiveUndoStore,
-  type ReactiveUndoStoreOptions,
-  type UndoStoreListener,
-} from './reactive-undo-store.js';
-
-export {
   IdbRepository,
   InMemorySnapshotRepository,
+  ReactiveUndoStore,
   StoragePersistenceError,
   type IdbDatabaseLike,
   type IdbFactoryLike,
-  type IdbObjectStoreLike,
-  type IdbOpenRequestLike,
   type IdbRepositoryConfig,
-  type IdbRequestLike,
-  type IdbTransactionLike,
+  type ReactiveUndoStoreOptions,
   type SnapshotRepository,
-} from './idb-repository.js';
+  type UndoStoreListener,
+} from 'stagebus/state';
 
 export {
   LocalFileHandleBackend,

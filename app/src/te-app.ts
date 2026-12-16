@@ -25,10 +25,12 @@ import {
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy';
 import {
+  observeServiceWorkerUpdate,
   observeWindowControlsOverlay,
   registerOfflineServiceWorker,
-  type WindowControlsOverlaySnapshot,
-} from '@twinentry/pwa/client';
+} from 'stagebus/pwa/client';
+import { syncBrowserQueryString } from 'stagebus/state';
+import { ShellWindowController } from 'stagebus/ui';
 import type { BookDurabilityStatus } from '@twinentry/state';
 import {
   COLOR_SCHEME_STORAGE_KEY,
@@ -58,7 +60,6 @@ import {
   type ConfirmActionRequest,
   type LedgerCommandEnvelope,
 } from './state/command-event.js';
-import { syncBrowserQueryString } from './state/url-search-sync.js';
 import {
   loadWorkspacePrefs,
   parseUrlViewState,
@@ -92,9 +93,8 @@ export class TeApp extends LitElement {
   static styles = [teTokensCss, teAppCss];
 
   private readonly persistence: FilePersistenceController;
-  private unsubWco?: () => void;
+  private readonly shellWindow: ShellWindowController;
   private toastTimer?: ReturnType<typeof setTimeout>;
-  private waitingServiceWorker?: ServiceWorker;
 
   @state()
   private ledgerState: LedgerState;
@@ -145,9 +145,6 @@ export class TeApp extends LitElement {
   private canRedo = false;
 
   @state()
-  private wcoSnapshot?: WindowControlsOverlaySnapshot;
-
-  @state()
   private quickSwitchOpen = false;
 
   @state()
@@ -189,9 +186,6 @@ export class TeApp extends LitElement {
   private reconciliationReportTarget?: ReconciliationReportTarget;
 
   private recReportSeq = 0;
-
-  @state()
-  private swUpdateReady = false;
 
   @state()
   private toastMessage = '';
@@ -246,6 +240,13 @@ export class TeApp extends LitElement {
     this.hasActiveBook = this.persistence.hasActiveBook;
     this.durabilityStatus = this.persistence.durabilityStatus;
     this.themePref = readThemePreference();
+    this.shellWindow = new ShellWindowController(this, {
+      onKeyDown: this.handleGlobalKeyDown,
+      onPopState: this.handlePopState,
+      onFlushPersistence: () => void this.persistence.flushPendingPersist(),
+      observeWco: observeWindowControlsOverlay,
+      observeSwUpdate: observeServiceWorkerUpdate,
+    });
   }
 
   public connectedCallback(): void {
@@ -257,19 +258,11 @@ export class TeApp extends LitElement {
     if (env?.PROD) {
       void registerOfflineServiceWorker(navigator.serviceWorker, {
         baseUrl: env.BASE_URL,
-        onUpdateWaiting: (sw) => {
-          this.waitingServiceWorker = sw as unknown as ServiceWorker;
-          this.swUpdateReady = true;
-        },
       });
     }
 
     void this.persistence.connect();
 
-    this.unsubWco = observeWindowControlsOverlay((snap) => (this.wcoSnapshot = snap));
-
-    window.addEventListener('keydown', this.handleGlobalKeyDown);
-    window.addEventListener('popstate', this.handlePopState);
     window.addEventListener('storage', this.handleCrossTabStorage);
     this.addEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
     this.addEventListener('request-confirm', this.handleRequestConfirm as EventListener);
@@ -282,10 +275,7 @@ export class TeApp extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this.persistence.disconnect();
-    this.unsubWco?.();
     if (this.toastTimer) clearTimeout(this.toastTimer);
-    window.removeEventListener('keydown', this.handleGlobalKeyDown);
-    window.removeEventListener('popstate', this.handlePopState);
     window.removeEventListener('storage', this.handleCrossTabStorage);
     this.removeEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
     this.removeEventListener('request-confirm', this.handleRequestConfirm as EventListener);
@@ -612,15 +602,7 @@ export class TeApp extends LitElement {
   }
 
   private applyServiceWorkerUpdate(): void {
-    if (!this.waitingServiceWorker) return;
-    navigator.serviceWorker?.addEventListener(
-      'controllerchange',
-      () => {
-        window.location.reload();
-      },
-      { once: true },
-    );
-    this.waitingServiceWorker.postMessage({ type: 'SKIP_WAITING' });
+    this.shellWindow.applyServiceWorkerUpdate();
   }
 
   private renderLedgerPane(accountId: string, isSplitPane: boolean) {
@@ -720,7 +702,8 @@ export class TeApp extends LitElement {
 
     return html`
       <te-topbar
-        .wco=${this.wcoSnapshot}
+        .wcoVisible=${this.shellWindow.wcoVisible}
+        .wcoInsets=${this.shellWindow.wcoInsets}
         .bookName=${this.bookName}
         .hasUnsavedChanges=${this.hasUnsavedChanges}
         .supportsDirectSave=${this.supportsDirectSave}
@@ -735,7 +718,7 @@ export class TeApp extends LitElement {
         .canRedo=${this.canRedo}
         .themePref=${this.themePref}
         .hasActiveBook=${this.hasActiveBook}
-        .swUpdateReady=${this.swUpdateReady}
+        .swUpdateReady=${this.shellWindow.swUpdateReady}
         @toggle-nav=${() => this.updatePrefs({ navCollapsed: !this.prefs.navCollapsed })}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
         @import-kmy-file=${(e: CustomEvent<{ file: File }>) =>

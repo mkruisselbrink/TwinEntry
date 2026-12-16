@@ -20,7 +20,7 @@ import {
   type PriceEntry,
   type SecurityDef,
 } from '@twinentry/core';
-import type { StorageLike } from './workspace-autosave.js';
+import type { StorageLike } from 'stagebus/state';
 
 export const FINNHUB_API_KEY_STORAGE_KEY = 'twin-entry:finnhub-api-key';
 
