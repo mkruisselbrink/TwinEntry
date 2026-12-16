@@ -48,42 +48,6 @@ const IGNORE_DIRS = new Set([
   '.vite',
 ]);
 
-function githubSlugifyHeading(rawHeading: string): string {
-  const plain = rawHeading
-    .trim()
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/[`*_~]/g, '')
-    .toLowerCase();
-  return plain
-    .replace(/[^\p{L}\p{N}\s-]/gu, '')
-    .trim()
-    .replace(/ /g, '-');
-}
-
-function extractHeadingSlugs(mdPath: string, cache: Map<string, Set<string>>): Set<string> {
-  const existing = cache.get(mdPath);
-  if (existing) return existing;
-
-  const slugs = new Set<string>();
-  const counts = new Map<string, number>();
-  const text = fs.readFileSync(mdPath, 'utf8');
-  const withoutFences = text.replace(/^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})\s*$/gm, '');
-
-  for (const line of withoutFences.split('\n')) {
-    const match = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
-    if (!match) continue;
-    const base = githubSlugifyHeading(match[2]);
-    if (!base) continue;
-    const seen = counts.get(base) ?? 0;
-    counts.set(base, seen + 1);
-    slugs.add(seen === 0 ? base : `${base}-${seen}`);
-  }
-
-  cache.set(mdPath, slugs);
-  return slugs;
-}
-
 describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity', () => {
   const allMarkdownFiles = collectFiles(REPO_ROOT, '.md', IGNORE_DIRS);
 
@@ -95,43 +59,9 @@ describe('Documentation, Relative Links, Heading Anchors & Screenshot Integrity'
       ignoreDirs: Array.from(IGNORE_DIRS),
       manifestPath: 'app/public/manifest.webmanifest',
       publicDir: 'app/public',
-      validateAnchors: false,
+      validateAnchors: true,
     });
     expect(issues).toEqual([]);
-
-    // GitHub preserves double hyphens where punctuation like `&` sat between spaces;
-    // verify #heading anchors with GitHub's exact single-space replacement rule.
-    const headingCache = new Map<string, Set<string>>();
-    const brokenAnchors: string[] = [];
-    const linkRegex = /(!?)\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
-
-    for (const mdFile of allMarkdownFiles) {
-      const relSource = path.relative(REPO_ROOT, mdFile);
-      const cleaned = fs
-        .readFileSync(mdFile, 'utf8')
-        .replace(/^(?:`{3,}|~{3,})[^\n]*\n[\s\S]*?^(?:`{3,}|~{3,})\s*$/gm, '')
-        .replace(/`[^`\n]+`/g, '');
-      let m: RegExpExecArray | null;
-      while ((m = linkRegex.exec(cleaned)) !== null) {
-        const rawTarget = m[2].trim();
-        if (/^(?:https?:|mailto:|file:|conversation:)/i.test(rawTarget)) continue;
-        const hashIdx = rawTarget.indexOf('#');
-        if (hashIdx < 0) continue;
-        const pathPart = rawTarget.slice(0, hashIdx);
-        const fragment = decodeURIComponent(rawTarget.slice(hashIdx + 1));
-        const resolvedFile =
-          pathPart.length === 0 ? mdFile : path.resolve(path.dirname(mdFile), pathPart);
-        if (fragment.length > 0 && fs.existsSync(resolvedFile) && resolvedFile.endsWith('.md')) {
-          const slugs = extractHeadingSlugs(resolvedFile, headingCache);
-          if (!slugs.has(fragment.toLowerCase())) {
-            brokenAnchors.push(
-              `${relSource} -> missing #${fragment} in ${path.relative(REPO_ROOT, resolvedFile)}`,
-            );
-          }
-        }
-      }
-    }
-    expect(brokenAnchors).toEqual([]);
   });
 
   it('validates PNG headers/dimensions and ensures zero orphaned documentation images', () => {
