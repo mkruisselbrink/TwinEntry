@@ -57,4 +57,8 @@ export const teEnterScheduleDialogCss = css`
     color: var(--_te-text-muted);
     font-size: 11px;
   }
+
+  .form-error {
+    font-size: 12px;
+  }
 `;

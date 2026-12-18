@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
+import { resetLazyLoadCacheForTests } from 'stagebus/ui/lazy-load';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VALID_NAV_SECTIONS } from '../state/workspace-state.js';
 import {
@@ -42,6 +43,8 @@ function createFakeHost(): ReactiveControllerHost & {
 
 describe('lazy route & dialog module registry', () => {
   afterEach(() => {
+    resetLazyLoadCacheForTests();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
@@ -340,5 +343,91 @@ describe('lazy route & dialog module registry', () => {
     await ctrl.ensureLoaded();
     expect(loader.loadDialog).toHaveBeenCalledTimes(2);
     expect(host.updateCount).toBe(4);
+  });
+
+  it('retries transient failures with exponential backoff and exposes getState/clear/prefetchIdle', async () => {
+    vi.useFakeTimers();
+    let attempt = 0;
+    const loader = vi.fn(async () => {
+      attempt += 1;
+      if (attempt < 3) {
+        throw new Error(`blip ${attempt}`);
+      }
+    });
+    const registry = createLazyModuleRegistry(
+      { chunk: loader },
+      { retry: { maxRetries: 2, baseDelayMs: 100, backoffFactor: 2 } },
+    );
+
+    expect(registry.getState('chunk')).toEqual({ status: 'idle', error: null, attempts: 0 });
+    const pending = registry.load('chunk');
+    expect(registry.getState('chunk').status).toBe('loading');
+
+    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(200);
+    await pending;
+
+    expect(attempt).toBe(3);
+    expect(registry.isLoaded('chunk')).toBe(true);
+    expect(registry.getState('chunk')).toEqual({ status: 'loaded', error: null, attempts: 3 });
+
+    registry.clear('chunk');
+    expect(registry.isLoaded('chunk')).toBe(false);
+    expect(registry.getState('chunk').status).toBe('idle');
+
+    // Idle prefetch schedules via stagebus prefetchIdle and cancels cleanly
+    const cancel = registry.prefetchIdle('chunk', { timeoutMs: 500 });
+    cancel();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(loader).toHaveBeenCalledTimes(3);
+
+    const idleCancel = registry.prefetchIdle('chunk', { timeoutMs: 500 });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(registry.isLoaded('chunk')).toBe(true);
+    expect(loader).toHaveBeenCalledTimes(4);
+    idleCancel();
+  });
+
+  it('cancels prefetchRouteIdle handles on hostDisconnected and clears failed dialog entries', async () => {
+    vi.useFakeTimers();
+    const cancelFns = new Map<AppRouteId, ReturnType<typeof vi.fn<() => void>>>();
+    const prefetchRouteIdle = vi.fn((route: AppRouteId) => {
+      const cancel = vi.fn<() => void>();
+      cancelFns.set(route, cancel);
+      return cancel;
+    });
+    const clearDialogLoadEntry = vi.fn();
+    const loadDialog = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const ctrl = new LazyViewController(createFakeHost(), {
+      isRouteLoaded: (r) => r === 'home',
+      loadRoute: async () => {},
+      prefetchRoute: () => {},
+      prefetchRouteIdle,
+      isDialogLoaded: () => false,
+      loadDialog,
+      clearDialogLoadEntry,
+    });
+
+    ctrl.hostConnected();
+    ctrl.scheduleIdlePrefetch('home');
+    expect(prefetchRouteIdle).toHaveBeenCalledTimes(11);
+    expect(prefetchRouteIdle).not.toHaveBeenCalledWith('home', expect.anything());
+
+    ctrl.syncPendingDialogs(['confirm']);
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    ctrl.syncPendingDialogs([]);
+    expect(clearDialogLoadEntry).toHaveBeenCalledWith('confirm');
+
+    ctrl.hostDisconnected();
+    for (const cancel of cancelFns.values()) {
+      expect(cancel).toHaveBeenCalledTimes(1);
+    }
   });
 });

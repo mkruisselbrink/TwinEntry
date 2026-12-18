@@ -8,24 +8,15 @@
  */
 
 import {
-  STANDARD_ACCOUNT_IDS,
   accountGroupForType,
-  buildAccountHierarchyRows,
-  hasAccountParentCycle,
   isCategoryAccountType,
-  isLiabilityAccountType,
   isStandardRootAccountId,
   type AccountType,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
 import '@twinentry/ui';
-import {
-  TeDialogBase,
-  buildCommodityPickerOptions,
-  buildInstitutionPickerOptions,
-  teTokensCss,
-} from '@twinentry/ui';
+import { TeDialogBase, teTokensCss } from '@twinentry/ui';
 import { html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
@@ -36,6 +27,8 @@ import {
   hasChildAccounts,
   submitAccountDialogDraft,
 } from './account-form-submit.js';
+import { type AccountOpeningFieldChangeDetail } from './te-account-opening-fields.js';
+import './te-account-opening-fields.js';
 
 /** Modal dialog (`<te-account-dialog>`) for creating and editing asset, liability, and equity accounts. */
 @customElement('te-account-dialog')
@@ -161,6 +154,38 @@ export class TeAccountDialog extends TeDialogBase {
     });
   }
 
+  private handleOpeningFieldChange(detail: AccountOpeningFieldChangeDetail): void {
+    switch (detail.field) {
+      case 'parentId':
+        this.parentId = detail.value;
+        break;
+      case 'currencyId':
+        this.currencyId = detail.value;
+        break;
+      case 'institutionId':
+        this.institutionId = detail.value;
+        break;
+      case 'accountNumber':
+        this.accountNumber = detail.value;
+        break;
+      case 'openingDate':
+        this.openingDate = detail.value;
+        break;
+      case 'brokerageAccountId':
+        this.brokerageAccountId = detail.value;
+        break;
+      case 'createMatchingBrokerage':
+        this.createMatchingBrokerage = detail.value;
+        if (detail.value) {
+          this.brokerageAccountId = '';
+        }
+        break;
+      case 'openingBalanceInput':
+        this.openingBalanceInput = detail.value;
+        break;
+    }
+  }
+
   private handleSubmit(ev: Event): void {
     ev.preventDefault();
     const err = submitAccountDialogDraft(this, this.ledgerState, this.referenceDate, {
@@ -207,37 +232,6 @@ export class TeAccountDialog extends TeDialogBase {
       existing?.type === 'stock' || existing?.type === 'loan' || existing?.type === 'asset-loan';
     const lockCurrency = Boolean(existing && (txCount > 0 || existing.type === 'stock'));
     const canDelete = Boolean(existing && txCount === 0 && !hasChildren);
-
-    const group = accountGroupForType(this.accountType);
-    const parentRoot =
-      group === 'liability'
-        ? STANDARD_ACCOUNT_IDS.liability
-        : group === 'equity'
-          ? STANDARD_ACCOUNT_IDS.equity
-          : STANDARD_ACCOUNT_IDS.asset;
-
-    const eligibleParents = buildAccountHierarchyRows(this.ledgerState, {
-      rootIds: [parentRoot],
-      includeRootNodes: false,
-      includeClosed: true,
-      filterAccount: (cand) => {
-        if (cand.type === 'stock') return false;
-        if (!existing) return true;
-        return !hasAccountParentCycle(this.ledgerState.accounts, existing.id, cand.id);
-      },
-    });
-
-    const cashAccountsForBrokerage = Object.values(this.ledgerState.accounts)
-      .filter(
-        (a) =>
-          !isStandardRootAccountId(a.id) &&
-          !isCategoryAccountType(a.type) &&
-          a.type !== 'investment' &&
-          a.type !== 'stock' &&
-          a.id !== this.editingAccountId &&
-          !a.closed,
-      )
-      .sort((a, b) => a.name.localeCompare(b.name));
 
     return html`
       <te-modal
@@ -299,192 +293,23 @@ export class TeAccountDialog extends TeDialogBase {
             </label>
           </div>
 
-          <div class="grid-2">
-            <div class="field">
-              <span class="field-label">Parent Account</span>
-              <te-account-picker
-                ariaLabel="Parent account"
-                inputTestId="account-modal-parent-select"
-                ?disabled=${existing?.type === 'stock'}
-                .options=${[
-                  {
-                    id: '',
-                    label: `Top-Level (${group.charAt(0).toUpperCase() + group.slice(1)})`,
-                    searchText: `top level ${group}`.toLowerCase(),
-                  },
-                  ...eligibleParents.map((node) => ({
-                    id: node.account.id,
-                    label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name}`,
-                    searchText: `${node.account.name} ${node.account.id}`.toLowerCase(),
-                  })),
-                ]}
-                .value=${this.parentId}
-                @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                  this.parentId = e.detail.value;
-                }}
-              ></te-account-picker>
-            </div>
-
-            <div class="field">
-              <span class="field-head">
-                <span class="field-label">Currency</span>
-                ${
-                  lockCurrency
-                    ? html`<span class="field-hint">Locked (has activity)</span>`
-                    : nothing
-                }
-              </span>
-              ${
-                existing?.type === 'stock'
-                  ? html`<input
-                      type="text"
-                      class="te-input"
-                      aria-label="Currency"
-                      disabled
-                      .value=${existing.currencyId}
-                    />`
-                  : html`<te-commodity-picker
-                      ariaLabel="Currency"
-                      ?disabled=${lockCurrency}
-                      .options=${buildCommodityPickerOptions(this.ledgerState, {
-                        kind: 'currency',
-                      })}
-                      .value=${this.currencyId}
-                      @commodity-pick=${(e: CustomEvent<{ commodityId: string }>) => {
-                        this.currencyId = e.detail.commodityId;
-                      }}
-                    ></te-commodity-picker>`
-              }
-            </div>
-          </div>
-
-          <div class="grid-3">
-            <div class="field">
-              <span class="field-label">Institution</span>
-              <te-institution-picker
-                ariaLabel="Institution"
-                inputTestId="account-modal-institution-select"
-                .options=${buildInstitutionPickerOptions(this.ledgerState, {
-                  allowEmpty: true,
-                  emptyLabel: 'No Institution',
-                })}
-                .value=${this.institutionId}
-                @institution-pick=${(e: CustomEvent<{ institutionId: string }>) => {
-                  this.institutionId = e.detail.institutionId;
-                }}
-              ></te-institution-picker>
-            </div>
-
-            <label class="field">
-              <span class="field-label">Account / Card Number</span>
-              <input
-                type="text"
-                class="te-input"
-                placeholder="Optional #"
-                .value=${this.accountNumber}
-                @input=${(e: Event) => {
-                  this.accountNumber = (e.currentTarget as HTMLInputElement).value;
-                }}
-              />
-            </label>
-
-            <div class="field">
-              <span class="field-label">Opening Date</span>
-              <te-date-input
-                ariaLabel="Opening Date"
-                .value=${this.openingDate}
-                @date-change=${(e: CustomEvent<{ date: string }>) => {
-                  this.openingDate = e.detail.date;
-                }}
-              ></te-date-input>
-            </div>
-          </div>
-
-          ${
-            this.accountType === 'investment'
-              ? html`
-                  <div class="field">
-                    <span class="field-label"> Linked Brokerage / Cash Settlement Account </span>
-                    <te-account-picker
-                      ariaLabel="Linked brokerage or cash settlement account"
-                      ?disabled=${!existing && this.createMatchingBrokerage}
-                      .options=${[
-                        { id: '', label: 'None', searchText: 'none clear' },
-                        ...cashAccountsForBrokerage.map((ca) => ({
-                          id: ca.id,
-                          label: `${ca.name} (${ca.currencyId})`,
-                          searchText: `${ca.name} ${ca.currencyId} ${ca.id}`.toLowerCase(),
-                        })),
-                      ]}
-                      .value=${this.brokerageAccountId}
-                      @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                        this.brokerageAccountId = e.detail.value;
-                      }}
-                    ></te-account-picker>
-                  </div>
-                  ${
-                    !existing
-                      ? html`
-                          <label
-                            style="display:inline-flex;align-items:center;gap:6px;font-size:12px"
-                          >
-                            <input
-                              type="checkbox"
-                              data-testid="account-auto-brokerage-checkbox"
-                              .checked=${this.createMatchingBrokerage}
-                              @change=${(e: Event) => {
-                                this.createMatchingBrokerage = (
-                                  e.currentTarget as HTMLInputElement
-                                ).checked;
-                                if (this.createMatchingBrokerage) {
-                                  this.brokerageAccountId = '';
-                                }
-                              }}
-                            />
-                            Create matching Brokerage account
-                            (${
-                              this.name.trim()
-                                ? `${this.name.trim()} (Brokerage)`
-                                : '<Name> (Brokerage)'
-                            })
-                          </label>
-                        `
-                      : nothing
-                  }
-                `
-              : !existing
-                ? html`
-                    <label class="field">
-                      <span class="field-head">
-                        <span class="field-label">
-                          ${
-                            isLiabilityAccountType(this.accountType)
-                              ? `Opening Balance Owed (${this.currencyId})`
-                              : `Opening Balance (${this.currencyId})`
-                          }
-                        </span>
-                        <span class="field-hint">
-                          ${
-                            isLiabilityAccountType(this.accountType)
-                              ? 'Optional — enter positive amount owed'
-                              : 'Optional — creates an Opening Balances entry'
-                          }
-                        </span>
-                      </span>
-                      <input
-                        type="text"
-                        class="te-input te-num"
-                        data-testid="account-modal-opening-balance"
-                        placeholder="0.00"
-                        .value=${this.openingBalanceInput}
-                        @input=${(e: Event) => {
-                          this.openingBalanceInput = (e.currentTarget as HTMLInputElement).value;
-                        }}
-                      />
-                    </label>
-                  `
-                : nothing
-          }
+          <te-account-opening-fields
+            .ledgerState=${this.ledgerState}
+            .editingAccountId=${this.editingAccountId}
+            .accountType=${this.accountType}
+            .accountName=${this.name}
+            .parentId=${this.parentId}
+            .currencyId=${this.currencyId}
+            .lockCurrency=${lockCurrency}
+            .institutionId=${this.institutionId}
+            .accountNumber=${this.accountNumber}
+            .openingDate=${this.openingDate}
+            .brokerageAccountId=${this.brokerageAccountId}
+            .createMatchingBrokerage=${this.createMatchingBrokerage}
+            .openingBalanceInput=${this.openingBalanceInput}
+            @account-field-change=${(e: CustomEvent<AccountOpeningFieldChangeDetail>) =>
+              this.handleOpeningFieldChange(e.detail)}
+          ></te-account-opening-fields>
 
           <label class="field">
             <span class="field-label">Notes / Description</span>

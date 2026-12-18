@@ -2,34 +2,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Shared multi-split total sanity-check state, remainder fill, submit validation, and
- * Lit template section for `<te-enter-schedule-dialog>` and `<te-schedule-editor-dialog>`.
+ * Pure multi-split expected-net draft state, balance computation, and validation
+ * helpers shared by `<te-schedule-splits-editor>`, `<te-enter-schedule-dialog>`,
+ * and `<te-schedule-editor-dialog>`.
  */
 
 import {
   absRational,
   computeScheduleMultiSplitBalance,
-  computeSplitRowRemainderFill,
   computeSplitRowsPrimaryNet,
   currencySpecForCommodity,
   decimalsForSmallestFraction,
-  directionLabelsForAccount,
   formatDecimal,
   formatMoney,
   isCategoryAccountType,
   isStandardRootAccountId,
   parseAmountExpression,
   smallestFractionForCommodity,
-  type Account,
   type LedgerState,
   type PrimaryFlowDirection,
   type Rational,
   type ScheduleType,
   type SplitAmountLineLike,
 } from '@twinentry/core';
-import type { AccountPickerOption, EditableSplitRow } from '@twinentry/ui';
-import { html, nothing, type TemplateResult } from 'lit';
 
+/** Expected net flow and amount confirmation draft for multi-split schedules. */
 export interface ExpectedNetDraft {
   readonly direction: PrimaryFlowDirection;
   readonly amountInput: string;
@@ -37,6 +34,7 @@ export interface ExpectedNetDraft {
   readonly invalid: boolean;
 }
 
+/** Resolves the default counter category ID (`income` for deposits, `expense` otherwise). */
 export function defaultScheduleCounterCategoryId(
   ledgerState: LedgerState | undefined,
   scheduleType: ScheduleType,
@@ -49,6 +47,7 @@ export function defaultScheduleCounterCategoryId(
   return (categories.find((a) => a.type === preferredType) ?? categories[0])?.id ?? '';
 }
 
+/** Initializes `ExpectedNetDraft` from a schedule's primary split and counter-row count. */
 export function initialExpectedNetDraft(params: {
   readonly ledgerState: LedgerState;
   readonly currencyId: string;
@@ -125,6 +124,7 @@ export function syncExpectedNetOnRowCountChange(params: {
   return { ...params.currentExpected, invalid: false };
 }
 
+/** Populates `ExpectedNetDraft` directly from the sum of `rows`. */
 export function buildExpectedNetFromSplitsSum(params: {
   readonly rows: readonly SplitAmountLineLike[];
   readonly fallbackDirection: PrimaryFlowDirection;
@@ -142,6 +142,7 @@ export function buildExpectedNetFromSplitsSum(params: {
   };
 }
 
+/** Validates that every non-empty split row amount parses as a valid expression. */
 export function validateScheduleSplitRowAmounts(
   rows: readonly SplitAmountLineLike[],
 ): string | null {
@@ -154,6 +155,7 @@ export function validateScheduleSplitRowAmounts(
   return null;
 }
 
+/** Validates row amount expressions and checks multi-split expected net balance. */
 export function validateMultiSplitExpectedNet(params: {
   readonly rows: readonly SplitAmountLineLike[];
   readonly expected: ExpectedNetDraft;
@@ -182,152 +184,4 @@ export function validateMultiSplitExpectedNet(params: {
     return `Splits sum (${fmtSum}) does not match expected net (${fmtExp}) — Unassigned: ${fmtDiff}.`;
   }
   return null;
-}
-
-export interface RenderScheduleSplitsSectionParams {
-  readonly ledgerState: LedgerState;
-  readonly primaryAccount: Account | undefined;
-  readonly currencyId: string;
-  readonly scheduleType: ScheduleType;
-  readonly rows: readonly EditableSplitRow[];
-  readonly counterOptions: readonly AccountPickerOption[];
-  readonly expected: ExpectedNetDraft;
-  readonly defaultCategoryId: string;
-  readonly headerLabel: string;
-  readonly testIdPrefix: 'es-' | 'se-';
-  readonly addButtonTestId: string;
-  readonly accountTestIdPrefix?: string;
-  readonly amountTestIdPrefix?: string;
-  readonly memoPlaceholder?: string;
-  readonly onExpectedChange: (next: ExpectedNetDraft) => void;
-  readonly onRowsChange: (
-    rows: readonly EditableSplitRow[],
-    nextExpected: ExpectedNetDraft,
-  ) => void;
-}
-
-export function renderScheduleSplitsSection(p: RenderScheduleSplitsSectionParams): TemplateResult {
-  const ccySpec = currencySpecForCommodity(p.ledgerState, p.currencyId);
-  const sf = smallestFractionForCommodity(p.ledgerState, p.currencyId);
-  const decimals = decimalsForSmallestFraction(sf);
-  const dirLabels = p.primaryAccount
-    ? directionLabelsForAccount(p.primaryAccount)
-    : { decrease: 'Payment', increase: 'Deposit' };
-
-  const bal = computeScheduleMultiSplitBalance({
-    rows: p.rows,
-    expectedDirection: p.expected.direction,
-    expectedAmountInput: p.expected.amountInput,
-    smallestFraction: sf,
-  });
-  const formattedSplitsNet = formatMoney(bal.splitsPrimaryNet, ccySpec, sf);
-  const formattedUnassigned =
-    bal.unassigned !== null ? formatMoney(bal.unassigned, ccySpec, sf) : '';
-  const isMultiSplit = p.rows.length > 1;
-  const acctLabel = p.primaryAccount?.name ?? 'Primary Account';
-
-  return html`
-    ${
-      isMultiSplit
-        ? html`
-            <te-split-total-bar
-              currencyId=${p.currencyId}
-              .direction=${p.expected.direction}
-              decreaseLabel=${dirLabels.decrease}
-              increaseLabel=${dirLabels.increase}
-              .expectedAmountInput=${p.expected.amountInput}
-              formattedSplitsNet=${formattedSplitsNet}
-              formattedUnassigned=${formattedUnassigned}
-              .isBalanced=${bal.isBalanced}
-              .hasInvalidSplitAmount=${bal.invalidRowIndices.length > 0}
-              .invalid=${p.expected.invalid}
-              testIdPrefix="${p.testIdPrefix}total-"
-              @direction-change=${(e: CustomEvent<{ direction: PrimaryFlowDirection }>) =>
-                p.onExpectedChange({
-                  ...p.expected,
-                  direction: e.detail.direction,
-                  touched: true,
-                  invalid: false,
-                })}
-              @expected-amount-input=${(e: CustomEvent<{ value: string }>) =>
-                p.onExpectedChange({
-                  ...p.expected,
-                  amountInput: e.detail.value,
-                  touched: true,
-                  invalid: false,
-                })}
-              @use-splits-sum=${() =>
-                p.onExpectedChange(
-                  buildExpectedNetFromSplitsSum({
-                    rows: p.rows,
-                    fallbackDirection: p.expected.direction,
-                    ledgerState: p.ledgerState,
-                    currencyId: p.currencyId,
-                  }),
-                )}
-            ></te-split-total-bar>
-          `
-        : nothing
-    }
-
-    <te-splits-editor
-      .rows=${p.rows}
-      .options=${p.counterOptions}
-      directionStyle="segmented"
-      amountCurrencyLabel=${p.currencyId}
-      .showColumnHeaders=${true}
-      .showRemainderButton=${isMultiSplit && bal.expectedPrimarySigned !== null}
-      addButtonTestId=${p.addButtonTestId}
-      accountTestIdPrefix=${p.accountTestIdPrefix ?? ''}
-      amountTestIdPrefix=${p.amountTestIdPrefix ?? ''}
-      memoPlaceholder=${p.memoPlaceholder ?? 'Split memo'}
-      .defaultDirection=${p.scheduleType === 'deposit' ? 'in' : 'out'}
-      .defaultAccountId=${p.defaultCategoryId}
-      @rows-change=${(e: CustomEvent<{ rows: readonly EditableSplitRow[] }>) => {
-        const nextRows = e.detail.rows.map((r, i) => {
-          const prev = p.rows[i];
-          if (!r.directionTouched && r.accountId && r.accountId !== prev?.accountId) {
-            const picked = p.ledgerState.accounts[r.accountId];
-            if (picked?.type === 'income') return { ...r, direction: 'in' as const };
-            if (picked?.type === 'expense') return { ...r, direction: 'out' as const };
-          }
-          return r;
-        });
-        const nextExpected = syncExpectedNetOnRowCountChange({
-          prevRows: p.rows,
-          nextRows,
-          currentExpected: p.expected,
-          ledgerState: p.ledgerState,
-          currencyId: p.currencyId,
-        });
-        p.onRowsChange(nextRows, nextExpected);
-      }}
-      @fill-split-remainder=${(e: CustomEvent<{ index: number }>) => {
-        if (!bal.expectedPrimarySigned) return;
-        const fill = computeSplitRowRemainderFill({
-          rows: p.rows,
-          rowIndex: e.detail.index,
-          expectedPrimarySigned: bal.expectedPrimarySigned,
-          decimals,
-          smallestFraction: sf,
-        });
-        const updated = p.rows.map((r, i) =>
-          i === e.detail.index
-            ? {
-                ...r,
-                direction: fill.direction,
-                directionTouched: true,
-                amountInput: fill.amountInput,
-              }
-            : r,
-        );
-        p.onRowsChange(updated, { ...p.expected, invalid: false });
-      }}
-    >
-      <strong slot="header">${p.headerLabel}</strong>
-      <span slot="header-status" class="te-badge" data-testid="${p.testIdPrefix}splits-sum-badge">
-        Net on ${acctLabel}: <strong class="te-num">${formattedSplitsNet}</strong>
-      </span>
-    </te-splits-editor>
-  `;
 }

@@ -9,7 +9,7 @@ App-specific storage contracts, URL routing rules, component architecture, and E
 
 ## Storage & Privacy Contracts
 
-- **URL Parameters (`src/state/workspace-state.ts`, `src/state/url-search-sync.ts`):**
+- **URL Parameters (`src/state/workspace-state.ts`, `src/routing/workspace-router-controller.ts`):**
   - `view` (`home` | `ledgers` | `accounts` | `institutions` | `scheduled` | `categories` | `payees` | `tags` | `investments` | `prices` | `budgets` | `reports`)
   - `acct` (opaque account ID, e.g. `A000001`)
   - `demoDate` (`YYYY-MM-DD` optional deterministic clock & `InMemorySnapshotRepository` override for E2E & screenshot scenes so demo sessions never overwrite real IndexedDB sessions)

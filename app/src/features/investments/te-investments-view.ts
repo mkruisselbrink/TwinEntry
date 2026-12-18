@@ -21,6 +21,7 @@ import {
   getLedgerIndex,
   isCategoryAccountType,
   isNegativeRational,
+  resolveLinkedBrokerageAccountId,
   smallestFractionForCommodity,
   type IsoDate,
   type LedgerState,
@@ -36,8 +37,8 @@ import type {
 } from '../../shared/te-finnhub-settings-dialog.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../../state/quote-provider.js';
+import './te-investment-holdings-table.js';
 import './te-investment-lots-panel.js';
-import { resolveLinkedBrokerageAccountId } from '@twinentry/core';
 import '../../shared/te-investment-transaction-dialog.js';
 import type { TeInvestmentTransactionDialog } from '../../shared/te-investment-transaction-dialog.js';
 import './te-new-security-form.js';
@@ -356,78 +357,16 @@ export class TeInvestmentsView extends LitElement {
             : nothing
         }
 
-        <section
-          class="card"
-          data-doc-region="investments-holdings"
+        <te-investment-holdings-table
           ?hidden=${this.activeTab === 'lots'}
-        >
-          <div class="card-head">
-            <h2 class="card-title">Portfolio Holdings</h2>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Symbol</th>
-                <th scope="col">Security</th>
-                <th scope="col" class="te-num">Shares</th>
-                <th scope="col" class="te-num">Latest Price</th>
-                <th scope="col" class="te-num">Net Invested</th>
-                <th scope="col" class="te-num">Market Value</th>
-                <th scope="col" class="te-num">Unrealized Gain</th>
-                <th scope="col" class="te-num">Dividends</th>
-                <th scope="col" class="te-num">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${holdings.map((h) => {
-                const trSpec = currencySpecForCommodity(this.ledgerState, h.tradingCurrency);
-                return html`
-                  <tr>
-                    <td>
-                      <strong>${h.symbol}</strong>
-                      ${
-                        h.unpriced
-                          ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                          : nothing
-                      }
-                    </td>
-                    <td>${h.name}</td>
-                    <td class="te-num">
-                      ${formatDecimal(h.shares, 4, { trimTrailingZeros: true })}
-                    </td>
-                    <td class="te-num">${h.unpriced ? '—' : formatMoney(h.latestPrice, trSpec)}</td>
-                    <td class="te-num">${formatMoney(h.netInvestedTrading, trSpec)}</td>
-                    <td class="te-num" style="font-weight:600">
-                      ${formatMoney(h.marketValueTrading, trSpec)}
-                    </td>
-                    <td
-                      class="te-num ${
-                        isNegativeRational(h.unrealizedGainTrading) ? 'te-neg' : 'te-pos'
-                      }"
-                    >
-                      ${formatMoney(h.unrealizedGainTrading, trSpec)}
-                    </td>
-                    <td class="te-num te-pos">${formatMoney(h.dividendsTrading, trSpec)}</td>
-                    <td class="te-num">
-                      <button
-                        type="button"
-                        class="te-btn te-btn-sm"
-                        data-testid="inv-holding-trade-btn"
-                        @click=${() =>
-                          this.tradeDialog?.openNew({
-                            investmentAccountId: this.selectedInvestmentAccountId,
-                            securityId: h.securityId,
-                          })}
-                      >
-                        Trade…
-                      </button>
-                    </td>
-                  </tr>
-                `;
-              })}
-            </tbody>
-          </table>
-        </section>
+          .ledgerState=${this.ledgerState}
+          .holdings=${holdings}
+          @trade-holding=${(e: CustomEvent<{ securityId: string }>) =>
+            this.tradeDialog?.openNew({
+              investmentAccountId: this.selectedInvestmentAccountId,
+              securityId: e.detail.securityId,
+            })}
+        ></te-investment-holdings-table>
 
         <section class="card">
           <div class="card-head">

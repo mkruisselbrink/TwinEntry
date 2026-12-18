@@ -12,29 +12,15 @@
  */
 
 import {
-  absRational,
-  advanceScheduleDate,
   buildLoanPaymentSplits,
-  compareIsoDates,
   currencySpecForCommodity,
-  decimalsForSmallestFraction,
   formatAccountPath,
-  formatDecimal,
   formatMoney,
-  isCategoryAccountType,
-  isKmyAutoCalcSentinel,
   isValidIsoDate,
-  negRational,
-  normalizeSplits,
   parseAmountExpression,
-  quantizeRational,
   smallestFractionForCommodity,
-  sumRationals,
   type IsoDate,
-  type LedgerCommandInput,
   type LedgerState,
-  type ScheduledTransaction,
-  type SplitInput,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import {
@@ -42,38 +28,26 @@ import {
   buildAccountPickerOptions,
   teTokensCss,
   type EditableSplitRow,
-  type TeSplitTotalBar,
 } from '@twinentry/ui';
 import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
 import {
-  defaultScheduleCounterCategoryId,
-  initialExpectedNetDraft,
-  renderScheduleSplitsSection,
-  validateMultiSplitExpectedNet,
-  validateScheduleSplitRowAmounts,
-  type ExpectedNetDraft,
-} from './schedule-splits.js';
+  computeShiftedNextDue,
+  createEmptyEnterScheduleDraft,
+  hydrateEnterScheduleDraft,
+  snapshotCounterRows,
+  validateAndBuildEnterScheduleCommand,
+  type EnterScheduleDialogTarget,
+  type EnterScheduleDraft,
+} from './enter-schedule-commands.js';
+import { defaultScheduleCounterCategoryId, type ExpectedNetDraft } from './schedule-splits.js';
 import { teEnterScheduleDialogCss } from './te-enter-schedule-dialog.css.js';
+import './te-schedule-splits-editor.js';
+import type { TeScheduleSplitsEditor } from './te-schedule-splits-editor.js';
 
-export interface EnterScheduleDialogTarget {
-  readonly scheduleId: string;
-  readonly rawDueDate: IsoDate;
-  readonly adjustedDueDate: IsoDate;
-}
-
-function snapshotCounterRows(rows: readonly EditableSplitRow[]): string {
-  return JSON.stringify(
-    rows.map((r) => ({
-      accountId: r.accountId,
-      amountInput: r.amountInput.trim(),
-      direction: r.direction,
-      memo: r.memo.trim(),
-    })),
-  );
-}
+export type { EnterScheduleDialogTarget };
 
 /** Modal dialog (`<te-enter-schedule-dialog>`) for reviewing, adjusting, and posting a due scheduled transaction. */
 @customElement('te-enter-schedule-dialog')
@@ -83,315 +57,40 @@ export class TeEnterScheduleDialog extends TeDialogBase {
   @property({ attribute: false })
   public ledgerState!: LedgerState;
 
-  @state() private scheduleId = '';
-  @state() private rawDueDate: IsoDate = '';
-  @state() private initialAdjustedDueDate: IsoDate = '';
-  @state() private postDate: IsoDate = '';
-  @state() private memo = '';
-  @state() private initialMemo = '';
-  @state() private extraPrincipalInput = '';
-  @state() private primaryAccountId = '';
-  @state() private initialPrimaryAccountId = '';
-  @state() private primarySplitId = 'S0001';
-  @state() private primaryPayeeId = '';
-  @state() private counterRows: EditableSplitRow[] = [];
-  @state() private expectedNet: ExpectedNetDraft = {
-    direction: 'decrease',
-    amountInput: '',
-    touched: false,
-    invalid: false,
-  };
-  @state() private initialCounterSnapshot = '';
-  @state() private updateScheduleTemplate = false;
-  @state() private updateScheduleDates = false;
+  @state()
+  private draft: EnterScheduleDraft = createEmptyEnterScheduleDraft();
 
+  /** Opens the dialog hydrated for the specified schedule occurrence `target`. */
   public openForOccurrence(target: EnterScheduleDialogTarget): void {
-    const sch = this.ledgerState?.schedules[target.scheduleId];
-    if (!sch) return;
-
-    this.scheduleId = sch.id;
-    this.rawDueDate = target.rawDueDate;
-    this.initialAdjustedDueDate = target.adjustedDueDate;
-    this.postDate = target.adjustedDueDate;
-    this.memo = sch.templateTransaction.memo ?? '';
-    this.initialMemo = this.memo;
-    this.extraPrincipalInput = '';
-    this.updateScheduleTemplate = false;
-    this.updateScheduleDates = false;
+    const next = hydrateEnterScheduleDraft(this.ledgerState, target);
+    if (!next) return;
+    this.draft = next;
     this.formError = '';
-
-    const splits = sch.templateTransaction.splits;
-    const primarySplit =
-      splits.find((sp) => {
-        const acct = this.ledgerState.accounts[sp.accountId];
-        return acct ? !isCategoryAccountType(acct.type) : true;
-      }) ?? splits[0];
-
-    this.primaryAccountId = primarySplit?.accountId ?? '';
-    this.initialPrimaryAccountId = this.primaryAccountId;
-    this.primarySplitId = primarySplit?.id ?? 'S0001';
-    this.primaryPayeeId = primarySplit?.payeeId ?? '';
-    const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
-    const ccy =
-      primaryAcct?.currencyId ??
-      sch.templateTransaction.commodity ??
-      this.ledgerState.fileMeta.baseCurrencyId;
-    const dec = decimalsForSmallestFraction(smallestFractionForCommodity(this.ledgerState, ccy));
-    this.counterRows = splits
-      .filter((sp) => sp.id !== primarySplit?.id)
-      .map((sp, i) => ({
-        id: sp.id,
-        key: `es-${i}-${sp.id}`,
-        accountId: sp.accountId,
-        payeeId: sp.payeeId,
-        tagIds: sp.tagIds,
-        amountInput: isKmyAutoCalcSentinel(sp.value)
-          ? ''
-          : formatDecimal(absRational(sp.value), dec, { groupThousands: false }),
-        direction: sp.value.num >= 0n ? 'out' : 'in',
-        directionTouched: true,
-        memo: sp.memo ?? '',
-      }));
-    this.expectedNet = initialExpectedNetDraft({
-      ledgerState: this.ledgerState,
-      currencyId: ccy,
-      scheduleType: sch.type,
-      primarySplitValue:
-        primarySplit && !isKmyAutoCalcSentinel(primarySplit.value) ? primarySplit.value : undefined,
-      counterRowCount: this.counterRows.length,
-    });
-    this.initialCounterSnapshot = snapshotCounterRows(this.counterRows);
     this.open = true;
   }
 
-  private computeShiftedNextDue(sch: ScheduledTransaction): {
-    readonly nextDueDate: IsoDate;
-    readonly finished: boolean;
-  } {
-    const next = advanceScheduleDate(
-      this.postDate,
-      sch.occurrence,
-      sch.occurrenceMultiplier,
-      this.postDate,
-      Boolean(sch.lastDayInMonth),
-    );
-    if (!next || (sch.endDate && compareIsoDates(next, sch.endDate) > 0)) {
-      return { nextDueDate: this.postDate, finished: true };
-    }
-    return { nextDueDate: next, finished: false };
-  }
-
-  private buildScheduleUpdateCommand(
-    sch: ScheduledTransaction,
-    overrideSplits?: readonly SplitInput[],
-  ): { readonly runBeforeEnter: boolean; readonly command: LedgerCommandInput } | null {
-    const applyTemplate = this.updateScheduleTemplate;
-    const applyDates =
-      this.updateScheduleDates &&
-      sch.occurrence !== 'once' &&
-      this.postDate !== this.initialAdjustedDueDate;
-
-    if (!applyTemplate && !applyDates) return null;
-
-    const nextTemplateSplits =
-      applyTemplate && overrideSplits && sch.type !== 'loan-payment'
-        ? normalizeSplits(overrideSplits)
-        : sch.templateTransaction.splits;
-    const nextTemplateMemo = applyTemplate
-      ? this.memo.trim() || undefined
-      : sch.templateTransaction.memo;
-
-    // When only updating the template (not shifting schedule dates), run BEFORE
-    // `enter-schedule-occurrence` so the engine's authoritative date/occurrence
-    // advancement (`nextDueDate`, `lastPaymentDate`, `recordedDates`, `finished`)
-    // is never clobbered by a stale snapshot.
-    if (!applyDates) {
-      return {
-        runBeforeEnter: true,
-        command: {
-          type: 'upsert-schedule',
-          schedule: {
-            ...sch,
-            templateTransaction: {
-              ...sch.templateTransaction,
-              memo: nextTemplateMemo,
-              splits: nextTemplateSplits,
-            },
-          },
-        },
-      };
-    }
-
-    const recordedDates = sch.recordedDates.includes(this.rawDueDate)
-      ? sch.recordedDates
-      : [...sch.recordedDates, this.rawDueDate];
-    const baseNext = this.computeShiftedNextDue(sch);
-
-    return {
-      runBeforeEnter: false,
-      command: {
-        type: 'upsert-schedule',
-        schedule: {
-          ...sch,
-          startDate: this.postDate,
-          nextDueDate: baseNext.nextDueDate,
-          lastPaymentDate:
-            !sch.lastPaymentDate || this.postDate >= sch.lastPaymentDate
-              ? this.postDate
-              : sch.lastPaymentDate,
-          finished: baseNext.finished,
-          recordedDates,
-          templateTransaction: {
-            ...sch.templateTransaction,
-            postDate: baseNext.nextDueDate,
-            memo: nextTemplateMemo,
-            splits: nextTemplateSplits,
-          },
-        },
-      },
-    };
+  private patchDraft(patch: Partial<EnterScheduleDraft>): void {
+    this.draft = { ...this.draft, ...patch };
   }
 
   private handleSubmit(ev: Event): void {
     ev.preventDefault();
     this.formError = '';
 
-    const sch = this.ledgerState?.schedules[this.scheduleId];
-    if (!sch) return;
-    if (!isValidIsoDate(this.postDate)) {
-      this.formError = 'Enter a valid post date.';
-      return;
-    }
-
-    if (sch.type === 'loan-payment') {
-      const extra = this.extraPrincipalInput.trim()
-        ? parseAmountExpression(this.extraPrincipalInput)
-        : null;
-      if (this.extraPrincipalInput.trim() && (!extra || extra.num < 0n)) {
-        this.formError = 'Extra principal must be a non-negative amount.';
-        return;
+    const result = validateAndBuildEnterScheduleCommand(this.ledgerState, this.draft);
+    if (!result) return;
+    if (!result.ok) {
+      if (result.focusExpectedNet) {
+        this.patchDraft({ expectedNet: { ...this.draft.expectedNet, invalid: true } });
+        this.renderRoot
+          .querySelector<TeScheduleSplitsEditor>('te-schedule-splits-editor')
+          ?.focusExpectedInput();
       }
-      const enterCmd: LedgerCommandInput = {
-        type: 'enter-schedule-occurrence',
-        scheduleId: sch.id,
-        rawDueDate: this.rawDueDate,
-        postDate: this.postDate,
-        overrideMemo: this.memo.trim() || undefined,
-        extraPrincipal: extra && extra.num > 0n ? extra : undefined,
-      };
-      const updateSchPlan = this.buildScheduleUpdateCommand(sch);
-      const outcome = emitLedgerCommand(
-        this,
-        updateSchPlan
-          ? {
-              type: 'batch',
-              label: `Enter "${sch.name}" & update schedule`,
-              commands: updateSchPlan.runBeforeEnter
-                ? [updateSchPlan.command, enterCmd]
-                : [enterCmd, updateSchPlan.command],
-            }
-          : enterCmd,
-      );
-      if (!outcome.ok) {
-        this.formError = outcome.error;
-        return;
-      }
-      this.open = false;
+      this.formError = result.error;
       return;
     }
 
-    if (!this.primaryAccountId) {
-      this.formError = 'Select a primary account.';
-      return;
-    }
-
-    const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
-    const ccy =
-      primaryAcct?.currencyId ??
-      sch.templateTransaction.commodity ??
-      this.ledgerState.fileMeta.baseCurrencyId;
-    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-    const rowAmtErr = validateScheduleSplitRowAmounts(this.counterRows);
-    if (rowAmtErr) {
-      this.formError = rowAmtErr;
-      return;
-    }
-    const totalErr = validateMultiSplitExpectedNet({
-      rows: this.counterRows,
-      expected: this.expectedNet,
-      ledgerState: this.ledgerState,
-      currencyId: ccy,
-    });
-    if (totalErr) {
-      this.expectedNet = { ...this.expectedNet, invalid: true };
-      this.formError = totalErr;
-      this.renderRoot.querySelector<TeSplitTotalBar>('te-split-total-bar')?.focusExpectedInput();
-      return;
-    }
-
-    const builtCounters: SplitInput[] = [];
-    for (const row of this.counterRows) {
-      const parsed = parseAmountExpression(row.amountInput);
-      if (!parsed) continue;
-      const abs = quantizeRational(absRational(parsed), sf);
-      if (abs.num === 0n) continue;
-      if (!row.accountId) {
-        this.formError = 'Select a category or counter account for every non-zero split.';
-        return;
-      }
-      const signed = row.direction === 'out' ? abs : negRational(abs);
-      builtCounters.push({
-        id: row.id,
-        accountId: row.accountId,
-        payeeId: row.payeeId,
-        tagIds: row.tagIds ?? [],
-        reconcileState: 'not-reconciled',
-        value: signed,
-        shares: signed,
-        memo: row.memo.trim() || undefined,
-      });
-    }
-
-    if (builtCounters.length === 0) {
-      this.formError = 'At least one split must have a non-zero amount.';
-      return;
-    }
-
-    const primarySigned = negRational(sumRationals(builtCounters.map((s) => s.value)));
-    const overrideSplits: SplitInput[] = [
-      {
-        id: this.primarySplitId,
-        accountId: this.primaryAccountId,
-        payeeId: this.primaryPayeeId || undefined,
-        tagIds: [],
-        reconcileState: 'not-reconciled',
-        value: primarySigned,
-        shares: primarySigned,
-      },
-      ...builtCounters,
-    ];
-
-    const enterCmd: LedgerCommandInput = {
-      type: 'enter-schedule-occurrence',
-      scheduleId: sch.id,
-      rawDueDate: this.rawDueDate,
-      postDate: this.postDate,
-      overrideSplits,
-      overrideMemo: this.memo.trim() || undefined,
-    };
-    const updateSchPlan = this.buildScheduleUpdateCommand(sch, overrideSplits);
-    const outcome = emitLedgerCommand(
-      this,
-      updateSchPlan
-        ? {
-            type: 'batch',
-            label: `Enter "${sch.name}" & update schedule`,
-            commands: updateSchPlan.runBeforeEnter
-              ? [updateSchPlan.command, enterCmd]
-              : [enterCmd, updateSchPlan.command],
-          }
-        : enterCmd,
-    );
+    const outcome = emitLedgerCommand(this, result.command);
     if (!outcome.ok) {
       this.formError = outcome.error;
       return;
@@ -410,10 +109,11 @@ export class TeEnterScheduleDialog extends TeDialogBase {
       ></te-modal>`;
     }
 
-    const sch = this.ledgerState.schedules[this.scheduleId];
+    const d = this.draft;
+    const sch = this.ledgerState.schedules[d.scheduleId];
     if (!sch) return nothing;
 
-    const primaryAcct = this.ledgerState.accounts[this.primaryAccountId];
+    const primaryAcct = this.ledgerState.accounts[d.primaryAccountId];
     const ccy =
       primaryAcct?.currencyId ??
       sch.templateTransaction.commodity ??
@@ -423,37 +123,36 @@ export class TeEnterScheduleDialog extends TeDialogBase {
 
     const paymentOptions = buildAccountPickerOptions(this.ledgerState, {
       mode: 'payment-accounts',
-      selectedAccountId: this.primaryAccountId,
+      selectedAccountId: d.primaryAccountId,
     });
-
     const counterOptions = buildAccountPickerOptions(this.ledgerState, {
       mode: 'categories-and-transfers',
-      excludeAccountId: this.primaryAccountId,
+      excludeAccountId: d.primaryAccountId,
       primaryCurrencyId: ccy,
     });
 
-    const extra = parseAmountExpression(this.extraPrincipalInput) ?? undefined;
+    const extra = parseAmountExpression(d.extraPrincipalInput) ?? undefined;
     const loanPreviewSplits =
-      sch.type === 'loan-payment' && isValidIsoDate(this.postDate)
+      sch.type === 'loan-payment' && isValidIsoDate(d.postDate)
         ? buildLoanPaymentSplits(
             this.ledgerState,
             sch,
-            this.postDate,
+            d.postDate,
             extra && extra.num > 0n ? extra : undefined,
           )
         : null;
 
     const dateChanged =
-      isValidIsoDate(this.postDate) &&
-      this.postDate !== this.initialAdjustedDueDate &&
+      isValidIsoDate(d.postDate) &&
+      d.postDate !== d.initialAdjustedDueDate &&
       sch.occurrence !== 'once';
     const templateChanged =
       sch.type === 'loan-payment'
-        ? this.memo.trim() !== this.initialMemo.trim()
-        : this.primaryAccountId !== this.initialPrimaryAccountId ||
-          this.memo.trim() !== this.initialMemo.trim() ||
-          snapshotCounterRows(this.counterRows) !== this.initialCounterSnapshot;
-    const shiftedPreview = dateChanged ? this.computeShiftedNextDue(sch) : null;
+        ? d.memo.trim() !== d.initialMemo.trim()
+        : d.primaryAccountId !== d.initialPrimaryAccountId ||
+          d.memo.trim() !== d.initialMemo.trim() ||
+          snapshotCounterRows(d.counterRows) !== d.initialCounterSnapshot;
+    const shiftedPreview = dateChanged ? computeShiftedNextDue(sch, d.postDate) : null;
 
     return html`
       <te-modal
@@ -473,10 +172,11 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                 testId="es-post-date-input"
                 ariaLabel="Post Date"
                 ?required=${true}
-                .value=${this.postDate}
-                .referenceDate=${this.initialAdjustedDueDate}
+                .value=${d.postDate}
+                .referenceDate=${d.initialAdjustedDueDate}
                 @date-change=${(e: CustomEvent<{ date: IsoDate }>) => {
-                  this.postDate = e.detail.date;
+                  e.stopPropagation();
+                  this.patchDraft({ postDate: e.detail.date });
                 }}
               ></te-date-input>
             </div>
@@ -488,12 +188,13 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                       <label class="field-label">Account</label>
                       <te-account-picker
                         .options=${paymentOptions}
-                        .value=${this.primaryAccountId}
+                        .value=${d.primaryAccountId}
                         placeholder="Search account…"
                         ariaLabel="Primary account"
                         inputTestId="es-primary-account-select"
                         @account-pick=${(e: CustomEvent<{ value: string }>) => {
-                          this.primaryAccountId = e.detail.value;
+                          e.stopPropagation();
+                          this.patchDraft({ primaryAccountId: e.detail.value });
                         }}
                       ></te-account-picker>
                     </div>
@@ -507,10 +208,9 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                 id="es-memo"
                 class="te-input"
                 data-testid="es-memo-input"
-                .value=${this.memo}
-                @input=${(e: Event) => {
-                  this.memo = (e.currentTarget as HTMLInputElement).value;
-                }}
+                .value=${d.memo}
+                @input=${(e: Event) =>
+                  this.patchDraft({ memo: (e.currentTarget as HTMLInputElement).value })}
               />
             </div>
           </div>
@@ -527,10 +227,11 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                       class="te-input te-num"
                       data-testid="es-extra-principal-input"
                       placeholder="0.00"
-                      .value=${this.extraPrincipalInput}
-                      @input=${(e: Event) => {
-                        this.extraPrincipalInput = (e.currentTarget as HTMLInputElement).value;
-                      }}
+                      .value=${d.extraPrincipalInput}
+                      @input=${(e: Event) =>
+                        this.patchDraft({
+                          extraPrincipalInput: (e.currentTarget as HTMLInputElement).value,
+                        })}
                     />
                   </div>
 
@@ -557,31 +258,42 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                       : nothing
                   }
                 `
-              : renderScheduleSplitsSection({
-                  ledgerState: this.ledgerState,
-                  primaryAccount: primaryAcct,
-                  currencyId: ccy,
-                  scheduleType: sch.type,
-                  rows: this.counterRows,
-                  counterOptions,
-                  expected: this.expectedNet,
-                  defaultCategoryId: defaultScheduleCounterCategoryId(this.ledgerState, sch.type),
-                  headerLabel: 'Adjust Accounts & Amounts for This Occurrence',
-                  testIdPrefix: 'es-',
-                  addButtonTestId: 'es-add-split-btn',
-                  accountTestIdPrefix: 'es-split-account-',
-                  amountTestIdPrefix: 'es-split-amount-',
-                  memoPlaceholder: 'Memo',
-                  onExpectedChange: (next) => {
-                    this.expectedNet = next;
-                    this.formError = '';
-                  },
-                  onRowsChange: (rows, nextExpected) => {
-                    this.counterRows = [...rows];
-                    this.expectedNet = nextExpected;
-                    this.formError = '';
-                  },
-                })
+              : html`
+                  <te-schedule-splits-editor
+                    .ledgerState=${this.ledgerState}
+                    .primaryAccount=${primaryAcct}
+                    currencyId=${ccy}
+                    scheduleType=${sch.type}
+                    .rows=${d.counterRows}
+                    .counterOptions=${counterOptions}
+                    .expected=${d.expectedNet}
+                    defaultCategoryId=${defaultScheduleCounterCategoryId(this.ledgerState, sch.type)}
+                    headerLabel="Adjust Accounts & Amounts for This Occurrence"
+                    testIdPrefix="es-"
+                    addButtonTestId="es-add-split-btn"
+                    accountTestIdPrefix="es-split-account-"
+                    amountTestIdPrefix="es-split-amount-"
+                    memoPlaceholder="Memo"
+                    @expected-change=${(e: CustomEvent<{ expected: ExpectedNetDraft }>) => {
+                      e.stopPropagation();
+                      this.patchDraft({ expectedNet: e.detail.expected });
+                      this.formError = '';
+                    }}
+                    @splits-change=${(
+                      e: CustomEvent<{
+                        rows: readonly EditableSplitRow[];
+                        expected: ExpectedNetDraft;
+                      }>,
+                    ) => {
+                      e.stopPropagation();
+                      this.patchDraft({
+                        counterRows: [...e.detail.rows],
+                        expectedNet: e.detail.expected,
+                      });
+                      this.formError = '';
+                    }}
+                  ></te-schedule-splits-editor>
+                `
           }
           ${
             templateChanged || dateChanged
@@ -595,12 +307,12 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                               <input
                                 type="checkbox"
                                 data-testid="es-update-template-checkbox"
-                                .checked=${this.updateScheduleTemplate}
-                                @change=${(e: Event) => {
-                                  this.updateScheduleTemplate = (
-                                    e.currentTarget as HTMLInputElement
-                                  ).checked;
-                                }}
+                                .checked=${d.updateScheduleTemplate}
+                                @change=${(e: Event) =>
+                                  this.patchDraft({
+                                    updateScheduleTemplate: (e.currentTarget as HTMLInputElement)
+                                      .checked,
+                                  })}
                               />
                               <span>
                                 Update the recurring schedule template with these
@@ -621,15 +333,15 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                               <input
                                 type="checkbox"
                                 data-testid="es-update-dates-checkbox"
-                                .checked=${this.updateScheduleDates}
-                                @change=${(e: Event) => {
-                                  this.updateScheduleDates = (
-                                    e.currentTarget as HTMLInputElement
-                                  ).checked;
-                                }}
+                                .checked=${d.updateScheduleDates}
+                                @change=${(e: Event) =>
+                                  this.patchDraft({
+                                    updateScheduleDates: (e.currentTarget as HTMLInputElement)
+                                      .checked,
+                                  })}
                               />
                               <span>
-                                Shift future schedule dates to match ${this.postDate}
+                                Shift future schedule dates to match ${d.postDate}
                                 ${
                                   shiftedPreview
                                     ? html`<div class="update-hint">
@@ -652,12 +364,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
           }
           ${
             this.formError
-              ? html`<div
-                  class="te-neg"
-                  role="alert"
-                  data-testid="es-form-error"
-                  style="font-size:12px"
-                >
+              ? html`<div class="te-neg form-error" role="alert" data-testid="es-form-error">
                   ${this.formError}
                 </div>`
               : nothing

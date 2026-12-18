@@ -19,4 +19,8 @@ export const teScheduleEditorDialogCss = css`
     align-items: center;
     gap: 5px;
   }
+
+  .form-error {
+    font-size: 12px;
+  }
 `;

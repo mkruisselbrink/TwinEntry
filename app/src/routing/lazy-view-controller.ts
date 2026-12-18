@@ -10,16 +10,19 @@
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import {
   ALL_NAV_SECTIONS,
+  clearDialogLoadEntry,
   isDialogLoaded,
   isRouteLoaded,
   loadDialog,
   loadRoute,
   prefetchRoute,
+  prefetchRouteIdle,
   type AppDialogId,
   type AppRouteId,
 } from './routes.js';
 
 const IDLE_FALLBACK_DELAY_MS = 1500;
+const IDLE_CALLBACK_TIMEOUT_MS = 2500;
 
 interface IdleWindowLike {
   requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
@@ -31,8 +34,10 @@ export interface LazyRouteAndDialogLoader {
   readonly isRouteLoaded: typeof isRouteLoaded;
   readonly loadRoute: typeof loadRoute;
   readonly prefetchRoute: typeof prefetchRoute;
+  readonly prefetchRouteIdle?: typeof prefetchRouteIdle;
   readonly isDialogLoaded: typeof isDialogLoaded;
   readonly loadDialog: typeof loadDialog;
+  readonly clearDialogLoadEntry?: typeof clearDialogLoadEntry;
 }
 
 /** Optional configuration callbacks for `LazyViewController`. */
@@ -44,19 +49,23 @@ export interface LazyViewControllerOptions {
 export interface LazyDialogLoader {
   readonly isDialogLoaded: typeof isDialogLoaded;
   readonly loadDialog: typeof loadDialog;
+  readonly clearDialogLoadEntry?: typeof clearDialogLoadEntry;
 }
 
 const DEFAULT_LOADER: LazyRouteAndDialogLoader = {
   isRouteLoaded,
   loadRoute,
   prefetchRoute,
+  prefetchRouteIdle,
   isDialogLoaded,
   loadDialog,
+  clearDialogLoadEntry,
 };
 
 const DEFAULT_DIALOG_LOADER: LazyDialogLoader = {
   isDialogLoaded,
   loadDialog,
+  clearDialogLoadEntry,
 };
 
 /**
@@ -70,6 +79,7 @@ export class LazyViewController implements ReactiveController {
   private activeRoute: AppRouteId | null = null;
   private readonly loadingDialogs = new Set<AppDialogId>();
   private readonly failedDialogs = new Set<AppDialogId>();
+  private readonly idleCancelCallbacks: Array<() => void> = [];
   private idlePrefetchScheduled = false;
   private idleCallbackId: number | null = null;
   private idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -93,17 +103,20 @@ export class LazyViewController implements ReactiveController {
   public hostDisconnected(): void {
     this.disposed = true;
     this.failedDialogs.clear();
+    for (const cancel of this.idleCancelCallbacks) {
+      cancel();
+    }
+    this.idleCancelCallbacks.length = 0;
     const win = typeof window !== 'undefined' ? (window as unknown as IdleWindowLike) : null;
     if (this.idleCallbackId !== null) {
       win?.cancelIdleCallback?.(this.idleCallbackId);
       this.idleCallbackId = null;
-      this.idlePrefetchScheduled = false;
     }
     if (this.idleTimeoutId !== null) {
       clearTimeout(this.idleTimeoutId);
       this.idleTimeoutId = null;
-      this.idlePrefetchScheduled = false;
     }
+    this.idlePrefetchScheduled = false;
   }
 
   /** Synchronously returns `true` once `route` has finished loading. */
@@ -161,6 +174,18 @@ export class LazyViewController implements ReactiveController {
     }
     this.idlePrefetchScheduled = true;
 
+    const win = typeof window !== 'undefined' ? (window as unknown as IdleWindowLike) : null;
+    const hasGlobalIdleCallback = typeof globalThis.requestIdleCallback === 'function';
+    if (this.loader.prefetchRouteIdle && (hasGlobalIdleCallback || !win?.requestIdleCallback)) {
+      const timeoutMs = hasGlobalIdleCallback ? IDLE_CALLBACK_TIMEOUT_MS : IDLE_FALLBACK_DELAY_MS;
+      for (const section of ALL_NAV_SECTIONS) {
+        if (section !== settledRoute) {
+          this.idleCancelCallbacks.push(this.loader.prefetchRouteIdle(section, { timeoutMs }));
+        }
+      }
+      return;
+    }
+
     const runPrefetch = () => {
       this.idleCallbackId = null;
       this.idleTimeoutId = null;
@@ -172,9 +197,10 @@ export class LazyViewController implements ReactiveController {
       }
     };
 
-    const win = typeof window !== 'undefined' ? (window as unknown as IdleWindowLike) : null;
     if (win?.requestIdleCallback) {
-      this.idleCallbackId = win.requestIdleCallback(runPrefetch, { timeout: 2500 });
+      this.idleCallbackId = win.requestIdleCallback(runPrefetch, {
+        timeout: IDLE_CALLBACK_TIMEOUT_MS,
+      });
     } else {
       this.idleTimeoutId = setTimeout(runPrefetch, IDLE_FALLBACK_DELAY_MS);
     }
@@ -190,6 +216,7 @@ export class LazyViewController implements ReactiveController {
     for (const failedId of this.failedDialogs) {
       if (!activeSet.has(failedId)) {
         this.failedDialogs.delete(failedId);
+        this.loader.clearDialogLoadEntry?.(failedId);
       }
     }
 

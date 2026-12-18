@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Pure filter-normalization, config-draft, and command-builder helpers for `<te-reports-view>`.
+ * Pure filter-normalization, config-draft, option-hydration, and command-builder helpers
+ * for `<te-reports-view>` and `ReportViewController`.
  */
 
 import {
@@ -12,6 +13,7 @@ import {
   type AccountType,
   type LedgerCommandInput,
   type LedgerState,
+  type PivotTableLayoutMode,
   type ReportChartType,
   type ReportDetailLevel,
   type ReportInterval,
@@ -25,6 +27,28 @@ import type { ReportConfigDraft } from './te-report-config-dialog.js';
 import { BUILTIN_REPORT_LABELS } from './te-reports-catalog.js';
 
 const FISCAL_MONTH_STORAGE_KEY = 'te:fiscal-start-month';
+
+/** Active report grouping, interval, and detail-level options. */
+export interface ReportGroupingOptions {
+  readonly intervalChoice: 'auto' | ReportInterval;
+  readonly tableLayoutChoice: PivotTableLayoutMode;
+  readonly groupBy: TransactionReportGroupBy;
+  readonly accountBalanceGroupBy: AccountBalanceGroupBy;
+  readonly hideTransactions: boolean;
+  readonly detailLevel: ReportDetailLevel;
+}
+
+/** Active report chart, currency, totals, and zero-suppression presentation options. */
+export interface ReportPresentationOptions {
+  readonly chartType: ReportChartType;
+  readonly showChart: boolean;
+  readonly convertCurrency: boolean;
+  readonly showRowTotals: boolean;
+  readonly showColumnTotals: boolean;
+  readonly includeUnused: boolean;
+  readonly skipZero: boolean;
+  readonly negateExpenses: boolean;
+}
 
 export function readInitialFiscalMonth(state?: LedgerState): number {
   const kvpMonth = Number(state?.fileMeta?.kmyMeta?.kvp?.['kmm-fiscal-year-month'] ?? '');
@@ -69,6 +93,87 @@ export function canExportReportCsv(kind: ReportKind): boolean {
     kind === 'payee-summary' ||
     kind === 'tag-summary'
   );
+}
+
+export function defaultGroupingForKind(
+  currentGroupBy: TransactionReportGroupBy = 'account',
+): ReportGroupingOptions {
+  return {
+    intervalChoice: 'auto',
+    tableLayoutChoice: 'auto',
+    groupBy: currentGroupBy,
+    accountBalanceGroupBy: 'type',
+    hideTransactions: false,
+    detailLevel: 'all',
+  };
+}
+
+export function defaultPresentationForKind(kind: ReportKind): ReportPresentationOptions {
+  return {
+    chartType: kind === 'transactions' || kind === 'account-balances' ? 'none' : 'bar',
+    showChart: isChartCapableReportKind(kind),
+    convertCurrency: true,
+    showRowTotals: defaultShowRowTotalsForKind(kind),
+    showColumnTotals: true,
+    includeUnused: false,
+    skipZero: false,
+    negateExpenses: false,
+  };
+}
+
+export function groupingFromSavedReport(
+  rep: SavedReportConfig,
+  preserveLayoutChoice: boolean,
+  prevTableLayout: PivotTableLayoutMode,
+): ReportGroupingOptions {
+  return {
+    intervalChoice: rep.interval ?? 'auto',
+    tableLayoutChoice: preserveLayoutChoice ? prevTableLayout : 'auto',
+    groupBy: rep.groupBy ?? 'account',
+    accountBalanceGroupBy: rep.accountBalanceGroupBy ?? 'type',
+    hideTransactions: Boolean(rep.hideTransactions),
+    detailLevel: rep.detailLevel ?? (rep.hideTransactions ? 'groups' : 'all'),
+  };
+}
+
+export function presentationFromSavedReport(rep: SavedReportConfig): ReportPresentationOptions {
+  return {
+    chartType: rep.chartType ?? (isChartCapableReportKind(rep.kind) ? 'bar' : 'none'),
+    showChart: rep.showChart ?? isChartCapableReportKind(rep.kind),
+    convertCurrency: rep.convertCurrency ?? true,
+    showRowTotals: rep.showRowTotals ?? defaultShowRowTotalsForKind(rep.kind),
+    showColumnTotals: rep.showColumnTotals ?? true,
+    includeUnused: rep.includeUnused ?? false,
+    skipZero: rep.skipZero ?? false,
+    negateExpenses: rep.negateExpenses ?? false,
+  };
+}
+
+export function groupingFromDraft(
+  draft: ReportConfigDraft,
+  tableLayoutChoice: PivotTableLayoutMode,
+): ReportGroupingOptions {
+  return {
+    intervalChoice: draft.interval,
+    tableLayoutChoice,
+    groupBy: draft.groupBy,
+    accountBalanceGroupBy: draft.accountBalanceGroupBy,
+    hideTransactions: draft.hideTransactions,
+    detailLevel: draft.detailLevel,
+  };
+}
+
+export function presentationFromDraft(draft: ReportConfigDraft): ReportPresentationOptions {
+  return {
+    chartType: draft.chartType,
+    showChart: draft.showChart,
+    convertCurrency: draft.convertCurrency,
+    showRowTotals: draft.showRowTotals,
+    showColumnTotals: draft.showColumnTotals,
+    includeUnused: draft.includeUnused,
+    skipZero: draft.skipZero,
+    negateExpenses: draft.negateExpenses,
+  };
 }
 
 export function normalizeSavedReportFilter(
@@ -147,18 +252,8 @@ export interface BuildReportConfigDraftInput {
   readonly activePreset: ReportRangePresetId;
   readonly reportKind: ReportKind;
   readonly effectiveInterval: ReportInterval;
-  readonly groupBy: TransactionReportGroupBy;
-  readonly accountBalanceGroupBy: AccountBalanceGroupBy;
-  readonly hideTransactions: boolean;
-  readonly detailLevel: ReportDetailLevel;
-  readonly chartType: ReportChartType;
-  readonly showChart: boolean;
-  readonly convertCurrency: boolean;
-  readonly showRowTotals: boolean;
-  readonly showColumnTotals: boolean;
-  readonly includeUnused: boolean;
-  readonly skipZero: boolean;
-  readonly negateExpenses: boolean;
+  readonly grouping: ReportGroupingOptions;
+  readonly presentation: ReportPresentationOptions;
   readonly activeFilter: TransactionFilterSpec;
   readonly effectiveTransactionFilter: TransactionFilterSpec;
   readonly overrides?: Partial<ReportConfigDraft>;
@@ -173,7 +268,7 @@ export const PRESET_TO_DATELOCK: Partial<Record<ReportRangePresetId, string>> = 
 };
 
 export function buildReportConfigDraft(input: BuildReportConfigDraftInput): ReportConfigDraft {
-  const { saved, overrides } = input;
+  const { saved, overrides, grouping, presentation } = input;
   const resolvedDateLock =
     overrides?.dateLock ??
     input.activeDateLock ??
@@ -194,18 +289,18 @@ export function buildReportConfigDraft(input: BuildReportConfigDraftInput): Repo
     dateLock: resolvedDateLock,
     budgetId: overrides?.budgetId ?? saved?.budgetId,
     interval: overrides?.interval ?? input.effectiveInterval,
-    groupBy: overrides?.groupBy ?? input.groupBy,
-    accountBalanceGroupBy: overrides?.accountBalanceGroupBy ?? input.accountBalanceGroupBy,
-    hideTransactions: overrides?.hideTransactions ?? input.hideTransactions,
-    detailLevel: overrides?.detailLevel ?? input.detailLevel,
-    chartType: overrides?.chartType ?? input.chartType,
-    showChart: overrides?.showChart ?? input.showChart,
-    convertCurrency: overrides?.convertCurrency ?? input.convertCurrency,
-    showRowTotals: overrides?.showRowTotals ?? input.showRowTotals,
-    showColumnTotals: overrides?.showColumnTotals ?? input.showColumnTotals,
-    includeUnused: overrides?.includeUnused ?? input.includeUnused,
-    skipZero: overrides?.skipZero ?? input.skipZero,
-    negateExpenses: overrides?.negateExpenses ?? input.negateExpenses,
+    groupBy: overrides?.groupBy ?? grouping.groupBy,
+    accountBalanceGroupBy: overrides?.accountBalanceGroupBy ?? grouping.accountBalanceGroupBy,
+    hideTransactions: overrides?.hideTransactions ?? grouping.hideTransactions,
+    detailLevel: overrides?.detailLevel ?? grouping.detailLevel,
+    chartType: overrides?.chartType ?? presentation.chartType,
+    showChart: overrides?.showChart ?? presentation.showChart,
+    convertCurrency: overrides?.convertCurrency ?? presentation.convertCurrency,
+    showRowTotals: overrides?.showRowTotals ?? presentation.showRowTotals,
+    showColumnTotals: overrides?.showColumnTotals ?? presentation.showColumnTotals,
+    includeUnused: overrides?.includeUnused ?? presentation.includeUnused,
+    skipZero: overrides?.skipZero ?? presentation.skipZero,
+    negateExpenses: overrides?.negateExpenses ?? presentation.negateExpenses,
     filter: initialFilter,
     kmyMeta: saved?.kmyMeta,
   };

@@ -15,48 +15,36 @@
  */
 
 import {
-  ZERO_RATIONAL,
-  absRational,
-  classifyLoanTemplateSplits,
-  computeAccountBalances,
-  computeLoanPeriodicPayment,
-  currencySpecForCommodity,
-  formatDecimal,
-  isCategoryAccountType,
-  isKmyAutoCalcSentinel,
-  isStandardRootAccountId,
+  addLoanRateHistoryEntry,
   isValidIsoDate,
   parseAmountExpression,
-  paymentsPerYearForFrequency,
-  resolveLoanInterestRate,
-  smallestFractionForCommodity,
-  sumRationals,
+  removeLoanRateHistoryEntry,
+  resolveDefaultLoanInterestCategoryId,
   todayIsoDate,
+  validateAndBuildLoanCommand,
   type IsoDate,
   type LedgerState,
-  type LoanInterestCalculation,
-  type Rational,
-  type ScheduleFrequency,
 } from '@twinentry/core';
 import '@twinentry/ui';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
-import { teModalFormCss } from './styles/modal-form.css.js';
-import { renderLoanDetailsForm } from './loan-dialog-details.js';
 import {
-  addLoanRateHistoryEntry,
-  computeRemainingLoanTermMonths,
-  removeLoanRateHistoryEntry,
-  resolveDefaultLoanInterestCategoryId,
-  resolveDefaultLoanPaymentAccountId,
-  validateAndBuildLoanCommand,
-  type DraftAdditionalSplit,
-} from '@twinentry/core';
-import { teLoanDialogCss } from './te-loan-dialog.css.js';
+  computeDraftPeriodicPayment,
+  computeDraftRemainingTermMonths,
+  computeLoanActiveCurrencyId,
+  computeLoanEscrowTotal,
+  createEmptyLoanDraft,
+  hydrateLoanDraftFromAccount,
+  withRecomputedPeriodicPayment,
+  type LoanFormDraft,
+} from './loan-form-draft.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 import './te-loan-amortization-panel.js';
-import './te-loan-rate-history-editor.js';
+import './te-loan-details-form.js';
+import type { TeLoanDetailsForm } from './te-loan-details-form.js';
+import { teLoanDialogCss } from './te-loan-dialog.css.js';
 
 /** Modal dialog (`<te-loan-dialog>`) for creating and editing amortized loans, escrow splits, and rate history. */
 @customElement('te-loan-dialog')
@@ -73,348 +61,158 @@ export class TeLoanDialog extends LitElement {
   private open = false;
 
   @state()
-  private mode: 'create' | 'edit' = 'create';
-
-  @state()
-  private editingAccountId = '';
-
-  @state()
   private activeTab: 'details' | 'amortization' = 'details';
 
   @state()
-  private accountType: 'loan' | 'asset-loan' = 'loan';
-
-  @state()
-  private loanName = '';
-
-  @state()
-  private institutionId = '';
-
-  @state()
-  private borrower = '';
-
-  @state()
-  private openingDate: IsoDate = '';
-
-  @state()
-  private firstDueDate: IsoDate = '';
-
-  @state()
-  private principalInput = '250000';
-
-  @state()
-  private rateInput = '6.00';
-
-  @state()
-  private interestRateType: 'fixed' | 'variable' = 'fixed';
-
-  @state()
-  private rateHistory: Record<IsoDate, Rational> = {};
-
-  @state()
-  private newRateDate: IsoDate = '';
-
-  @state()
-  private newRateInput = '';
-
-  @state()
-  private termMonthsInput = '360';
-
-  @state()
-  private finalPaymentInput = '';
-
-  @state()
-  private periodicPaymentInput = '';
-
-  @state()
-  private manualPaymentOverride = false;
-
-  @state()
-  private frequency: ScheduleFrequency = 'monthly';
-
-  @state()
-  private interestCalculation: LoanInterestCalculation = 'payment-received';
-
-  @state()
-  private paymentAccountId = '';
-
-  @state()
-  private interestCategoryId = '';
-
-  @state()
-  private disbursementAccountId = '';
-
-  @state()
-  private additionalSplits: DraftAdditionalSplit[] = [];
-
-  @state()
-  private whatIfExtraPrincipalInput = '';
-
-  @state()
-  private formError = '';
+  private draft: LoanFormDraft = createEmptyLoanDraft(undefined, '');
 
   private get defaultDate(): IsoDate {
     return this.referenceDate || todayIsoDate();
   }
 
-  private defaultPaymentAccountId(): string {
-    return resolveDefaultLoanPaymentAccountId(this.ledgerState);
-  }
-
-  private defaultInterestCategoryId(type: 'loan' | 'asset-loan'): string {
-    return resolveDefaultLoanInterestCategoryId(this.ledgerState, type);
-  }
-
+  /** Opens the dialog in create mode for a new borrowing (`loan`) or lending (`asset-loan`) account. */
   public openCreate(defaultType: 'loan' | 'asset-loan' = 'loan'): void {
-    this.mode = 'create';
-    this.editingAccountId = '';
     this.activeTab = 'details';
-    this.accountType = defaultType;
-    this.loanName = '';
-    this.institutionId = '';
-    this.borrower = '';
-    this.openingDate = this.defaultDate;
-    this.firstDueDate = this.defaultDate;
-    this.principalInput = '250000';
-    this.rateInput = '6.00';
-    this.interestRateType = 'fixed';
-    this.rateHistory = {};
-    this.newRateDate = this.defaultDate;
-    this.newRateInput = '';
-    this.termMonthsInput = '360';
-    this.finalPaymentInput = '';
-    this.periodicPaymentInput = '';
-    this.manualPaymentOverride = false;
-    this.frequency = 'monthly';
-    this.interestCalculation = 'payment-received';
-    this.paymentAccountId = this.defaultPaymentAccountId();
-    this.interestCategoryId = this.defaultInterestCategoryId(defaultType);
-    this.disbursementAccountId = '';
-    this.additionalSplits = [];
-    this.whatIfExtraPrincipalInput = '';
-    this.formError = '';
-    this.recomputePeriodicPayment(true);
+    this.draft = createEmptyLoanDraft(this.ledgerState, this.defaultDate, defaultType);
     this.open = true;
   }
 
+  /** Opens the dialog in edit mode for an existing loan account on the requested tab. */
   public openEdit(accountId: string, initialTab: 'details' | 'amortization' = 'details'): void {
-    const acct = this.ledgerState?.accounts[accountId];
-    if (!acct) return;
-
-    this.mode = 'edit';
-    this.editingAccountId = accountId;
+    const next = hydrateLoanDraftFromAccount(this.ledgerState, accountId, this.defaultDate);
+    if (!next) return;
     this.activeTab = initialTab;
-    this.accountType = acct.type === 'asset-loan' ? 'asset-loan' : 'loan';
-    this.loanName = acct.name;
-    this.institutionId = acct.institutionId ?? '';
-    this.borrower = acct.loan?.borrower ?? '';
-    this.openingDate = acct.openingDate ?? this.defaultDate;
-
-    const linkedSchedule = acct.loan?.scheduleId
-      ? this.ledgerState.schedules[acct.loan.scheduleId]
-      : Object.values(this.ledgerState.schedules).find(
-          (sch) =>
-            sch.type === 'loan-payment' &&
-            sch.templateTransaction.splits.some((sp) => sp.accountId === acct.id),
-        );
-
-    this.frequency = linkedSchedule?.occurrence ?? 'monthly';
-    this.firstDueDate = linkedSchedule?.nextDueDate ?? this.defaultDate;
-
-    const balances = computeAccountBalances(this.ledgerState, this.defaultDate);
-    const unpaid = absRational(balances.byAccount[acct.id]?.nativeTotal ?? ZERO_RATIONAL);
-    this.principalInput = formatDecimal(unpaid, 2);
-
-    const loan = acct.loan;
-    const activeRate = loan ? resolveLoanInterestRate(loan, this.defaultDate) : ZERO_RATIONAL;
-    this.rateInput = formatDecimal(activeRate, 4).replace(/(\.\d{2})0+$/, '$1');
-    this.interestRateType = loan?.interestRateType ?? 'fixed';
-    this.rateHistory = loan?.interestRateHistory
-      ? { ...loan.interestRateHistory }
-      : { [this.openingDate]: activeRate };
-    this.newRateDate = this.defaultDate;
-    this.newRateInput = '';
-    this.termMonthsInput = String(loan?.termMonths ?? 360);
-    this.finalPaymentInput =
-      loan?.finalPayment && loan.finalPayment.num > 0n ? formatDecimal(loan.finalPayment, 2) : '';
-    const hasValidPeriodicPayment = Boolean(
-      loan?.periodicPayment && !isKmyAutoCalcSentinel(loan.periodicPayment),
-    );
-    this.periodicPaymentInput = hasValidPeriodicPayment
-      ? formatDecimal(absRational(loan!.periodicPayment!), 2)
-      : '';
-    this.manualPaymentOverride = hasValidPeriodicPayment;
-    if (!hasValidPeriodicPayment) {
-      this.recomputePeriodicPayment(true);
-    }
-    this.interestCalculation = loan?.interestCalculation ?? 'payment-received';
-    this.interestCategoryId =
-      loan?.interestCategoryId ?? this.defaultInterestCategoryId(this.accountType);
-
-    if (linkedSchedule) {
-      const classified = classifyLoanTemplateSplits(
-        this.ledgerState,
-        linkedSchedule,
-        acct.id,
-        loan?.interestCategoryId,
-      );
-      this.paymentAccountId = classified.paySplit?.accountId ?? this.defaultPaymentAccountId();
-      this.additionalSplits = classified.additionalSplits.map((sp) => ({
-        accountId: sp.accountId,
-        amountInput: formatDecimal(absRational(sp.value), 2),
-        memo: sp.memo ?? '',
-      }));
-    } else {
-      this.paymentAccountId = this.defaultPaymentAccountId();
-      this.additionalSplits = [];
-    }
-
-    this.disbursementAccountId = '';
-    this.whatIfExtraPrincipalInput = '';
-    this.formError = '';
+    this.draft = next;
     this.open = true;
   }
 
-  private get activeCurrencyId(): string {
-    if (this.mode === 'edit' && this.editingAccountId) {
-      return (
-        this.ledgerState?.accounts[this.editingAccountId]?.currencyId ??
-        this.ledgerState?.fileMeta.baseCurrencyId ??
-        'USD'
-      );
-    }
-    return this.ledgerState?.fileMeta.baseCurrencyId ?? 'USD';
+  private handleDraftPatch(patch: Partial<LoanFormDraft>, recomputePayment: boolean): void {
+    const next: LoanFormDraft = { ...this.draft, ...patch };
+    this.draft = recomputePayment ? withRecomputedPeriodicPayment(this.ledgerState, next) : next;
   }
 
-  private computeRemainingTermMonths(): number {
-    return computeRemainingLoanTermMonths(
+  private handleAccountTypeChange(accountType: 'loan' | 'asset-loan'): void {
+    this.draft = {
+      ...this.draft,
+      accountType,
+      interestCategoryId: resolveDefaultLoanInterestCategoryId(this.ledgerState, accountType),
+    };
+  }
+
+  private handleRecalcPayment(): void {
+    this.draft = withRecomputedPeriodicPayment(
       this.ledgerState,
-      this.mode,
-      this.editingAccountId,
-      this.termMonthsInput,
-      this.frequency,
+      { ...this.draft, manualPaymentOverride: false },
+      true,
     );
-  }
-
-  private computeCalculatedPeriodicPayment(): Rational {
-    const principal = parseAmountExpression(this.principalInput);
-    const rate = parseAmountExpression(this.rateInput) ?? ZERO_RATIONAL;
-    const term = this.computeRemainingTermMonths();
-    const balloon = parseAmountExpression(this.finalPaymentInput) ?? undefined;
-    if (!principal || principal.num <= 0n || !this.ledgerState) return ZERO_RATIONAL;
-    const sf = smallestFractionForCommodity(this.ledgerState, this.activeCurrencyId);
-    const py = paymentsPerYearForFrequency(this.frequency);
-    return computeLoanPeriodicPayment(principal, rate, term, py, sf, balloon);
-  }
-
-  private recomputePeriodicPayment(force: boolean = false): void {
-    if (!force && this.manualPaymentOverride) return;
-    const calc = this.computeCalculatedPeriodicPayment();
-    if (calc.num > 0n) {
-      this.periodicPaymentInput = formatDecimal(calc, 2);
-    }
   }
 
   private handleAddRateChange(): void {
     const res = addLoanRateHistoryEntry(
-      this.rateHistory,
-      this.newRateDate,
-      this.newRateInput,
+      this.draft.rateHistory,
+      this.draft.newRateDate,
+      this.draft.newRateInput,
       this.defaultDate,
     );
     if (!res.ok) {
-      this.formError = res.error;
+      this.draft = { ...this.draft, formError: res.error };
       return;
     }
-    this.formError = '';
-    this.rateHistory = res.nextHistory;
-    this.interestRateType = 'variable';
-    if (res.latestRateDisplay !== undefined) this.rateInput = res.latestRateDisplay;
-    this.newRateInput = '';
-    this.manualPaymentOverride = false;
-    this.recomputePeriodicPayment(true);
+    const next: LoanFormDraft = {
+      ...this.draft,
+      formError: '',
+      rateHistory: res.nextHistory,
+      interestRateType: 'variable',
+      rateInput: res.latestRateDisplay ?? this.draft.rateInput,
+      newRateInput: '',
+      manualPaymentOverride: false,
+    };
+    this.draft = withRecomputedPeriodicPayment(this.ledgerState, next, true);
   }
 
   private handleRemoveRateDate(dateKey: IsoDate): void {
-    const res = removeLoanRateHistoryEntry(this.rateHistory, dateKey, this.defaultDate);
+    const res = removeLoanRateHistoryEntry(this.draft.rateHistory, dateKey, this.defaultDate);
     if (!res) return;
-    this.rateHistory = res.nextHistory;
-    if (res.latestRateDisplay !== undefined) this.rateInput = res.latestRateDisplay;
-    this.recomputePeriodicPayment(true);
+    const next: LoanFormDraft = {
+      ...this.draft,
+      rateHistory: res.nextHistory,
+      rateInput: res.latestRateDisplay ?? this.draft.rateInput,
+    };
+    this.draft = withRecomputedPeriodicPayment(this.ledgerState, next, true);
   }
 
-  private handleSubmit(ev: Event): void {
-    ev.preventDefault();
-    this.formError = '';
+  private handleSubmit(): void {
+    this.draft = { ...this.draft, formError: '' };
 
     const validated = validateAndBuildLoanCommand({
-      mode: this.mode,
-      editingAccountId: this.editingAccountId,
-      accountType: this.accountType,
-      loanName: this.loanName,
-      institutionId: this.institutionId,
-      borrower: this.borrower,
-      openingDate: this.openingDate,
-      firstDueDate: this.firstDueDate,
+      mode: this.draft.mode,
+      editingAccountId: this.draft.editingAccountId,
+      accountType: this.draft.accountType,
+      loanName: this.draft.loanName,
+      institutionId: this.draft.institutionId,
+      borrower: this.draft.borrower,
+      openingDate: this.draft.openingDate,
+      firstDueDate: this.draft.firstDueDate,
       defaultDate: this.defaultDate,
-      principalInput: this.principalInput,
-      rateInput: this.rateInput,
-      interestRateType: this.interestRateType,
-      rateHistory: this.rateHistory,
-      termMonthsInput: this.termMonthsInput,
-      finalPaymentInput: this.finalPaymentInput,
-      periodicPaymentInput: this.periodicPaymentInput,
-      manualPaymentOverride: this.manualPaymentOverride,
-      frequency: this.frequency,
-      interestCalculation: this.interestCalculation,
-      paymentAccountId: this.paymentAccountId,
-      interestCategoryId: this.interestCategoryId,
-      disbursementAccountId: this.disbursementAccountId,
-      additionalSplits: this.additionalSplits,
+      principalInput: this.draft.principalInput,
+      rateInput: this.draft.rateInput,
+      interestRateType: this.draft.interestRateType,
+      rateHistory: this.draft.rateHistory,
+      termMonthsInput: this.draft.termMonthsInput,
+      finalPaymentInput: this.draft.finalPaymentInput,
+      periodicPaymentInput: this.draft.periodicPaymentInput,
+      manualPaymentOverride: this.draft.manualPaymentOverride,
+      frequency: this.draft.frequency,
+      interestCalculation: this.draft.interestCalculation,
+      paymentAccountId: this.draft.paymentAccountId,
+      interestCategoryId: this.draft.interestCategoryId,
+      disbursementAccountId: this.draft.disbursementAccountId,
+      additionalSplits: this.draft.additionalSplits,
     });
     if (!validated.ok) {
-      this.formError = validated.error;
+      this.draft = { ...this.draft, formError: validated.error };
       return;
     }
 
     const outcome = emitLedgerCommand(this, validated.command);
     if (!outcome.ok) {
-      this.formError = outcome.error;
+      this.draft = { ...this.draft, formError: outcome.error };
       return;
     }
     this.open = false;
   }
 
   private renderAmortizationTab() {
+    const d = this.draft;
     const payment =
-      parseAmountExpression(this.periodicPaymentInput) ?? this.computeCalculatedPeriodicPayment();
-    const balloon = parseAmountExpression(this.finalPaymentInput) ?? undefined;
-    const escrowTotal = sumRationals(
-      this.additionalSplits.map((s) =>
-        absRational(parseAmountExpression(s.amountInput) ?? ZERO_RATIONAL),
-      ),
-    );
-    const startDate = isValidIsoDate(this.firstDueDate) ? this.firstDueDate : this.defaultDate;
+      parseAmountExpression(d.periodicPaymentInput) ??
+      computeDraftPeriodicPayment(this.ledgerState, d);
+    const balloon = parseAmountExpression(d.finalPaymentInput) ?? undefined;
+    const escrowTotal = computeLoanEscrowTotal(d.additionalSplits);
+    const startDate = isValidIsoDate(d.firstDueDate) ? d.firstDueDate : this.defaultDate;
+    const activeCcyId = computeLoanActiveCurrencyId(this.ledgerState, d.mode, d.editingAccountId);
 
     return html`
       <te-loan-amortization-panel
         .ledgerState=${this.ledgerState}
-        currencyId=${this.activeCurrencyId}
-        principalInput=${this.principalInput}
-        rateInput=${this.rateInput}
-        .rateHistory=${this.rateHistory}
+        currencyId=${activeCcyId}
+        principalInput=${d.principalInput}
+        rateInput=${d.rateInput}
+        .rateHistory=${d.rateHistory}
         .periodicPayment=${payment}
         .finalPayment=${balloon}
         .escrowPerPeriod=${escrowTotal}
         startDate=${startDate}
-        frequency=${this.frequency}
-        .termMonths=${this.computeRemainingTermMonths()}
-        whatIfExtraPrincipalInput=${this.whatIfExtraPrincipalInput}
+        frequency=${d.frequency}
+        .termMonths=${computeDraftRemainingTermMonths(this.ledgerState, d)}
+        whatIfExtraPrincipalInput=${d.whatIfExtraPrincipalInput}
         @principal-input-change=${(e: CustomEvent<string>) => {
-          this.principalInput = e.detail;
+          e.stopPropagation();
+          this.draft = { ...this.draft, principalInput: e.detail };
         }}
         @extra-input-change=${(e: CustomEvent<string>) => {
-          this.whatIfExtraPrincipalInput = e.detail;
+          e.stopPropagation();
+          this.draft = { ...this.draft, whatIfExtraPrincipalInput: e.detail };
         }}
       ></te-loan-amortization-panel>
     `;
@@ -431,22 +229,10 @@ export class TeLoanDialog extends LitElement {
       ></te-modal>`;
     }
 
-    const allOpenAccounts = Object.values(this.ledgerState.accounts)
-      .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
-      .sort((a, b) => a.name.localeCompare(b.name));
-    const paymentAccounts = allOpenAccounts.filter(
-      (a) => !isCategoryAccountType(a.type) && a.type !== 'loan' && a.type !== 'asset-loan',
-    );
-    const institutions = Object.values(this.ledgerState.institutions).sort((a, b) =>
-      a.name.localeCompare(b.name),
-    );
-
-    const ccySpec = currencySpecForCommodity(this.ledgerState, this.activeCurrencyId);
-    const sf = smallestFractionForCommodity(this.ledgerState, this.activeCurrencyId);
-    const calculatedPmt = this.computeCalculatedPeriodicPayment();
-
     const title =
-      this.mode === 'create' ? 'New Amortized Loan' : `Loan Details — ${this.loanName || 'Loan'}`;
+      this.draft.mode === 'create'
+        ? 'New Amortized Loan'
+        : `Loan Details — ${this.draft.loanName || 'Loan'}`;
 
     return html`
       <te-modal
@@ -489,117 +275,47 @@ export class TeLoanDialog extends LitElement {
           ${
             this.activeTab === 'amortization'
               ? this.renderAmortizationTab()
-              : renderLoanDetailsForm({
-                  ledgerState: this.ledgerState,
-                  mode: this.mode,
-                  accountType: this.accountType,
-                  loanName: this.loanName,
-                  institutionId: this.institutionId,
-                  borrower: this.borrower,
-                  principalInput: this.principalInput,
-                  rateInput: this.rateInput,
-                  termMonthsInput: this.termMonthsInput,
-                  finalPaymentInput: this.finalPaymentInput,
-                  periodicPaymentInput: this.periodicPaymentInput,
-                  calculatedPmt,
-                  ccySpec,
-                  sf,
-                  frequency: this.frequency,
-                  interestRateType: this.interestRateType,
-                  paymentAccountId: this.paymentAccountId,
-                  interestCategoryId: this.interestCategoryId,
-                  firstDueDate: this.firstDueDate,
-                  openingDate: this.openingDate,
-                  disbursementAccountId: this.disbursementAccountId,
-                  rateHistory: this.rateHistory,
-                  newRateDate: this.newRateDate,
-                  newRateInput: this.newRateInput,
-                  additionalSplits: this.additionalSplits,
-                  institutions,
-                  paymentAccounts,
-                  allOpenAccounts,
-                  formError: this.formError,
-                  onSubmit: this.handleSubmit,
-                  onAccountTypeChange: (type) => {
-                    this.accountType = type;
-                    this.interestCategoryId = this.defaultInterestCategoryId(type);
-                  },
-                  onLoanNameInput: (value) => {
-                    this.loanName = value;
-                  },
-                  onInstitutionPick: (institutionId) => {
-                    this.institutionId = institutionId;
-                  },
-                  onBorrowerInput: (name) => {
-                    this.borrower = name;
-                  },
-                  onPrincipalInput: (value) => {
-                    this.principalInput = value;
-                    this.recomputePeriodicPayment();
-                  },
-                  onRateInput: (value) => {
-                    this.rateInput = value;
-                    this.recomputePeriodicPayment();
-                  },
-                  onTermMonthsInput: (value) => {
-                    this.termMonthsInput = value;
-                    this.recomputePeriodicPayment();
-                  },
-                  onFinalPaymentInput: (value) => {
-                    this.finalPaymentInput = value;
-                    this.recomputePeriodicPayment();
-                  },
-                  onPeriodicPaymentInput: (value) => {
-                    this.periodicPaymentInput = value;
-                    this.manualPaymentOverride = true;
-                  },
-                  onRecalcPayment: () => {
-                    this.manualPaymentOverride = false;
-                    this.recomputePeriodicPayment(true);
-                  },
-                  onFrequencyChange: (freq) => {
-                    this.frequency = freq;
-                    this.recomputePeriodicPayment();
-                  },
-                  onRateTypeChange: (rateType) => {
-                    this.interestRateType = rateType;
-                  },
-                  onPaymentAccountPick: (accountId) => {
-                    this.paymentAccountId = accountId;
-                  },
-                  onInterestCategoryPick: (accountId) => {
-                    this.interestCategoryId = accountId;
-                  },
-                  onFirstDueDateInput: (date) => {
-                    this.firstDueDate = date;
-                  },
-                  onOpeningDateInput: (date) => {
-                    this.openingDate = date;
-                  },
-                  onDisbursementAccountPick: (accountId) => {
-                    this.disbursementAccountId = accountId;
-                  },
-                  onRemoveRateDate: (date) => {
-                    this.handleRemoveRateDate(date);
-                  },
-                  onNewRateDateInput: (value) => {
-                    this.newRateDate = value;
-                  },
-                  onNewRateInput: (value) => {
-                    this.newRateInput = value;
-                  },
-                  onAddRateChange: this.handleAddRateChange,
-                  onAdditionalSplitsChange: (rows) => {
-                    this.additionalSplits = [...rows];
-                  },
-                })
+              : html`
+                  <te-loan-details-form
+                    .ledgerState=${this.ledgerState}
+                    .draft=${this.draft}
+                    @loan-draft-patch=${(
+                      e: CustomEvent<{ patch: Partial<LoanFormDraft>; recomputePayment: boolean }>,
+                    ) => {
+                      e.stopPropagation();
+                      this.handleDraftPatch(e.detail.patch, e.detail.recomputePayment);
+                    }}
+                    @account-type-change=${(
+                      e: CustomEvent<{ accountType: 'loan' | 'asset-loan' }>,
+                    ) => {
+                      e.stopPropagation();
+                      this.handleAccountTypeChange(e.detail.accountType);
+                    }}
+                    @recalc-payment=${(e: Event) => {
+                      e.stopPropagation();
+                      this.handleRecalcPayment();
+                    }}
+                    @add-rate-change=${(e: Event) => {
+                      e.stopPropagation();
+                      this.handleAddRateChange();
+                    }}
+                    @remove-rate-date=${(e: CustomEvent<{ date: IsoDate }>) => {
+                      e.stopPropagation();
+                      this.handleRemoveRateDate(e.detail.date);
+                    }}
+                    @loan-submit=${(e: Event) => {
+                      e.stopPropagation();
+                      this.handleSubmit();
+                    }}
+                  ></te-loan-details-form>
+                `
           }
         </div>
 
         ${
           this.activeTab === 'details'
             ? html`
-                <div class="modal-footer" style="margin-top:12px">
+                <div class="modal-footer modal-footer-spaced">
                   <button
                     type="button"
                     class="te-btn"
@@ -610,12 +326,16 @@ export class TeLoanDialog extends LitElement {
                     Cancel
                   </button>
                   <button
-                    type="submit"
-                    form="loan-dialog-form"
+                    type="button"
                     class="te-btn te-btn-primary"
                     data-testid="create-loan-submit-btn"
+                    @click=${() => {
+                      this.renderRoot
+                        .querySelector<TeLoanDetailsForm>('te-loan-details-form')
+                        ?.requestSubmit();
+                    }}
                   >
-                    ${this.mode === 'create' ? 'Create Loan & Schedule' : 'Save Loan Changes'}
+                    ${this.draft.mode === 'create' ? 'Create Loan & Schedule' : 'Save Loan Changes'}
                   </button>
                 </div>
               `

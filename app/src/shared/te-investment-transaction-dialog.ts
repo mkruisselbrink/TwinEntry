@@ -32,7 +32,11 @@ import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
 import { teModalFormCss } from './styles/modal-form.css.js';
-import { renderInvestmentTradeFields } from './investment-dialog-fields.js';
+import {
+  type InvestmentTradeFieldChangeDetail,
+  type TeInvestmentTradeFields,
+} from './te-investment-trade-fields.js';
+import './te-investment-trade-fields.js';
 
 /** Modal dialog (`<te-investment-transaction-dialog>`) for recording buys, sells, dividends, reinvestments, and splits. */
 @customElement('te-investment-transaction-dialog')
@@ -217,13 +221,44 @@ export class TeInvestmentTransactionDialog extends LitElement {
   private focusPrimaryControl(): void {
     queueMicrotask(() => {
       void this.updateComplete.then(() => {
-        const target =
-          this.renderRoot.querySelector<HTMLElement>('[data-testid="inv-shares-input"]') ??
-          this.renderRoot.querySelector<HTMLElement>('[data-testid="inv-dividend-amount-input"]') ??
-          this.renderRoot.querySelector<HTMLElement>('[data-testid="inv-action-select"]');
-        target?.focus();
+        this.renderRoot
+          .querySelector<TeInvestmentTradeFields>('te-investment-trade-fields')
+          ?.focusPrimaryControl();
       });
     });
+  }
+
+  private handleTradeFieldChange(detail: InvestmentTradeFieldChangeDetail): void {
+    if (detail.field === 'tradeTagIds') {
+      this.tradeTagIds = [...detail.value];
+      return;
+    }
+    if (detail.field === 'investmentAccountId') {
+      this.investmentAccountId = detail.value;
+      if (!this.editingTransactionId) {
+        this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
+          this.ledgerState,
+          detail.value,
+          this.tradeSecurityId || undefined,
+        );
+      }
+      return;
+    }
+    if (detail.field === 'tradeAction') {
+      this.tradeAction = detail.value;
+      this.formError = '';
+      return;
+    }
+    const target = detail.field;
+    this[target] = detail.value;
+    if (
+      target === 'tradeSecurityId' ||
+      target === 'tradeSharesInput' ||
+      target === 'tradePriceInput' ||
+      target === 'tradeDividendCashInput'
+    ) {
+      this.formError = '';
+    }
   }
 
   private commitTradeSpec(spec: InvestmentTradeSpec, keepOpenForAnother: boolean): void {
@@ -368,78 +403,26 @@ export class TeInvestmentTransactionDialog extends LitElement {
             this.submitTrade(false);
           }}
         >
-          ${renderInvestmentTradeFields({
-            ledgerState: this.ledgerState,
-            referenceDate: this.referenceDate,
-            tradeDate: this.tradeDate,
-            tradeAction: this.tradeAction,
-            investmentAccountId: this.investmentAccountId,
-            tradeSecurityId: this.tradeSecurityId,
-            tradeBrokerageAccountId: this.tradeBrokerageAccountId,
-            tradeIncomeCategoryId: this.tradeIncomeCategoryId,
-            tradeFeeCategoryId: this.tradeFeeCategoryId,
-            tradeSharesInput: this.tradeSharesInput,
-            tradePriceInput: this.tradePriceInput,
-            tradeFeeInput: this.tradeFeeInput,
-            tradeDividendCashInput: this.tradeDividendCashInput,
-            tradeNumber: this.tradeNumber,
-            tradeTagIds: this.tradeTagIds,
-            tradeMemo: this.tradeMemo,
-            onDateChange: (date) => {
-              this.tradeDate = date;
-            },
-            onActionChange: (action) => {
-              this.tradeAction = action;
-              this.formError = '';
-            },
-            onInvestmentAccountChange: (nextId) => {
-              this.investmentAccountId = nextId;
-              if (!this.editingTransactionId) {
-                this.tradeBrokerageAccountId = resolveDefaultBrokerageAccountId(
-                  this.ledgerState,
-                  nextId,
-                  this.tradeSecurityId || undefined,
-                );
-              }
-            },
-            onSecurityChange: (commodityId) => {
-              this.tradeSecurityId = commodityId;
-              this.formError = '';
-            },
-            onBrokerageChange: (accountId) => {
-              this.tradeBrokerageAccountId = accountId;
-            },
-            onIncomeCategoryChange: (accountId) => {
-              this.tradeIncomeCategoryId = accountId;
-            },
-            onFeeCategoryChange: (accountId) => {
-              this.tradeFeeCategoryId = accountId;
-            },
-            onSharesInput: (value) => {
-              this.tradeSharesInput = value;
-              this.formError = '';
-            },
-            onPriceInput: (value) => {
-              this.tradePriceInput = value;
-              this.formError = '';
-            },
-            onFeeInput: (value) => {
-              this.tradeFeeInput = value;
-            },
-            onDividendCashInput: (value) => {
-              this.tradeDividendCashInput = value;
-              this.formError = '';
-            },
-            onNumberInput: (value) => {
-              this.tradeNumber = value;
-            },
-            onTagsChange: (tagIds) => {
-              this.tradeTagIds = [...tagIds];
-            },
-            onMemoInput: (value) => {
-              this.tradeMemo = value;
-            },
-          })}
+          <te-investment-trade-fields
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
+            .tradeDate=${this.tradeDate}
+            .tradeAction=${this.tradeAction}
+            .investmentAccountId=${this.investmentAccountId}
+            .tradeSecurityId=${this.tradeSecurityId}
+            .tradeBrokerageAccountId=${this.tradeBrokerageAccountId}
+            .tradeIncomeCategoryId=${this.tradeIncomeCategoryId}
+            .tradeFeeCategoryId=${this.tradeFeeCategoryId}
+            .tradeSharesInput=${this.tradeSharesInput}
+            .tradePriceInput=${this.tradePriceInput}
+            .tradeFeeInput=${this.tradeFeeInput}
+            .tradeDividendCashInput=${this.tradeDividendCashInput}
+            .tradeNumber=${this.tradeNumber}
+            .tradeTagIds=${this.tradeTagIds}
+            .tradeMemo=${this.tradeMemo}
+            @trade-field-change=${(e: CustomEvent<InvestmentTradeFieldChangeDetail>) =>
+              this.handleTradeFieldChange(e.detail)}
+          ></te-investment-trade-fields>
           ${
             previewSummary
               ? html`<div class="checks-row" style="font-weight:600">${previewSummary}</div>`

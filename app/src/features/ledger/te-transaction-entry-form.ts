@@ -2,61 +2,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Modal Double-Entry Transaction Dialog (`<te-transaction-entry-form>`) with persistent
- * field labels, account-aware flow toggle (`Payment`/`Deposit` or `Charge`/`Payment`) +
- * single `Amount` input, Payee autofill, two-way Multi-Currency FX conversion, inline
- * Split Editor, counter-split-preserving edits (`buildTransactionFromDraft`), `Save & New`
- * batch entry, and explicit `Cancel` (`Esc`) / `Delete` actions.
+ * Modal Double-Entry Transaction Dialog (`<te-transaction-entry-form>`) coordinating
+ * modal open/close state, `<te-transaction-entry-fields>` draft hydration,
+ * counter-split-preserving submission (`buildTransactionFromDraft`), reconciled-split
+ * confirmation guards, `Save & New` batch entry, and explicit `Cancel` (`Esc`) / `Delete`.
  */
 
 import {
-  ZERO_RATIONAL,
-  absRational,
   buildCounterSplitsFromDraftForm,
   buildTransactionFromDraft,
-  computeDraftSplitUnassigned,
-  decimalsForSmallestFraction,
   detectReconciledSplitImpact,
-  directionLabelsForAccount,
-  divRational,
-  findPayeeAutofillTemplate,
   findPayeeByName,
-  formatDecimal,
   hydrateTransactionDraft,
-  inferredDirectionForCounterAccount,
-  isNegativeRational,
-  isPositiveRational,
-  isStandardRootAccountId,
-  parseAmountExpression,
-  parseSignedPrimaryAmount,
-  smallestFractionForCommodity,
   type Account,
   type BuiltRegisterTransaction,
-  type DraftSplitRow,
   type IsoDate,
   type LedgerState,
   type Payee,
-  type PrimaryFlowDirection,
-  type Rational,
-  type SplitFlowDirection,
 } from '@twinentry/core';
-import { teTokensCss, type TeDateInput, type TePayeeInput } from '@twinentry/ui';
+import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import '../../shared/te-fx-conversion-bar.js';
-import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
-import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
+import './te-transaction-entry-fields.js';
+import type { TeTransactionEntryFields } from './te-transaction-entry-fields.js';
 import {
-  computePrefilledFxInputs,
-  computeSyncedFxTargetInput,
-  renderTransactionEntryFields,
-} from './transaction-entry-fields.js';
+  parseDraftPrimarySignedAmount,
+  type TransactionEntrySessionDraft,
+} from './transaction-entry-draft.js';
 
-/** Labeled modal dialog (`<te-transaction-entry-form>`) for creating and editing register transactions and splits. */
+/**
+ * Labeled modal dialog (`<te-transaction-entry-form>`) for creating and editing
+ * register transactions and splits.
+ *
+ * @fires transaction-created - Emitted with `{ postDate }` when a newly created transaction is saved.
+ */
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {
-  static styles = [teTokensCss, teModalFormCss, teTransactionEntryFormCss];
+  static styles = [teTokensCss, teModalFormCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -77,320 +61,111 @@ export class TeTransactionEntryForm extends LitElement {
   private editingTransactionId: string | null = null;
 
   @state()
-  private entryDate: IsoDate = '';
-
-  @state()
-  private entryNumber = '';
-
-  @state()
-  private entryPayeeName = '';
-
-  @state()
-  private entryCounterAccountId = '';
-
-  @state()
-  private entryTagIds: string[] = [];
-
-  @state()
-  private entryMemo = '';
-
-  @state()
-  private entryDirection: PrimaryFlowDirection = 'decrease';
-
-  @state()
-  private directionTouchedByUser = false;
-
-  private categoryTouchedByUser = false;
-  private amountTouchedByUser = false;
-  private lastAutofilledPayeeId: string | null = null;
-
-  @state()
-  private entryAmount = '';
-
-  @state()
-  private fxTargetAmountInput = '';
-
-  @state()
-  private fxRateInput = '';
-
-  @state()
-  private saveFxToPriceTable = true;
-
-  @state()
-  private splitMode = false;
-
-  @state()
-  private draftSplits: DraftSplitRow[] = [];
+  private sessionDraft: TransactionEntrySessionDraft | null = null;
 
   @state()
   private formError = '';
 
-  protected willUpdate(changed: PropertyValues): void {
-    const fallbackDate = this.defaultDate || this.referenceDate;
-    if (!this.entryDate && fallbackDate) {
-      this.entryDate = fallbackDate;
-    }
+  private draftSeq = 0;
+
+  private get fieldsEl(): TeTransactionEntryFields | null {
+    return this.renderRoot.querySelector<TeTransactionEntryFields>('te-transaction-entry-fields');
+  }
+
+  protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('account') && this.open) {
       this.closeModal();
     }
   }
 
+  /** Resets the dialog draft fields for creating a new transaction, optionally preserving the current entry date. */
   public resetFields(preserveDate: boolean = false): void {
+    const currentDate = preserveDate ? this.fieldsEl?.readDraft().entryDate : undefined;
+    const initialDate = currentDate || this.defaultDate || this.referenceDate;
     this.editingTransactionId = null;
-    if (!preserveDate || !this.entryDate) {
-      this.entryDate = this.defaultDate || this.referenceDate;
-    }
-    this.entryNumber = '';
-    this.entryPayeeName = '';
-    this.entryCounterAccountId = '';
-    this.entryTagIds = [];
-    this.entryMemo = '';
-    this.entryDirection = 'decrease';
-    this.directionTouchedByUser = false;
-    this.categoryTouchedByUser = false;
-    this.amountTouchedByUser = false;
-    this.lastAutofilledPayeeId = null;
-    this.entryAmount = '';
-    this.fxTargetAmountInput = '';
-    this.fxRateInput = '';
-    this.splitMode = false;
-    this.draftSplits = [];
     this.formError = '';
+    this.sessionDraft = {
+      mode: 'new',
+      initialDate,
+      seq: ++this.draftSeq,
+    };
   }
 
+  /** Opens the modal for creating a new transaction, optionally seeded with `initialDate`. */
   public openNew(initialDate?: IsoDate): void {
-    this.resetFields(false);
-    if (initialDate) {
-      this.entryDate = initialDate;
-    }
+    this.editingTransactionId = null;
+    this.formError = '';
+    this.sessionDraft = {
+      mode: 'new',
+      initialDate: initialDate || this.defaultDate || this.referenceDate,
+      seq: ++this.draftSeq,
+    };
     this.open = true;
     this.focusDateField();
   }
 
+  /** Opens the modal for editing an existing transaction by ID. */
   public openEdit(transactionId: string): void {
     this.loadTransaction(transactionId);
     this.open = true;
     this.focusPrimaryField();
   }
 
+  /** Closes the modal and resets draft fields. */
   public closeModal(): void {
     this.open = false;
     this.resetFields(false);
   }
 
-  private focusDateField(): void {
-    queueMicrotask(() => {
-      void this.updateComplete.then(() => {
-        this.renderRoot.querySelector<TeDateInput>('te-date-input')?.focusInput();
-      });
-    });
-  }
-
-  private focusPrimaryField(): void {
-    queueMicrotask(() => {
-      void this.updateComplete.then(() => {
-        this.renderRoot.querySelector<TePayeeInput>('te-payee-input')?.focusInput();
-      });
-    });
-  }
-
+  /** Hydrates the draft fields from an existing transaction in `ledgerState`. */
   public loadTransaction(transactionId: string): void {
     if (!this.ledgerState || !this.account) return;
     const hydrated = hydrateTransactionDraft(this.ledgerState, this.account, transactionId);
     if (!hydrated) return;
 
-    this.editingTransactionId = hydrated.editingTransactionId;
-    this.entryDate = hydrated.entryDate;
-    this.entryNumber = hydrated.entryNumber;
-    this.entryPayeeName = hydrated.entryPayeeName;
-    this.entryCounterAccountId = hydrated.entryCounterAccountId;
     const rawPrimary = this.ledgerState.transactions[hydrated.editingTransactionId]?.splits.find(
       (s) => s.accountId === this.account.id,
     );
-    this.entryTagIds = rawPrimary
+    const tagIds = rawPrimary
       ? [...rawPrimary.tagIds]
       : hydrated.entryTagId
         ? [hydrated.entryTagId]
         : [];
-    this.entryMemo = hydrated.entryMemo;
-    this.entryDirection = hydrated.entryDirection;
-    this.directionTouchedByUser = false;
-    this.categoryTouchedByUser = false;
-    this.amountTouchedByUser = false;
-    this.lastAutofilledPayeeId = null;
-    this.entryAmount = hydrated.entryAmount;
-    this.fxTargetAmountInput = hydrated.fxTargetAmountInput;
-    this.fxRateInput = hydrated.fxRateInput;
-    this.splitMode = hydrated.splitMode;
-    this.draftSplits = hydrated.draftSplits;
+
+    this.editingTransactionId = hydrated.editingTransactionId;
     this.formError = '';
-  }
-
-  private primaryDecimals(): number {
-    return decimalsForSmallestFraction(
-      smallestFractionForCommodity(this.ledgerState, this.account.currencyId),
-    );
-  }
-
-  private parsedPrimarySignedAmount(): Rational | null {
-    return parseSignedPrimaryAmount(this.entryDirection, this.entryAmount);
-  }
-
-  private parsedPrimaryMagnitude(): Rational | null {
-    const signed = this.parsedPrimarySignedAmount();
-    return signed ? absRational(signed) : null;
-  }
-
-  private applyInferredDirectionFromCategory(counterAccountId: string): void {
-    if (this.directionTouchedByUser) return;
-    const counterAcct = counterAccountId ? this.ledgerState.accounts[counterAccountId] : undefined;
-    const inferred = inferredDirectionForCounterAccount(this.account, counterAcct);
-    if (inferred) {
-      this.entryDirection = inferred;
-    }
-  }
-
-  private handlePayeeInput(value: string): void {
-    this.entryPayeeName = value;
-  }
-
-  private applyPayeeAutofill(
-    value: string,
-    payeeId?: string,
-    relatedTarget: EventTarget | null = null,
-  ): void {
-    this.entryPayeeName = value;
-    if (this.editingTransactionId) return;
-
-    const matchedPayee =
-      (payeeId ? this.ledgerState.payees[payeeId] : undefined) ??
-      findPayeeByName(this.ledgerState, value);
-    if (!matchedPayee) return;
-    if (matchedPayee.id === this.lastAutofilledPayeeId) return;
-
-    const template = findPayeeAutofillTemplate(this.ledgerState, matchedPayee.id, this.account.id);
-    if (!template) return;
-
-    this.lastAutofilledPayeeId = matchedPayee.id;
-
-    if (
-      (!this.categoryTouchedByUser || !this.entryCounterAccountId) &&
-      template.defaultCategoryOrAccountId
-    ) {
-      this.entryCounterAccountId = template.defaultCategoryOrAccountId;
-      this.applyInferredDirectionFromCategory(template.defaultCategoryOrAccountId);
-      this.prefillFxIfCrossCurrency(template.defaultCategoryOrAccountId);
-    }
-    if ((!this.amountTouchedByUser || !this.entryAmount) && template.lastAmountInCurrentAccount) {
-      const amt = template.lastAmountInCurrentAccount;
-      const dec = this.primaryDecimals();
-      if (!this.directionTouchedByUser && amt.num !== 0n) {
-        this.entryDirection = isNegativeRational(amt) ? 'decrease' : 'increase';
-      }
-      if (amt.num !== 0n) {
-        this.entryAmount = formatDecimal(absRational(amt), dec, {
-          groupThousands: false,
-        });
-        const amountInput = this.renderRoot.querySelector<HTMLInputElement>(
-          '[data-testid="entry-amount-input"]',
-        );
-        if (amountInput) {
-          amountInput.value = this.entryAmount;
-          if (relatedTarget === amountInput || this.shadowRoot?.activeElement === amountInput) {
-            amountInput.select();
-          }
-        }
-      }
-    }
-  }
-
-  private prefillFxIfCrossCurrency(counterAccountId: string): void {
-    const next = computePrefilledFxInputs({
-      ledgerState: this.ledgerState,
-      primaryCurrencyId: this.account.currencyId,
-      counterAccountId,
-      effectiveDate: this.entryDate || this.referenceDate,
-      primaryMagnitude: this.parsedPrimaryMagnitude(),
-    });
-    this.fxRateInput = next.fxRateInput;
-    this.fxTargetAmountInput = next.fxTargetAmountInput;
-  }
-
-  private syncFxTargetFromRate(): void {
-    const nextTarget = computeSyncedFxTargetInput({
-      ledgerState: this.ledgerState,
-      primaryCurrencyId: this.account.currencyId,
-      counterAccountId: this.entryCounterAccountId,
-      splitMode: this.splitMode,
-      fxRateInput: this.fxRateInput,
-      primaryMagnitude: this.parsedPrimaryMagnitude(),
-    });
-    if (nextTarget !== null) {
-      this.fxTargetAmountInput = nextTarget;
-    }
-  }
-
-  private toggleSplitEditor(): void {
-    if (!this.splitMode) {
-      const signed = this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL;
-      const dec = this.primaryDecimals();
-      const absStr =
-        signed.num !== 0n ? formatDecimal(absRational(signed), dec, { groupThousands: false }) : '';
-      const defaultSplitDir: SplitFlowDirection = this.entryDirection === 'increase' ? 'in' : 'out';
-      this.splitMode = true;
-      if (this.draftSplits.length === 0) {
-        this.draftSplits = [
-          {
-            key: 'sp-init-1',
-            accountId: this.entryCounterAccountId,
-            memo: '',
-            direction: defaultSplitDir,
-            amountInput: absStr,
-            fxTargetSharesInput: '',
-          },
-          {
-            key: 'sp-init-2',
-            accountId: '',
-            memo: '',
-            direction: defaultSplitDir,
-            amountInput: '',
-            fxTargetSharesInput: '',
-          },
-        ];
-      }
-    } else {
-      this.splitMode = false;
-    }
-  }
-
-  private fillRemainderIntoSplit(index: number): void {
-    const rem = computeDraftSplitUnassigned(
-      this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
-      this.draftSplits,
-    );
-    if (rem.num === 0n) return;
-    const next = [...this.draftSplits];
-    const formatted = formatDecimal(absRational(rem), this.primaryDecimals(), {
-      groupThousands: false,
-    });
-    next[index] = {
-      ...next[index],
-      direction: isPositiveRational(rem) ? 'out' : 'in',
-      directionTouched: true,
-      amountInput: formatted,
+    this.sessionDraft = {
+      mode: 'edit',
+      hydrated,
+      tagIds,
+      seq: ++this.draftSeq,
     };
-    this.draftSplits = next;
+  }
+
+  private focusDateField(): void {
+    queueMicrotask(() => {
+      void this.updateComplete.then(() => this.fieldsEl?.focusDateField());
+    });
+  }
+
+  private focusPrimaryField(): void {
+    queueMicrotask(() => {
+      void this.updateComplete.then(() => this.fieldsEl?.focusPrimaryField());
+    });
   }
 
   private handleDeleteEditing(): void {
     const txId = this.editingTransactionId;
     if (!txId) return;
+    const draft = this.fieldsEl?.readDraft();
     const recWarning = detectReconciledSplitImpact(this.ledgerState, txId, null);
+    const dateLabel = draft?.entryDate || '';
+    const payeeLabel = draft?.entryPayeeName ? ` · ${draft.entryPayeeName}` : '';
     requestActionConfirmation(this, {
       title: recWarning ? 'Delete Reconciled Transaction' : 'Delete Transaction',
       message:
         recWarning ??
-        `Delete this transaction (${this.entryDate}${this.entryPayeeName ? ` · ${this.entryPayeeName}` : ''})? You can Undo immediately with Cmd/Ctrl+Z.`,
+        `Delete this transaction (${dateLabel}${payeeLabel})? You can Undo immediately with Cmd/Ctrl+Z.`,
       confirmLabel: 'Delete Transaction',
       onConfirm: () => {
         const res = emitLedgerCommand(this, {
@@ -445,27 +220,29 @@ export class TeTransactionEntryForm extends LitElement {
 
   private submitTransaction(keepOpenForAnother: boolean): void {
     this.formError = '';
+    const draft = this.fieldsEl?.readDraft();
+    if (!draft) return;
 
-    const signedPrimary = this.parsedPrimarySignedAmount();
+    const signedPrimary = parseDraftPrimarySignedAmount(draft.entryDirection, draft.entryAmount);
     if (!signedPrimary || signedPrimary.num === 0n) {
       this.formError = 'Enter a non-zero transaction amount.';
       return;
     }
 
     const counterRes = buildCounterSplitsFromDraftForm({
-      splitMode: this.splitMode,
-      draftSplits: this.draftSplits,
-      entryCounterAccountId: this.entryCounterAccountId,
+      splitMode: draft.splitMode,
+      draftSplits: [...draft.draftSplits],
+      entryCounterAccountId: draft.entryCounterAccountId,
       signedPrimary,
-      fxTargetAmountInput: this.fxTargetAmountInput,
-      fxRateInput: this.fxRateInput,
+      fxTargetAmountInput: draft.fxTargetAmountInput,
+      fxRateInput: draft.fxRateInput,
     });
     if (!counterRes.ok) {
       this.formError = counterRes.error;
       return;
     }
 
-    const trimmedPayee = this.entryPayeeName.trim();
+    const trimmedPayee = draft.entryPayeeName.trim();
     const existingPayee = trimmedPayee
       ? findPayeeByName(this.ledgerState, trimmedPayee)
       : undefined;
@@ -474,14 +251,14 @@ export class TeTransactionEntryForm extends LitElement {
       const built = buildTransactionFromDraft(this.ledgerState, {
         editingTransactionId: this.editingTransactionId ?? undefined,
         primaryAccountId: this.account.id,
-        postDate: this.entryDate,
-        number: this.entryNumber,
+        postDate: draft.entryDate,
+        number: draft.entryNumber,
         payeeId: existingPayee?.id,
-        tagIds: Array.from(new Set(this.entryTagIds)),
-        memo: this.entryMemo,
+        tagIds: Array.from(new Set(draft.entryTagIds)),
+        memo: draft.entryMemo,
         primarySignedAmount: signedPrimary,
         counterSplits: counterRes.counterSplits,
-        saveImpliedFxPrice: this.saveFxToPriceTable,
+        saveImpliedFxPrice: draft.saveFxToPriceTable,
       });
 
       if (this.editingTransactionId) {
@@ -509,7 +286,7 @@ export class TeTransactionEntryForm extends LitElement {
     }
   }
 
-  protected render() {
+  protected override render() {
     if (!this.ledgerState || !this.account) return nothing;
     if (!this.open) {
       return html`<te-modal
@@ -520,20 +297,8 @@ export class TeTransactionEntryForm extends LitElement {
         docRegion="ledger-entry-bar"
       ></te-modal>`;
     }
+
     const ccy = this.account.currencyId;
-    const sf = smallestFractionForCommodity(this.ledgerState, ccy);
-    const dirLabels = directionLabelsForAccount(this.account);
-
-    const selectableAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => !isStandardRootAccountId(a.id) && a.id !== this.account.id && !a.closed,
-    );
-
-    const counterAcct = this.entryCounterAccountId
-      ? this.ledgerState.accounts[this.entryCounterAccountId]
-      : undefined;
-    const isCrossCurrency =
-      !this.splitMode && Boolean(counterAcct && counterAcct.currencyId !== ccy);
-
     const modalTitle = this.editingTransactionId
       ? `Edit Transaction — ${this.account.name} (${ccy})`
       : `New Transaction — ${this.account.name} (${ccy})`;
@@ -554,89 +319,15 @@ export class TeTransactionEntryForm extends LitElement {
             this.submitTransaction(false);
           }}
         >
-          ${renderTransactionEntryFields({
-            ledgerState: this.ledgerState,
-            account: this.account,
-            ccy,
-            sf,
-            referenceDate: this.referenceDate,
-            editingTransactionId: this.editingTransactionId,
-            entryDate: this.entryDate,
-            entryNumber: this.entryNumber,
-            entryPayeeName: this.entryPayeeName,
-            entryCounterAccountId: this.entryCounterAccountId,
-            entryDirection: this.entryDirection,
-            dirLabels,
-            entryAmount: this.entryAmount,
-            entryTagIds: this.entryTagIds,
-            entryMemo: this.entryMemo,
-            splitMode: this.splitMode,
-            draftSplits: this.draftSplits,
-            unassigned: computeDraftSplitUnassigned(
-              this.parsedPrimarySignedAmount() ?? ZERO_RATIONAL,
-              this.draftSplits,
-            ),
-            selectableAccounts,
-            isCrossCurrency,
-            counterAcct,
-            fxTargetAmountInput: this.fxTargetAmountInput,
-            fxRateInput: this.fxRateInput,
-            saveFxToPriceTable: this.saveFxToPriceTable,
-            onDateChange: (date) => {
-              this.entryDate = date;
-            },
-            onNumberInput: (value) => {
-              this.entryNumber = value;
-            },
-            onPayeeInput: (name) => this.handlePayeeInput(name),
-            onPayeePick: (name, payeeId, relatedTarget) =>
-              this.applyPayeeAutofill(name, payeeId, relatedTarget),
-            onPayeeBlur: (name, payeeId, relatedTarget) =>
-              this.applyPayeeAutofill(name, payeeId, relatedTarget),
-            onToggleSplits: () => this.toggleSplitEditor(),
-            onCounterAccountPick: (v) => {
-              this.entryCounterAccountId = v;
-              this.categoryTouchedByUser = true;
-              this.applyInferredDirectionFromCategory(v);
-              this.prefillFxIfCrossCurrency(v);
-            },
-            onDirectionChange: (dir) => {
-              this.entryDirection = dir;
-              this.directionTouchedByUser = true;
-            },
-            onAmountInput: (value) => {
-              this.entryAmount = value;
-              this.amountTouchedByUser = true;
-              this.syncFxTargetFromRate();
-            },
-            onTagsChange: (tagIds) => {
-              this.entryTagIds = [...tagIds];
-            },
-            onMemoInput: (value) => {
-              this.entryMemo = value;
-            },
-            onFxTargetAmountInput: (value) => {
-              this.fxTargetAmountInput = value;
-              const t = parseAmountExpression(this.fxTargetAmountInput);
-              const p = this.parsedPrimaryMagnitude();
-              if (t && p && p.num > 0n) {
-                this.fxRateInput = formatDecimal(divRational(absRational(t), p), 4, {
-                  groupThousands: false,
-                });
-              }
-            },
-            onFxRateInput: (value) => {
-              this.fxRateInput = value;
-              this.syncFxTargetFromRate();
-            },
-            onSaveFxToggle: (checked) => {
-              this.saveFxToPriceTable = checked;
-            },
-            onDraftSplitsChange: (rows) => {
-              this.draftSplits = [...rows];
-            },
-            onFillSplitRemainder: (index) => this.fillRemainderIntoSplit(index),
-          })}
+          <te-transaction-entry-fields
+            .ledgerState=${this.ledgerState}
+            .account=${this.account}
+            .referenceDate=${this.referenceDate}
+            .defaultDate=${this.defaultDate}
+            .isEditing=${Boolean(this.editingTransactionId)}
+            .sessionDraft=${this.sessionDraft}
+            @submit-form=${() => this.submitTransaction(false)}
+          ></te-transaction-entry-fields>
           ${
             this.formError
               ? html`<div class="error-msg" role="alert">${this.formError}</div>`

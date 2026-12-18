@@ -5,10 +5,21 @@
  * Lazy-loaded workspace route and global/shared dialog module registry.
  *
  * Maps all 12 `NavSection` views plus `'welcome'` (13 workspace routes total) and all
- * on-demand dialogs to Vite dynamic `import()` chunks with synchronous loaded-state
- * tracking and in-flight promise deduplication.
+ * on-demand dialogs to Vite dynamic `import()` chunks backed by `stagebus/ui/lazy-load`
+ * for synchronous loaded-state lookup, in-flight promise deduplication, exponential-backoff
+ * retry, and idle/hover prefetching.
  */
 
+import {
+  clearLazyLoadEntry,
+  getLazyLoadState,
+  loadOnce,
+  prefetchIdle,
+  prefetchOnHover,
+  type LazyLoadEntryState,
+  type LazyLoadRetryOptions,
+  type PrefetchIdleOptions,
+} from 'stagebus/ui/lazy-load';
 import type { NavSection } from '../state/workspace-state.js';
 
 /** Route identifier for all lazy-loaded workspace views including the first-run welcome screen. */
@@ -41,49 +52,56 @@ export const ALL_NAV_SECTIONS: readonly NavSection[] = [
   'reports',
 ];
 
+/** Configuration options for {@link createLazyModuleRegistry}. */
+export interface LazyModuleRegistryOptions {
+  /** Cache key namespace isolating entries in the shared `stagebus/ui/lazy-load` cache. */
+  readonly namespace?: string;
+  /** Default exponential-backoff retry configuration forwarded to `loadOnce`. */
+  readonly retry?: LazyLoadRetryOptions;
+}
+
 /** Cached lazy module loader registry with synchronous loaded lookup and promise deduplication. */
 export interface LazyModuleRegistry<K extends string> {
   /** Synchronously returns `true` once the module for `key` has finished loading. */
   isLoaded(key: K): boolean;
-  /** Loads the module for `key`, deduplicating concurrent in-flight imports. */
+  /** Returns the current `stagebus/ui/lazy-load` state snapshot for `key`. */
+  getState(key: K): LazyLoadEntryState;
+  /** Loads the module for `key`, deduplicating concurrent in-flight imports with retry/backoff. */
   load(key: K): Promise<void>;
-  /** Fires a background prefetch for `key` without throwing on failure. */
+  /** Fires a hover/intent background prefetch for `key` without throwing on failure. */
   prefetch(key: K): void;
+  /** Schedules an idle background prefetch for `key`, returning a cancellation callback. */
+  prefetchIdle(key: K, options?: PrefetchIdleOptions): () => void;
+  /** Clears cached state, errors, and in-flight promises for `key`. */
+  clear(key: K): void;
 }
 
-/** Creates a deduplicated lazy module loader registry backed by `loaders`. */
+let nextRegistryNamespaceId = 0;
+
+/** Creates a deduplicated lazy module loader registry backed by `stagebus/ui/lazy-load`. */
 export function createLazyModuleRegistry<K extends string>(
   loaders: Readonly<Record<K, () => Promise<unknown>>>,
+  options?: LazyModuleRegistryOptions,
 ): LazyModuleRegistry<K> {
-  const loaded = new Set<K>();
-  const inFlight = new Map<K, Promise<void>>();
-
-  const load = (key: K): Promise<void> => {
-    if (loaded.has(key)) {
-      return Promise.resolve();
-    }
-    const existing = inFlight.get(key);
-    if (existing) {
-      return existing;
-    }
-    const promise = loaders[key]()
-      .then(() => {
-        loaded.add(key);
-      })
-      .finally(() => {
-        inFlight.delete(key);
-      });
-    inFlight.set(key, promise);
-    return promise;
-  };
+  const namespace = options?.namespace ?? `lazy-registry-${nextRegistryNamespaceId++}`;
+  const defaultRetry = options?.retry;
+  const cacheKey = (key: K): string => `${namespace}:${key}`;
 
   return {
-    isLoaded: (key: K): boolean => loaded.has(key),
-    load,
+    isLoaded: (key: K): boolean => getLazyLoadState(cacheKey(key)).status === 'loaded',
+    getState: (key: K): LazyLoadEntryState => getLazyLoadState(cacheKey(key)),
+    load: (key: K): Promise<void> =>
+      loadOnce(cacheKey(key), loaders[key] as () => Promise<void>, defaultRetry),
     prefetch: (key: K): void => {
-      if (!loaded.has(key)) {
-        void load(key).catch(() => {});
-      }
+      prefetchOnHover(cacheKey(key), loaders[key], defaultRetry);
+    },
+    prefetchIdle: (key: K, idleOptions?: PrefetchIdleOptions): (() => void) =>
+      prefetchIdle(cacheKey(key), loaders[key], {
+        timeoutMs: idleOptions?.timeoutMs,
+        retry: idleOptions?.retry ?? defaultRetry,
+      }),
+    clear: (key: K): void => {
+      clearLazyLoadEntry(cacheKey(key));
     },
   };
 }
@@ -115,22 +133,37 @@ const DIALOG_LOADERS: Readonly<Record<AppDialogId, () => Promise<unknown>>> = {
   'finnhub-settings': () => import('../shared/te-finnhub-settings-dialog.js'),
 };
 
-const routeRegistry = createLazyModuleRegistry(ROUTE_LOADERS);
-const dialogRegistry = createLazyModuleRegistry(DIALOG_LOADERS);
+const routeRegistry = createLazyModuleRegistry(ROUTE_LOADERS, { namespace: 'route' });
+const dialogRegistry = createLazyModuleRegistry(DIALOG_LOADERS, { namespace: 'dialog' });
 
 /** Synchronously returns `true` once the workspace route chunk has loaded. */
 export function isRouteLoaded(section: AppRouteId): boolean {
   return routeRegistry.isLoaded(section);
 }
 
-/** Loads the workspace route chunk, deduplicating concurrent requests. */
+/** Returns the current lazy-load state snapshot for the workspace route chunk. */
+export function getRouteLoadState(section: AppRouteId): LazyLoadEntryState {
+  return routeRegistry.getState(section);
+}
+
+/** Loads the workspace route chunk, deduplicating concurrent requests with retry/backoff. */
 export function loadRoute(section: AppRouteId): Promise<void> {
   return routeRegistry.load(section);
 }
 
-/** Prefetches a workspace route chunk in the background if not yet loaded. */
+/** Prefetches a workspace route chunk in the background on hover/intent if not yet loaded. */
 export function prefetchRoute(section: AppRouteId): void {
   routeRegistry.prefetch(section);
+}
+
+/** Schedules an idle prefetch for a workspace route chunk, returning a cancel callback. */
+export function prefetchRouteIdle(section: AppRouteId, options?: PrefetchIdleOptions): () => void {
+  return routeRegistry.prefetchIdle(section, options);
+}
+
+/** Clears cached lazy-load state and errors for a workspace route chunk. */
+export function clearRouteLoadEntry(section: AppRouteId): void {
+  routeRegistry.clear(section);
 }
 
 /** Synchronously returns `true` once the dialog chunk has loaded. */
@@ -138,7 +171,17 @@ export function isDialogLoaded(dialogId: AppDialogId): boolean {
   return dialogRegistry.isLoaded(dialogId);
 }
 
-/** Loads the dialog chunk on demand, deduplicating concurrent requests. */
+/** Returns the current lazy-load state snapshot for the dialog chunk. */
+export function getDialogLoadState(dialogId: AppDialogId): LazyLoadEntryState {
+  return dialogRegistry.getState(dialogId);
+}
+
+/** Loads the dialog chunk on demand, deduplicating concurrent requests with retry/backoff. */
 export function loadDialog(dialogId: AppDialogId): Promise<void> {
   return dialogRegistry.load(dialogId);
+}
+
+/** Clears cached lazy-load state and errors for a dialog chunk. */
+export function clearDialogLoadEntry(dialogId: AppDialogId): void {
+  dialogRegistry.clear(dialogId);
 }

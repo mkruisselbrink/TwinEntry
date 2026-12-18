@@ -76,4 +76,17 @@ export const teLoanDialogCss = css`
     color: var(--_te-text-muted);
     line-height: 1.4;
   }
+
+  .calc-btn {
+    padding: 1px 6px;
+    font-size: 10px;
+  }
+
+  .form-error {
+    font-size: 12px;
+  }
+
+  .modal-footer-spaced {
+    margin-top: 12px;
+  }
 `;
