@@ -79,6 +79,143 @@ const FORBIDDEN_STAGEBUS_AUDIO_IMPORTS = {
     'TwinEntry must only consume domain-agnostic stagebus Generic Web Foundation subpaths (never audio/live-sound subpaths).',
 };
 
+const FORBIDDEN_INTERNAL_BARREL_IMPORTS = {
+  group: ['./index.js', '../index.js', '**/index.js', './index', '../index', '**/index'],
+  message:
+    'Internal package modules must import sibling modules directly rather than through index.js.',
+};
+
+const APP_FEATURES = [
+  'home',
+  'ledger',
+  'entities',
+  'schedules',
+  'investments',
+  'prices',
+  'budgets',
+  'reports',
+  'statement-import',
+  'find-transactions',
+  'consistency-check',
+];
+
+const PACKAGE_DAG_RULES = [
+  {
+    pkg: 'core',
+    patterns: [
+      {
+        group: ['lit', 'lit/*'],
+        message: '@twinentry/core must remain zero-DOM (no lit).',
+      },
+      {
+        group: ['stagebus', 'stagebus/*'],
+        message: '@twinentry/core must remain zero-dependency (no stagebus).',
+      },
+      {
+        group: ['@twinentry/*'],
+        message: '@twinentry/core must have zero @twinentry/* dependencies.',
+      },
+      {
+        group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+        message:
+          'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
+      },
+    ],
+  },
+  {
+    pkg: 'kmy',
+    patterns: [
+      { group: ['lit', 'lit/*'], message: '@twinentry/kmy must remain zero-DOM (no lit).' },
+      {
+        group: ['stagebus', 'stagebus/*'],
+        message: '@twinentry/kmy may only depend on @twinentry/core.',
+      },
+      {
+        group: ['@twinentry/state', '@twinentry/ui', '@twinentry/charts'],
+        message: '@twinentry/kmy may only depend on @twinentry/core.',
+      },
+      {
+        group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+        message:
+          'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
+      },
+    ],
+  },
+  {
+    pkg: 'state',
+    patterns: [
+      {
+        group: [
+          'lit',
+          'lit/*',
+          'stagebus/ui',
+          'stagebus/ui/*',
+          'stagebus/define',
+          'stagebus/define/*',
+          'stagebus/pwa',
+          'stagebus/pwa/*',
+          'stagebus/doc-tools',
+          'stagebus/doc-tools/*',
+          'stagebus/eslint',
+        ],
+        message: '@twinentry/state must remain zero-DOM (only stagebus/state|utils allowed).',
+      },
+      {
+        group: ['@twinentry/kmy', '@twinentry/ui', '@twinentry/charts'],
+        message: '@twinentry/state may only depend on @twinentry/core and stagebus/state|utils.',
+      },
+      {
+        group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+        message:
+          'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
+      },
+    ],
+  },
+  {
+    pkg: 'ui',
+    patterns: [
+      {
+        group: [
+          'stagebus/state',
+          'stagebus/pwa',
+          'stagebus/pwa/*',
+          'stagebus/doc-tools',
+          'stagebus/doc-tools/*',
+          'stagebus/eslint',
+        ],
+        message: '@twinentry/ui may only depend on lit, @twinentry/core, and stagebus/ui|utils.',
+      },
+      {
+        group: ['@twinentry/kmy', '@twinentry/state', '@twinentry/charts'],
+        message: '@twinentry/ui may only depend on lit, @twinentry/core, and stagebus/ui|utils.',
+      },
+      {
+        group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+        message:
+          'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
+      },
+    ],
+  },
+  {
+    pkg: 'charts',
+    patterns: [
+      {
+        group: ['stagebus', 'stagebus/*'],
+        message: '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
+      },
+      {
+        group: ['@twinentry/kmy', '@twinentry/state'],
+        message: '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
+      },
+      {
+        group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
+        message:
+          'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
+      },
+    ],
+  },
+];
+
 export default createSbusEslintConfig({
   js,
   tseslint,
@@ -120,166 +257,57 @@ export default createSbusEslintConfig({
       },
     })),
 
-    // Strict Package Dependency DAG (AGENTS.md)
-    {
-      files: ['packages/core/src/**/*.ts'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [
-              FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
-              {
-                group: ['lit', 'lit/*'],
-                message: '@twinentry/core must remain zero-DOM (no lit).',
-              },
-              {
-                group: ['stagebus', 'stagebus/*'],
-                message: '@twinentry/core must remain zero-dependency (no stagebus).',
-              },
-              {
-                group: ['@twinentry/*'],
-                message: '@twinentry/core must have zero @twinentry/* dependencies.',
-              },
-              {
-                group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
-                message:
-                  'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
-              },
-            ],
-          },
-        ],
+    // Strict Package Dependency DAG & No Internal Barrel Imports (AGENTS.md)
+    ...PACKAGE_DAG_RULES.flatMap(({ pkg, patterns }) => [
+      {
+        files: [`packages/${pkg}/src/**/*.ts`],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            { patterns: [FORBIDDEN_STAGEBUS_AUDIO_IMPORTS, ...patterns] },
+          ],
+        },
       },
-    },
-    {
-      files: ['packages/kmy/src/**/*.ts'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [
-              FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
-              { group: ['lit', 'lit/*'], message: '@twinentry/kmy must remain zero-DOM (no lit).' },
-              {
-                group: ['stagebus', 'stagebus/*'],
-                message: '@twinentry/kmy may only depend on @twinentry/core.',
-              },
-              {
-                group: ['@twinentry/state', '@twinentry/ui', '@twinentry/charts'],
-                message: '@twinentry/kmy may only depend on @twinentry/core.',
-              },
-              {
-                group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
-                message:
-                  'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
-              },
-            ],
-          },
-        ],
+      {
+        files: [`packages/${pkg}/src/**/*.ts`],
+        ignores: ['**/*.test.ts', '**/*.d.ts'],
+        rules: {
+          'no-restricted-imports': [
+            'error',
+            {
+              patterns: [
+                FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
+                ...patterns,
+                FORBIDDEN_INTERNAL_BARREL_IMPORTS,
+              ],
+            },
+          ],
+        },
       },
-    },
-    {
-      files: ['packages/state/src/**/*.ts'],
+    ]),
+
+    // Prevent cross-feature imports in app/src/features/<feature>/ (SPEC.md §4.3)
+    ...APP_FEATURES.map((feat) => ({
+      files: [`app/src/features/${feat}/**/*.ts`],
       rules: {
         'no-restricted-imports': [
           'error',
           {
             patterns: [
               FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
-              {
+              ...APP_FEATURES.filter((other) => other !== feat).map((other) => ({
                 group: [
-                  'lit',
-                  'lit/*',
-                  'stagebus/ui',
-                  'stagebus/ui/*',
-                  'stagebus/define',
-                  'stagebus/define/*',
-                  'stagebus/pwa',
-                  'stagebus/pwa/*',
-                  'stagebus/doc-tools',
-                  'stagebus/doc-tools/*',
-                  'stagebus/eslint',
+                  `../${other}`,
+                  `../${other}/**`,
+                  `../../${other}/**`,
+                  `**/features/${other}/**`,
                 ],
-                message:
-                  '@twinentry/state must remain zero-DOM (only stagebus/state|utils allowed).',
-              },
-              {
-                group: ['@twinentry/kmy', '@twinentry/ui', '@twinentry/charts'],
-                message:
-                  '@twinentry/state may only depend on @twinentry/core and stagebus/state|utils.',
-              },
-              {
-                group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
-                message:
-                  'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
-              },
+                message: `Feature "${feat}" must not import directly from sibling feature "${other}". Move shared code to app/src/shared/ or app/src/state/.`,
+              })),
             ],
           },
         ],
       },
-    },
-    {
-      files: ['packages/ui/src/**/*.ts'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [
-              FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
-              {
-                group: [
-                  'stagebus/state',
-                  'stagebus/pwa',
-                  'stagebus/pwa/*',
-                  'stagebus/doc-tools',
-                  'stagebus/doc-tools/*',
-                  'stagebus/eslint',
-                ],
-                message:
-                  '@twinentry/ui may only depend on lit, @twinentry/core, and stagebus/ui|utils.',
-              },
-              {
-                group: ['@twinentry/kmy', '@twinentry/state', '@twinentry/charts'],
-                message:
-                  '@twinentry/ui may only depend on lit, @twinentry/core, and stagebus/ui|utils.',
-              },
-              {
-                group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
-                message:
-                  'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      files: ['packages/charts/src/**/*.ts'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [
-              FORBIDDEN_STAGEBUS_AUDIO_IMPORTS,
-              {
-                group: ['stagebus', 'stagebus/*'],
-                message:
-                  '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
-              },
-              {
-                group: ['@twinentry/kmy', '@twinentry/state'],
-                message:
-                  '@twinentry/charts may only depend on lit, @twinentry/core, and @twinentry/ui.',
-              },
-              {
-                group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],
-                message:
-                  'Workspace packages must never import upward from app/, docs/, tools/, or sibling packages via relative paths.',
-              },
-            ],
-          },
-        ],
-      },
-    },
+    })),
   ],
 });

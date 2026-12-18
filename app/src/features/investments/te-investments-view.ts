@@ -87,8 +87,16 @@ export class TeInvestmentsView extends LitElement {
   }
 
   private async openFinnhubDialog(): Promise<void> {
-    await this.finnhubLoader.ensureLoaded();
+    try {
+      await this.finnhubLoader.ensureLoaded();
+    } catch (err) {
+      if (!this.isConnected) return;
+      this.quoteStatusTone = 'warn';
+      this.quoteStatusMsg = `Failed to load Finnhub settings (${err instanceof Error ? err.message : String(err)}).`;
+      return;
+    }
     await this.updateComplete;
+    if (!this.isConnected) return;
     this.finnhubDialog?.openModal();
   }
 

@@ -19,8 +19,9 @@ import {
   type PriceEntry,
 } from '@twinentry/core';
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { tePricesViewCss } from './te-prices-view.css.js';
 import { LazyDialogController } from '../../routing/lazy-view-controller.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import type {
@@ -32,60 +33,7 @@ import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../../state/quote
 /** Security and FX Prices workspace view (`<te-prices-view>`) with manual entry, CSV import, and Finnhub quote updates. */
 @customElement('te-prices-view')
 export class TePricesView extends LitElement {
-  static styles = [
-    teTokensCss,
-    teSurfaceCss,
-    teDataTableCss,
-    css`
-      :host {
-        display: block;
-        height: 100%;
-        overflow-y: auto;
-        padding: 16px 20px 28px;
-      }
-
-      .wrap {
-        max-width: 1180px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-
-      .head-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-
-      .head-title {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 700;
-      }
-
-      .form-bar {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: end;
-        gap: 8px;
-        padding: 12px 14px;
-        background: var(--_te-bg-subtle);
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      .field-lbl {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--_te-text-muted);
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teSurfaceCss, teDataTableCss, tePricesViewCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -231,8 +179,16 @@ export class TePricesView extends LitElement {
   }
 
   private async openFinnhubDialog(): Promise<void> {
-    await this.finnhubLoader.ensureLoaded();
+    try {
+      await this.finnhubLoader.ensureLoaded();
+    } catch (err) {
+      if (!this.isConnected) return;
+      this.statusTone = 'warn';
+      this.statusMsg = `Failed to load Finnhub settings (${err instanceof Error ? err.message : String(err)}).`;
+      return;
+    }
     await this.updateComplete;
+    if (!this.isConnected) return;
     this.finnhubDialog?.openModal();
   }
 

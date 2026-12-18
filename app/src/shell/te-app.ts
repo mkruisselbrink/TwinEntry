@@ -79,105 +79,52 @@ export class TeApp extends LitElement {
 
   private readonly persistence: FilePersistenceController;
   private readonly shellWindow: ShellWindowController;
-  private readonly lazyViews = new LazyViewController(this);
+  private readonly lazyViews = new LazyViewController(this, undefined, {
+    onDialogLoadError: (id, err) => this.handleDialogLoadError(id, err),
+  });
   private readonly toast = new ToastController(this, {
     defaultDurationMs: 3400,
     errorDurationMs: 3400,
   });
 
-  @state()
-  private ledgerState: LedgerState;
-
-  @state()
-  private activeView: NavSection = 'home';
-
-  @state()
-  private prefs: WorkspaceLayoutPrefs;
-
-  @state()
-  private referenceDate: IsoDate;
-
-  @state()
-  private demoDateParam?: IsoDate;
-
-  @state()
-  private demoFlagParam?: boolean;
-
-  @state()
-  private isHydrated = false;
-
-  @state()
-  private hasActiveBook = false;
-
-  @state()
-  private themePref: ThemePreference = 'system';
-
-  @state()
-  private bookName = 'Maple Household.kmy';
-
-  @state()
-  private hasUnsavedChanges = false;
-
-  @state()
-  private supportsDirectSave = false;
-
-  @state()
-  private isMemoryFallback = false;
-
-  @state()
-  private durabilityStatus?: BookDurabilityStatus;
-
-  @state()
-  private canUndo = false;
-
-  @state()
-  private canRedo = false;
-
-  @state()
-  private quickSwitchOpen = false;
-
-  @state()
-  private findTransactionsOpen = false;
-
-  @state()
-  private consistencyCheckOpen = false;
-
-  @state()
-  private statementImportOpen = false;
-
-  @state()
-  private statementImportAccountId = '';
+  @state() private ledgerState: LedgerState;
+  @state() private activeView: NavSection = 'home';
+  @state() private prefs: WorkspaceLayoutPrefs;
+  @state() private referenceDate: IsoDate;
+  @state() private demoDateParam?: IsoDate;
+  @state() private demoFlagParam?: boolean;
+  @state() private isHydrated = false;
+  @state() private hasActiveBook = false;
+  @state() private themePref: ThemePreference = 'system';
+  @state() private bookName = 'Maple Household.kmy';
+  @state() private hasUnsavedChanges = false;
+  @state() private supportsDirectSave = false;
+  @state() private isMemoryFallback = false;
+  @state() private durabilityStatus?: BookDurabilityStatus;
+  @state() private canUndo = false;
+  @state() private canRedo = false;
+  @state() private quickSwitchOpen = false;
+  @state() private findTransactionsOpen = false;
+  @state() private consistencyCheckOpen = false;
+  @state() private statementImportOpen = false;
+  @state() private statementImportAccountId = '';
 
   @state()
   private pendingReportFilter?: { readonly filter: TransactionFilterSpec; readonly seq: number };
   private reportFilterSeq = 0;
 
-  @state()
-  private conflictModalOpen = false;
-
-  @state()
-  private conflictMessage = '';
-
-  @state()
-  private confirmRequest: ConfirmActionRequest | null = null;
-
-  @state()
-  private drilldownFilter: LedgerFilterSpec = {};
-
-  @state()
-  private focusedPayeeId = '';
-
-  @state()
-  private budgetReportTarget?: BudgetReportTarget;
+  @state() private conflictModalOpen = false;
+  @state() private conflictMessage = '';
+  @state() private confirmRequest: ConfirmActionRequest | null = null;
+  @state() private drilldownFilter: LedgerFilterSpec = {};
+  @state() private focusedPayeeId = '';
+  @state() private budgetReportTarget?: BudgetReportTarget;
   private budgetReportSeq = 0;
 
-  @state()
-  private reconciliationReportTarget?: ReconciliationReportTarget;
-
+  @state() private reconciliationReportTarget?: ReconciliationReportTarget;
   private recReportSeq = 0;
 
-  @state()
-  private autoEnterBannerDismissedForBook = '';
+  @state() private autoEnterBannerDismissedForBook = '';
 
   constructor() {
     super();
@@ -473,13 +420,9 @@ export class TeApp extends LitElement {
         this.navigateTo('payees');
         return;
       case 'budgets':
-        this.navigateTo('budgets');
-        return;
       case 'reports':
-        this.navigateTo('reports');
-        return;
       case 'prices':
-        this.navigateTo('prices');
+        this.navigateTo(target.kind);
         return;
     }
   }
@@ -516,9 +459,20 @@ export class TeApp extends LitElement {
     if (this.statementImportOpen) requestedDialogs.push('statement-import');
     if (this.conflictModalOpen) requestedDialogs.push('conflict');
     if (this.confirmRequest !== null) requestedDialogs.push('confirm');
-    if (requestedDialogs.length > 0) {
-      this.lazyViews.syncPendingDialogs(requestedDialogs);
-    }
+    this.lazyViews.syncPendingDialogs(requestedDialogs);
+  }
+
+  private handleDialogLoadError(id: AppDialogId, err: unknown): void {
+    if (id === 'quick-switcher') this.quickSwitchOpen = false;
+    else if (id === 'find-transactions') this.findTransactionsOpen = false;
+    else if (id === 'consistency-check') this.consistencyCheckOpen = false;
+    else if (id === 'statement-import') this.statementImportOpen = false;
+    else if (id === 'conflict') this.conflictModalOpen = false;
+    else if (id === 'confirm') this.confirmRequest = null;
+    this.showToast(
+      `Failed to load dialog (${err instanceof Error ? err.message : String(err)}).`,
+      'error',
+    );
   }
 
   private async handleEnterScheduleOccurrence(
@@ -530,8 +484,18 @@ export class TeApp extends LitElement {
   ): Promise<void> {
     const sch = this.ledgerState.schedules[occ.scheduleId];
     if (forceEditDialog || (sch && !sch.fixed)) {
-      await this.lazyViews.ensureDialogLoaded('enter-schedule');
+      try {
+        await this.lazyViews.ensureDialogLoaded('enter-schedule');
+      } catch (err) {
+        if (!this.isConnected) return;
+        this.showToast(
+          `Failed to load dialog (${err instanceof Error ? err.message : String(err)}).`,
+          'error',
+        );
+        return;
+      }
       await this.updateComplete;
+      if (!this.isConnected) return;
       this.renderRoot
         .querySelector<TeEnterScheduleDialog>('te-enter-schedule-dialog')
         ?.openForOccurrence({

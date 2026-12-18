@@ -35,10 +35,26 @@ export interface LazyRouteAndDialogLoader {
   readonly loadDialog: typeof loadDialog;
 }
 
+/** Optional configuration callbacks for `LazyViewController`. */
+export interface LazyViewControllerOptions {
+  readonly onDialogLoadError?: (id: AppDialogId, err: unknown) => void;
+}
+
+/** Injectable dialog loader interface used by `LazyDialogController` (defaults to `routes.ts`). */
+export interface LazyDialogLoader {
+  readonly isDialogLoaded: typeof isDialogLoaded;
+  readonly loadDialog: typeof loadDialog;
+}
+
 const DEFAULT_LOADER: LazyRouteAndDialogLoader = {
   isRouteLoaded,
   loadRoute,
   prefetchRoute,
+  isDialogLoaded,
+  loadDialog,
+};
+
+const DEFAULT_DIALOG_LOADER: LazyDialogLoader = {
   isDialogLoaded,
   loadDialog,
 };
@@ -50,16 +66,23 @@ const DEFAULT_LOADER: LazyRouteAndDialogLoader = {
 export class LazyViewController implements ReactiveController {
   private readonly host: ReactiveControllerHost;
   private readonly loader: LazyRouteAndDialogLoader;
+  private readonly onDialogLoadError?: (id: AppDialogId, err: unknown) => void;
   private activeRoute: AppRouteId | null = null;
   private readonly loadingDialogs = new Set<AppDialogId>();
+  private readonly failedDialogs = new Set<AppDialogId>();
   private idlePrefetchScheduled = false;
   private idleCallbackId: number | null = null;
   private idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
 
-  constructor(host: ReactiveControllerHost, loader: LazyRouteAndDialogLoader = DEFAULT_LOADER) {
+  constructor(
+    host: ReactiveControllerHost,
+    loader: LazyRouteAndDialogLoader = DEFAULT_LOADER,
+    options?: LazyViewControllerOptions,
+  ) {
     this.host = host;
     this.loader = loader;
+    this.onDialogLoadError = options?.onDialogLoadError;
     this.host.addController(this);
   }
 
@@ -69,14 +92,17 @@ export class LazyViewController implements ReactiveController {
 
   public hostDisconnected(): void {
     this.disposed = true;
+    this.failedDialogs.clear();
     const win = typeof window !== 'undefined' ? (window as unknown as IdleWindowLike) : null;
-    if (this.idleCallbackId !== null && win?.cancelIdleCallback) {
-      win.cancelIdleCallback(this.idleCallbackId);
+    if (this.idleCallbackId !== null) {
+      win?.cancelIdleCallback?.(this.idleCallbackId);
       this.idleCallbackId = null;
+      this.idlePrefetchScheduled = false;
     }
     if (this.idleTimeoutId !== null) {
       clearTimeout(this.idleTimeoutId);
       this.idleTimeoutId = null;
+      this.idlePrefetchScheduled = false;
     }
   }
 
@@ -157,10 +183,22 @@ export class LazyViewController implements ReactiveController {
   /**
    * Starts loading any open/requested dialogs from `willUpdate()` without scheduling a
    * synchronous re-render; sets `hasLoadingDialog` immediately for the current render pass.
+   * Failed dialog IDs are latched per open cycle until cleared from `activeDialogs`.
    */
   public syncPendingDialogs(activeDialogs: readonly AppDialogId[]): void {
+    const activeSet = new Set(activeDialogs);
+    for (const failedId of this.failedDialogs) {
+      if (!activeSet.has(failedId)) {
+        this.failedDialogs.delete(failedId);
+      }
+    }
+
     for (const id of activeDialogs) {
-      if (this.loader.isDialogLoaded(id) || this.loadingDialogs.has(id)) {
+      if (
+        this.loader.isDialogLoaded(id) ||
+        this.loadingDialogs.has(id) ||
+        this.failedDialogs.has(id)
+      ) {
         continue;
       }
       this.loadingDialogs.add(id);
@@ -168,6 +206,10 @@ export class LazyViewController implements ReactiveController {
         .loadDialog(id)
         .catch((err) => {
           console.error(`Failed to load dialog "${id}":`, err);
+          this.failedDialogs.add(id);
+          if (!this.disposed) {
+            this.onDialogLoadError?.(id, err);
+          }
         })
         .finally(() => {
           this.loadingDialogs.delete(id);
@@ -203,12 +245,18 @@ export class LazyViewController implements ReactiveController {
 export class LazyDialogController implements ReactiveController {
   private readonly host: ReactiveControllerHost;
   private readonly dialogId: AppDialogId;
+  private readonly loader: LazyDialogLoader;
   private loading = false;
   private disposed = false;
 
-  constructor(host: ReactiveControllerHost, dialogId: AppDialogId) {
+  constructor(
+    host: ReactiveControllerHost,
+    dialogId: AppDialogId,
+    loader: LazyDialogLoader = DEFAULT_DIALOG_LOADER,
+  ) {
     this.host = host;
     this.dialogId = dialogId;
+    this.loader = loader;
     this.host.addController(this);
   }
 
@@ -222,7 +270,7 @@ export class LazyDialogController implements ReactiveController {
 
   /** Synchronously returns `true` once the dialog chunk is loaded. */
   public get isLoaded(): boolean {
-    return isDialogLoaded(this.dialogId);
+    return this.loader.isDialogLoaded(this.dialogId);
   }
 
   /** Returns `true` while the dialog chunk is actively loading. */
@@ -232,13 +280,13 @@ export class LazyDialogController implements ReactiveController {
 
   /** Loads the dialog chunk on demand while exposing `isLoading` for `aria-busy`. */
   public async ensureLoaded(): Promise<void> {
-    if (isDialogLoaded(this.dialogId)) {
+    if (this.loader.isDialogLoaded(this.dialogId)) {
       return;
     }
     this.loading = true;
     this.host.requestUpdate();
     try {
-      await loadDialog(this.dialogId);
+      await this.loader.loadDialog(this.dialogId);
     } finally {
       this.loading = false;
       if (!this.disposed) {
