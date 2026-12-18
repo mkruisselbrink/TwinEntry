@@ -80,7 +80,12 @@ export interface PendingReportFilterTarget {
   readonly seq: number;
 }
 
-/** Master-detail Reports Hub workspace view (`<te-reports-view>`). */
+/**
+ * Master-detail Reports Hub workspace view (`<te-reports-view>`).
+ *
+ * @fires jump-to-transaction - Bubbled from `<te-transaction-report>` when jumping to a transaction in its account ledger.
+ * @fires filter-account-reconciliation - Bubbled from `<te-reconciliation-report>` when filtering an account ledger by reconciliation statement.
+ */
 @customElement('te-reports-view')
 export class TeReportsView extends LitElement {
   static styles = [teTokensCss, teReportsViewCss];

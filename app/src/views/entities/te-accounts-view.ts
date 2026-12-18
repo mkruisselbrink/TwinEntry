@@ -35,7 +35,12 @@ import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.cs
 import './te-account-dialog.js';
 import type { TeAccountDialog } from './te-account-dialog.js';
 
-/** Hierarchical Accounts directory view (`<te-accounts-view>`) with rollup balances and reconciliation status. */
+/**
+ * Hierarchical Accounts directory view (`<te-accounts-view>`) with rollup balances and reconciliation status.
+ *
+ * @fires open-account-ledger - Dispatched via `emitOpenAccountLedger` when opening an account's ledger.
+ * @fires filter-account-reconciliation - Bubbled from `<te-reconciliations-dialog>` when filtering by a reconciliation statement.
+ */
 @customElement('te-accounts-view')
 export class TeAccountsView extends LitElement {
   static styles = [teTokensCss, teEntitiesSharedCss];

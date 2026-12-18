@@ -14,7 +14,11 @@ import { emitLedgerCommand, requestActionConfirmation } from '../../state/comman
 import { teEntitiesSharedCss } from './entities-shared.css.js';
 import './te-entity-transactions-table.js';
 
-/** Tags management workspace view (`<te-tags-view>`) with color pickers and tagged transaction history. */
+/**
+ * Tags management workspace view (`<te-tags-view>`) with color pickers and tagged transaction history.
+ *
+ * @fires open-account-ledger - Bubbled from `<te-entity-transactions-table>` when opening a transaction's account ledger.
+ */
 @customElement('te-tags-view')
 export class TeTagsView extends LitElement {
   static styles = [teTokensCss, teEntitiesSharedCss];

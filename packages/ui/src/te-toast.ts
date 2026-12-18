@@ -7,7 +7,11 @@ import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import 'stagebus/ui';
 
-/** Transient status/action toast banner delegating top-layer popover and live announcements to `<sbus-toast>`. */
+/**
+ * Transient status/action toast banner delegating top-layer popover and live announcements to `<sbus-toast>`.
+ *
+ * @fires dismiss-toast - Bubbled from `<sbus-toast>` when the notification is dismissed.
+ */
 @customElement('te-toast')
 export class TeToast extends LitElement {
   @property({ type: String })
