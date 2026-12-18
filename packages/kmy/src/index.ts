@@ -37,7 +37,3 @@ export { parseKmyXmlString, serializeLedgerToKmyXml } from './document.js';
 export { hydrateSavedReportConfig, parseReportElement } from './sections/reports.js';
 
 export { decodeKmyBytes, encodeKmyBytes } from './bytes.js';
-
-export { diffXmlElements } from './testing/diff.js';
-
-export { DEMO_REFERENCE_DATE, createHouseholdDemoLedger } from './fixtures/demo-ledger.js';

@@ -10,11 +10,9 @@ import {
   matchPayeeForImportedText,
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
-import { DEMO_REFERENCE_DATE } from './fixtures/demo-ledger.js';
+import { DEMO_REFERENCE_DATE, createHouseholdDemoLedger } from './fixtures/demo-ledger.js';
 import {
-  createHouseholdDemoLedger,
   decodeKmyBytes,
-  diffXmlElements,
   encodeKmyBytes,
   hydrateSavedReportConfig,
   isGzipBytes,
@@ -22,6 +20,7 @@ import {
   parseXmlDocument,
   serializeLedgerToKmyXml,
 } from './index.js';
+import { diffXmlElements } from './testing/diff.js';
 
 const SAMPLE_KMY_51_XML = `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE KMYMONEY-FILE>

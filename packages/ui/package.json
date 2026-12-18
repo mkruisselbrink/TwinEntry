@@ -4,6 +4,23 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "sideEffects": [
+    "./src/te-account-picker.ts",
+    "./src/te-commodity-picker.ts",
+    "./src/te-date-input.ts",
+    "./src/te-institution-picker.ts",
+    "./src/te-modal.ts",
+    "./src/te-payee-input.ts",
+    "./src/te-payee-picker.ts",
+    "./src/te-schedule-occurrence-actions.ts",
+    "./src/te-searchable-checklist.ts",
+    "./src/te-split-total-bar.ts",
+    "./src/te-splits-editor.ts",
+    "./src/te-tag-picker.ts",
+    "./src/te-toast.ts",
+    "./src/te-transaction-filter-panel.ts",
+    "./src/te-virtual-ledger.ts"
+  ],
   "exports": {
     ".": "./src/index.ts"
   },

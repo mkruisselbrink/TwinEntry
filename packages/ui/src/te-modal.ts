@@ -1,10 +1,10 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/** Accessible top-layer modal dialog primitive (`<te-modal>`) extending `stagebus/ui`'s `SbusModal`. */
+/** Accessible top-layer modal dialog primitive (`<te-modal>`) extending `stagebus/ui/modal`'s `SbusModal`. */
 
 import { customElement } from 'lit/decorators.js';
-import { SbusModal } from 'stagebus/ui';
+import { SbusModal } from 'stagebus/ui/modal';
 
 /**
  * TwinEntry modal dialog subclassing `SbusModal` with TwinEntry's default

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Shadow-DOM-aware global keyboard shortcut router backed by `stagebus/ui`,
+ * Shadow-DOM-aware global keyboard shortcut router backed by `stagebus/ui/keyboard`,
  * adding TwinEntry's `onQuickSwitch` (`Cmd/Ctrl+K`) and `onFindTransactions`
  * (`Cmd/Ctrl+Shift+F`) convenience handlers.
  */
@@ -13,11 +13,11 @@ import {
   isOpenModalDialogTarget,
   type ShortcutEventLike,
   type ShortcutRouterConfig as SbusShortcutRouterConfig,
-} from 'stagebus/ui';
+} from 'stagebus/ui/keyboard';
 
 export { isEditableShortcutTarget, isOpenModalDialogTarget, type ShortcutEventLike };
 
-/** Configuration extending `stagebus/ui`'s shortcut router with TwinEntry Quick Switch and Find handlers. */
+/** Configuration extending `stagebus/ui/keyboard`'s shortcut router with TwinEntry Quick Switch and Find handlers. */
 export interface ShortcutRouterConfig extends SbusShortcutRouterConfig {
   readonly onQuickSwitch?: () => void;
   readonly onFindTransactions?: () => void;

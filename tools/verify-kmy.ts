@@ -13,13 +13,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { computeAccountBalances, formatMoney, validateTransactionSplits } from '@twinentry/core';
 import {
-  createHouseholdDemoLedger,
   decodeKmyBytes,
-  diffXmlElements,
   encodeKmyBytes,
   parseXmlDocument,
   serializeLedgerToKmyXml,
 } from '@twinentry/kmy';
+import { createHouseholdDemoLedger } from '@twinentry/kmy/fixtures';
+import { diffXmlElements } from '@twinentry/kmy/testing';
 
 async function verifyBytes(label: string, rawBytes: Uint8Array): Promise<boolean> {
   const { state, xmlText, wasCompressed } = await decodeKmyBytes(rawBytes);

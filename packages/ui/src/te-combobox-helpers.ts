@@ -5,7 +5,7 @@
  * Pure filtering and keyboard transition helpers for `TeComboboxBase`.
  */
 
-import { filterComboboxOptions, type ComboboxOption } from 'stagebus/ui';
+import { filterComboboxOptions, type ComboboxOption } from 'stagebus/ui/combobox';
 
 export { filterComboboxOptions, type ComboboxOption };
 

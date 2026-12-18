@@ -3,16 +3,16 @@
 
 import { applyLedgerCommand, rational, type ReportKind } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
+import { createHouseholdDemoLedger } from './fixtures/demo-ledger.js';
 import {
   SCHEDULE_OCCURRENCE_FROM_KMY,
   SCHEDULE_OCCURRENCE_TO_KMY,
-  createHouseholdDemoLedger,
   decodeKmyBytes,
-  diffXmlElements,
   parseKmyXmlString,
   parseXmlDocument,
   serializeLedgerToKmyXml,
 } from './index.js';
+import { diffXmlElements } from './testing/diff.js';
 
 describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & error handling', () => {
   it('produces 100% deterministic demo ledgers and byte-identical XML fixed points without polluting kmyMeta.kvp', () => {

@@ -12,7 +12,7 @@ import type { BookDurabilityStatus } from '@twinentry/state';
 import { teTokensCss, type ThemePreference } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { WcoSafeInsets } from 'stagebus/ui';
+import type { WcoSafeInsets } from 'stagebus/ui/controllers';
 import { teTopbarCss } from './te-topbar.css.js';
 
 /** Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle. */

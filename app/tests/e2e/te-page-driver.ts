@@ -50,6 +50,18 @@ export class TwinEntryPageDriver {
         await document.fonts.ready;
       }
 
+      const hasBusyDescendant = (root: ParentNode): boolean => {
+        if (root.querySelector('[aria-busy="true"]')) {
+          return true;
+        }
+        for (const el of Array.from(root.querySelectorAll('*'))) {
+          if (el.shadowRoot && hasBusyDescendant(el.shadowRoot)) {
+            return true;
+          }
+        }
+        return false;
+      };
+
       const flushLitTree = async (root: ParentNode) => {
         const elements = Array.from(root.querySelectorAll('*'));
         for (const el of elements) {
@@ -63,8 +75,14 @@ export class TwinEntryPageDriver {
         }
       };
 
-      await flushLitTree(document);
-      await flushLitTree(document);
+      for (;;) {
+        await flushLitTree(document);
+        await flushLitTree(document);
+        if (!hasBusyDescendant(document)) {
+          break;
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 10));
+      }
       await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
       );

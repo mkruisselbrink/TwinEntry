@@ -23,14 +23,13 @@ import {
   type TransactionFilterSpec,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
-import { createHouseholdDemoLedger } from '@twinentry/kmy';
 import {
   observeServiceWorkerUpdate,
   observeWindowControlsOverlay,
   registerOfflineServiceWorker,
 } from 'stagebus/pwa/client';
 import { syncBrowserQueryString } from 'stagebus/state';
-import { ShellWindowController } from 'stagebus/ui';
+import { ShellWindowController, ToastController } from 'stagebus/ui/controllers';
 import type { BookDurabilityStatus } from '@twinentry/state';
 import {
   COLOR_SCHEME_STORAGE_KEY,
@@ -94,7 +93,10 @@ export class TeApp extends LitElement {
 
   private readonly persistence: FilePersistenceController;
   private readonly shellWindow: ShellWindowController;
-  private toastTimer?: ReturnType<typeof setTimeout>;
+  private readonly toast = new ToastController(this, {
+    defaultDurationMs: 3400,
+    errorDurationMs: 3400,
+  });
 
   @state()
   private ledgerState: LedgerState;
@@ -188,15 +190,6 @@ export class TeApp extends LitElement {
   private recReportSeq = 0;
 
   @state()
-  private toastMessage = '';
-
-  @state()
-  private toastTone: 'info' | 'error' = 'info';
-
-  @state()
-  private toastSeq = 0;
-
-  @state()
   private autoEnterBannerDismissedForBook = '';
 
   constructor() {
@@ -215,9 +208,7 @@ export class TeApp extends LitElement {
     }
 
     const isExplicitDemo = Boolean(this.demoDateParam || this.demoFlagParam);
-    const initialState = isExplicitDemo
-      ? createHouseholdDemoLedger()
-      : createEmptyLedgerState('USD', this.referenceDate);
+    const initialState = createEmptyLedgerState('USD', this.referenceDate);
     this.persistence = new FilePersistenceController(initialState, {
       isDemoSession: isExplicitDemo,
       defaultBookName: isExplicitDemo ? 'Maple Household.kmy' : 'Untitled.kmy',
@@ -278,7 +269,6 @@ export class TeApp extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this.persistence.disconnect();
-    if (this.toastTimer) clearTimeout(this.toastTimer);
     window.removeEventListener('storage', this.handleCrossTabStorage);
     this.removeEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
     this.removeEventListener('request-confirm', this.handleRequestConfirm as EventListener);
@@ -319,21 +309,7 @@ export class TeApp extends LitElement {
   }
 
   private showToast(message: string, tone: 'info' | 'error' = 'info'): void {
-    this.toastMessage = message;
-    this.toastTone = tone;
-    this.toastSeq += 1;
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => {
-      this.toastMessage = '';
-    }, 3400);
-  }
-
-  private dismissToast(): void {
-    if (this.toastTimer) {
-      clearTimeout(this.toastTimer);
-      this.toastTimer = undefined;
-    }
-    this.toastMessage = '';
+    this.toast.show(message, tone);
   }
 
   private handleChildLedgerCommand = (
@@ -849,10 +825,10 @@ export class TeApp extends LitElement {
         conflictModalOpen: this.conflictModalOpen,
         conflictMessage: this.conflictMessage,
         confirmRequest: this.confirmRequest,
-        toastMessage: this.toastMessage,
-        toastTone: this.toastTone,
-        toastSeq: this.toastSeq,
-        onDismissToast: () => this.dismissToast(),
+        toastMessage: this.toast.message,
+        toastTone: this.toast.variant === 'error' ? 'error' : 'info',
+        toastSeq: this.toast.seq,
+        onDismissToast: () => this.toast.clear(),
         onCloseQuickSwitch: () => (this.quickSwitchOpen = false),
         onOpenFindTransactions: () => {
           this.quickSwitchOpen = false;

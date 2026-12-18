@@ -98,6 +98,10 @@ export default createSbusEslintConfig({
   docCommentFiles: ['packages/*/src/**/*.ts', 'app/src/**/*.ts'],
   docCommentIgnores: ['**/*.test.ts', '**/*.d.ts', '**/index.ts'],
   docCommentScope: 'exported-classes',
+  maxLines: {
+    files: ['packages/*/src/**/*.{ts,js}', 'app/src/**/*.{ts,js}'],
+    ignores: ['**/*.test.ts', '**/*.d.ts', 'packages/kmy/src/fixtures/**'],
+  },
   extraConfigs: [
     {
       plugins: {
@@ -109,14 +113,6 @@ export default createSbusEslintConfig({
       },
     },
 
-    // Module size cap (AGENTS.md): <= 500 non-blank, non-comment lines on source modules
-    {
-      files: ['packages/*/src/**/*.{ts,js}', 'app/src/**/*.{ts,js}'],
-      ignores: ['**/*.test.ts', '**/*.d.ts', 'packages/kmy/src/fixtures/**'],
-      rules: {
-        'max-lines': ['error', { max: 500, skipBlankLines: true, skipComments: true }],
-      },
-    },
     ...LEGACY_LARGE_MODULE_RATCHET.map(([file, max]) => ({
       files: [file],
       rules: {
@@ -195,6 +191,9 @@ export default createSbusEslintConfig({
                   'lit',
                   'lit/*',
                   'stagebus/ui',
+                  'stagebus/ui/*',
+                  'stagebus/define',
+                  'stagebus/define/*',
                   'stagebus/pwa',
                   'stagebus/pwa/*',
                   'stagebus/doc-tools',

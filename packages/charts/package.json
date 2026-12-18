@@ -4,6 +4,9 @@
   "private": true,
   "license": "GPL-3.0-or-later",
   "type": "module",
+  "sideEffects": [
+    "./src/te-financial-chart.ts"
+  ],
   "exports": {
     ".": "./src/index.ts"
   },

@@ -1,11 +1,11 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-/** Floating live-region toast notification component (`<te-toast>`) backed by `stagebus/ui`'s `<sbus-toast>`. */
+/** Floating live-region toast notification component (`<te-toast>`) backed by `stagebus/define/sbus-toast`'s `<sbus-toast>`. */
 
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import 'stagebus/ui';
+import 'stagebus/define/sbus-toast';
 
 /**
  * Transient status/action toast banner delegating top-layer popover and live announcements to `<sbus-toast>`.

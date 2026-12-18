@@ -8,7 +8,7 @@
  */
 
 import { createEmptyLedgerState, todayIsoDate, type LedgerState } from '@twinentry/core';
-import { createHouseholdDemoLedger, decodeKmyBytes, encodeKmyBytes } from '@twinentry/kmy';
+import { decodeKmyBytes, encodeKmyBytes } from '@twinentry/kmy';
 import {
   InMemorySnapshotRepository,
   LedgerSessionStore,
@@ -77,11 +77,6 @@ export class FilePersistenceController {
       repository: options.isDemoSession ? new InMemorySnapshotRepository() : undefined,
     });
     this.storageBackend = new ManualFileBackend(bookName);
-
-    if (options.isDemoSession) {
-      this.hydrated = true;
-      this.hasBook = true;
-    }
   }
 
   public get isHydrated(): boolean {
@@ -125,6 +120,7 @@ export class FilePersistenceController {
   }
 
   public async loadDemoBook(): Promise<void> {
+    const { createHouseholdDemoLedger } = await import('@twinentry/kmy/fixtures');
     const demo = createHouseholdDemoLedger();
     const name = 'Maple Household.kmy';
     this.storageBackend = new ManualFileBackend(name);
@@ -180,7 +176,10 @@ export class FilePersistenceController {
     }
 
     if (this.isDemoSession) {
-      return Promise.resolve();
+      if (!this.hydrationPromise) {
+        this.hydrationPromise = this.hydrateDemoBook();
+      }
+      return this.hydrationPromise;
     }
 
     if (!this.hydrationPromise) {
@@ -200,6 +199,23 @@ export class FilePersistenceController {
     }
     this.broadcastChannel?.close();
     this.broadcastChannel = undefined;
+  }
+
+  private async hydrateDemoBook(): Promise<void> {
+    try {
+      const { createHouseholdDemoLedger } = await import('@twinentry/kmy/fixtures');
+      this.hasBook = true;
+      this.hydrated = true;
+      this.sessionStore.loadBook(createHouseholdDemoLedger(), this.sessionStore.bookName, null);
+    } catch (err) {
+      this.host.onToast(
+        `Could not load demo book: ${err instanceof Error ? err.message : String(err)}`,
+        'error',
+      );
+    } finally {
+      this.hydrated = true;
+      this.host.onStateOrMetaChanged();
+    }
   }
 
   private async hydrateFromIndexedDb(): Promise<void> {
