@@ -31,6 +31,7 @@ import { LastEnteredDateStore } from '../../state/last-entered-date.js';
 import {
   ReconciliationDraftStore,
   type InProgressReconciliation,
+  type ReconciliationDraftMap,
 } from '../../state/reconciliation-drafts.js';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
 import '../../shared/te-investment-transaction-dialog.js';
@@ -83,28 +84,18 @@ export class TeLedgerPane extends LitElement {
   public reconciliationDrafts: ReconciliationDraftStore = new ReconciliationDraftStore();
 
   @property({ attribute: false })
+  public reconciliationDraftsSnapshot?: ReconciliationDraftMap;
+
+  @property({ attribute: false })
   public lastEnteredDates: LastEnteredDateStore = new LastEnteredDateStore();
 
-  @state()
-  private searchQuery = '';
-
-  @state()
-  private statusFilter: RegisterStatusFilter = 'all';
-
-  @state()
-  private searchAllAccounts = false;
-
-  @state()
-  private showUpcomingSchedules = false;
-
-  @state()
-  private selectedTransactionId = '';
-
-  @state()
-  private selectedSplitId = '';
-
-  @state()
-  private draftRevision = 0;
+  @state() private searchQuery = '';
+  @state() private statusFilter: RegisterStatusFilter = 'all';
+  @state() private searchAllAccounts = false;
+  @state() private showUpcomingSchedules = false;
+  @state() private selectedTransactionId = '';
+  @state() private selectedSplitId = '';
+  @state() private draftRevision = 0;
 
   private unsubDrafts?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
@@ -112,10 +103,18 @@ export class TeLedgerPane extends LitElement {
   private displayItems: readonly RegisterDisplayItem[] = [];
 
   private get activeReconciliation(): InProgressReconciliation | null {
-    return this.reconciliationDrafts.get(this.accountId);
+    return this.reconciliationDraftsSnapshot !== undefined
+      ? (this.reconciliationDraftsSnapshot[this.accountId] ?? null)
+      : this.reconciliationDrafts.get(this.accountId);
   }
 
   private bindDraftStore(): void {
+    if (this.reconciliationDraftsSnapshot !== undefined) {
+      this.unsubDrafts?.();
+      this.unsubDrafts = undefined;
+      this.observedDraftStore = undefined;
+      return;
+    }
     if (this.observedDraftStore === this.reconciliationDrafts) return;
     this.unsubDrafts?.();
     this.observedDraftStore = this.reconciliationDrafts;
@@ -135,7 +134,7 @@ export class TeLedgerPane extends LitElement {
   }
 
   protected willUpdate(changed: PropertyValues): void {
-    if (changed.has('reconciliationDrafts')) {
+    if (changed.has('reconciliationDrafts') || changed.has('reconciliationDraftsSnapshot')) {
       this.bindDraftStore();
     }
     if (changed.has('accountId')) {
@@ -176,6 +175,7 @@ export class TeLedgerPane extends LitElement {
         changed.has('statusFilter') ||
         changed.has('searchAllAccounts') ||
         changed.has('reconciliationDrafts') ||
+        changed.has('reconciliationDraftsSnapshot') ||
         changed.has('draftRevision') ||
         changed.has('showReconciliationDividers'))
     ) {
@@ -437,12 +437,9 @@ export class TeLedgerPane extends LitElement {
             this.selectedTransactionId = e.detail.transactionId;
             this.selectedSplitId = e.detail.splitId;
           }}
-          @edit-row=${(e: CustomEvent<RegisterRow>) => {
-            this.handleEditRow(e.detail);
-          }}
-          @toggle-reconcile=${(e: CustomEvent<RegisterRow>) => {
-            this.handleToggleRowReconcile(e.detail);
-          }}
+          @edit-row=${(e: CustomEvent<RegisterRow>) => this.handleEditRow(e.detail)}
+          @toggle-reconcile=${(e: CustomEvent<RegisterRow>) =>
+            this.handleToggleRowReconcile(e.detail)}
           @navigate-counter-account=${(
             e: CustomEvent<{ accountId: string; transactionId: string; splitId: string }>,
           ) => {

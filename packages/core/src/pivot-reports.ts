@@ -31,12 +31,12 @@ import {
 } from './pivot-grid.js';
 import { convertCommodityAmountWithStatus } from './prices.js';
 import { ZERO_RATIONAL, addRational, negRational, type Rational } from './rational.js';
-import { buildPeriodBuckets, type PeriodBucket } from './reports.js';
+import { buildPeriodBuckets, type PeriodBucket } from './period-buckets.js';
 import {
   isEmptyTransactionFilter,
   matchesAccountGroupFilter,
   matchesTransactionFilter,
-} from './transaction-filter.js';
+} from './transaction-filter-match.js';
 
 export {
   PIVOT_AUTO_MAX_COLUMNS,

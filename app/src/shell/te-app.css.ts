@@ -39,37 +39,6 @@ export const teAppCss = css`
     overflow: hidden;
   }
 
-  .auto-enter-banner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 7px 14px;
-    background: color-mix(in srgb, var(--_te-accent) 12%, var(--_te-bg-surface));
-    border-bottom: 1px solid color-mix(in srgb, var(--_te-accent) 35%, var(--_te-border));
-    font-size: 12px;
-    flex-shrink: 0;
-  }
-
-  .auto-enter-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  .split-ledgers {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    height: 100%;
-    gap: 0;
-  }
-
-  .split-ledgers > *:first-child {
-    border-inline-end: 1px solid var(--_te-border-strong);
-  }
-
   @media print {
     :host {
       display: block !important;
@@ -80,8 +49,8 @@ export const teAppCss = css`
     }
     te-topbar,
     te-nav-rail,
-    te-toast,
-    .auto-enter-banner {
+    te-global-dialogs,
+    te-overdue-autoenter-banner {
       display: none !important;
     }
     .body-shell,

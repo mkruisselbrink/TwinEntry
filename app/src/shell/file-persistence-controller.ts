@@ -57,6 +57,7 @@ export class FilePersistenceController {
   private broadcastChannel?: BroadcastChannel;
   private unsubState?: () => void;
   private unsubMeta?: () => void;
+  private unsubDrafts?: () => void;
 
   constructor(
     initialDemoState: LedgerState,
@@ -138,6 +139,9 @@ export class FilePersistenceController {
   }
 
   public connect(): Promise<void> {
+    this.unsubState?.();
+    this.unsubMeta?.();
+    this.unsubDrafts?.();
     this.unsubState = this.sessionStore.subscribe(() => {
       this.host.onStateOrMetaChanged();
       this.reconciliationDrafts.pruneStale(this.sessionStore.state);
@@ -146,6 +150,9 @@ export class FilePersistenceController {
       }
     });
     this.unsubMeta = this.sessionStore.subscribeMeta(() => {
+      this.host.onStateOrMetaChanged();
+    });
+    this.unsubDrafts = this.reconciliationDrafts.subscribe(() => {
       this.host.onStateOrMetaChanged();
     });
 
@@ -191,7 +198,11 @@ export class FilePersistenceController {
   public disconnect(): void {
     void this.flushPendingPersist();
     this.unsubState?.();
+    this.unsubState = undefined;
     this.unsubMeta?.();
+    this.unsubMeta = undefined;
+    this.unsubDrafts?.();
+    this.unsubDrafts = undefined;
     if (typeof window !== 'undefined' && !this.isDemoSession) {
       window.removeEventListener('visibilitychange', this.handleVisibilityChange);
       window.removeEventListener('pagehide', this.handlePageHide);

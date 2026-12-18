@@ -15,7 +15,7 @@ import {
   startOfMonthIso,
   type IsoDate,
 } from './calendar.js';
-import { fiscalYearStartForDate, type LedgerDateBounds } from './reports.js';
+import { fiscalYearStartForDate, type LedgerDateBounds } from './period-buckets.js';
 
 export type ReportRangePresetId =
   'this-month' | 'this-quarter' | 'ytd' | 'last-12m' | '3y' | '5y' | 'all-time' | 'year' | 'custom';

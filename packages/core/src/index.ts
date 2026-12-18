@@ -120,16 +120,19 @@ export {
 } from './defaults.js';
 
 export {
-  computeItemizedTransactionReport,
-  exportItemizedTransactionReportCsv,
   isEmptyTransactionFilter,
   matchesAccountGroupFilter,
   matchesTransactionFilter,
   queryFilteredTransactions,
   type FilteredTransactionHit,
+} from './transaction-filter-match.js';
+
+export {
+  computeItemizedTransactionReport,
+  exportItemizedTransactionReportCsv,
   type ItemizedTransactionGroup,
   type ItemizedTransactionReport,
-} from './transaction-filter.js';
+} from './itemized-transaction-report.js';
 
 export {
   getAvailableFiscalYearStarts,
@@ -319,23 +322,29 @@ export {
 
 export {
   buildPeriodBuckets,
-  computeCategoryBreakdown,
-  computeIncomeExpenseByPeriod,
-  computeInvestmentHoldings,
-  computeNetWorthTimeline,
-  computePayeeSummary,
-  computeTagSummary,
   fiscalYearStartForDate,
   getLedgerDateBounds,
   resolveAutoReportInterval,
+  type LedgerDateBounds,
+  type PeriodBucket,
+} from './period-buckets.js';
+
+export {
+  computeIncomeExpenseByPeriod,
+  computeNetWorthTimeline,
+  type IncomeExpenseBucketRow,
+  type NetWorthPoint,
+} from './reports-timeline.js';
+
+export {
+  computeCategoryBreakdown,
+  computeInvestmentHoldings,
+  computePayeeSummary,
+  computeTagSummary,
   type CategoryBreakdownRow,
   type EntitySummaryRow,
-  type IncomeExpenseBucketRow,
   type InvestmentHoldingRow,
-  type LedgerDateBounds,
-  type NetWorthPoint,
-  type PeriodBucket,
-} from './reports.js';
+} from './reports-entity-summary.js';
 
 export {
   annualBudgetAmountForAllocation,
@@ -343,8 +352,11 @@ export {
   budgetMonthStarts,
   buildSeededBudgetFromActuals,
   cloneBudgetForNewPeriod,
-  computeBudgetVsActual,
   monthlyBudgetAmountForAllocation,
+} from './budget-builders.js';
+
+export {
+  computeBudgetVsActual,
   type BudgetPeriodSelection,
   type BudgetVsActualReport,
   type BudgetVsActualRow,

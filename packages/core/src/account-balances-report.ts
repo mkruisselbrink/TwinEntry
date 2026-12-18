@@ -29,7 +29,7 @@ import {
   negRational,
   type Rational,
 } from './rational.js';
-import { matchesAccountGroupFilter } from './transaction-filter.js';
+import { matchesAccountGroupFilter } from './transaction-filter-match.js';
 
 const ACCOUNT_TYPE_ORDER: readonly AccountType[] = [
   'checking',

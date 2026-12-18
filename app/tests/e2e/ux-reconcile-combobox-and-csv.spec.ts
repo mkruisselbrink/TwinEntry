@@ -25,7 +25,10 @@ test.describe('Credit-Card Balance Owed, Combobox Keyboard Completion, 30m Stick
 
     // Seed 25 historical reconciled charges above + 22 post-statement May uncleared charges below so viewport scrolls
     await page.evaluate(() => {
-      const pane = document.querySelector('te-app')?.shadowRoot?.querySelector('te-ledger-pane');
+      const pane = document
+        .querySelector('te-app')
+        ?.shadowRoot?.querySelector('te-workspace-outlet')
+        ?.shadowRoot?.querySelector('te-ledger-pane');
       for (let i = 1; i <= 25; i++) {
         const day = String(((i - 1) % 28) + 1).padStart(2, '0');
         pane?.dispatchEvent(
@@ -138,6 +141,7 @@ test.describe('Credit-Card Balance Owed, Combobox Keyboard Completion, 30m Stick
     await page.evaluate(() => {
       const vp = document
         .querySelector('te-app')
+        ?.shadowRoot?.querySelector('te-workspace-outlet')
         ?.shadowRoot?.querySelector('te-ledger-pane')
         ?.shadowRoot?.querySelector('te-virtual-ledger')
         ?.shadowRoot?.querySelector<HTMLElement>('.viewport');

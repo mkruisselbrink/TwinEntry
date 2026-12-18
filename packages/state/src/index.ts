@@ -32,15 +32,18 @@ export {
   type SyncedCommandEnvelope,
 } from './storage-backend.js';
 
-export {
-  LedgerSessionStore,
-  computeStateDeltaCommand,
-  replayLedgerCommands,
-  type DispatchResult,
-  type FailedReplayCommand,
-  type PersistedLedgerSnapshot,
-  type ReplayCommandsResult,
-} from './ledger-session-store.js';
+export { LedgerSessionStore } from './ledger-session-store.js';
+
+export { computeStateDeltaCommand, replayLedgerCommands } from './command-replay.js';
+
+export type {
+  DispatchResult,
+  FailedReplayCommand,
+  PersistedLedgerSnapshot,
+  ReplayCommandsResult,
+  SessionMetaListener,
+  SessionStateListener,
+} from './session-types.js';
 
 export {
   computeBookDurabilityStatus,

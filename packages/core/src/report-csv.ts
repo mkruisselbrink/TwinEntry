@@ -37,11 +37,10 @@ import {
 } from './rational.js';
 import {
   computeCategoryBreakdown,
-  computeIncomeExpenseByPeriod,
-  computeNetWorthTimeline,
   computePayeeSummary,
   computeTagSummary,
-} from './reports.js';
+} from './reports-entity-summary.js';
+import { computeIncomeExpenseByPeriod, computeNetWorthTimeline } from './reports-timeline.js';
 
 export function escapeCsvCell(raw: string): string {
   const safe = /^[=+\-@\t\r]/.test(raw) && !/^[+-]?\d+(?:\.\d+)?%?$/.test(raw) ? `'${raw}` : raw;

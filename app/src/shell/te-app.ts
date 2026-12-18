@@ -5,16 +5,14 @@
  * Root TwinEntry application shell (`<te-app>`) coordinating:
  * - `FilePersistenceController` (IndexedDB hydration, `FileSystemFileHandle` save-in-place,
  *   `?demoDate` memory isolation, `BroadcastChannel` tab sync, `beforeunload` guard),
- * - `<te-topbar>`, `<te-nav-rail>`, `<te-quick-switcher>`, `<te-conflict-dialog>`,
- *   `<te-confirm-dialog>`, and `<te-toast>`,
- * - Privacy-safe URL routing (`?view=...&acct=A000001`) and `LedgerFilterSpec` drilldowns.
+ * - `WorkspaceRouterController` (URL routing, layout prefs, drilldown & report targets),
+ * - `<te-topbar>`, `<te-nav-rail>`, `<te-workspace-outlet>`, and `<te-global-dialogs>`.
  */
 
 import {
   createEmptyLedgerState,
   getOverdueAutoEnterOccurrences,
-  isCategoryAccountType,
-  isStandardRootAccountId,
+  type Account,
   type ConsistencyNavigationTarget,
   type IsoDate,
   type LedgerCommand,
@@ -28,7 +26,6 @@ import {
   observeWindowControlsOverlay,
   registerOfflineServiceWorker,
 } from 'stagebus/pwa/client';
-import { syncBrowserQueryString } from 'stagebus/state';
 import { ShellWindowController, ToastController } from 'stagebus/ui/controllers';
 import type { BookDurabilityStatus } from '@twinentry/state';
 import {
@@ -42,35 +39,23 @@ import {
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
-import { renderGlobalAppDialogs, renderMainWorkspaceView } from '../routing/workspace-views.js';
+import './te-global-dialogs.js';
+import type { TeGlobalDialogs } from './te-global-dialogs.js';
 import './te-nav-rail.js';
 import './te-overdue-autoenter-banner.js';
 import './te-topbar.js';
 import type { TeTopbar } from './te-topbar.js';
 import { FilePersistenceController } from './file-persistence-controller.js';
-import { LazyViewController } from '../routing/lazy-view-controller.js';
-import type { AppDialogId, AppRouteId } from '../routing/routes.js';
+import '../routing/te-workspace-outlet.js';
+import type { TeWorkspaceOutlet } from '../routing/te-workspace-outlet.js';
+import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
 import {
   isLedgerCommandEnvelope,
   type ConfirmActionRequest,
   type LedgerCommandEnvelope,
 } from '../state/command-event.js';
-import {
-  loadWorkspacePrefs,
-  parseUrlViewState,
-  resolveReferenceDate,
-  saveWorkspacePrefs,
-  serializeUrlViewState,
-  type LedgerFilterSpec,
-  type NavSection,
-  type WorkspaceLayoutPrefs,
-} from '../state/workspace-state.js';
-import type { TeLedgerPane } from '../features/ledger/te-ledger-pane.js';
-import type {
-  BudgetReportTarget,
-  ReconciliationReportTarget,
-} from '../features/reports/te-reports-view.js';
-import type { TeEnterScheduleDialog } from '../features/schedules/te-enter-schedule-dialog.js';
+import type { LedgerFilterSpec, NavSection } from '../state/workspace-state.js';
+import type { ReconciliationDraftMap } from '../state/reconciliation-drafts.js';
 
 /** Root TwinEntry application shell (`<te-app>`) coordinating persistence, routing, dialogs, and global shortcuts. */
 @customElement('te-app')
@@ -78,21 +63,14 @@ export class TeApp extends LitElement {
   static styles = [teTokensCss, teAppCss];
 
   private readonly persistence: FilePersistenceController;
+  private readonly router: WorkspaceRouterController;
   private readonly shellWindow: ShellWindowController;
-  private readonly lazyViews = new LazyViewController(this, undefined, {
-    onDialogLoadError: (id, err) => this.handleDialogLoadError(id, err),
-  });
   private readonly toast = new ToastController(this, {
     defaultDurationMs: 3400,
     errorDurationMs: 3400,
   });
 
   @state() private ledgerState: LedgerState;
-  @state() private activeView: NavSection = 'home';
-  @state() private prefs: WorkspaceLayoutPrefs;
-  @state() private referenceDate: IsoDate;
-  @state() private demoDateParam?: IsoDate;
-  @state() private demoFlagParam?: boolean;
   @state() private isHydrated = false;
   @state() private hasActiveBook = false;
   @state() private themePref: ThemePreference = 'system';
@@ -103,59 +81,22 @@ export class TeApp extends LitElement {
   @state() private durabilityStatus?: BookDurabilityStatus;
   @state() private canUndo = false;
   @state() private canRedo = false;
-  @state() private quickSwitchOpen = false;
-  @state() private findTransactionsOpen = false;
-  @state() private consistencyCheckOpen = false;
-  @state() private statementImportOpen = false;
-  @state() private statementImportAccountId = '';
-
-  @state()
-  private pendingReportFilter?: { readonly filter: TransactionFilterSpec; readonly seq: number };
-  private reportFilterSeq = 0;
-
-  @state() private conflictModalOpen = false;
-  @state() private conflictMessage = '';
-  @state() private confirmRequest: ConfirmActionRequest | null = null;
-  @state() private drilldownFilter: LedgerFilterSpec = {};
-  @state() private focusedPayeeId = '';
-  @state() private budgetReportTarget?: BudgetReportTarget;
-  private budgetReportSeq = 0;
-
-  @state() private reconciliationReportTarget?: ReconciliationReportTarget;
-  private recReportSeq = 0;
-
+  @state() private reconciliationDraftsSnapshot: ReconciliationDraftMap;
   @state() private autoEnterBannerDismissedForBook = '';
 
   constructor() {
     super();
-    const initialUrl = parseUrlViewState(
-      typeof window !== 'undefined' ? window.location.search : '',
-    );
-    this.activeView = initialUrl.view;
-    this.demoDateParam = initialUrl.demoDate;
-    this.demoFlagParam = initialUrl.demo;
-    // Use real wall-clock civil date unless ?demoDate=YYYY-MM-DD is explicitly requested
-    this.referenceDate = resolveReferenceDate(initialUrl);
-    this.prefs = loadWorkspacePrefs();
-    if (initialUrl.accountId) {
-      this.prefs = { ...this.prefs, activeAccountId: initialUrl.accountId };
-    }
-
-    const isExplicitDemo = Boolean(this.demoDateParam || this.demoFlagParam);
-    const initialState = createEmptyLedgerState('USD', this.referenceDate);
+    this.router = new WorkspaceRouterController(this);
+    const isExplicitDemo = this.router.isExplicitDemo;
+    const initialState = createEmptyLedgerState('USD', this.router.referenceDate);
     this.persistence = new FilePersistenceController(initialState, {
       isDemoSession: isExplicitDemo,
       defaultBookName: isExplicitDemo ? 'Maple Household.kmy' : 'Untitled.kmy',
       host: {
         onStateOrMetaChanged: () => this.syncStoreSnapshot(),
         onToast: (msg, tone) => this.showToast(msg, tone),
-        onConflictDetected: (msg) => {
-          this.conflictMessage = msg;
-          this.conflictModalOpen = true;
-        },
-        onConflictResolved: () => {
-          this.conflictModalOpen = false;
-        },
+        onConflictDetected: (msg) => this.globalDialogs?.openConflict(msg),
+        onConflictResolved: () => this.globalDialogs?.closeConflict(),
         triggerFallbackFileInput: () => {
           this.renderRoot.querySelector<TeTopbar>('te-topbar')?.clickFallbackFileInput();
         },
@@ -163,6 +104,7 @@ export class TeApp extends LitElement {
     });
 
     this.ledgerState = this.persistence.sessionStore.state;
+    this.reconciliationDraftsSnapshot = this.persistence.reconciliationDrafts.snapshot;
     this.bookName = this.persistence.sessionStore.bookName;
     this.isHydrated = this.persistence.isHydrated;
     this.hasActiveBook = this.persistence.hasActiveBook;
@@ -170,11 +112,19 @@ export class TeApp extends LitElement {
     this.themePref = readThemePreference();
     this.shellWindow = new ShellWindowController(this, {
       onKeyDown: this.handleGlobalKeyDown,
-      onPopState: this.handlePopState,
+      onPopState: this.router.handlePopState,
       onFlushPersistence: () => void this.persistence.flushPendingPersist(),
       observeWco: observeWindowControlsOverlay,
       observeSwUpdate: observeServiceWorkerUpdate,
     });
+  }
+
+  private get workspaceOutlet(): TeWorkspaceOutlet | null {
+    return this.renderRoot.querySelector<TeWorkspaceOutlet>('te-workspace-outlet');
+  }
+
+  private get globalDialogs(): TeGlobalDialogs | null {
+    return this.renderRoot.querySelector<TeGlobalDialogs>('te-global-dialogs');
   }
 
   public connectedCallback(): void {
@@ -190,9 +140,6 @@ export class TeApp extends LitElement {
     }
 
     void this.persistence.connect();
-    if (this.persistence.isDemoSession) {
-      this.lazyViews.ensureRoute(this.activeView);
-    }
 
     window.addEventListener('storage', this.handleCrossTabStorage);
     this.addEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
@@ -227,22 +174,8 @@ export class TeApp extends LitElement {
     this.durabilityStatus = this.persistence.durabilityStatus;
     this.canUndo = store.canUndo;
     this.canRedo = store.canRedo;
-
-    // Ensure activeAccountId points to a valid payment/register account in the loaded book
-    if (!this.ledgerState.accounts[this.prefs.activeAccountId]) {
-      const fallbackAcct = Object.values(this.ledgerState.accounts).find(
-        (a) => !isStandardRootAccountId(a.id) && !isCategoryAccountType(a.type) && !a.closed,
-      );
-      if (fallbackAcct) {
-        const validTabs = this.prefs.openAccountTabs.filter((id) =>
-          Boolean(this.ledgerState.accounts[id]),
-        );
-        this.updatePrefs({
-          activeAccountId: fallbackAcct.id,
-          openAccountTabs: validTabs.length > 0 ? validTabs : [fallbackAcct.id],
-        });
-      }
-    }
+    this.reconciliationDraftsSnapshot = this.persistence.reconciliationDrafts.snapshot;
+    this.router.syncActiveAccount(this.ledgerState.accounts);
   }
 
   private showToast(message: string, tone: 'info' | 'error' = 'info'): void {
@@ -270,21 +203,14 @@ export class TeApp extends LitElement {
 
   private handleRequestConfirm = (ev: CustomEvent<ConfirmActionRequest>): void => {
     ev.stopPropagation();
-    this.confirmRequest = ev.detail;
+    this.globalDialogs?.openConfirm(ev.detail);
   };
 
   private handleOpenReconciliationReport = (
     ev: CustomEvent<{ accountId: string; statementDate: IsoDate }>,
   ): void => {
     ev.stopPropagation();
-    this.budgetReportTarget = undefined;
-    this.pendingReportFilter = undefined;
-    this.reconciliationReportTarget = {
-      accountId: ev.detail.accountId,
-      statementDate: ev.detail.statementDate,
-      seq: ++this.recReportSeq,
-    };
-    this.navigateTo('reports');
+    this.router.openReconciliationReport(ev.detail.accountId, ev.detail.statementDate);
   };
 
   private executeCommand(command: LedgerCommand): boolean {
@@ -296,19 +222,6 @@ export class TeApp extends LitElement {
       return false;
     }
   }
-
-  private handlePopState = (): void => {
-    const parsed = parseUrlViewState(window.location.search);
-    if (parsed.view !== 'reports') {
-      this.reconciliationReportTarget = undefined;
-      this.budgetReportTarget = undefined;
-      this.pendingReportFilter = undefined;
-    }
-    this.activeView = parsed.view;
-    if (parsed.accountId) {
-      this.updatePrefs({ activeAccountId: parsed.accountId });
-    }
-  };
 
   private handleCrossTabStorage = (ev: StorageEvent): void => {
     if (ev.key === COLOR_SCHEME_STORAGE_KEY || ev.key === 'color-scheme') {
@@ -324,16 +237,8 @@ export class TeApp extends LitElement {
           void this.persistence.saveOrExportBook();
         }
       },
-      onQuickSwitch: () => {
-        if (this.hasActiveBook) {
-          this.quickSwitchOpen = !this.quickSwitchOpen;
-        }
-      },
-      onFindTransactions: () => {
-        if (this.hasActiveBook) {
-          this.findTransactionsOpen = !this.findTransactionsOpen;
-        }
-      },
+      onQuickSwitch: () => this.globalDialogs?.toggleQuickSwitcher(),
+      onFindTransactions: () => this.globalDialogs?.toggleFindTransactions(),
       onUndo: () => {
         if (this.hasActiveBook && this.persistence.sessionStore.undo()) {
           this.showToast('Undid last change');
@@ -344,165 +249,31 @@ export class TeApp extends LitElement {
           this.showToast('Redid change');
         }
       },
-      onEscape: () => {
-        if (this.quickSwitchOpen) {
-          this.quickSwitchOpen = false;
-          return true;
-        }
-        return false;
-      },
+      onEscape: () => this.globalDialogs?.closeQuickSwitcherIfOpen() ?? false,
       bindings: {
         n: () => {
-          if (this.hasActiveBook && this.activeView === 'ledgers') {
-            this.renderRoot
-              .querySelector<TeLedgerPane>('te-ledger-pane')
-              ?.openNewTransactionModal();
+          if (this.hasActiveBook && this.router.activeView === 'ledgers') {
+            this.workspaceOutlet?.openNewTransactionModal();
           }
         },
       },
     });
   };
 
-  private navigateTo(view: NavSection, accountId?: string, clearDrilldown: boolean = true): void {
-    this.activeView = view;
-    if (view !== 'reports') {
-      this.pendingReportFilter = undefined;
-      this.budgetReportTarget = undefined;
-      this.reconciliationReportTarget = undefined;
-    }
-    if (clearDrilldown) {
-      this.drilldownFilter = {};
-    }
-    if (accountId) {
-      const openTabs = this.prefs.openAccountTabs.includes(accountId)
-        ? this.prefs.openAccountTabs
-        : [...this.prefs.openAccountTabs, accountId];
-      this.updatePrefs({ activeAccountId: accountId, openAccountTabs: openTabs });
-    }
-    syncBrowserQueryString(
-      serializeUrlViewState({
-        view,
-        accountId: view === 'ledgers' ? (accountId ?? this.prefs.activeAccountId) : undefined,
-        demoDate: this.demoDateParam,
-        demo: this.demoFlagParam,
-      }),
-      'push',
-    );
-  }
-
-  private openAccountLedgerAt(accountId: string, transactionId?: string, splitId?: string): void {
-    if (transactionId) {
-      this.drilldownFilter = {
-        focusTransactionId: transactionId,
-        focusSplitId: splitId,
-      };
-      this.navigateTo('ledgers', accountId, false);
-    } else {
-      this.navigateTo('ledgers', accountId, true);
-    }
-  }
-
-  private openConsistencyTarget(target: ConsistencyNavigationTarget): void {
-    switch (target.kind) {
-      case 'transaction':
-        this.openAccountLedgerAt(target.accountId, target.transactionId, target.splitId);
-        return;
-      case 'account': {
-        const acct = this.ledgerState.accounts[target.accountId];
-        this.navigateTo(acct && isCategoryAccountType(acct.type) ? 'categories' : 'accounts');
-        return;
-      }
-      case 'schedule':
-        this.navigateTo('scheduled');
-        return;
-      case 'payee':
-        this.focusedPayeeId = target.payeeId;
-        this.navigateTo('payees');
-        return;
-      case 'budgets':
-      case 'reports':
-      case 'prices':
-        this.navigateTo(target.kind);
-        return;
-    }
-  }
-
-  private closeAccountTab(tabId: string): void {
-    const remaining = this.prefs.openAccountTabs.filter((id) => id !== tabId);
-    if (remaining.length === 0) return;
-    const nextActive =
-      this.prefs.activeAccountId === tabId ? remaining[0] : this.prefs.activeAccountId;
-    this.updatePrefs({
-      openAccountTabs: remaining,
-      activeAccountId: nextActive,
-      splitAccountId: this.prefs.splitAccountId === tabId ? null : this.prefs.splitAccountId,
-    });
-  }
-
-  private updatePrefs(patch: Partial<WorkspaceLayoutPrefs>): void {
-    this.prefs = { ...this.prefs, ...patch };
-    saveWorkspacePrefs(this.prefs);
-  }
-
-  protected willUpdate(): void {
-    if (this.isHydrated) {
-      const activeRoute: AppRouteId = this.hasActiveBook ? this.activeView : 'welcome';
-      if (this.lazyViews.ensureRoute(activeRoute)) {
-        this.lazyViews.scheduleIdlePrefetch(activeRoute);
-      }
-    }
-
-    const requestedDialogs: AppDialogId[] = [];
-    if (this.quickSwitchOpen) requestedDialogs.push('quick-switcher');
-    if (this.findTransactionsOpen) requestedDialogs.push('find-transactions');
-    if (this.consistencyCheckOpen) requestedDialogs.push('consistency-check');
-    if (this.statementImportOpen) requestedDialogs.push('statement-import');
-    if (this.conflictModalOpen) requestedDialogs.push('conflict');
-    if (this.confirmRequest !== null) requestedDialogs.push('confirm');
-    this.lazyViews.syncPendingDialogs(requestedDialogs);
-  }
-
-  private handleDialogLoadError(id: AppDialogId, err: unknown): void {
-    if (id === 'quick-switcher') this.quickSwitchOpen = false;
-    else if (id === 'find-transactions') this.findTransactionsOpen = false;
-    else if (id === 'consistency-check') this.consistencyCheckOpen = false;
-    else if (id === 'statement-import') this.statementImportOpen = false;
-    else if (id === 'conflict') this.conflictModalOpen = false;
-    else if (id === 'confirm') this.confirmRequest = null;
-    this.showToast(
-      `Failed to load dialog (${err instanceof Error ? err.message : String(err)}).`,
-      'error',
-    );
-  }
-
-  private async handleEnterScheduleOccurrence(
+  private handleEnterScheduleOccurrence(
     occ: Pick<
       UpcomingScheduleOccurrence | ScheduledCalendarOccurrence,
       'scheduleId' | 'name' | 'rawDueDate' | 'adjustedDueDate'
     >,
     forceEditDialog: boolean = false,
-  ): Promise<void> {
+  ): void {
     const sch = this.ledgerState.schedules[occ.scheduleId];
     if (forceEditDialog || (sch && !sch.fixed)) {
-      try {
-        await this.lazyViews.ensureDialogLoaded('enter-schedule');
-      } catch (err) {
-        if (!this.isConnected) return;
-        this.showToast(
-          `Failed to load dialog (${err instanceof Error ? err.message : String(err)}).`,
-          'error',
-        );
-        return;
-      }
-      await this.updateComplete;
-      if (!this.isConnected) return;
-      this.renderRoot
-        .querySelector<TeEnterScheduleDialog>('te-enter-schedule-dialog')
-        ?.openForOccurrence({
-          scheduleId: occ.scheduleId,
-          rawDueDate: occ.rawDueDate,
-          adjustedDueDate: occ.adjustedDueDate,
-        });
+      void this.globalDialogs?.openEnterScheduleOccurrence({
+        scheduleId: occ.scheduleId,
+        rawDueDate: occ.rawDueDate,
+        adjustedDueDate: occ.adjustedDueDate,
+      });
       return;
     }
 
@@ -545,127 +316,26 @@ export class TeApp extends LitElement {
     applyThemePreferenceToDocument(next);
   }
 
-  private toggleSplitLedger(): void {
-    if (this.prefs.splitAccountId) {
-      this.updatePrefs({ splitAccountId: null });
-      return;
+  private handleStatementImported = (
+    e: CustomEvent<{ count: number; accountId: string }>,
+  ): void => {
+    const { count, accountId } = e.detail;
+    this.showToast(
+      `Imported ${count} statement ${count === 1 ? 'transaction' : 'transactions'} (Undo available)`,
+    );
+    if (accountId && this.router.activeView !== 'ledgers') {
+      this.router.navigateTo('ledgers', accountId);
     }
-    const candidate =
-      this.prefs.openAccountTabs.find((id) => id !== this.prefs.activeAccountId) ??
-      Object.keys(this.ledgerState.accounts).find(
-        (id) =>
-          !isStandardRootAccountId(id) &&
-          !isCategoryAccountType(this.ledgerState.accounts[id].type) &&
-          id !== this.prefs.activeAccountId,
-      ) ??
-      this.prefs.activeAccountId;
-    this.updatePrefs({ splitAccountId: candidate });
-    if (this.activeView !== 'ledgers') {
-      this.navigateTo('ledgers');
-    }
-  }
-
-  private applyServiceWorkerUpdate(): void {
-    this.shellWindow.applyServiceWorkerUpdate();
-  }
-
-  private renderLedgerPane(accountId: string, isSplitPane: boolean) {
-    return html`
-      <te-ledger-pane
-        .ledgerState=${this.ledgerState}
-        .accountId=${accountId}
-        .referenceDate=${this.referenceDate}
-        .externalFilter=${isSplitPane ? {} : this.drilldownFilter}
-        .showReconciliationDividers=${this.prefs.showReconciliationDividers}
-        .reconciliationDrafts=${this.persistence.reconciliationDrafts}
-        .lastEnteredDates=${this.persistence.lastEnteredDates}
-        @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) => {
-          this.updatePrefs({ showReconciliationDividers: e.detail.checked });
-        }}
-        @filter-account-reconciliation=${(
-          e: CustomEvent<{
-            accountId: string;
-            filterToken: LedgerFilterSpec['reconcileStatementFilter'];
-          }>,
-        ) => {
-          this.drilldownFilter = {
-            reconcileStatementFilter: e.detail.filterToken,
-          };
-          this.navigateTo('ledgers', e.detail.accountId, false);
-        }}
-        @clear-drilldown-filter=${() => {
-          if (!isSplitPane) this.drilldownFilter = {};
-        }}
-        @account-change=${(e: CustomEvent<{ accountId: string }>) => {
-          if (isSplitPane) {
-            this.updatePrefs({ splitAccountId: e.detail.accountId });
-          } else {
-            this.navigateTo('ledgers', e.detail.accountId);
-          }
-        }}
-        @open-account-ledger=${(
-          e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
-        ) => {
-          if (isSplitPane) {
-            this.updatePrefs({ splitAccountId: e.detail.accountId });
-          } else {
-            this.openAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
-          }
-        }}
-        @open-payee=${(e: CustomEvent<{ payeeId: string }>) => {
-          this.focusedPayeeId = e.detail.payeeId;
-          this.navigateTo('payees');
-        }}
-        @open-statement-import=${(e: CustomEvent<{ accountId?: string }>) => {
-          this.statementImportAccountId = e.detail?.accountId ?? accountId;
-          this.statementImportOpen = true;
-        }}
-      ></te-ledger-pane>
-    `;
-  }
-
-  private renderMainView() {
-    return renderMainWorkspaceView({
-      activeView: this.activeView,
-      routeLoaded: this.lazyViews.isRouteLoaded(this.activeView),
-      ledgerState: this.ledgerState,
-      referenceDate: this.referenceDate,
-      activeAccountId: this.prefs.activeAccountId,
-      splitAccountId: this.prefs.splitAccountId,
-      focusedPayeeId: this.focusedPayeeId,
-      inProgressReconciliationAccountIds: new Set(
-        Object.keys(this.persistence.reconciliationDrafts.snapshot),
-      ),
-      reconciliationReportTarget: this.reconciliationReportTarget,
-      budgetReportTarget: this.budgetReportTarget,
-      pendingReportFilter: this.pendingReportFilter,
-      renderLedgerPane: (accountId, isSplitPane) => this.renderLedgerPane(accountId, isSplitPane),
-      onOpenAccountLedgerAt: (accountId, transactionId, splitId) =>
-        this.openAccountLedgerAt(accountId, transactionId, splitId),
-      onNavigateTo: (view, accountId, clearDrilldown) =>
-        this.navigateTo(view, accountId, clearDrilldown),
-      onApplyDrilldown: (filter, accountId) => {
-        this.drilldownFilter = filter;
-        this.navigateTo('ledgers', accountId, false);
-      },
-      onOpenBudgetVsActual: (budgetId) => {
-        this.reconciliationReportTarget = undefined;
-        this.pendingReportFilter = undefined;
-        this.budgetReportTarget = {
-          budgetId,
-          seq: ++this.budgetReportSeq,
-        };
-        this.navigateTo('reports');
-      },
-    });
-  }
+  };
 
   protected render() {
-    const overdueAuto = getOverdueAutoEnterOccurrences(this.ledgerState, this.referenceDate);
+    const { prefs, activeView, referenceDate } = this.router;
+    const overdueAuto = getOverdueAutoEnterOccurrences(this.ledgerState, referenceDate);
     const showAutoBanner =
-      overdueAuto.length > 0 && this.autoEnterBannerDismissedForBook !== this.bookName;
-    const welcomeLoaded = this.lazyViews.isRouteLoaded('welcome');
-    const routeLoaded = this.lazyViews.isRouteLoaded(this.activeView);
+      this.isHydrated &&
+      this.hasActiveBook &&
+      overdueAuto.length > 0 &&
+      this.autoEnterBannerDismissedForBook !== this.bookName;
 
     return html`
       <te-topbar
@@ -677,215 +347,178 @@ export class TeApp extends LitElement {
         .isMemoryFallback=${this.isMemoryFallback}
         .durabilityStatus=${this.durabilityStatus}
         .accounts=${this.ledgerState.accounts}
-        .openAccountTabs=${this.prefs.openAccountTabs}
-        .activeAccountId=${this.prefs.activeAccountId}
-        .isLedgerViewActive=${this.activeView === 'ledgers'}
-        .splitActive=${Boolean(this.prefs.splitAccountId)}
+        .openAccountTabs=${prefs.openAccountTabs}
+        .activeAccountId=${prefs.activeAccountId}
+        .isLedgerViewActive=${activeView === 'ledgers'}
+        .splitActive=${Boolean(prefs.splitAccountId)}
         .canUndo=${this.canUndo}
         .canRedo=${this.canRedo}
         .themePref=${this.themePref}
         .hasActiveBook=${this.hasActiveBook}
         .swUpdateReady=${this.shellWindow.swUpdateReady}
-        @toggle-nav=${() => this.updatePrefs({ navCollapsed: !this.prefs.navCollapsed })}
+        @toggle-nav=${() => this.router.updatePrefs({ navCollapsed: !prefs.navCollapsed })}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
         @import-kmy-file=${(e: CustomEvent<{ file: File }>) =>
           void this.persistence.importFallbackFile(e.detail.file)}
         @save-kmy=${() => void this.persistence.saveOrExportBook()}
         @select-account-tab=${(e: CustomEvent<{ accountId: string }>) =>
-          this.navigateTo('ledgers', e.detail.accountId)}
+          this.router.navigateTo('ledgers', e.detail.accountId)}
         @close-account-tab=${(e: CustomEvent<{ accountId: string }>) =>
-          this.closeAccountTab(e.detail.accountId)}
-        @toggle-split-pane=${() => this.toggleSplitLedger()}
-        @open-find-transactions=${() => {
-          if (this.hasActiveBook) {
-            this.findTransactionsOpen = true;
-          }
-        }}
-        @open-consistency-check=${() => {
-          if (this.hasActiveBook) {
-            this.consistencyCheckOpen = true;
-          }
-        }}
-        @open-quick-switch=${() => {
-          this.quickSwitchOpen = true;
-        }}
+          this.router.closeAccountTab(e.detail.accountId)}
+        @toggle-split-pane=${() => this.router.toggleSplitLedger(this.ledgerState.accounts)}
+        @open-find-transactions=${() => this.globalDialogs?.openFindTransactions()}
+        @open-consistency-check=${() => this.globalDialogs?.openConsistencyCheck()}
+        @open-quick-switch=${() => this.globalDialogs?.openQuickSwitcher()}
         @undo=${() => {
-          if (this.persistence.sessionStore.undo()) {
-            this.showToast('Undid last change');
-          }
+          if (this.persistence.sessionStore.undo()) this.showToast('Undid last change');
         }}
         @redo=${() => {
-          if (this.persistence.sessionStore.redo()) {
-            this.showToast('Redid change');
-          }
+          if (this.persistence.sessionStore.redo()) this.showToast('Redid change');
         }}
         @cycle-theme=${() => this.cycleTheme()}
-        @apply-sw-update=${() => this.applyServiceWorkerUpdate()}
+        @apply-sw-update=${() => this.shellWindow.applyServiceWorkerUpdate()}
       ></te-topbar>
 
       <div class="body-shell">
         ${
-          !this.isHydrated
-            ? html`<main class="workspace" aria-busy="true"></main>`
-            : !this.hasActiveBook
-              ? html`
-                  <main class="workspace" aria-busy=${welcomeLoaded ? nothing : 'true'}>
-                    ${
-                      welcomeLoaded
-                        ? html`
-                            <te-welcome-screen
-                              @open-kmy=${() => void this.persistence.openLocalKmyFile()}
-                              @create-new-book=${() => void this.persistence.createNewBlankBook()}
-                              @load-demo-book=${() => void this.persistence.loadDemoBook()}
-                            ></te-welcome-screen>
-                          `
-                        : nothing
-                    }
-                  </main>
-                `
-              : html`
-                  <te-nav-rail
-                    .activeView=${this.activeView}
-                    .collapsed=${this.prefs.navCollapsed}
-                    @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
-                      this.navigateTo(e.detail.view)}
-                    @prefetch-view=${(e: CustomEvent<{ view: NavSection }>) =>
-                      this.lazyViews.prefetch(e.detail.view)}
-                  ></te-nav-rail>
-
-                  <main
-                    class="workspace"
-                    aria-busy=${routeLoaded ? nothing : 'true'}
-                    @enter-schedule=${(
-                      e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
-                    ) => {
-                      e.stopPropagation();
-                      void this.handleEnterScheduleOccurrence(e.detail, false);
-                    }}
-                    @enter-schedule-edit=${(
-                      e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
-                    ) => {
-                      e.stopPropagation();
-                      void this.handleEnterScheduleOccurrence(e.detail, true);
-                    }}
-                    @skip-schedule=${(
-                      e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
-                    ) => {
-                      e.stopPropagation();
-                      this.executeCommand({
-                        type: 'skip-schedule-occurrence',
-                        scheduleId: e.detail.scheduleId,
-                        rawDueDate: e.detail.rawDueDate,
-                      });
-                    }}
-                  >
-                    ${
-                      showAutoBanner
-                        ? html`
-                            <te-overdue-autoenter-banner
-                              .count=${overdueAuto.length}
-                              .referenceDate=${this.referenceDate}
-                              @enter-all=${() =>
-                                this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
-                              @review-schedules=${() => this.navigateTo('scheduled')}
-                              @dismiss-banner=${() => {
-                                this.autoEnterBannerDismissedForBook = this.bookName;
-                              }}
-                            ></te-overdue-autoenter-banner>
-                          `
-                        : nothing
-                    }
-                    <div class="workspace-content">${this.renderMainView()}</div>
-                  </main>
-                `
+          this.isHydrated && this.hasActiveBook
+            ? html`
+                <te-nav-rail
+                  .activeView=${activeView}
+                  .collapsed=${prefs.navCollapsed}
+                  @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
+                    this.router.navigateTo(e.detail.view)}
+                  @prefetch-view=${(e: CustomEvent<{ view: NavSection }>) =>
+                    this.workspaceOutlet?.prefetchView(e.detail.view)}
+                ></te-nav-rail>
+              `
+            : nothing
         }
+
+        <main
+          class="workspace"
+          @enter-schedule=${(
+            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
+          ) => {
+            e.stopPropagation();
+            this.handleEnterScheduleOccurrence(e.detail, false);
+          }}
+          @enter-schedule-edit=${(
+            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
+          ) => {
+            e.stopPropagation();
+            this.handleEnterScheduleOccurrence(e.detail, true);
+          }}
+          @skip-schedule=${(
+            e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
+          ) => {
+            e.stopPropagation();
+            this.executeCommand({
+              type: 'skip-schedule-occurrence',
+              scheduleId: e.detail.scheduleId,
+              rawDueDate: e.detail.rawDueDate,
+            });
+          }}
+        >
+          ${
+            showAutoBanner
+              ? html`
+                  <te-overdue-autoenter-banner
+                    .count=${overdueAuto.length}
+                    .referenceDate=${referenceDate}
+                    @enter-all=${() => this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
+                    @review-schedules=${() => this.router.navigateTo('scheduled')}
+                    @dismiss-banner=${() => {
+                      this.autoEnterBannerDismissedForBook = this.bookName;
+                    }}
+                  ></te-overdue-autoenter-banner>
+                `
+              : nothing
+          }
+          <te-workspace-outlet
+            class="workspace-content"
+            .hydrated=${this.isHydrated}
+            .hasActiveBook=${this.hasActiveBook}
+            .isDemoSession=${this.persistence.isDemoSession}
+            .activeView=${activeView}
+            .ledgerState=${this.ledgerState}
+            .referenceDate=${referenceDate}
+            .activeAccountId=${prefs.activeAccountId}
+            .splitAccountId=${prefs.splitAccountId}
+            .showReconciliationDividers=${prefs.showReconciliationDividers}
+            .drilldownFilter=${this.router.drilldownFilter}
+            .focusedPayeeId=${this.router.focusedPayeeId}
+            .reconciliationDrafts=${this.persistence.reconciliationDrafts}
+            .reconciliationDraftsSnapshot=${this.reconciliationDraftsSnapshot}
+            .lastEnteredDates=${this.persistence.lastEnteredDates}
+            .reconciliationReportTarget=${this.router.reconciliationReportTarget}
+            .budgetReportTarget=${this.router.budgetReportTarget}
+            .pendingReportFilter=${this.router.pendingReportFilter}
+            @open-kmy=${() => void this.persistence.openLocalKmyFile()}
+            @create-new-book=${() => void this.persistence.createNewBlankBook()}
+            @load-demo-book=${() => void this.persistence.loadDemoBook()}
+            @navigate-view=${(e: CustomEvent<{ view: NavSection }>) =>
+              this.router.navigateTo(e.detail.view)}
+            @open-account-ledger=${(
+              e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
+            ) =>
+              this.router.openAccountLedgerAt(
+                e.detail.accountId,
+                e.detail.transactionId,
+                e.detail.splitId,
+              )}
+            @select-ledger-account=${(e: CustomEvent<{ accountId: string }>) =>
+              this.router.navigateTo('ledgers', e.detail.accountId)}
+            @split-account-change=${(e: CustomEvent<{ accountId: string }>) =>
+              this.router.updatePrefs({ splitAccountId: e.detail.accountId })}
+            @apply-drilldown=${(e: CustomEvent<{ filter: LedgerFilterSpec; accountId: string }>) =>
+              this.router.applyDrilldown(e.detail.filter, e.detail.accountId)}
+            @clear-drilldown-filter=${() => this.router.clearDrilldown()}
+            @toggle-reconciliation-dividers=${(e: CustomEvent<{ checked: boolean }>) =>
+              this.router.updatePrefs({ showReconciliationDividers: e.detail.checked })}
+            @open-payee=${(e: CustomEvent<{ payeeId: string }>) =>
+              this.router.focusPayee(e.detail.payeeId)}
+            @open-statement-import=${(e: CustomEvent<{ accountId?: string }>) =>
+              this.globalDialogs?.openStatementImport(e.detail?.accountId)}
+            @open-budget-vs-actual=${(e: CustomEvent<{ budgetId: string }>) =>
+              this.router.openBudgetVsActual(e.detail.budgetId)}
+          ></te-workspace-outlet>
+        </main>
       </div>
 
-      ${renderGlobalAppDialogs({
-        ledgerState: this.ledgerState,
-        referenceDate: this.referenceDate,
-        hasActiveBook: this.hasActiveBook,
-        isDialogLoaded: (id) => this.lazyViews.isDialogLoaded(id),
-        dialogBusy: this.lazyViews.hasLoadingDialog,
-        quickSwitchOpen: this.quickSwitchOpen,
-        findTransactionsOpen: this.findTransactionsOpen,
-        consistencyCheckOpen: this.consistencyCheckOpen,
-        statementImportOpen: this.statementImportOpen,
-        statementImportAccountId: this.statementImportAccountId || this.prefs.activeAccountId,
-        conflictModalOpen: this.conflictModalOpen,
-        conflictMessage: this.conflictMessage,
-        confirmRequest: this.confirmRequest,
-        toastMessage: this.toast.message,
-        toastTone: this.toast.variant === 'error' ? 'error' : 'info',
-        toastSeq: this.toast.seq,
-        onDismissToast: () => this.toast.clear(),
-        onCloseQuickSwitch: () => (this.quickSwitchOpen = false),
-        onOpenFindTransactions: () => {
-          this.quickSwitchOpen = false;
-          if (this.hasActiveBook) this.findTransactionsOpen = true;
-        },
-        onCloseFindTransactions: () => (this.findTransactionsOpen = false),
-        onOpenConsistencyCheck: () => {
-          this.quickSwitchOpen = false;
-          if (this.hasActiveBook) this.consistencyCheckOpen = true;
-        },
-        onCloseConsistencyCheck: () => (this.consistencyCheckOpen = false),
-        onOpenStatementImport: (accountId) => {
-          this.quickSwitchOpen = false;
-          if (this.hasActiveBook) {
-            this.statementImportAccountId = accountId ?? this.prefs.activeAccountId;
-            this.statementImportOpen = true;
-          }
-        },
-        onCloseStatementImport: () => {
-          this.statementImportOpen = false;
-        },
-        onStatementImported: (count, accountId) => {
+      <te-global-dialogs
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${referenceDate}
+        .hasActiveBook=${this.hasActiveBook}
+        .activeAccountId=${prefs.activeAccountId}
+        .toastMessage=${this.toast.message}
+        .toastTone=${this.toast.variant === 'error' ? 'error' : 'info'}
+        .toastSeq=${this.toast.seq}
+        @dialog-load-error=${(e: CustomEvent<{ message: string }>) =>
+          this.showToast(e.detail.message, 'error')}
+        @dismiss-toast=${() => this.toast.clear()}
+        @quick-select-account=${(e: CustomEvent<{ account: Account }>) =>
+          this.router.selectQuickAccount(e.detail.account)}
+        @jump-to-transaction=${(
+          e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
+        ) =>
+          this.router.openAccountLedgerAt(
+            e.detail.accountId,
+            e.detail.transactionId,
+            e.detail.splitId,
+          )}
+        @save-filter-as-report=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) =>
+          this.router.saveFilterAsReport(e.detail.filter)}
+        @open-consistency-target=${(e: CustomEvent<{ target: ConsistencyNavigationTarget }>) =>
+          this.router.openConsistencyTarget(e.detail.target, this.ledgerState.accounts)}
+        @consistency-repaired=${(e: CustomEvent<{ count: number }>) =>
           this.showToast(
-            `Imported ${count} statement ${count === 1 ? 'transaction' : 'transactions'} (Undo available)`,
-          );
-          if (accountId && this.activeView !== 'ledgers') {
-            this.navigateTo('ledgers', accountId);
-          }
-        },
-        onQuickSelectAccount: (a) => {
-          this.quickSwitchOpen = false;
-          if (isCategoryAccountType(a.type)) {
-            this.drilldownFilter = { categoryId: a.id, globalAllAccounts: true };
-            this.navigateTo('ledgers', this.prefs.activeAccountId, false);
-          } else if (a.type === 'investment' || a.type === 'stock') {
-            this.navigateTo('investments');
-          } else {
-            this.navigateTo('ledgers', a.id);
-          }
-        },
-        onJumpToTransaction: (accountId, transactionId, splitId) =>
-          this.openAccountLedgerAt(accountId, transactionId, splitId),
-        onSaveFilterAsReport: (filter) => {
-          this.reconciliationReportTarget = undefined;
-          this.budgetReportTarget = undefined;
-          this.pendingReportFilter = { filter, seq: ++this.reportFilterSeq };
-          this.navigateTo('reports');
-        },
-        onOpenConsistencyTarget: (target) => this.openConsistencyTarget(target),
-        onConsistencyRepaired: (n) =>
-          this.showToast(
-            `Repaired ${n} consistency ${n === 1 ? 'issue' : 'issues'} (Undo available)`,
-          ),
-        onCloseConflict: () => {
-          this.conflictModalOpen = false;
-        },
-        onMergeConflict: () => void this.persistence.replayLocalOntoDiskFile(),
-        onOverwriteConflict: () => void this.persistence.saveOrExportBook(true),
-        onCancelConfirm: () => {
-          this.confirmRequest = null;
-        },
-        onAcceptConfirm: () => {
-          const fn = this.confirmRequest?.onConfirm;
-          this.confirmRequest = null;
-          fn?.();
-        },
-      })}
+            `Repaired ${e.detail.count} consistency ${e.detail.count === 1 ? 'issue' : 'issues'} (Undo available)`,
+          )}
+        @statement-imported=${this.handleStatementImported}
+        @merge-conflict=${() => void this.persistence.replayLocalOntoDiskFile()}
+        @overwrite-conflict=${() => void this.persistence.saveOrExportBook(true)}
+      ></te-global-dialogs>
     `;
   }
 }
