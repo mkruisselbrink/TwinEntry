@@ -6,6 +6,7 @@
  */
 
 import type { CurrencyDef, SecurityType } from '@twinentry/core';
+import '@twinentry/ui/define/te-commodity-picker';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

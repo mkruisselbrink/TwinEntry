@@ -7,12 +7,11 @@
  */
 
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { filterComboboxOptions, type ComboboxOption } from './combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
 
 /** Searchable multi-select checkbox list (`<te-searchable-checklist>`) for report and filter pickers. */
-@customElement('te-searchable-checklist')
 export class TeSearchableChecklist extends LitElement {
   static styles = [
     teTokensCss,

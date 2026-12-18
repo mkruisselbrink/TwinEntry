@@ -20,7 +20,7 @@ import {
   type LedgerState,
   type ReconcileStatementFilterTarget,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-modal';
 import { TeDialogBase, teDataTableCss, teTokensCss } from '@twinentry/ui';
 import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

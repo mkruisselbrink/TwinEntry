@@ -7,6 +7,7 @@
  */
 
 import { formatDecimal, type IsoDate, type Rational } from '@twinentry/core';
+import '@twinentry/ui/define/te-date-input';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

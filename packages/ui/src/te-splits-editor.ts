@@ -8,9 +8,8 @@
  */
 
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { property } from 'lit/decorators.js';
 import type { AccountPickerOption } from './te-account-picker.js';
-import './te-account-picker.js';
 import { teTokensCss } from './tokens.css.js';
 
 export interface EditableSplitRow {
@@ -28,7 +27,6 @@ export interface EditableSplitRow {
 }
 
 /** Multi-line transaction split editor (`<te-splits-editor>`) with exact `Rational` balancing. */
-@customElement('te-splits-editor')
 export class TeSplitsEditor extends LitElement {
   static styles = [
     teTokensCss,

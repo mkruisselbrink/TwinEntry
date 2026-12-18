@@ -12,6 +12,7 @@ import {
   type LedgerState,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-schedule-occurrence-actions';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

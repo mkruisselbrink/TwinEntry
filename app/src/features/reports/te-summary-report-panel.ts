@@ -7,7 +7,7 @@
  * KMyMoney pivot charts, single-sided chart scaling, and click-to-drilldown.
  */
 
-import '@twinentry/charts';
+import '@twinentry/charts/define/te-financial-chart';
 import type {
   CartesianChartStyle,
   ChartDatum,

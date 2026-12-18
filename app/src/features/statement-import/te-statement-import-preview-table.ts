@@ -15,7 +15,7 @@ import {
   type StatementImportRowOverride,
   type StatementMatchDisposition,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-account-picker';
 import { teDataTableCss, teSurfaceCss, teTokensCss, type AccountPickerOption } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

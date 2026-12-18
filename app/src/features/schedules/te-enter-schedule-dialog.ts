@@ -22,7 +22,9 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-modal';
 import {
   TeDialogBase,
   buildAccountPickerOptions,

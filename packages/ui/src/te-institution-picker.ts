@@ -6,7 +6,6 @@
  */
 
 import type { LedgerState } from '@twinentry/core';
-import { customElement } from 'lit/decorators.js';
 import { TeComboboxBase, type ComboboxOption } from './combobox-base.js';
 
 export type InstitutionPickerOption = ComboboxOption;
@@ -37,7 +36,6 @@ export function buildInstitutionPickerOptions(
 }
 
 /** Searchable financial institution combobox (`<te-institution-picker>`). */
-@customElement('te-institution-picker')
 export class TeInstitutionPicker extends TeComboboxBase {
   protected override get emptyMessage(): string {
     return 'No matching institutions';

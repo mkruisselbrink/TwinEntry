@@ -6,7 +6,7 @@
  * Finnhub API key stored strictly in `localStorage` (`'twin-entry:finnhub-api-key'`).
  */
 
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-modal';
 import { TeDialogBase, teTokensCss } from '@twinentry/ui';
 import { css, html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';

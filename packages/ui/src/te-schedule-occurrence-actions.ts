@@ -7,11 +7,10 @@
  */
 
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
 /** Reusable Enter/Adjust/Skip action button strip (`<te-schedule-occurrence-actions>`) for scheduled occurrences. */
-@customElement('te-schedule-occurrence-actions')
 export class TeScheduleOccurrenceActions extends LitElement {
   static styles = [
     teTokensCss,

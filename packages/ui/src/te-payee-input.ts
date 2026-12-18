@@ -9,11 +9,9 @@
  * payee name, emitting `payee-input` (`{ name, payeeId }`), `payee-pick`, and `payee-blur`.
  */
 
-import { customElement } from 'lit/decorators.js';
 import { TeComboboxBase, type ComboboxOption } from './combobox-base.js';
 
 /** Free-text payee combobox (`<te-payee-input>`) supporting existing matches and inline new-payee creation. */
-@customElement('te-payee-input')
 export class TePayeeInput extends TeComboboxBase {
   protected override get allowFreeText(): boolean {
     return true;

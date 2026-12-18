@@ -10,7 +10,6 @@
  */
 
 import type { LedgerState } from '@twinentry/core';
-import { customElement } from 'lit/decorators.js';
 import { TeComboboxBase, type ComboboxOption } from './combobox-base.js';
 
 export type PayeePickerOption = ComboboxOption;
@@ -43,7 +42,6 @@ export function buildPayeePickerOptions(
 }
 
 /** Searchable existing-payee combobox (`<te-payee-picker>`). */
-@customElement('te-payee-picker')
 export class TePayeePicker extends TeComboboxBase {
   protected override get allowFreeText(): boolean {
     return false;

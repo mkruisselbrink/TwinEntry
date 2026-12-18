@@ -27,9 +27,8 @@ import {
   type TransactionValidityFilter,
 } from '@twinentry/core';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import type { ComboboxOption } from './combobox-base.js';
-import './te-searchable-checklist.js';
 import { teTransactionFilterPanelCss } from './te-transaction-filter-panel.css.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -49,7 +48,6 @@ const TYPE_OPTIONS: ReadonlyArray<{ value: TransactionTypeFilter; label: string 
 ];
 
 /** Shared 8-dimension transaction filter panel (`<te-transaction-filter-panel>`) for reports and global search. */
-@customElement('te-transaction-filter-panel')
 export class TeTransactionFilterPanel extends LitElement {
   static styles = [teTokensCss, teTransactionFilterPanelCss];
 

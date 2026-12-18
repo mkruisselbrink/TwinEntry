@@ -20,6 +20,7 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-account-picker';
 import { teTokensCss } from '@twinentry/ui';
 import { downloadTextFile } from 'stagebus/utils';
 import { LitElement, css, html, nothing } from 'lit';

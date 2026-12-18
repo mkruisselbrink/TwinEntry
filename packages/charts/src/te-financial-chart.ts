@@ -8,7 +8,7 @@
 
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { describeCartesianSeries, renderCartesianChart } from './render-cartesian.js';
 import {
   CHART_SERIES_PALETTE,
@@ -30,7 +30,6 @@ export {
 } from './scale.js';
 
 /** Interactive SVG line, bar, stacked-bar, pie, and ring chart component (`<te-financial-chart>`). */
-@customElement('te-financial-chart')
 export class TeFinancialChart extends LitElement {
   static styles = [teTokensCss, teFinancialChartCss];
 

@@ -15,7 +15,11 @@ import {
   type LedgerState,
   type ScheduleFrequency,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-institution-picker';
+import '@twinentry/ui/define/te-payee-input';
+import '@twinentry/ui/define/te-splits-editor';
 import { buildAccountPickerOptions, buildPayeePickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

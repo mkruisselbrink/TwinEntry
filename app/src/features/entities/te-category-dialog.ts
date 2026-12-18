@@ -16,7 +16,9 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-commodity-picker';
+import '@twinentry/ui/define/te-modal';
 import { TeDialogBase, buildCommodityPickerOptions, teTokensCss } from '@twinentry/ui';
 import { html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

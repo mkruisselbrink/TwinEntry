@@ -24,7 +24,7 @@ import {
   type Tag,
 } from '@twinentry/core';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
   renderReconciliationDividerRow,
@@ -49,7 +49,6 @@ const HEADER_HEIGHT_PX = 30;
 const OVERSCAN_ROWS = 18;
 
 /** Virtualized high-volume account register grid (`<te-virtual-ledger>`) with keyboard navigation and inline dividers. */
-@customElement('te-virtual-ledger')
 export class TeVirtualLedger extends LitElement {
   static styles = [teTokensCss, teVirtualLedgerCss];
 

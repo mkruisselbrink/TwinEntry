@@ -19,6 +19,10 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-commodity-picker';
+import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-institution-picker';
 import {
   buildCommodityPickerOptions,
   buildInstitutionPickerOptions,

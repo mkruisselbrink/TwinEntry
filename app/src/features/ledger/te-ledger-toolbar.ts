@@ -19,6 +19,7 @@ import {
   type LedgerState,
   type RegisterStatusFilter,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-account-picker';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

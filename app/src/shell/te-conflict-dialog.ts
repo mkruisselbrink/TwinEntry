@@ -5,7 +5,7 @@
  * External `.kmy` disk conflict resolution modal (`<te-conflict-dialog>`).
  */
 
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

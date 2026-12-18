@@ -20,7 +20,8 @@ import {
   type PrimaryFlowDirection,
   type ScheduleType,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-split-total-bar';
+import '@twinentry/ui/define/te-splits-editor';
 import {
   teTokensCss,
   type AccountPickerOption,

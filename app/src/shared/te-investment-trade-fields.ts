@@ -17,6 +17,10 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-commodity-picker';
+import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-tag-picker';
 import { buildAccountPickerOptions, buildTagPickerOptions, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';

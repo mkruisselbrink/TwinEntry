@@ -4,15 +4,13 @@
 /** Floating live-region toast notification component (`<te-toast>`) backed by `stagebus/define/sbus-toast`'s `<sbus-toast>`. */
 
 import { LitElement, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
-import 'stagebus/define/sbus-toast';
+import { property } from 'lit/decorators.js';
 
 /**
  * Transient status/action toast banner delegating top-layer popover and live announcements to `<sbus-toast>`.
  *
  * @fires dismiss-toast - Bubbled from `<sbus-toast>` when the notification is dismissed.
  */
-@customElement('te-toast')
 export class TeToast extends LitElement {
   @property({ type: String })
   public message = '';

@@ -29,7 +29,10 @@ import {
   type LedgerState,
   type Rational,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-modal';
+import '@twinentry/ui/define/te-payee-input';
 import {
   TeDialogBase,
   buildAccountPickerOptions,

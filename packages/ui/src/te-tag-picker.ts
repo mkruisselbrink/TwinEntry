@@ -9,7 +9,7 @@
 
 import type { LedgerState } from '@twinentry/core';
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, query, state } from 'lit/decorators.js';
+import { property, query, state } from 'lit/decorators.js';
 import { filterComboboxOptions, type ComboboxOption } from './combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -44,7 +44,6 @@ export function buildTagPickerOptions(
 }
 
 /** Searchable multi-tag chip picker (`<te-tag-picker>`) with inline tag creation. */
-@customElement('te-tag-picker')
 export class TeTagPicker extends LitElement {
   static styles = [
     teTokensCss,

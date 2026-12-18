@@ -20,7 +20,7 @@ import {
   type RegisterRow,
   type RegisterStatusFilter,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-virtual-ledger';
 import { teTokensCss, type TeVirtualLedger } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

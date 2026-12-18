@@ -7,7 +7,6 @@
  */
 
 import type { LedgerState } from '@twinentry/core';
-import { customElement } from 'lit/decorators.js';
 import { TeComboboxBase, type ComboboxOption } from './combobox-base.js';
 
 export type CommodityPickerOption = ComboboxOption;
@@ -49,7 +48,6 @@ export function buildCommodityPickerOptions(
 }
 
 /** Searchable currency and security combobox (`<te-commodity-picker>`). */
-@customElement('te-commodity-picker')
 export class TeCommodityPicker extends TeComboboxBase {
   protected override get emptyMessage(): string {
     return 'No matching currencies or securities';

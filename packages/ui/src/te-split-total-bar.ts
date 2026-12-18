@@ -12,11 +12,10 @@
 
 import type { PrimaryFlowDirection } from '@twinentry/core';
 import { LitElement, css, html } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
 /** Live split-sum and unassigned-remainder status bar (`<te-split-total-bar>`). */
-@customElement('te-split-total-bar')
 export class TeSplitTotalBar extends LitElement {
   static styles = [
     teTokensCss,

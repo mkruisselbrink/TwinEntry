@@ -15,7 +15,7 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

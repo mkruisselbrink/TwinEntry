@@ -218,6 +218,10 @@ export default createSbusEslintConfig({
     files: ['packages/core/src/**/*.ts', 'packages/kmy/src/**/*.ts', 'packages/state/src/**/*.ts'],
     ignores: ['**/*.test.ts', '**/*.d.ts'],
   },
+  pureElementFiles: {
+    files: ['packages/ui/src/**/*.ts', 'packages/charts/src/**/*.ts'],
+    ignores: ['**/define/*.ts', '**/*.test.ts', '**/*.d.ts'],
+  },
   extraConfigs: [
     {
       plugins: {

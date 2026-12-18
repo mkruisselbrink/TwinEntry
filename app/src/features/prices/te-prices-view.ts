@@ -18,6 +18,8 @@ import {
   type LedgerState,
   type PriceEntry,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-commodity-picker';
+import '@twinentry/ui/define/te-date-input';
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

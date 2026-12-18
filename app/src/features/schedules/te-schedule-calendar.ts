@@ -27,6 +27,7 @@ import {
   type ScheduleType,
   type ScheduledCalendarOccurrence,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-schedule-occurrence-actions';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

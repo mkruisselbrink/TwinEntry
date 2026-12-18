@@ -7,7 +7,7 @@
  * with interactive charts and click-to-drilldown rows.
  */
 
-import '@twinentry/charts';
+import '@twinentry/charts/define/te-financial-chart';
 import type { ChartDatum } from '@twinentry/charts';
 import {
   computeCategoryBreakdown,

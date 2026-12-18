@@ -26,6 +26,7 @@ import {
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-account-picker';
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

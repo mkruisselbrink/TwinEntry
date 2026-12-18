@@ -18,7 +18,8 @@ import {
   type LedgerState,
   type TransactionFilterSpec,
 } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-modal';
+import '@twinentry/ui/define/te-transaction-filter-panel';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

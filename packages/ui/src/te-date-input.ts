@@ -8,11 +8,10 @@
 
 import { addDaysIso, isValidIsoDate, todayIsoDate, type IsoDate } from '@twinentry/core';
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { property } from 'lit/decorators.js';
 import { teTokensCss } from './tokens.css.js';
 
 /** Civil ISO date input (`<te-date-input>`) with `+`/`-`/`T` keyboard date stepping. */
-@customElement('te-date-input')
 export class TeDateInput extends LitElement {
   static override shadowRootOptions = {
     ...LitElement.shadowRootOptions,

@@ -13,7 +13,6 @@ import {
   type Account,
   type LedgerState,
 } from '@twinentry/core';
-import { customElement } from 'lit/decorators.js';
 import { TeComboboxBase, filterComboboxOptions, type ComboboxOption } from './combobox-base.js';
 
 export type AccountPickerOption = ComboboxOption;
@@ -121,7 +120,6 @@ export function buildAccountPickerOptions(
 export const filterAccountPickerOptions = filterComboboxOptions;
 
 /** Searchable hierarchical account and category combobox (`<te-account-picker>`). */
-@customElement('te-account-picker')
 export class TeAccountPicker extends TeComboboxBase {
   protected override get emptyMessage(): string {
     return 'No matching categories or accounts';

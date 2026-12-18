@@ -7,7 +7,7 @@
  */
 
 import type { Institution, LedgerState } from '@twinentry/core';
-import '@twinentry/ui';
+import '@twinentry/ui/define/te-modal';
 import { TeDialogBase, teTokensCss } from '@twinentry/ui';
 import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';

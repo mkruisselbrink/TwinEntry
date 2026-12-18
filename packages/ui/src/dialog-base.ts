@@ -10,7 +10,6 @@
 
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { state } from 'lit/decorators.js';
-import './te-modal.js';
 
 export interface RenderModalFrameOptions {
   readonly title: string;

@@ -18,6 +18,11 @@ import {
   type LedgerState,
   type Rational,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-account-picker';
+import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-payee-input';
+import '@twinentry/ui/define/te-splits-editor';
+import '@twinentry/ui/define/te-tag-picker';
 import {
   buildAccountPickerOptions,
   buildPayeePickerOptions,
