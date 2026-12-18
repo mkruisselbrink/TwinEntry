@@ -78,6 +78,7 @@ export class TeStatementImportCsvMapper extends LitElement {
 
       .inline-check input {
         margin: 0;
+        accent-color: var(--_te-accent-strong);
       }
 
       .header-badges {
@@ -91,8 +92,6 @@ export class TeStatementImportCsvMapper extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
-      }
-        accent-color: var(--_te-accent-strong);
       }
     `,
   ];
