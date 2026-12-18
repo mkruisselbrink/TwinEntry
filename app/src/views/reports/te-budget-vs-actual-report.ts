@@ -29,10 +29,10 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
+import { downloadTextFile } from 'stagebus/utils';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
-import { downloadTextFile } from './report-csv.js';
 
 const MONTH_SHORT = [
   'Jan',
@@ -307,8 +307,9 @@ export class TeBudgetVsActualReport extends LitElement {
   private exportCsv(report: BudgetVsActualReport): void {
     const csv = exportBudgetVsActualCsv(this.ledgerState, report);
     downloadTextFile(
-      `budget-vs-actual-${report.budgetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`,
       csv,
+      `budget-vs-actual-${report.budgetName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.csv`,
+      'text/csv;charset=utf-8',
     );
   }
 

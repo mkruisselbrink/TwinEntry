@@ -27,8 +27,8 @@ import {
   type RegisterStatusFilter,
 } from '@twinentry/core';
 import type { AccountPickerOption } from '@twinentry/ui';
+import { downloadTextFile } from 'stagebus/utils';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
-import { downloadTextFile } from '../reports/report-csv.js';
 
 export interface LedgerDisplaySliceParams {
   readonly state: LedgerState;
@@ -170,5 +170,5 @@ export function downloadFilteredRegisterCsv(
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '') || activeAccount.id;
-  downloadTextFile(`${slug}-register.csv`, csv);
+  downloadTextFile(csv, `${slug}-register.csv`, 'text/csv;charset=utf-8');
 }

@@ -28,17 +28,17 @@ import {
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import '../components/te-finnhub-settings-dialog.js';
+import '../shared/te-finnhub-settings-dialog.js';
 import type {
   FinnhubKeySavedDetail,
   TeFinnhubSettingsDialog,
-} from '../components/te-finnhub-settings-dialog.js';
+} from '../shared/te-finnhub-settings-dialog.js';
 import { emitLedgerCommand } from '../state/command-event.js';
 import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-provider.js';
 import './investments/te-investment-lots-panel.js';
 import { resolveLinkedBrokerageAccountId } from '@twinentry/core';
-import './investments/te-investment-transaction-dialog.js';
-import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
+import '../shared/te-investment-transaction-dialog.js';
+import type { TeInvestmentTransactionDialog } from '../shared/te-investment-transaction-dialog.js';
 import './investments/te-new-security-form.js';
 
 /** Investments portfolio workspace view (`<te-investments-view>`) with holdings, quotes, and trade entry. */

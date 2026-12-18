@@ -22,11 +22,11 @@ import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
-import '../components/te-finnhub-settings-dialog.js';
+import '../shared/te-finnhub-settings-dialog.js';
 import type {
   FinnhubKeySavedDetail,
   TeFinnhubSettingsDialog,
-} from '../components/te-finnhub-settings-dialog.js';
+} from '../shared/te-finnhub-settings-dialog.js';
 import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../state/quote-provider.js';
 
 /** Security and FX Prices workspace view (`<te-prices-view>`) with manual entry, CSV import, and Finnhub quote updates. */

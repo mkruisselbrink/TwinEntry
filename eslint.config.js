@@ -21,7 +21,7 @@ const LEGACY_LARGE_MODULE_RATCHET = [
   ['app/src/views/reports-view.ts', 615],
   ['packages/core/src/transaction-filter.ts', 590],
   ['app/src/views/budgets-view.ts', 570],
-  ['app/src/views/schedules/te-loan-dialog.ts', 560],
+  ['app/src/shared/te-loan-dialog.ts', 560],
   ['app/src/views/entities/te-account-dialog.ts', 550],
   ['app/src/views/investments-view.ts', 545],
   ['packages/core/src/reports.ts', 540],

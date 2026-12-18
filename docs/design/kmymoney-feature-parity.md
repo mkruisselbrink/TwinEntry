@@ -40,12 +40,12 @@ Every feature below adheres to [`AGENTS.md`](../../AGENTS.md):
 
 ### 3.1 Complete Loan & Mortgage Support (Implemented)
 
-Implemented across [`packages/core/src/loans.ts`](../../packages/core/src/loans.ts), [`packages/core/src/commands/normalize-loans.ts`](../../packages/core/src/commands/normalize-loans.ts), [`packages/kmy/src/kvp.ts`](../../packages/kmy/src/kvp.ts), and [`app/src/views/schedules/te-loan-dialog.ts`](../../app/src/views/schedules/te-loan-dialog.ts):
+Implemented across [`packages/core/src/loans.ts`](../../packages/core/src/loans.ts), [`packages/core/src/commands/normalize-loans.ts`](../../packages/core/src/commands/normalize-loans.ts), [`packages/kmy/src/kvp.ts`](../../packages/kmy/src/kvp.ts), and [`app/src/shared/te-loan-dialog.ts`](../../app/src/shared/te-loan-dialog.ts):
 
 1. **Create & Edit Loans with Variable Interest Rate History (`ir-YYYY-MM-DD`):** `create-amortized-loan` and `update-amortized-loan` commands manage `termMonths`, `periodicPayment`, `compoundingFrequency`, `interestCategoryId`, `interestRateType`, and `interestRateHistory` (`<te-loan-rate-history-editor>`), selecting the latest effective rate `<= postDate` and supporting automatic payment recalculation.
 2. **Escrow / Additional Recurring Fees Splits:** Preserves non-principal, non-interest counter-splits (property tax, insurance, PMI) via `<te-splits-editor>` while keeping amortization strictly on principal + interest.
 3. **Borrowing (`loan`) & Lending (`asset-loan`):** Supports both liability loans and asset loans (`type="14"`) with inverted split signs.
-4. **Amortization Schedule & Extra-Principal Payoff Calculator:** Pure `generateAmortizationSchedule` engine rendered in [`te-loan-amortization-panel.ts`](../../app/src/views/schedules/te-loan-amortization-panel.ts) with interactive extra-monthly-principal payoff simulation.
+4. **Amortization Schedule & Extra-Principal Payoff Calculator:** Pure `generateAmortizationSchedule` engine rendered in [`te-loan-amortization-panel.ts`](../../app/src/shared/te-loan-amortization-panel.ts) with interactive extra-monthly-principal payoff simulation.
 5. **Balloon `final-payment` & Interest Timing:** Exact `Rational` balloon solver + KMyMoney `interest-calculation` KVP (`payment-received` vs. `payment-due`).
 6. **Cross-Workspace Integration:** Accessible directly from **Accounts**, **Ledgers** (loan header actions), and **Scheduled**.
 

@@ -33,8 +33,8 @@ import {
   type InProgressReconciliation,
 } from '../state/reconciliation-drafts.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
-import './investments/te-investment-transaction-dialog.js';
-import type { TeInvestmentTransactionDialog } from './investments/te-investment-transaction-dialog.js';
+import '../shared/te-investment-transaction-dialog.js';
+import type { TeInvestmentTransactionDialog } from '../shared/te-investment-transaction-dialog.js';
 import { teLedgerPaneCss } from './ledger/ledger-pane.css.js';
 import { renderLedgerPaneToolbar } from './ledger/ledger-pane-toolbar.js';
 import {
@@ -48,12 +48,12 @@ import type {
   ReconcileSetupConfirmedDetail,
   TeReconcileSetupDialog,
 } from './ledger/te-reconcile-setup-dialog.js';
-import './ledger/te-reconciliations-dialog.js';
-import type { TeReconciliationsDialog } from './ledger/te-reconciliations-dialog.js';
+import '../shared/te-reconciliations-dialog.js';
+import type { TeReconciliationsDialog } from '../shared/te-reconciliations-dialog.js';
 import './ledger/te-transaction-entry-form.js';
 import type { TeTransactionEntryForm } from './ledger/te-transaction-entry-form.js';
-import './schedules/te-loan-dialog.js';
-import type { TeLoanDialog } from './schedules/te-loan-dialog.js';
+import '../shared/te-loan-dialog.js';
+import type { TeLoanDialog } from '../shared/te-loan-dialog.js';
 
 /**
  * Single-account ledger workspace pane (`<te-ledger-pane>`) combining toolbar, reconciliation bar, virtual register, and entry dialog.

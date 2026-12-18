@@ -44,6 +44,7 @@ import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
 import { renderGlobalAppDialogs, renderMainWorkspaceView } from './te-app-views.js';
 import './components/te-conflict-dialog.js';
+import './components/te-confirm-dialog.js';
 import './components/te-consistency-check-dialog.js';
 import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';

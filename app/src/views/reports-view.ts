@@ -12,6 +12,7 @@ import '@twinentry/charts';
 import {
   buildPeriodBuckets,
   currencySpecForCommodity,
+  exportSummaryReportCsv as buildSummaryReportCsv,
   getAvailableFiscalYearStarts,
   getLedgerDateBounds,
   isEmptyTransactionFilter,
@@ -39,9 +40,9 @@ import { hydrateSavedReportConfig } from '@twinentry/kmy';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { downloadTextFile } from 'stagebus/utils';
 import { emitLedgerCommand } from '../state/command-event.js';
 import type { LedgerFilterSpec } from '../state/workspace-state.js';
-import { buildSummaryReportCsv, downloadTextFile } from './reports/report-csv.js';
 import type { ReportPanelContext } from './reports/report-panels.js';
 import { renderReportCanvasBody } from './reports/reports-body.js';
 import { renderReportsHeader, renderReportsPeriodBar } from './reports/reports-header.js';
@@ -455,7 +456,7 @@ export class TeReportsView extends LitElement {
 
     if (this.reportKind === 'transactions') {
       const el = this.renderRoot.querySelector<TeTransactionReport>('te-transaction-report');
-      if (el) downloadTextFile(filename, el.buildCsv());
+      if (el) downloadTextFile(el.buildCsv(), filename, 'text/csv;charset=utf-8');
       return;
     }
 
@@ -478,7 +479,7 @@ export class TeReportsView extends LitElement {
       accountBalanceGroupBy: this.accountBalanceGroupBy,
       skipZero: this.skipZero,
     });
-    if (csv) downloadTextFile(filename, csv);
+    if (csv) downloadTextFile(csv, filename, 'text/csv;charset=utf-8');
   }
 
   private buildPanelContext(baseCcy: string, activeTitle: string): ReportPanelContext {
