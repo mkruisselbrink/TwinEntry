@@ -56,7 +56,7 @@ export function renderReportConfigLayoutTab(params: {
   const isPivotKind = draft.kind === 'income-expense' || draft.kind === 'net-worth';
 
   return html`
-    <div class="grid-2" style="margin-bottom:10px">
+    <div class="grid-2 row-gap">
       <div class="field">
         <label for="te-rcfg-name">Report Name</label>
         <input
@@ -109,7 +109,7 @@ export function renderReportConfigLayoutTab(params: {
       </div>
     </div>
 
-    <div class="field" style="margin-bottom:10px">
+    <div class="field row-gap">
       <label for="te-rcfg-comment">Comment / Description</label>
       <input
         id="te-rcfg-comment"
@@ -122,7 +122,7 @@ export function renderReportConfigLayoutTab(params: {
       />
     </div>
 
-    <div class="grid-2" style="margin-bottom:10px">
+    <div class="grid-2 row-gap">
       ${
         draft.kind === 'transactions'
           ? html`
@@ -235,7 +235,7 @@ export function renderReportConfigLayoutTab(params: {
       </div>
     </div>
 
-    <div class="grid-2" style="align-items:start">
+    <div class="grid-2 grid-start">
       <div class="field">
         <label for="te-rcfg-chart">Chart Type</label>
         <select

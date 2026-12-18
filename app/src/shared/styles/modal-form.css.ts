@@ -165,6 +165,21 @@ export const teModalFormCss = css`
     cursor: pointer;
   }
 
+  .checks-row-strong {
+    font-weight: 600;
+  }
+
+  .modal-lead {
+    margin-top: 0;
+  }
+
+  .modal-actions-end {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
   .error-msg {
     padding: 8px 10px;
     border-radius: var(--_te-radius-sm);

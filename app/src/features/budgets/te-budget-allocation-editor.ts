@@ -271,7 +271,7 @@ export class TeBudgetAllocationEditor extends LitElement {
         </div>
 
         <div>
-          <div class="sub" style="margin-bottom: 6px; font-weight: 600;">Allocation Mode</div>
+          <div class="sub mode-label">Allocation Mode</div>
           <div class="mode-row" role="group" aria-label="Allocation mode">
             ${(
               [
@@ -389,12 +389,7 @@ export class TeBudgetAllocationEditor extends LitElement {
         }
         ${
           this.errorMessage
-            ? html`<div
-                role="alert"
-                style="color:var(--_te-negative);font-size:12px;font-weight:600"
-              >
-                ${this.errorMessage}
-              </div>`
+            ? html`<div class="error-text" role="alert">${this.errorMessage}</div>`
             : nothing
         }
 

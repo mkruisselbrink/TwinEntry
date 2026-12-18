@@ -122,6 +122,10 @@ export class TeLoanAmortizationPanel extends LitElement {
         color: var(--_te-text-muted);
         line-height: 1.4;
       }
+
+      .hint-note-center {
+        align-self: center;
+      }
     `,
   ];
 
@@ -247,7 +251,7 @@ export class TeLoanAmortizationPanel extends LitElement {
               }}
             />
           </div>
-          <div class="hint-note" style="align-self:center">
+          <div class="hint-note hint-note-center">
             Simulates adding extra principal to every future payment using exact
             <code>Rational</code> math. Does not modify your loan schedule.
           </div>

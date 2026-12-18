@@ -51,6 +51,10 @@ export class TeQuickSwitcher extends LitElement {
         background: var(--_te-bg-selected);
         border-color: var(--_te-accent);
       }
+
+      .quick-search {
+        width: 100%;
+      }
     `,
   ];
 
@@ -135,9 +139,8 @@ export class TeQuickSwitcher extends LitElement {
       >
         <input
           type="search"
-          class="te-input"
+          class="te-input quick-search"
           autofocus
-          style="width:100%"
           aria-label="Search accounts and categories"
           placeholder="Type account or category name…"
           .value=${this.query}

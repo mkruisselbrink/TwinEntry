@@ -92,6 +92,16 @@ export class TeReconcileSetupDialog extends TeDialogBase {
         font-weight: 700;
         color: var(--_te-text-muted);
       }
+
+      .prev-history {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .checks-row-spaced {
+        justify-content: space-between;
+      }
     `,
   ];
 
@@ -374,7 +384,7 @@ export class TeReconcileSetupDialog extends TeDialogBase {
       >
         <form class="dlg-form" @submit=${(e: Event) => this.handleSubmit(e)}>
           <div class="prev-summary">
-            <span style="display:inline-flex;align-items:center;gap:8px">
+            <span class="prev-history">
               <span>
                 Last Reconciled:
                 <strong>${this.account.lastReconciledDate || 'Never'}</strong>
@@ -486,7 +496,7 @@ export class TeReconcileSetupDialog extends TeDialogBase {
             }
           </fieldset>
 
-          <div class="checks-row" style="justify-content:space-between">
+          <div class="checks-row checks-row-spaced">
             <span>
               ${isLiability ? `Cleared Owed as of ${effectiveDate}:` : `Cleared as of ${effectiveDate}:`}
               <strong class="te-num">

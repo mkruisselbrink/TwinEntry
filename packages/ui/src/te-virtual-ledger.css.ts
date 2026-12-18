@@ -228,6 +228,11 @@ export const teVirtualLedgerCss = css`
     color: var(--_te-text-muted);
   }
 
+  td.spacer-cell {
+    padding: 0;
+    border: none;
+  }
+
   tbody tr.rec-divider-row td.rec-divider-cell {
     height: 31px;
     max-height: 31px;

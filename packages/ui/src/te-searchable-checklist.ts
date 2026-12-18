@@ -63,6 +63,12 @@ export class TeSearchableChecklist extends LitElement {
         color: var(--_te-text-muted);
         font-size: 12px;
       }
+
+      .group-tag {
+        margin-left: auto;
+        font-size: 11px;
+        color: var(--_te-text-muted);
+      }
     `,
   ];
 
@@ -166,14 +172,7 @@ export class TeSearchableChecklist extends LitElement {
                       @change=${() => this.toggleId(opt.id)}
                     />
                     <span>${opt.label}</span>
-                    ${
-                      opt.group
-                        ? html`<span
-                            style="margin-left:auto;font-size:11px;color:var(--_te-text-muted)"
-                            >${opt.group}</span
-                          >`
-                        : nothing
-                    }
+                    ${opt.group ? html`<span class="group-tag">${opt.group}</span>` : nothing}
                   </label>
                 `,
               )

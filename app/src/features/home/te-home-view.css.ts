@@ -174,4 +174,54 @@ export const teHomeViewCss = css`
     font-size: 13px;
     font-weight: 700;
   }
+
+  .muted-cell {
+    color: var(--_te-text-muted);
+  }
+
+  .muted-note {
+    color: var(--_te-text-muted);
+    font-size: 11px;
+  }
+
+  .nowrap {
+    white-space: nowrap;
+  }
+
+  .tree-branch {
+    color: var(--_te-text-muted);
+    margin-right: 4px;
+  }
+
+  .acct-link.summary-link {
+    color: inherit;
+    font-weight: 500;
+  }
+
+  .acct-link.summary-link-group {
+    color: inherit;
+    font-weight: 600;
+  }
+
+  .reconcile-status-dot {
+    margin-inline-start: 6px;
+  }
+
+  .kpi-badge {
+    vertical-align: middle;
+  }
+
+  .owed-badge {
+    margin-inline-start: 4px;
+  }
+
+  .reconcile-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .bal-strong {
+    font-weight: 600;
+  }
 `;

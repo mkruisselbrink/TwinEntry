@@ -66,6 +66,14 @@ export class TeUpcomingOccurrences extends LitElement {
         color: var(--_te-text-muted);
         font-size: 12px;
       }
+
+      td.due-date-cell {
+        text-align: left;
+      }
+
+      .occ-payee {
+        color: var(--_te-text-muted);
+      }
     `,
   ];
 
@@ -148,13 +156,13 @@ export class TeUpcomingOccurrences extends LitElement {
 
             return html`
               <tr>
-                <td class="te-num" style="text-align:left">${occ.adjustedDueDate}</td>
+                <td class="te-num due-date-cell">${occ.adjustedDueDate}</td>
                 <td>${statusBadge}</td>
                 <td>
                   <strong>${occ.name}</strong>
                   ${
                     occ.payeeName
-                      ? html`<span style="color:var(--_te-text-muted)"> · ${occ.payeeName} </span>`
+                      ? html`<span class="occ-payee"> · ${occ.payeeName} </span>`
                       : nothing
                   }
                 </td>

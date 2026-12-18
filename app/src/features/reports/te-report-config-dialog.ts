@@ -18,6 +18,7 @@ import '@twinentry/ui/define/te-transaction-filter-panel';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { handleTablistKeydown } from 'stagebus/ui/keyboard';
 import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
 import {
   renderReportConfigLayoutTab,
@@ -120,6 +121,14 @@ export class TeReportConfigDialog extends LitElement {
         color: var(--_te-negative);
         font-size: 12px;
         margin-top: 6px;
+      }
+
+      .row-gap {
+        margin-bottom: 10px;
+      }
+
+      .grid-start {
+        align-items: start;
       }
     `,
   ];
@@ -239,11 +248,30 @@ export class TeReportConfigDialog extends LitElement {
         docRegion="report-config-modal"
         @close-modal=${() => this.close()}
       >
-        <div class="section-tabs" role="tablist" aria-label="Report configuration sections">
+        <div
+          class="section-tabs"
+          role="tablist"
+          aria-label="Report configuration sections"
+          @keydown=${(e: KeyboardEvent) => {
+            handleTablistKeydown(e, {
+              tabs: ['layout', 'filters'] as const,
+              activeTab: this.activeTab,
+              onSelect: (tab) => {
+                this.activeTab = tab;
+              },
+              focusTab: (_tab, index) => {
+                this.renderRoot
+                  .querySelectorAll<HTMLButtonElement>('.section-tabs button[role="tab"]')
+                  [index]?.focus();
+              },
+            });
+          }}
+        >
           <button
             type="button"
             role="tab"
             aria-selected=${this.activeTab === 'layout' ? 'true' : 'false'}
+            tabindex=${this.activeTab === 'layout' ? '0' : '-1'}
             class="section-tab ${this.activeTab === 'layout' ? 'active' : ''}"
             data-testid="report-cfg-tab-layout"
             @click=${() => {
@@ -256,6 +284,7 @@ export class TeReportConfigDialog extends LitElement {
             type="button"
             role="tab"
             aria-selected=${this.activeTab === 'filters' ? 'true' : 'false'}
+            tabindex=${this.activeTab === 'filters' ? '0' : '-1'}
             class="section-tab ${this.activeTab === 'filters' ? 'active' : ''}"
             data-testid="report-cfg-tab-filters"
             @click=${() => {

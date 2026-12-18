@@ -70,6 +70,10 @@ export const teBudgetsViewCss = css`
     font-variant-numeric: tabular-nums;
   }
 
+  .kpi-val-compact {
+    font-size: 14px;
+  }
+
   .split {
     display: grid;
     grid-template-columns: minmax(320px, 1.15fr) minmax(340px, 1fr);

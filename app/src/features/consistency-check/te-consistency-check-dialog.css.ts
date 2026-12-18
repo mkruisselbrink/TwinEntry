@@ -135,6 +135,10 @@ export const teConsistencyCheckDialogCss = css`
     gap: 6px;
   }
 
+  .nowrap-cell {
+    white-space: nowrap;
+  }
+
   .sr-only {
     position: absolute;
     width: 1px;

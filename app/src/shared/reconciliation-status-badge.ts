@@ -48,22 +48,20 @@ export function renderReconciliationStatusDot(
   if (status.kind === 'in-progress') {
     const tip = formatReconciliationStatusTooltip(status);
     return html`<span
-      class="te-status-dot te-status-dot-info"
+      class="te-status-dot te-status-dot-info reconcile-status-dot"
       role="img"
       aria-label=${tip}
       title=${tip}
-      style="margin-inline-start:6px"
       data-testid=${testId ?? nothing}
     ></span>`;
   }
   if (status.kind === 'overdue') {
     const tip = formatReconciliationStatusTooltip(status);
     return html`<span
-      class="te-status-dot te-status-dot-warn"
+      class="te-status-dot te-status-dot-warn reconcile-status-dot"
       role="img"
       aria-label=${tip}
       title=${tip}
-      style="margin-inline-start:6px"
       data-testid=${testId ?? nothing}
     ></span>`;
   }

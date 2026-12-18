@@ -29,6 +29,7 @@ import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { handleTablistKeydown } from 'stagebus/ui/keyboard';
 import { emitLedgerCommand } from '../state/command-event.js';
 import {
   computeDraftPeriodicPayment,
@@ -245,13 +246,32 @@ export class TeLoanDialog extends LitElement {
         }}
       >
         <div class="dlg-form">
-          <div class="tab-bar" role="tablist">
+          <div
+            class="tab-bar"
+            role="tablist"
+            aria-label="Loan sections"
+            @keydown=${(e: KeyboardEvent) => {
+              handleTablistKeydown(e, {
+                tabs: ['details', 'amortization'] as const,
+                activeTab: this.activeTab,
+                onSelect: (tab) => {
+                  this.activeTab = tab;
+                },
+                focusTab: (_tab, index) => {
+                  this.renderRoot
+                    .querySelectorAll<HTMLButtonElement>('.tab-bar button[role="tab"]')
+                    [index]?.focus();
+                },
+              });
+            }}
+          >
             <button
               type="button"
               role="tab"
               class="tab-btn"
               data-testid="loan-tab-details"
               aria-selected=${this.activeTab === 'details' ? 'true' : 'false'}
+              tabindex=${this.activeTab === 'details' ? '0' : '-1'}
               @click=${() => {
                 this.activeTab = 'details';
               }}
@@ -264,6 +284,7 @@ export class TeLoanDialog extends LitElement {
               class="tab-btn"
               data-testid="loan-tab-amortization"
               aria-selected=${this.activeTab === 'amortization' ? 'true' : 'false'}
+              tabindex=${this.activeTab === 'amortization' ? '0' : '-1'}
               @click=${() => {
                 this.activeTab = 'amortization';
               }}

@@ -260,7 +260,7 @@ export class TePricesView extends LitElement {
       >
         <div class="head-row">
           <h1 class="head-title">Commodity Prices & Foreign Exchange Rates</h1>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="head-actions">
             <button
               type="button"
               class="te-btn te-btn-sm"
@@ -314,8 +314,9 @@ export class TePricesView extends LitElement {
           this.statusMsg
             ? html`<div
                 role="status"
-                class="te-badge ${this.statusTone === 'warn' ? 'te-badge-warn' : 'te-badge-ok'}"
-                style="align-self:start;padding:4px 10px"
+                class="te-badge status-banner ${
+                  this.statusTone === 'warn' ? 'te-badge-warn' : 'te-badge-ok'
+                }"
               >
                 ${this.statusMsg}
               </div>`
@@ -324,22 +325,21 @@ export class TePricesView extends LitElement {
         ${
           this.csvPanelOpen
             ? html`
-                <section class="card" style="padding:12px 14px">
-                  <p style="margin:0 0 8px;font-size:12px;color:var(--_te-text-muted)">
+                <section class="card csv-card">
+                  <p class="csv-hint">
                     Paste CSV rows formatted as <code>YYYY-MM-DD,SYMBOL,PRICE[,CURRENCY]</code>:
                   </p>
                   <textarea
-                    class="te-input"
+                    class="te-input csv-textarea"
                     rows="4"
                     aria-label="CSV price rows"
-                    style="width:100%;font-family:monospace"
                     placeholder="2026-04-15,VTI,286.25,USD"
                     .value=${this.csvText}
                     @input=${(e: Event) => {
                       this.csvText = (e.currentTarget as HTMLTextAreaElement).value;
                     }}
                   ></textarea>
-                  <div style="margin-top:8px;display:flex;gap:8px">
+                  <div class="csv-actions">
                     <button
                       type="button"
                       class="te-btn te-btn-primary te-btn-sm"
@@ -355,7 +355,7 @@ export class TePricesView extends LitElement {
 
         <section class="card">
           <form class="form-bar" @submit=${(e: Event) => this.handleAddPrice(e)}>
-            <div class="field-lbl" style="min-width:210px">
+            <div class="field-lbl field-from">
               From Commodity / Security
               <te-commodity-picker
                 ariaLabel="From commodity or security"
@@ -372,7 +372,7 @@ export class TePricesView extends LitElement {
               ></te-commodity-picker>
             </div>
 
-            <div class="field-lbl" style="min-width:190px">
+            <div class="field-lbl field-to">
               To Currency
               <te-commodity-picker
                 ariaLabel="To currency"
@@ -441,7 +441,7 @@ export class TePricesView extends LitElement {
                     <td><strong>${fromLabel}</strong></td>
                     <td>${p.toId}</td>
                     <td class="te-num">${formatDecimal(p.rate, 4)}</td>
-                    <td class="te-num" style="color:var(--_te-text-muted)">
+                    <td class="te-num rational-cell">
                       <code>${formatRational(p.rate)}</code>
                     </td>
                     <td><span class="te-badge">${p.source}</span></td>

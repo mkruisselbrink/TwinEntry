@@ -51,6 +51,6 @@ export default defineConfig(({ command }) => ({
   test: {
     name: 'twin-entry-web',
     include: ['src/**/*.test.ts'],
-    environment: 'node',
+    environment: 'happy-dom',
   },
 }));

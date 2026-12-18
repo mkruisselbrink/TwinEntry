@@ -426,7 +426,7 @@ export class TeInvestmentTransactionDialog extends LitElement {
           ></te-investment-trade-fields>
           ${
             previewSummary
-              ? html`<div class="checks-row" style="font-weight:600">${previewSummary}</div>`
+              ? html`<div class="checks-row checks-row-strong">${previewSummary}</div>`
               : nothing
           }
           ${

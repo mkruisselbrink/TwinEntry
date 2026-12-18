@@ -265,7 +265,7 @@ export class TeConsistencyCheckDialog extends LitElement {
                       ${visibleFindings.map(
                         (f) => html`
                           <tr>
-                            <td style="white-space:nowrap">
+                            <td class="nowrap-cell">
                               <span
                                 class="te-badge ${
                                   f.severity === 'error' ? 'te-badge-danger' : 'te-badge-warn'
@@ -274,7 +274,7 @@ export class TeConsistencyCheckDialog extends LitElement {
                                 ${f.severity === 'error' ? 'Error' : 'Warning'}
                               </span>
                             </td>
-                            <td style="white-space:nowrap">
+                            <td class="nowrap-cell">
                               <span class="te-badge">${CATEGORY_LABELS[f.category]}</span>
                             </td>
                             <td>

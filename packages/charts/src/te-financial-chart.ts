@@ -128,23 +128,17 @@ export class TeFinancialChart extends LitElement {
       return html`
         ${
           sides.hasPrimary
-            ? html`<span
-                ><i class="legend-dot" style="background:var(--_te-positive)"></i>Income</span
-              >`
+            ? html`<span><i class="legend-dot legend-dot-positive"></i>Income</span>`
             : nothing
         }
         ${
           sides.hasSecondary
-            ? html`<span
-                ><i class="legend-dot" style="background:var(--_te-negative)"></i>Expense</span
-              >`
+            ? html`<span><i class="legend-dot legend-dot-negative"></i>Expense</span>`
             : nothing
         }
         ${
           sides.showNet
-            ? html`<span
-                ><i class="legend-dot" style="background:var(--_te-accent-strong)"></i>Net</span
-              >`
+            ? html`<span><i class="legend-dot legend-dot-accent"></i>Net</span>`
             : nothing
         }
       `;
@@ -154,24 +148,17 @@ export class TeFinancialChart extends LitElement {
       return html`
         ${
           sides.hasPrimary
-            ? html`<span
-                ><i class="legend-dot" style="background:var(--_te-positive)"></i>Assets</span
-              >`
+            ? html`<span><i class="legend-dot legend-dot-positive"></i>Assets</span>`
             : nothing
         }
         ${
           sides.hasSecondary
-            ? html`<span
-                ><i class="legend-dot" style="background:var(--_te-negative)"></i>Liabilities</span
-              >`
+            ? html`<span><i class="legend-dot legend-dot-negative"></i>Liabilities</span>`
             : nothing
         }
         ${
           sides.showNet && sides.hasSecondary
-            ? html`<span
-                ><i class="legend-dot" style="background:var(--_te-accent-strong)"></i>Net
-                Worth</span
-              >`
+            ? html`<span><i class="legend-dot legend-dot-accent"></i>Net Worth</span>`
             : nothing
         }
       `;

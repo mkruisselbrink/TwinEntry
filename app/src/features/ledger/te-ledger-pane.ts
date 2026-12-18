@@ -232,9 +232,7 @@ export class TeLedgerPane extends LitElement {
     if (!this.ledgerState) return nothing;
     const acct = this.currentAccount;
     if (!acct) {
-      return html`<div style="padding:20px;color:var(--_te-text-muted)">
-        Select an open account to view its register.
-      </div>`;
+      return html`<div class="empty-ledger">Select an open account to view its register.</div>`;
     }
 
     const ccy = acct.currencyId;

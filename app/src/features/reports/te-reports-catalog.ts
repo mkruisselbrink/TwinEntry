@@ -257,6 +257,12 @@ export class TeReportsCatalog extends LitElement {
         padding: 4px 8px;
         line-height: 1.4;
       }
+
+      .catalog-aside {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
     `,
   ];
 
@@ -327,11 +333,7 @@ export class TeReportsCatalog extends LitElement {
     }
 
     return html`
-      <aside
-        aria-label="Reports catalog"
-        data-testid="reports-catalog"
-        style="display:flex;flex-direction:column;height:100%"
-      >
+      <aside class="catalog-aside" aria-label="Reports catalog" data-testid="reports-catalog">
         <div class="catalog-head">
           <input
             type="search"

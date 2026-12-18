@@ -7,6 +7,6 @@ export default defineConfig({
   test: {
     name: '@twinentry/charts',
     include: ['src/**/*.test.ts'],
-    environment: 'node',
+    environment: 'happy-dom',
   },
 });

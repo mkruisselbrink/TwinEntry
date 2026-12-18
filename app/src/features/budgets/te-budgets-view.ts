@@ -300,7 +300,7 @@ export class TeBudgetsView extends LitElement {
                 <div class="kpi-row">
                   <div class="kpi-card">
                     <div class="kpi-lbl">Budget Period</div>
-                    <div class="kpi-val" style="font-size: 14px;">
+                    <div class="kpi-val kpi-val-compact">
                       ${activeBudget.startDate} → ${budgetEndDate(activeBudget.startDate)}
                     </div>
                   </div>

@@ -84,4 +84,30 @@ export const teInvestmentsViewCss = css`
   tr.clickable-row:hover td {
     background: var(--_te-bg-hover);
   }
+
+  .head-title-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .account-picker {
+    min-width: 210px;
+  }
+
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .quote-status {
+    align-self: start;
+    padding: 4px 10px;
+  }
+
+  .memo-cell {
+    color: var(--_te-text-muted);
+  }
 `;

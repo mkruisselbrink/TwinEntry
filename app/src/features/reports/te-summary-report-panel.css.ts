@@ -76,6 +76,19 @@ export const teSummaryReportPanelCss = [
       gap: 4px;
     }
 
+    .period-range-hint {
+      color: var(--_te-text-muted);
+      font-size: 11px;
+    }
+
+    .summary-num-strong {
+      font-weight: 600;
+    }
+
+    .summary-num-bold {
+      font-weight: 700;
+    }
+
     @media print {
       .pivot-mode-bar {
         display: none !important;

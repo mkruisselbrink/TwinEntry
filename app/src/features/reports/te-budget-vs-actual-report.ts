@@ -223,6 +223,12 @@ export class TeBudgetVsActualReport extends LitElement {
         font-size: 12px;
       }
 
+      .card-head-meta {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--_te-text-muted);
+      }
+
       @media print {
         :host {
           display: block !important;
@@ -348,9 +354,7 @@ export class TeBudgetVsActualReport extends LitElement {
       <div class="card">
         <div class="card-head">
           <span>${title}</span>
-          <span style="font-size: 11px; font-weight: 500; color: var(--_te-text-muted);">
-            Period: ${report.periodStart} → ${report.periodEnd}
-          </span>
+          <span class="card-head-meta"> Period: ${report.periodStart} → ${report.periodEnd} </span>
         </div>
         <table>
           <thead>

@@ -195,7 +195,7 @@ export class TeReconciliationReport extends LitElement {
           <label>
             Account:
             <te-account-picker
-              style="min-width:220px"
+              class="acct-picker"
               ariaLabel="Reconciliation report account"
               inputTestId="rec-report-account-select"
               .options=${reconcilableAccounts.map((a) => {
@@ -341,7 +341,7 @@ export class TeReconciliationReport extends LitElement {
 
         <section class="summary-box" aria-label="Reconciliation summary">
           <div class="summary-col">
-            <div class="sum-row" style="font-weight:700">
+            <div class="sum-row sum-row-strong">
               <span>
                 ${isLiability ? 'Statement Beginning Balance Owed' : 'Statement Beginning Balance'}${
                   report.previousStatementDate ? ` (${report.previousStatementDate})` : ''
@@ -384,7 +384,7 @@ export class TeReconciliationReport extends LitElement {
           </div>
 
           <div class="summary-col">
-            <div class="sum-row" style="font-weight:700">
+            <div class="sum-row sum-row-strong">
               <span>
                 ${isLiability ? 'Statement Ending Balance Owed' : 'Statement Ending Balance'}
               </span>

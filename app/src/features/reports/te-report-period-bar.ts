@@ -89,6 +89,20 @@ export class TeReportPeriodBar extends LitElement {
         background: var(--_te-border);
       }
 
+      .inline-select-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--_te-text-muted);
+      }
+
+      .interval-select-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--_te-text-muted);
+      }
+
       @media print {
         :host {
           display: none !important;
@@ -233,9 +247,7 @@ export class TeReportPeriodBar extends LitElement {
 
             <span class="divider" aria-hidden="true"></span>
 
-            <label
-              style="display:inline-flex;align-items:center;gap:4px;color:var(--_te-text-muted)"
-            >
+            <label class="inline-select-label">
               Year Starts:
               <select
                 class="te-select"
@@ -295,9 +307,7 @@ export class TeReportPeriodBar extends LitElement {
 
           ${
             this.showsInterval
-              ? html`<label
-                  style="display:inline-flex;align-items:center;gap:5px;color:var(--_te-text-muted)"
-                >
+              ? html`<label class="interval-select-label">
                   Interval:
                   <select
                     class="te-select"

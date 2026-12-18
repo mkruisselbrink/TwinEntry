@@ -55,4 +55,48 @@ export const tePricesViewCss = css`
     font-weight: 600;
     color: var(--_te-text-muted);
   }
+
+  .head-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .status-banner {
+    align-self: start;
+    padding: 4px 10px;
+  }
+
+  .csv-card {
+    padding: 12px 14px;
+  }
+
+  .csv-hint {
+    margin: 0 0 8px;
+    font-size: 12px;
+    color: var(--_te-text-muted);
+  }
+
+  .csv-textarea {
+    width: 100%;
+    font-family: monospace;
+  }
+
+  .csv-actions {
+    margin-top: 8px;
+    display: flex;
+    gap: 8px;
+  }
+
+  .field-from {
+    min-width: 210px;
+  }
+
+  .field-to {
+    min-width: 190px;
+  }
+
+  .rational-cell {
+    color: var(--_te-text-muted);
+  }
 `;

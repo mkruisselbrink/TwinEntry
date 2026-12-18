@@ -138,6 +138,38 @@ export class TeCapitalGainsReport extends LitElement {
         font-size: 12px;
       }
 
+      .ctrl-label {
+        font-weight: 600;
+        color: var(--_te-text-muted);
+      }
+
+      .inv-picker {
+        width: 220px;
+        flex: 0 0 220px;
+      }
+
+      .card-head-meta {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--_te-text-muted);
+      }
+
+      .roc-badge {
+        margin-left: 6px;
+      }
+
+      .zero-basis-badge {
+        margin-left: 4px;
+      }
+
+      td.date-cell {
+        text-align: left;
+      }
+
+      .gain-cell {
+        font-weight: 700;
+      }
+
       @media print {
         :host {
           display: block !important;
@@ -208,7 +240,7 @@ export class TeCapitalGainsReport extends LitElement {
     return html`
       <div class="controls no-print" data-testid="capital-gains-controls">
         <div class="ctrl-group">
-          <span style="font-weight:600;color:var(--_te-text-muted)">Cost Basis:</span>
+          <span class="ctrl-label">Cost Basis:</span>
           <button
             type="button"
             class="te-btn te-btn-sm ${this.method === 'fifo' ? 'te-btn-primary' : ''}"
@@ -231,7 +263,7 @@ export class TeCapitalGainsReport extends LitElement {
           </button>
 
           <te-account-picker
-            style="width:220px;flex:0 0 220px"
+            class="inv-picker"
             ariaLabel="Filter by investment account"
             .options=${[
               {
@@ -304,7 +336,7 @@ export class TeCapitalGainsReport extends LitElement {
       <section class="card" data-testid="capital-gains-table">
         <div class="card-head">
           <span> Realized Capital Gains & Losses (${report.realizedGains.length}) </span>
-          <span style="font-size:11px;font-weight:500;color:var(--_te-text-muted)">
+          <span class="card-head-meta">
             ${this.startDate || 'Start'} → ${this.endDate || report.asOfDate}
           </span>
         </div>
@@ -344,21 +376,19 @@ export class TeCapitalGainsReport extends LitElement {
                             <strong>${r.symbol}</strong>
                             ${
                               r.eventKind === 'return-of-capital-excess'
-                                ? html`<span class="te-badge" style="margin-left:6px">
-                                    ROC Excess
-                                  </span>`
+                                ? html`<span class="te-badge roc-badge">ROC Excess</span>`
                                 : nothing
                             }
                             ${
                               r.isZeroBasis
-                                ? html`<span class="te-badge te-badge-warn" style="margin-left:4px">
+                                ? html`<span class="te-badge te-badge-warn zero-basis-badge">
                                     Zero Basis
                                   </span>`
                                 : nothing
                             }
                           </td>
-                          <td class="te-num" style="text-align:left">${r.acquiredDate}</td>
-                          <td class="te-num" style="text-align:left">${r.soldDate}</td>
+                          <td class="te-num date-cell">${r.acquiredDate}</td>
+                          <td class="te-num date-cell">${r.soldDate}</td>
                           <td>
                             <span class="te-badge ${r.term === 'long-term' ? 'te-badge-ok' : ''}">
                               ${r.term === 'long-term' ? 'Long-Term' : 'Short-Term'}
@@ -368,8 +398,9 @@ export class TeCapitalGainsReport extends LitElement {
                           <td class="te-num">${formatMoney(r.proceeds, trSpec, trSf)}</td>
                           <td class="te-num">${formatMoney(r.costBasis, trSpec, trSf)}</td>
                           <td
-                            class="te-num ${isNegativeRational(r.gainLoss) ? 'te-neg' : 'te-pos'}"
-                            style="font-weight:700"
+                            class="te-num gain-cell ${
+                              isNegativeRational(r.gainLoss) ? 'te-neg' : 'te-pos'
+                            }"
                           >
                             ${formatMoney(r.gainLoss, trSpec, trSf)}
                           </td>

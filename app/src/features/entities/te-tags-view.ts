@@ -74,11 +74,10 @@ export class TeTagsView extends LitElement {
           <div class="card split-pane-card">
             ${
               allTags.length > 6
-                ? html`<div class="form-bar" style="padding-bottom:8px">
+                ? html`<div class="form-bar form-bar-compact">
                     <input
                       type="search"
-                      class="te-input"
-                      style="width:100%"
+                      class="te-input input-full"
                       aria-label="Filter tags"
                       placeholder="Search tags…"
                       .value=${this.tagFilterQuery}
@@ -117,8 +116,7 @@ export class TeTagsView extends LitElement {
               />
               <input
                 type="text"
-                class="te-input"
-                style="flex:1"
+                class="te-input input-flex"
                 aria-label="New tag name"
                 placeholder="New tag name…"
                 .value=${this.newName}

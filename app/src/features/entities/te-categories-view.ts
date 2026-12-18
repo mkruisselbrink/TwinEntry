@@ -82,10 +82,8 @@ export class TeCategoriesView extends LitElement {
       <div class="wrap">
         <div class="head-row">
           <h1 class="head-title">Income & Expense Categories</h1>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <label
-              style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--_te-text-muted);cursor:pointer"
-            >
+          <div class="head-actions">
+            <label class="show-closed-label">
               <input
                 type="checkbox"
                 data-testid="categories-show-closed"
@@ -194,9 +192,8 @@ export class TeCategoriesView extends LitElement {
                         ${node.depth > 1 ? html`<span class="tree-branch">└</span>` : nothing}
                         <button
                           type="button"
-                          class="ledger-link"
-                          style="color:var(--_te-text);font-weight:${
-                            node.hasVisibleChildren ? '700' : '600'
+                          class="ledger-link ${
+                            node.hasVisibleChildren ? 'tree-link-parent' : 'tree-link'
                           }"
                           title=${node.fullPath}
                           @click=${() => emitOpenAccountLedger(this, cat.id)}
@@ -210,10 +207,10 @@ export class TeCategoriesView extends LitElement {
                     <td class="te-num">
                       ${formatCommodityMoney(this.ledgerState, baseCcy, bal.baseTotal)}
                     </td>
-                    <td class="te-num" style="font-weight:600">
+                    <td class="te-num total-strong">
                       ${formatCommodityMoney(this.ledgerState, baseCcy, bal.rollupBaseTotal)}
                     </td>
-                    <td class="te-num" style="white-space:nowrap">
+                    <td class="te-num nowrap">
                       <button
                         type="button"
                         class="te-btn te-btn-sm"

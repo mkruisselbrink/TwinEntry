@@ -95,6 +95,23 @@ export class TeInvestmentLotsPanel extends LitElement {
         color: var(--_te-text-muted);
         font-size: 12px;
       }
+
+      .sec-name {
+        color: var(--_te-text-muted);
+        margin-left: 4px;
+      }
+
+      .zero-basis-badge {
+        margin-left: 6px;
+      }
+
+      td.acquired-date {
+        text-align: left;
+      }
+
+      .gain-cell {
+        font-weight: 700;
+      }
     `,
   ];
 
@@ -174,18 +191,16 @@ export class TeInvestmentLotsPanel extends LitElement {
                         <tr>
                           <td>
                             <strong>${lot.symbol}</strong>
-                            <span style="color:var(--_te-text-muted);margin-left:4px">
-                              ${lot.securityName}
-                            </span>
+                            <span class="sec-name"> ${lot.securityName} </span>
                             ${
                               lot.isZeroBasis
-                                ? html`<span class="te-badge te-badge-warn" style="margin-left:6px">
+                                ? html`<span class="te-badge te-badge-warn zero-basis-badge">
                                     Zero Basis
                                   </span>`
                                 : nothing
                             }
                           </td>
-                          <td class="te-num" style="text-align:left">${lot.acquiredDate}</td>
+                          <td class="te-num acquired-date">${lot.acquiredDate}</td>
                           <td>
                             <span class="te-badge ${lot.term === 'long-term' ? 'te-badge-ok' : ''}">
                               ${lot.term === 'long-term' ? 'LT' : 'ST'} (${lot.holdingDays}d)
@@ -210,10 +225,9 @@ export class TeInvestmentLotsPanel extends LitElement {
                             }
                           </td>
                           <td
-                            class="te-num ${
+                            class="te-num gain-cell ${
                               isNegativeRational(lot.unrealizedGain) ? 'te-neg' : 'te-pos'
                             }"
-                            style="font-weight:700"
                           >
                             ${
                               lot.unpriced

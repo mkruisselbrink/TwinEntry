@@ -126,7 +126,7 @@ export class TeStatementImportPreviewTable extends LitElement {
                 r.defaultDisposition === 'link-transfer' || r.disposition === 'link-transfer';
               return html`
                 <tr class=${muted ? 'row-muted' : ''} data-testid="import-row-${idx}">
-                  <td style="width:170px">
+                  <td class="disposition-col">
                     <select
                       class="te-select"
                       aria-label="Import action for row ${idx + 1}"
@@ -175,7 +175,7 @@ export class TeStatementImportPreviewTable extends LitElement {
                   </td>
                   <td class="date-col">${r.candidate.postDate}</td>
                   <td>${this.renderPayeeCell(r)}</td>
-                  <td style="min-width:210px">
+                  <td class="counter-col">
                     ${
                       r.disposition === 'new'
                         ? html`

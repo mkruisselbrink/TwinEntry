@@ -78,6 +78,20 @@ export class TeStatementImportCsvMapper extends LitElement {
 
       .inline-check input {
         margin: 0;
+      }
+
+      .header-badges {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
         accent-color: var(--_te-accent-strong);
       }
     `,
@@ -159,7 +173,7 @@ export class TeStatementImportCsvMapper extends LitElement {
         <legend class="csv-legend">CSV Column &amp; Format Mapping</legend>
 
         <div class="header-strip">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <div class="header-badges">
             ${
               this.hasSavedProfile
                 ? html`<span class="te-badge te-badge-ok" data-testid="saved-csv-profile-badge">
@@ -168,7 +182,7 @@ export class TeStatementImportCsvMapper extends LitElement {
                 : html`<span class="te-badge">Auto-detected columns</span>`
             }
           </div>
-          <div style="display:flex;align-items:center;gap:6px">
+          <div class="header-actions">
             <button
               type="button"
               class="te-btn te-btn-sm"

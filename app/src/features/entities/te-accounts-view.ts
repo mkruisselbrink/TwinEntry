@@ -115,8 +115,8 @@ export class TeAccountsView extends LitElement {
       <div class="wrap">
         <div class="head-row">
           <h1 class="head-title">Accounts Hierarchy</h1>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+          <div class="head-actions">
+            <label class="show-closed-label">
               <input
                 type="checkbox"
                 .checked=${this.showClosedAccounts}
@@ -284,9 +284,8 @@ export class TeAccountsView extends LitElement {
                         ${node.depth > 1 ? html`<span class="tree-branch">└</span>` : nothing}
                         <button
                           type="button"
-                          class="ledger-link"
-                          style="color:var(--_te-text);font-weight:${
-                            node.hasVisibleChildren ? '700' : '600'
+                          class="ledger-link ${
+                            node.hasVisibleChildren ? 'tree-link-parent' : 'tree-link'
                           }"
                           @click=${() => emitOpenAccountLedger(this, a.id)}
                         >
@@ -297,11 +296,11 @@ export class TeAccountsView extends LitElement {
                       </span>
                     </td>
                     <td>${instName || '—'}</td>
-                    <td style="color:var(--_te-text-muted);white-space:nowrap">
+                    <td class="muted-cell nowrap">
                       ${
                         isReconcilableAccount(a)
                           ? html`
-                              <span style="display:inline-flex;align-items:center;gap:6px">
+                              <span class="reconcile-cell">
                                 <span>${a.lastReconciledDate || 'Never'}</span>
                                 ${renderReconciliationStatusBadge(
                                   reconcileStatuses[a.id],
@@ -317,14 +316,14 @@ export class TeAccountsView extends LitElement {
                     <td class="te-num ${ownCls}">
                       ${formatCommodityMoney(this.ledgerState, a.currencyId, dispOwn)}
                     </td>
-                    <td class="te-num ${rollupCls}" style="font-weight:600">
+                    <td class="te-num ${rollupCls} total-strong">
                       ${
                         bal.unpriced && !node.hasVisibleChildren
                           ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
                           : formatCommodityMoney(this.ledgerState, baseCcy, dispRollup)
                       }
                     </td>
-                    <td class="te-num" style="white-space:nowrap">
+                    <td class="te-num nowrap">
                       <button
                         type="button"
                         class="te-btn te-btn-sm"

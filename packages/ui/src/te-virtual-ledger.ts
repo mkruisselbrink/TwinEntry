@@ -464,7 +464,8 @@ export class TeVirtualLedger extends LitElement {
                         ? html`<tr aria-hidden="true">
                             <td
                               colspan=${colSpan}
-                              style="height:${topSpacerPx}px;padding:0;border:none"
+                              class="spacer-cell"
+                              style="height:${topSpacerPx}px"
                             ></td>
                           </tr>`
                         : nothing
@@ -534,7 +535,8 @@ export class TeVirtualLedger extends LitElement {
                         ? html`<tr aria-hidden="true">
                             <td
                               colspan=${colSpan}
-                              style="height:${bottomSpacerPx}px;padding:0;border:none"
+                              class="spacer-cell"
+                              style="height:${bottomSpacerPx}px"
                             ></td>
                           </tr>`
                         : nothing

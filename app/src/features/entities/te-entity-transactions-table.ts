@@ -68,7 +68,7 @@ export class TeEntityTransactionsTable extends LitElement {
           ${
             this.transactions.length === 0
               ? html`<tr>
-                  <td colspan="5" style="color:var(--_te-text-muted)">No matching transactions.</td>
+                  <td colspan="5" class="muted-cell">No matching transactions.</td>
                 </tr>`
               : this.transactions.map((tx) => {
                   const summary = summarizeTransactionForEntityView(
@@ -81,7 +81,7 @@ export class TeEntityTransactionsTable extends LitElement {
 
                   return html`
                     <tr>
-                      <td style="white-space:nowrap">
+                      <td class="nowrap">
                         ${
                           defaultTarget
                             ? html`<button
@@ -162,8 +162,7 @@ export class TeEntityTransactionsTable extends LitElement {
                       </td>
                       <td>${summary.memo || '—'}</td>
                       <td
-                        class="te-num ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
-                        style="white-space:nowrap"
+                        class="te-num nowrap ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
                       >
                         ${formatCommodityMoney(
                           this.ledgerState,

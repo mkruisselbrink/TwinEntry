@@ -9,11 +9,12 @@ import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { teModalFormCss } from '../shared/styles/modal-form.css.js';
 
 /** Modal dialog (`<te-conflict-dialog>`) for resolving concurrent external `.kmy` file modification conflicts. */
 @customElement('te-conflict-dialog')
 export class TeConflictDialog extends LitElement {
-  static styles = [teTokensCss];
+  static styles = [teTokensCss, teModalFormCss];
 
   @property({ type: Boolean })
   public open = false;
@@ -33,8 +34,8 @@ export class TeConflictDialog extends LitElement {
         dialogTestId="conflict-modal"
         @close-modal=${() => this.emit('close-conflict')}
       >
-        <p style="margin-top:0">${this.message}</p>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <p class="modal-lead">${this.message}</p>
+        <div class="modal-actions-end">
           <button
             type="button"
             class="te-btn te-btn-primary"

@@ -237,6 +237,38 @@ export const teReconciliationReportCss = css`
     font-size: 13px;
   }
 
+  .acct-picker {
+    min-width: 220px;
+  }
+
+  .sum-row-strong {
+    font-weight: 700;
+  }
+
+  .col-date {
+    width: 105px;
+  }
+
+  .col-number {
+    width: 80px;
+  }
+
+  .col-payee {
+    width: 26%;
+  }
+
+  .col-amount {
+    width: 125px;
+  }
+
+  .item-memo {
+    color: var(--_te-text-muted);
+  }
+
+  .later-cleared-badge {
+    margin-inline-start: 6px;
+  }
+
   @media print {
     :host,
     .statement-sheet,

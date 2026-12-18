@@ -100,7 +100,7 @@ export class TePayeesView extends LitElement {
       <div class="wrap wrap-fill">
         <div class="head-row">
           <h1 class="head-title">Payees & Autofill Rules</h1>
-          <span style="font-size:12px;color:var(--_te-text-muted)">
+          <span class="head-meta">
             ${
               filteredPayees.length === allPayees.length
                 ? `${allPayees.length} payees`
@@ -111,11 +111,10 @@ export class TePayeesView extends LitElement {
 
         <div class="split-master">
           <div class="card split-pane-card">
-            <div class="form-bar" style="padding-bottom:8px">
+            <div class="form-bar form-bar-compact">
               <input
                 type="search"
-                class="te-input"
-                style="width:100%"
+                class="te-input input-full"
                 aria-label="Filter payees"
                 data-testid="payee-filter-input"
                 placeholder="Search ${allPayees.length} payees…"
@@ -145,8 +144,7 @@ export class TePayeesView extends LitElement {
             >
               <input
                 type="text"
-                class="te-input"
-                style="flex:1"
+                class="te-input input-flex"
                 aria-label="New payee name"
                 placeholder="New payee…"
                 .value=${this.newName}
@@ -168,7 +166,7 @@ export class TePayeesView extends LitElement {
                   ${
                     filteredPayees.length === 0
                       ? html`<tr>
-                          <td style="color:var(--_te-text-muted)">No matching payees.</td>
+                          <td class="muted-cell">No matching payees.</td>
                         </tr>`
                       : filteredPayees.map(
                           (p, idx) => html`
@@ -211,15 +209,12 @@ export class TePayeesView extends LitElement {
                                       : mCfg.matchType === 'name-exact'
                                         ? 'Exact'
                                         : 'Name';
-                                  return html`<span
-                                    class="te-badge"
-                                    style="margin-inline-start:6px"
-                                  >
+                                  return html`<span class="te-badge match-badge">
                                     ${badgeText}
                                   </span>`;
                                 })()}
                               </td>
-                              <td style="color:var(--_te-text-muted);text-align:right">
+                              <td class="muted-right">
                                 ${
                                   p.defaultAccountId
                                     ? (this.ledgerState.accounts[p.defaultAccountId]?.name ?? '')
@@ -259,10 +254,10 @@ export class TePayeesView extends LitElement {
                         />
                       </label>
 
-                      <label style="display:inline-flex;align-items:center;gap:6px">
+                      <label class="inline-field">
                         Default Category:
                         <te-account-picker
-                          style="width:220px"
+                          class="picker-cat"
                           .options=${buildAccountPickerOptions(this.ledgerState, {
                             mode: 'categories-only',
                             selectedAccountId: activePayee.defaultAccountId,
@@ -285,10 +280,10 @@ export class TePayeesView extends LitElement {
                         ></te-account-picker>
                       </label>
 
-                      <label style="display:inline-flex;align-items:center;gap:6px">
+                      <label class="inline-field">
                         Merge into:
                         <te-payee-picker
-                          style="width:200px"
+                          class="picker-payee"
                           .options=${buildPayeePickerOptions(this.ledgerState, {
                             allowEmpty: true,
                             emptyLabel: 'Select target payee…',
@@ -361,7 +356,7 @@ export class TePayeesView extends LitElement {
                       ></te-entity-transactions-table>
                     </div>
                   `
-                : html`<div style="padding:18px">Select a payee.</div>`
+                : html`<div class="empty-pane">Select a payee.</div>`
             }
           </div>
         </div>

@@ -69,7 +69,7 @@ export class TeInstitutionsView extends LitElement {
                     <td>${inst.city || '—'}</td>
                     <td>${inst.routingCode || '—'}</td>
                     <td class="te-num">${linked.map((a) => a.name).join(', ') || '0'}</td>
-                    <td class="te-num" style="white-space:nowrap">
+                    <td class="te-num nowrap">
                       <button
                         type="button"
                         class="te-btn te-btn-sm"

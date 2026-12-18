@@ -72,6 +72,23 @@ export class TeLedgerUpcomingStrip extends LitElement {
         gap: 5px;
         flex-shrink: 0;
       }
+
+      .upcoming-strip-empty {
+        color: var(--_te-text-muted);
+      }
+
+      .upcoming-due-date {
+        margin-right: 8px;
+      }
+
+      .upcoming-status-badge {
+        margin-left: 6px;
+      }
+
+      .upcoming-amount {
+        font-weight: 600;
+        margin-right: 4px;
+      }
     `,
   ];
 
@@ -104,27 +121,28 @@ export class TeLedgerUpcomingStrip extends LitElement {
         </div>
         ${
           acctUpcoming.length === 0
-            ? html`<div class="upcoming-strip-row" style="color:var(--_te-text-muted)">
+            ? html`<div class="upcoming-strip-row upcoming-strip-empty">
                 No upcoming scheduled occurrences in the next 30 days.
               </div>`
             : acctUpcoming.map((occ) => {
                 return html`
                   <div class="upcoming-strip-row">
                     <span>
-                      <span class="te-num" style="margin-right:8px"> ${occ.adjustedDueDate} </span>
+                      <span class="te-num upcoming-due-date"> ${occ.adjustedDueDate} </span>
                       <strong>${occ.name}</strong>
                       ${
                         occ.isOverdue
-                          ? html`<span class="te-badge te-badge-danger" style="margin-left:6px">
+                          ? html`<span class="te-badge te-badge-danger upcoming-status-badge">
                               Overdue
                             </span>`
-                          : html`<span class="te-badge" style="margin-left:6px"> Scheduled </span>`
+                          : html`<span class="te-badge upcoming-status-badge"> Scheduled </span>`
                       }
                     </span>
                     <div class="upcoming-strip-actions">
                       <span
-                        class="te-num ${isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'}"
-                        style="font-weight:600;margin-right:4px"
+                        class="te-num upcoming-amount ${
+                          isNegativeRational(occ.amount) ? 'te-neg' : 'te-pos'
+                        }"
                       >
                         ${formatCommodityMoney(this.ledgerState, occ.currencyId, occ.amount)}
                       </span>

@@ -9,11 +9,12 @@ import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { teModalFormCss } from '../shared/styles/modal-form.css.js';
 
 /** Reusable confirmation modal (`<te-confirm-dialog>`) for destructive or reconciled-split actions. */
 @customElement('te-confirm-dialog')
 export class TeConfirmDialog extends LitElement {
-  static styles = [teTokensCss];
+  static styles = [teTokensCss, teModalFormCss];
 
   @property({ type: Boolean })
   public open = false;
@@ -48,8 +49,8 @@ export class TeConfirmDialog extends LitElement {
         dialogTestId="confirm-modal"
         @close-modal=${() => this.emit('cancel-confirm')}
       >
-        <p style="margin-top:0">${this.message}</p>
-        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+        <p class="modal-lead">${this.message}</p>
+        <div class="modal-actions-end">
           <button
             type="button"
             class="te-btn"

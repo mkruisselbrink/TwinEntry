@@ -20,4 +20,9 @@ export const teLedgerPaneCss = css`
     flex: 1;
     min-height: 180px;
   }
+
+  .empty-ledger {
+    padding: 20px;
+    color: var(--_te-text-muted);
+  }
 `;

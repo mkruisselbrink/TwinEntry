@@ -220,10 +220,10 @@ export class TeInvestmentsView extends LitElement {
         aria-busy=${this.finnhubLoader.isLoading ? 'true' : nothing}
       >
         <div class="head-row">
-          <div style="display:flex;align-items:center;gap:10px">
+          <div class="head-title-group">
             <h1 class="head-title">Investments & Securities</h1>
             <te-account-picker
-              style="min-width:210px"
+              class="account-picker"
               ariaLabel="Investment account"
               .options=${invAccounts.map((a) => ({
                 id: a.id,
@@ -237,7 +237,7 @@ export class TeInvestmentsView extends LitElement {
             ></te-account-picker>
           </div>
 
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="head-actions">
             <button
               type="button"
               class="te-btn te-btn-sm ${this.activeTab === 'holdings' ? 'te-btn-primary' : ''}"
@@ -297,10 +297,9 @@ export class TeInvestmentsView extends LitElement {
           this.quoteStatusMsg
             ? html`<div
                 role="status"
-                class="te-badge ${
+                class="te-badge quote-status ${
                   this.quoteStatusTone === 'warn' ? 'te-badge-warn' : 'te-badge-ok'
                 }"
-                style="align-self:start;padding:4px 10px"
               >
                 ${this.quoteStatusMsg}
               </div>`
@@ -425,7 +424,7 @@ export class TeInvestmentsView extends LitElement {
                       ${isCashDiv ? '—' : formatDecimal(sp.shares, 4, { trimTrailingZeros: true })}
                     </td>
                     <td class="te-num">${formatMoney(displayVal, txSpec)}</td>
-                    <td style="color:var(--_te-text-muted)">${sp.memo || tx.memo || '—'}</td>
+                    <td class="memo-cell">${sp.memo || tx.memo || '—'}</td>
                     <td class="te-num">
                       <button
                         type="button"

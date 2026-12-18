@@ -149,4 +149,15 @@ export const teBudgetAllocationEditorCss = css`
     border-radius: var(--_te-radius-md);
     font-size: 12px;
   }
+
+  .mode-label {
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+
+  .error-text {
+    color: var(--_te-negative);
+    font-size: 12px;
+    font-weight: 600;
+  }
 `;

@@ -52,6 +52,28 @@ export const teFinancialChartCss = css`
     vertical-align: middle;
   }
 
+  .legend-dot-positive {
+    background: var(--_te-positive);
+  }
+
+  .legend-dot-negative {
+    background: var(--_te-negative);
+  }
+
+  .legend-dot-accent {
+    background: var(--_te-accent-strong);
+  }
+
+  .chart-empty {
+    padding: 32px;
+    text-align: center;
+    color: var(--_te-text-muted);
+  }
+
+  .svg-no-pointer {
+    pointer-events: none;
+  }
+
   svg {
     display: block;
     width: 100%;
@@ -109,9 +131,24 @@ export const teFinancialChartCss = css`
   }
 
   .cat-fill {
+    display: block;
     height: 100%;
     border-radius: 999px;
     background: var(--_te-accent-strong);
+  }
+
+  .cat-label,
+  .pie-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .pie-empty {
+    padding: 20px;
+    text-align: center;
+    color: var(--_te-text-muted);
+    font-size: 12px;
   }
 
   .pie-wrap {
@@ -176,5 +213,15 @@ export const teFinancialChartCss = css`
     width: 10px;
     height: 10px;
     border-radius: 2px;
+  }
+
+  .pie-pct {
+    text-align: right;
+    color: var(--_te-text-muted);
+  }
+
+  .pie-amt {
+    text-align: right;
+    font-weight: 600;
   }
 `;

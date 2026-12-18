@@ -207,7 +207,7 @@ export class TePivotReportTable extends LitElement {
           showSecTotal
             ? html`
                 <tr class="section-total-row" data-testid="pivot-section-total-${sec.key}">
-                  <th scope="row" class="row-label" style="font-weight:700">${sec.totalLabel}</th>
+                  <th scope="row" class="row-label">${sec.totalLabel}</th>
                   ${sec.sectionTotals.map((tot, idx) =>
                     this.renderAmountCell(tot, secCcy, '', () =>
                       this.handlePeriodTotalClick(g.columns[idx]),
@@ -265,9 +265,7 @@ export class TePivotReportTable extends LitElement {
               ? html`
                   <tbody class="grand-total-body">
                     <tr class="grand-total-row" data-testid="pivot-grand-total-row">
-                      <th scope="row" class="row-label" style="font-weight:800">
-                        ${g.grandTotalLabel}
-                      </th>
+                      <th scope="row" class="row-label">${g.grandTotalLabel}</th>
                       ${g.grandTotals.map((val, idx) => {
                         const cls =
                           val && val.num < 0n ? 'te-neg' : val && val.num > 0n ? 'te-pos' : '';

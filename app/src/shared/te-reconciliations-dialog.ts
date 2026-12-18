@@ -128,6 +128,10 @@ export class TeReconciliationsDialog extends TeDialogBase {
         gap: 6px;
       }
 
+      .actions-col {
+        width: 168px;
+      }
+
       .empty-state {
         padding: 22px 14px;
         text-align: center;
@@ -271,7 +275,7 @@ export class TeReconciliationsDialog extends TeDialogBase {
                             ${isLiability ? `Ending Balance Owed (${ccy})` : `Ending Balance (${ccy})`}
                           </th>
                           <th scope="col" class="te-num">Splits</th>
-                          <th scope="col" class="te-num" style="width:168px">Actions</th>
+                          <th scope="col" class="te-num actions-col">Actions</th>
                         </tr>
                       </thead>
                       <tbody>

@@ -172,6 +172,10 @@ export class TeSplitsEditor extends LitElement {
         color: var(--_te-text-muted);
       }
 
+      .fx-target-input {
+        width: 100px;
+      }
+
       .hint-note {
         font-size: 12px;
         color: var(--_te-text-muted);
@@ -470,8 +474,7 @@ export class TeSplitsEditor extends LitElement {
                                 Target amount in ${row.fxTargetCurrencyId} (optional override):
                                 <input
                                   type="text"
-                                  class="te-input te-num"
-                                  style="width:100px"
+                                  class="te-input te-num fx-target-input"
                                   placeholder=${row.fxTargetCurrencyId}
                                   .value=${row.fxTargetSharesInput ?? ''}
                                   @input=${(e: Event) =>

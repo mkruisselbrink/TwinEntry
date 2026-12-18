@@ -164,6 +164,26 @@ export class TeTransactionReport extends LitElement {
         font-size: 13px;
       }
 
+      .group-by-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .muted-label,
+      .toolbar-summary {
+        color: var(--_te-text-muted);
+      }
+
+      .group-count {
+        font-weight: 400;
+        color: var(--_te-text-muted);
+      }
+
+      .running-bal-cell {
+        font-weight: 600;
+      }
+
       @media print {
         .toolbar {
           display: none !important;
@@ -223,8 +243,8 @@ export class TeTransactionReport extends LitElement {
     return html`
       <div class="toolbar">
         <div class="toolbar-group">
-          <label style="display:inline-flex;align-items:center;gap:6px">
-            <span style="color:var(--_te-text-muted)">Group by:</span>
+          <label class="group-by-label">
+            <span class="muted-label">Group by:</span>
             <select
               class="te-input"
               data-testid="tx-report-group-by"
@@ -260,7 +280,7 @@ export class TeTransactionReport extends LitElement {
           }
         </div>
         <div class="toolbar-group">
-          <span style="color:var(--_te-text-muted)">
+          <span class="toolbar-summary">
             <strong>${report.totalRowCount}</strong>
             ${report.totalRowCount === 1 ? 'transaction' : 'transactions'} across
             <strong>${report.groups.length}</strong>
@@ -280,9 +300,7 @@ export class TeTransactionReport extends LitElement {
                   <header class="group-head">
                     <span class="group-title">
                       ${group.groupLabel}
-                      <span style="font-weight:400;color:var(--_te-text-muted)">
-                        (${group.rows.length})
-                      </span>
+                      <span class="group-count"> (${group.rows.length}) </span>
                     </span>
                     <div class="group-meta">
                       <span>
@@ -365,7 +383,7 @@ export class TeTransactionReport extends LitElement {
                                       </td>
                                       ${
                                         report.showRunningBalance
-                                          ? html`<td class="num" style="font-weight:600">
+                                          ? html`<td class="num running-bal-cell">
                                               ${
                                                 row.runningBalance !== undefined
                                                   ? formatCommodityMoney(

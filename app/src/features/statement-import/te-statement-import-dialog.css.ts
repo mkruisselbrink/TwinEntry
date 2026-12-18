@@ -189,4 +189,21 @@ export const teStatementImportDialogCss = css`
     border: 0;
     white-space: nowrap;
   }
+
+  .match-window-field {
+    max-width: 130px;
+  }
+
+  .paste-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .disposition-col {
+    width: 170px;
+  }
+
+  .counter-col {
+    min-width: 210px;
+  }
 `;

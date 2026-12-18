@@ -96,11 +96,7 @@ export class TeHomeView extends LitElement {
           <td style="padding-inline-start:${indentPx}px">${row.label}</td>
           <td class="te-num ${negCls}">
             ${formatMoney(amt, ccySpec, ccySf)}
-            ${
-              row.unpriced
-                ? html`<span style="color:var(--_te-text-muted);font-size:11px"> (unpriced)</span>`
-                : nothing
-            }
+            ${row.unpriced ? html`<span class="muted-note"> (unpriced)</span>` : nothing}
           </td>
         </tr>
       `;
@@ -124,15 +120,10 @@ export class TeHomeView extends LitElement {
     return html`
       <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
         <td style="padding-inline-start:${indentPx}px">
-          ${
-            row.depth > 0
-              ? html`<span style="color:var(--_te-text-muted);margin-right:4px">└</span>`
-              : nothing
-          }
+          ${row.depth > 0 ? html`<span class="tree-branch">└</span>` : nothing}
           <button
             type="button"
-            class="acct-link"
-            style="color:inherit;font-weight:${row.kind === 'group-header' ? '600' : '500'}"
+            class="acct-link ${row.kind === 'group-header' ? 'summary-link-group' : 'summary-link'}"
             @click=${(e: Event) => {
               e.stopPropagation();
               this.activateAccount(acct);
@@ -145,12 +136,12 @@ export class TeHomeView extends LitElement {
         <td class="te-num ${amtCls}">
           ${
             row.displayAmount === null
-              ? html`<span style="color:var(--_te-text-muted)">—</span>`
+              ? html`<span class="muted-cell">—</span>`
               : html`
                   ${formatMoney(row.displayAmount, ccySpec, ccySf)}
                   ${
                     row.currencyId !== baseCcy
-                      ? html`<span style="color:var(--_te-text-muted);font-size:11px">
+                      ? html`<span class="muted-note">
                           (${
                             row.unpriced
                               ? 'unpriced'
@@ -158,9 +149,7 @@ export class TeHomeView extends LitElement {
                           })
                         </span>`
                       : row.unpriced
-                        ? html`<span style="color:var(--_te-text-muted);font-size:11px">
-                            (unpriced)
-                          </span>`
+                        ? html`<span class="muted-note"> (unpriced) </span>`
                         : nothing
                   }
                 `
@@ -246,12 +235,10 @@ export class TeHomeView extends LitElement {
               ${upcoming.length}
               ${
                 overdueCount > 0
-                  ? html`<span class="te-badge te-badge-danger" style="vertical-align:middle">
+                  ? html`<span class="te-badge te-badge-danger kpi-badge">
                       ${overdueCount} overdue
                     </span>`
-                  : html`<span class="te-badge te-badge-ok" style="vertical-align:middle">
-                      On track
-                    </span>`
+                  : html`<span class="te-badge te-badge-ok kpi-badge"> On track </span>`
               }
             </div>
             <div class="kpi-sub">Bills, deposits & loan payments</div>
@@ -341,7 +328,7 @@ export class TeHomeView extends LitElement {
               ${
                 preferredAccounts.length === 0
                   ? html`<tr>
-                      <td colspan="5" style="color:var(--_te-text-muted)">
+                      <td colspan="5" class="muted-cell">
                         No preferred accounts starred yet. Star (★) accounts in All Accounts to pin
                         them here.
                       </td>
@@ -384,9 +371,7 @@ export class TeHomeView extends LitElement {
                             </button>
                             ${
                               isLiability
-                                ? html`<span class="te-badge" style="margin-inline-start:4px">
-                                    owed
-                                  </span>`
+                                ? html`<span class="te-badge owed-badge"> owed </span>`
                                 : nothing
                             }
                             ${
@@ -395,9 +380,9 @@ export class TeHomeView extends LitElement {
                                 : nothing
                             }
                           </td>
-                          <td style="color:var(--_te-text-muted)">${instName || '—'}</td>
-                          <td style="color:var(--_te-text-muted);white-space:nowrap">
-                            <span style="display:inline-flex;align-items:center;gap:6px">
+                          <td class="muted-cell">${instName || '—'}</td>
+                          <td class="muted-cell nowrap">
+                            <span class="reconcile-cell">
                               <span>${acct.lastReconciledDate || 'Never'}</span>
                               ${renderReconciliationStatusBadge(
                                 reconcileStatuses[acct.id],
@@ -412,7 +397,7 @@ export class TeHomeView extends LitElement {
                                 : formatMoney(displayCleared, acctSpec, sf)
                             }
                           </td>
-                          <td class="te-num ${curBalCls}" style="font-weight:600">
+                          <td class="te-num ${curBalCls} bal-strong">
                             ${formatMoney(displayVal, displaySpec, displaySf)}
                           </td>
                         </tr>

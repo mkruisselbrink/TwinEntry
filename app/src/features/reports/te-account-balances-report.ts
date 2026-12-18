@@ -143,6 +143,30 @@ export class TeAccountBalancesReport extends LitElement {
         font-size: 13px;
       }
 
+      .group-by-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .muted-text {
+        color: var(--_te-text-muted);
+      }
+
+      .group-count {
+        font-weight: 400;
+        color: var(--_te-text-muted);
+      }
+
+      .acct-num-hint {
+        color: var(--_te-text-muted);
+        font-size: 11px;
+      }
+
+      .bal-strong {
+        font-weight: 600;
+      }
+
       @media print {
         .toolbar {
           display: none !important;
@@ -206,8 +230,8 @@ export class TeAccountBalancesReport extends LitElement {
     return html`
       <div class="toolbar">
         <div class="toolbar-group">
-          <label style="display:inline-flex;align-items:center;gap:6px">
-            <span style="color:var(--_te-text-muted)">Group by:</span>
+          <label class="group-by-label">
+            <span class="muted-text">Group by:</span>
             <select
               class="te-input"
               data-testid="acct-balances-group-by"
@@ -230,7 +254,7 @@ export class TeAccountBalancesReport extends LitElement {
             </select>
           </label>
         </div>
-        <div class="toolbar-group" style="color:var(--_te-text-muted)">
+        <div class="toolbar-group muted-text">
           <span>
             Balances as of <strong>${report.asOfDate}</strong> ·
             <strong>${report.totalAccountCount}</strong>
@@ -250,9 +274,7 @@ export class TeAccountBalancesReport extends LitElement {
                   <header class="group-head">
                     <span class="group-title">
                       ${group.groupLabel}
-                      <span style="font-weight:400;color:var(--_te-text-muted)">
-                        (${group.rows.length})
-                      </span>
+                      <span class="group-count"> (${group.rows.length}) </span>
                     </span>
                     ${
                       group.displaySubtotalBase !== null
@@ -336,13 +358,13 @@ export class TeAccountBalancesReport extends LitElement {
                               <strong>${row.accountPath}</strong>
                               ${
                                 row.accountNumber
-                                  ? html`<span style="color:var(--_te-text-muted);font-size:11px">
+                                  ? html`<span class="acct-num-hint">
                                       (${row.accountNumber})
                                     </span>`
                                   : nothing
                               }
                             </td>
-                            <td style="color:var(--_te-text-muted)">
+                            <td class="muted-text">
                               ${
                                 this.groupBy === 'type'
                                   ? row.institutionName
@@ -353,7 +375,7 @@ export class TeAccountBalancesReport extends LitElement {
                             </td>
                             ${
                               hasForeignAccount
-                                ? html`<td class="num" style="color:var(--_te-text-muted)">
+                                ? html`<td class="num muted-text">
                                     ${
                                       row.commodityId !== baseCcy
                                         ? formatCommodityMoney(
@@ -366,7 +388,7 @@ export class TeAccountBalancesReport extends LitElement {
                                   </td>`
                                 : nothing
                             }
-                            <td class="num ${amtCls}" style="font-weight:600">
+                            <td class="num ${amtCls} bal-strong">
                               ${formatCommodityMoney(this.ledgerState, shownCcy, shownBal)}${
                                 row.unpriced ? ' *' : ''
                               }

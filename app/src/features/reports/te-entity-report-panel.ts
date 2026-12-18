@@ -298,8 +298,9 @@ export class TeEntityReportPanel extends LitElement {
                   <td class="te-num">${formatMoney(h.marketValueTrading, trSpec)}</td>
                   <td class="te-num te-pos">${formatMoney(h.dividendsTrading, trSpec)}</td>
                   <td
-                    class="te-num ${isNegativeRational(h.totalReturnTrading) ? 'te-neg' : 'te-pos'}"
-                    style="font-weight:700"
+                    class="te-num summary-num-bold ${
+                      isNegativeRational(h.totalReturnTrading) ? 'te-neg' : 'te-pos'
+                    }"
                   >
                     ${formatMoney(h.totalReturnTrading, trSpec)}
                   </td>

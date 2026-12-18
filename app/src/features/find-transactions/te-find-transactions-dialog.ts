@@ -123,6 +123,10 @@ export class TeFindTransactionsDialog extends LitElement {
         color: var(--_te-text-muted);
         font-size: 12px;
       }
+
+      .results-cap-note {
+        color: var(--_te-text-muted);
+      }
     `,
   ];
 
@@ -228,7 +232,7 @@ export class TeFindTransactionsDialog extends LitElement {
             </span>
             ${
               hits.length > MAX_RENDERED_HITS
-                ? html`<span style="color:var(--_te-text-muted)">
+                ? html`<span class="results-cap-note">
                     Showing first ${MAX_RENDERED_HITS} matches
                   </span>`
                 : nothing

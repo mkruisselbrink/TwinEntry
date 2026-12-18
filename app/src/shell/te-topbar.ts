@@ -13,6 +13,7 @@ import { teTokensCss, type ThemePreference } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { WcoSafeInsets } from 'stagebus/ui/controllers';
+import { handleTablistKeydown } from 'stagebus/ui/keyboard';
 import { teTopbarCss } from './te-topbar.css.js';
 
 /** Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle. */
@@ -104,6 +105,10 @@ export class TeTopbar extends LitElement {
 
   protected render() {
     const canCloseTabs = this.openAccountTabs.length > 1;
+    const visibleTabIds = this.openAccountTabs.filter((tabId) => Boolean(this.accounts[tabId]));
+    const focusableTabId = visibleTabIds.includes(this.activeAccountId)
+      ? this.activeAccountId
+      : (visibleTabIds[0] ?? '');
     const wcoActive = Boolean(this.wcoVisible || this.wcoInsetLeft > 0);
     const wcoLeft = this.wcoVisible ? (this.wcoInsets?.left ?? 0) : this.wcoInsetLeft;
     const wcoRight = this.wcoVisible ? (this.wcoInsets?.right ?? 0) : 0;
@@ -183,8 +188,24 @@ export class TeTopbar extends LitElement {
           ${this.supportsDirectSave ? 'Save' : 'Export .kmy'}
         </button>
 
-        <div class="tab-strip" role="tablist" aria-label="Open ledger accounts">
-          ${this.openAccountTabs.map((tabId) => {
+        <div
+          class="tab-strip"
+          role="tablist"
+          aria-label="Open ledger accounts"
+          @keydown=${(e: KeyboardEvent) => {
+            handleTablistKeydown(e, {
+              tabs: visibleTabIds,
+              activeTab: focusableTabId,
+              onSelect: (tabId) => this.emit('select-account-tab', { accountId: tabId }),
+              focusTab: (_tabId, index) => {
+                this.renderRoot
+                  .querySelectorAll<HTMLButtonElement>('.tab-strip button[role="tab"]')
+                  [index]?.focus();
+              },
+            });
+          }}
+        >
+          ${visibleTabIds.map((tabId) => {
             const acct = this.accounts[tabId];
             if (!acct) return nothing;
             const active = this.isLedgerViewActive && this.activeAccountId === tabId;
@@ -194,6 +215,7 @@ export class TeTopbar extends LitElement {
                   type="button"
                   role="tab"
                   aria-selected=${active ? 'true' : 'false'}
+                  tabindex=${tabId === focusableTabId ? '0' : '-1'}
                   class="acct-tab"
                   @click=${() => this.emit('select-account-tab', { accountId: tabId })}
                 >

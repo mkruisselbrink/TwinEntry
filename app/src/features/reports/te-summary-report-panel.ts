@@ -321,9 +321,7 @@ export class TeSummaryReportPanel extends LitElement {
                         >
                           <td>
                             <strong>${r.label}</strong>
-                            <span style="color:var(--_te-text-muted);font-size:11px">
-                              (${r.startDate} → ${r.endDate})
-                            </span>
+                            <span class="period-range-hint"> (${r.startDate} → ${r.endDate}) </span>
                           </td>
                           ${
                             !expenseOnly
@@ -342,10 +340,9 @@ export class TeSummaryReportPanel extends LitElement {
                           ${
                             !expenseOnly && !incomeOnly
                               ? html`<td
-                                  class="te-num ${
+                                  class="te-num summary-num-strong ${
                                     isNegativeRational(r.netSavings) ? 'te-neg' : 'te-pos'
                                   }"
-                                  style="font-weight:600"
                                 >
                                   ${formatMoney(r.netSavings, baseSpec)}
                                 </td>`
@@ -473,7 +470,7 @@ export class TeSummaryReportPanel extends LitElement {
                           <td><strong>${p.label}</strong> (${p.asOfDate})</td>
                           <td class="te-num te-pos">${formatMoney(p.assets, baseSpec)}</td>
                           <td class="te-num te-neg">${formatMoney(p.liabilities, baseSpec)}</td>
-                          <td class="te-num" style="font-weight:700">
+                          <td class="te-num summary-num-bold">
                             ${formatMoney(p.netWorth, baseSpec)}
                           </td>
                         </tr>

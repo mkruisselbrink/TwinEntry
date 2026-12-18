@@ -245,5 +245,93 @@ export const teEntitiesSharedCss = [
       color: var(--_te-text-muted);
       font-size: 11px;
     }
+
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .head-meta {
+      font-size: 12px;
+      color: var(--_te-text-muted);
+    }
+
+    .show-closed-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: var(--_te-text-muted);
+      cursor: pointer;
+    }
+
+    .form-bar-compact {
+      padding-bottom: 8px;
+    }
+
+    .input-full {
+      width: 100%;
+    }
+
+    .input-flex {
+      flex: 1;
+    }
+
+    .muted-cell {
+      color: var(--_te-text-muted);
+    }
+
+    .muted-right {
+      color: var(--_te-text-muted);
+      text-align: right;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    .total-strong {
+      font-weight: 600;
+    }
+
+    .ledger-link.tree-link {
+      color: var(--_te-text);
+      font-weight: 600;
+    }
+
+    .ledger-link.tree-link-parent {
+      color: var(--_te-text);
+      font-weight: 700;
+    }
+
+    .reconcile-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .match-badge {
+      margin-inline-start: 6px;
+    }
+
+    .inline-field {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .picker-cat {
+      width: 220px;
+    }
+
+    .picker-payee {
+      width: 200px;
+    }
+
+    .empty-pane {
+      padding: 18px;
+    }
   `,
 ];

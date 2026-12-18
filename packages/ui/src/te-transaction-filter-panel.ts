@@ -9,11 +9,8 @@
 
 import {
   addMonthsIso,
-  formatAccountPath,
   formatDecimal,
-  isCategoryAccountType,
   isEmptyTransactionFilter,
-  isStandardRootAccountId,
   parseRational,
   startOfMonthIso,
   startOfYearIso,
@@ -21,31 +18,24 @@ import {
   type IsoDate,
   type LedgerState,
   type Rational,
-  type ReconcileState,
   type TransactionFilterSpec,
-  type TransactionTypeFilter,
   type TransactionValidityFilter,
 } from '@twinentry/core';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import type { ComboboxOption } from './combobox-base.js';
+import { handleTablistKeydown } from 'stagebus/ui/keyboard';
 import { teTransactionFilterPanelCss } from './te-transaction-filter-panel.css.js';
 import { teTokensCss } from './tokens.css.js';
-
-type FilterTab = 'text-date' | 'accounts' | 'categories' | 'payees-tags' | 'state-type';
-
-const RECONCILE_OPTIONS: ReadonlyArray<{ value: ReconcileState; label: string }> = [
-  { value: 'not-reconciled', label: 'Not reconciled' },
-  { value: 'cleared', label: 'Cleared (C)' },
-  { value: 'reconciled', label: 'Reconciled (R)' },
-  { value: 'frozen', label: 'Frozen (F)' },
-];
-
-const TYPE_OPTIONS: ReadonlyArray<{ value: TransactionTypeFilter; label: string }> = [
-  { value: 'payment', label: 'Payments' },
-  { value: 'deposit', label: 'Deposits' },
-  { value: 'transfer', label: 'Transfers' },
-];
+import {
+  FILTER_TABS,
+  RECONCILE_OPTIONS,
+  TYPE_OPTIONS,
+  buildFilterAccountChecklistOptions,
+  buildFilterPayeeAndTagOptions,
+  computeFilterTabCounts,
+  mergeTransactionFilterPatch,
+  type FilterTab,
+} from './transaction-filter-options.js';
 
 /** Shared 8-dimension transaction filter panel (`<te-transaction-filter-panel>`) for reports and global search. */
 export class TeTransactionFilterPanel extends LitElement {
@@ -76,15 +66,7 @@ export class TeTransactionFilterPanel extends LitElement {
   }
 
   private patchFilter(patch: Partial<TransactionFilterSpec>): void {
-    const merged: TransactionFilterSpec = { ...this.filter, ...patch };
-    const cleaned: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(merged)) {
-      if (v === undefined || v === '' || v === false) continue;
-      if (Array.isArray(v) && v.length === 0) continue;
-      if (k === 'validity' && v === 'any') continue;
-      cleaned[k] = v;
-    }
-    this.emitFilter(cleaned as TransactionFilterSpec);
+    this.emitFilter(mergeTransactionFilterPatch(this.filter, patch));
   }
 
   private toggleEnum<T extends string>(
@@ -131,7 +113,7 @@ export class TeTransactionFilterPanel extends LitElement {
     const f = this.filter;
     const ref = this.referenceDate;
     return html`
-      <div class="field" style="margin-bottom:10px">
+      <div class="field mb-10">
         <label for="te-filter-text"
           >Search Text (Payee, Memo, Number, Category, Account, Tag)</label
         >
@@ -178,7 +160,7 @@ export class TeTransactionFilterPanel extends LitElement {
         </div>
       </div>
 
-      <div class="grid-2" style="margin-bottom:10px">
+      <div class="grid-2 mb-10">
         <div class="field">
           <label for="te-filter-date-from">Date From</label>
           <input
@@ -209,8 +191,8 @@ export class TeTransactionFilterPanel extends LitElement {
         </div>
       </div>
 
-      <div class="preset-row" style="margin-bottom:12px">
-        <span style="font-size:11px;color:var(--_te-text-muted)">Quick range:</span>
+      <div class="preset-row mb-12">
+        <span class="preset-label">Quick range:</span>
         <button
           type="button"
           class="te-btn te-btn-sm"
@@ -280,18 +262,7 @@ export class TeTransactionFilterPanel extends LitElement {
   }
 
   private renderAccountChecklist(kind: 'accounts' | 'categories'): TemplateResult {
-    const accounts = this.ledgerState?.accounts ?? {};
-    const items: ComboboxOption[] = Object.values(accounts)
-      .filter((a) => !isStandardRootAccountId(a.id))
-      .filter((a) =>
-        kind === 'accounts' ? !isCategoryAccountType(a.type) : isCategoryAccountType(a.type),
-      )
-      .map((a) => {
-        const label = `${formatAccountPath(accounts, a.id)}${a.closed ? ' (Closed)' : ''}`;
-        return { id: a.id, label, searchText: label.toLowerCase() };
-      })
-      .sort((a, b) => a.label.localeCompare(b.label));
-
+    const items = buildFilterAccountChecklistOptions(this.ledgerState, kind);
     const key = kind === 'accounts' ? 'accountIds' : 'categoryIds';
     return html`
       <te-searchable-checklist
@@ -312,12 +283,7 @@ export class TeTransactionFilterPanel extends LitElement {
   }
 
   private renderPayeesTagsTab(): TemplateResult {
-    const payees: ComboboxOption[] = Object.values(this.ledgerState?.payees ?? {})
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => ({ id: p.id, label: p.name, searchText: p.name.toLowerCase() }));
-    const tags: ComboboxOption[] = Object.values(this.ledgerState?.tags ?? {})
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((t) => ({ id: t.id, label: t.name, searchText: t.name.toLowerCase() }));
+    const { payees, tags } = buildFilterPayeeAndTagOptions(this.ledgerState);
 
     return html`
       <div class="grid-2">
@@ -381,7 +347,7 @@ export class TeTransactionFilterPanel extends LitElement {
       <div class="grid-2">
         <div>
           <h4 class="section-title">Reconcile State</h4>
-          <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="check-stack">
             ${RECONCILE_OPTIONS.map(
               (opt) => html`
                 <label class="check-item">
@@ -403,7 +369,7 @@ export class TeTransactionFilterPanel extends LitElement {
         </div>
         <div>
           <h4 class="section-title">Transaction Type</h4>
-          <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
+          <div class="check-stack mb-12">
             ${TYPE_OPTIONS.map(
               (opt) => html`
                 <label class="check-item">
@@ -444,13 +410,29 @@ export class TeTransactionFilterPanel extends LitElement {
     `;
   }
 
+  private readonly handleTablistKeyDown = (e: KeyboardEvent): void => {
+    handleTablistKeydown(e, {
+      tabs: FILTER_TABS,
+      activeTab: this.activeTab,
+      onSelect: (tab) => {
+        this.activeTab = tab;
+      },
+      focusTab: (tab) => {
+        this.renderRoot.querySelector<HTMLButtonElement>(`[data-tab="${tab}"]`)?.focus();
+      },
+    });
+  };
+
   private renderTabButton(tab: FilterTab, label: string, count: number): TemplateResult {
+    const active = this.activeTab === tab;
     return html`
       <button
         type="button"
         role="tab"
-        aria-selected=${this.activeTab === tab ? 'true' : 'false'}
-        class="tab-btn ${this.activeTab === tab ? 'active' : ''}"
+        data-tab=${tab}
+        tabindex=${active ? '0' : '-1'}
+        aria-selected=${active ? 'true' : 'false'}
+        class="tab-btn ${active ? 'active' : ''}"
         data-testid="filter-tab-${tab}"
         @click=${() => {
           this.activeTab = tab;
@@ -464,24 +446,20 @@ export class TeTransactionFilterPanel extends LitElement {
 
   protected render() {
     const f = this.filter;
-    const textDateCount =
-      (f.text?.trim() ? 1 : 0) +
-      (f.dateFrom || f.dateTo ? 1 : 0) +
-      (f.minAmount || f.maxAmount ? 1 : 0);
-    const payeesTagsCount =
-      (f.payeeIds?.length ?? 0) + (f.includeNoPayee ? 1 : 0) + (f.tagIds?.length ?? 0);
-    const stateTypeCount =
-      (f.reconcileStates?.length ?? 0) +
-      (f.transactionTypes?.length ?? 0) +
-      (f.validity && f.validity !== 'any' ? 1 : 0);
+    const counts = computeFilterTabCounts(f);
 
     return html`
-      <div class="tabs" role="tablist" aria-label="Transaction filter dimensions">
-        ${this.renderTabButton('text-date', 'Text, Date & Amount', textDateCount)}
-        ${this.renderTabButton('accounts', 'Accounts', f.accountIds?.length ?? 0)}
-        ${this.renderTabButton('categories', 'Categories', f.categoryIds?.length ?? 0)}
-        ${this.renderTabButton('payees-tags', 'Payees & Tags', payeesTagsCount)}
-        ${this.renderTabButton('state-type', 'State & Type', stateTypeCount)}
+      <div
+        class="tabs"
+        role="tablist"
+        aria-label="Transaction filter dimensions"
+        @keydown=${this.handleTablistKeyDown}
+      >
+        ${this.renderTabButton('text-date', 'Text, Date & Amount', counts.textDate)}
+        ${this.renderTabButton('accounts', 'Accounts', counts.accounts)}
+        ${this.renderTabButton('categories', 'Categories', counts.categories)}
+        ${this.renderTabButton('payees-tags', 'Payees & Tags', counts.payeesTags)}
+        ${this.renderTabButton('state-type', 'State & Type', counts.stateType)}
       </div>
 
       <div role="tabpanel">

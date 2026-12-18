@@ -130,4 +130,23 @@ export const teTransactionFilterPanelCss = css`
     font-size: 11px;
     color: var(--_te-negative);
   }
+
+  .mb-10 {
+    margin-bottom: 10px;
+  }
+
+  .mb-12 {
+    margin-bottom: 12px;
+  }
+
+  .preset-label {
+    font-size: 11px;
+    color: var(--_te-text-muted);
+  }
+
+  .check-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
 `;

@@ -148,6 +148,25 @@ export class TeSchedulesView extends LitElement {
       tr:last-child td {
         border-bottom: none;
       }
+
+      .badge-gap {
+        margin-left: 6px;
+      }
+
+      .badge-gap-sm {
+        margin-left: 4px;
+      }
+
+      .actions-cell {
+        white-space: nowrap;
+      }
+
+      .show-finished-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+      }
     `,
   ];
 
@@ -344,9 +363,7 @@ export class TeSchedulesView extends LitElement {
                               <strong>${la.name}</strong>
                               ${
                                 la.type === 'asset-loan'
-                                  ? html`<span class="te-badge" style="margin-left:6px"
-                                      >Lending</span
-                                    >`
+                                  ? html`<span class="te-badge badge-gap">Lending</span>`
                                   : nothing
                               }
                             </td>
@@ -361,7 +378,7 @@ export class TeSchedulesView extends LitElement {
                             <td class="te-num te-neg">
                               ${formatMoney(split.interestPortion, ccySpec, sf)}
                             </td>
-                            <td class="te-num" style="white-space:nowrap">
+                            <td class="te-num actions-cell">
                               <button
                                 type="button"
                                 class="te-btn te-btn-sm"
@@ -400,7 +417,7 @@ export class TeSchedulesView extends LitElement {
             <h2 class="card-title">Recurring Schedule Definitions (${allSchedules.length})</h2>
             ${
               finishedCount > 0
-                ? html`<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px">
+                ? html`<label class="show-finished-toggle">
                     <input
                       type="checkbox"
                       .checked=${this.showFinishedSchedules}
@@ -437,14 +454,12 @@ export class TeSchedulesView extends LitElement {
                       <strong>${sch.name}</strong>
                       ${
                         !sch.fixed
-                          ? html`<span class="te-badge" style="margin-left:6px">Variable</span>`
+                          ? html`<span class="te-badge badge-gap">Variable</span>`
                           : nothing
                       }
                       ${
                         sch.autoEnter
-                          ? html`<span class="te-badge te-badge-ok" style="margin-left:4px">
-                              Auto
-                            </span>`
+                          ? html`<span class="te-badge te-badge-ok badge-gap-sm"> Auto </span>`
                           : nothing
                       }
                     </td>
@@ -467,7 +482,7 @@ export class TeSchedulesView extends LitElement {
                     <td class="te-num ${isNegativeRational(disp.amount) ? 'te-neg' : 'te-pos'}">
                       ${formatMoney(disp.amount, ccySpec, sf)}
                     </td>
-                    <td class="te-num" style="white-space:nowrap">
+                    <td class="te-num actions-cell">
                       <button
                         type="button"
                         class="te-btn te-btn-sm"

@@ -63,9 +63,7 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
   const skipZero = Boolean(p.skipZero);
 
   if (p.data.length === 0) {
-    return html`<div style="padding:32px;text-align:center;color:var(--_te-text-muted)">
-      No data in selected date range.
-    </div>`;
+    return html`<div class="chart-empty">No data in selected date range.</div>`;
   }
 
   const sides = describeCartesianSeries(p.mode, p.data);
@@ -330,7 +328,7 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
                 sides.hasPrimary
                   ? buildPolylineSegments(primaryCoords, skipZero).map(
                       (pts) =>
-                        svg`<polyline fill="none" stroke="var(--_te-positive)" stroke-width="2" points=${pts} style="pointer-events:none" />`,
+                        svg`<polyline fill="none" stroke="var(--_te-positive)" stroke-width="2" points=${pts} class="svg-no-pointer" />`,
                     )
                   : nothing
               }
@@ -338,7 +336,7 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
                 sides.hasSecondary
                   ? buildPolylineSegments(secondaryCoords, skipZero).map(
                       (pts) =>
-                        svg`<polyline fill="none" stroke="var(--_te-negative)" stroke-width="2" points=${pts} style="pointer-events:none" />`,
+                        svg`<polyline fill="none" stroke="var(--_te-negative)" stroke-width="2" points=${pts} class="svg-no-pointer" />`,
                     )
                   : nothing
               }
@@ -352,7 +350,7 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
             stroke="var(--_te-accent-strong)"
             stroke-width="2.2"
             points=${pts}
-            style="pointer-events:none"
+            class="svg-no-pointer"
           />
         `,
       )}
@@ -388,7 +386,7 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
                   y2=${padT + plotH}
                   stroke="var(--_te-accent)"
                   stroke-dasharray="2 2"
-                  style="pointer-events:none"
+                  class="svg-no-pointer"
                 />
                 ${
                   showHoverDot
@@ -400,7 +398,7 @@ export function renderCartesianChart(p: CartesianRenderParams): TemplateResult {
                           fill=${lineDotFill}
                           stroke="var(--_te-bg-surface)"
                           stroke-width="1.5"
-                          style="pointer-events:none"
+                          class="svg-no-pointer"
                         />
                       `
                     : nothing

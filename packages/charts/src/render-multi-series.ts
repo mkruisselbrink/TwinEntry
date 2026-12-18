@@ -46,9 +46,7 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
   const n = p.xLabels.length;
 
   if (n === 0 || p.series.length === 0) {
-    return html`<div style="padding:32px;text-align:center;color:var(--_te-text-muted)">
-      No data in selected date range.
-    </div>`;
+    return html`<div class="chart-empty">No data in selected date range.</div>`;
   }
 
   let rawMin = 0;
@@ -184,7 +182,7 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
               });
               const segs = buildPolylineSegments(coords, skipZero);
               return svg`
-                <g data-series-key=${s.key} style="pointer-events:none">
+                <g data-series-key=${s.key} class="svg-no-pointer">
                   ${segs.map(
                     (pts) =>
                       svg`<polyline fill="none" stroke=${color} stroke-width="2" points=${pts} />`,
@@ -213,7 +211,7 @@ export function renderMultiSeriesChart(p: MultiSeriesRenderParams): TemplateResu
                 y2=${padT + plotH}
                 stroke="var(--_te-accent)"
                 stroke-dasharray="2 2"
-                style="pointer-events:none"
+                class="svg-no-pointer"
               />
             `
           : nothing

@@ -273,7 +273,7 @@ export class TeStatementImportDialog extends LitElement {
             />
           </div>
 
-          <div class="field" style="max-width:130px">
+          <div class="field match-window-field">
             <label for="import-match-window-input">Match Window (± days)</label>
             <input
               type="number"
@@ -311,7 +311,7 @@ export class TeStatementImportDialog extends LitElement {
                 this.pasteDraft = (e.currentTarget as HTMLTextAreaElement).value;
               }}
             ></textarea>
-            <div style="display:flex;justify-content:flex-end">
+            <div class="paste-actions">
               <button
                 type="button"
                 class="te-btn te-btn-sm"

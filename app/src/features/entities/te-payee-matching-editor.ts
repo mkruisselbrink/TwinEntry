@@ -136,6 +136,14 @@ export class TePayeeMatchingEditor extends LitElement {
         width: 240px;
         max-width: 100%;
       }
+
+      .choice-item-gap {
+        margin-inline-start: 8px;
+      }
+
+      .save-patterns-btn {
+        margin-block-start: 38px;
+      }
     `,
   ];
 
@@ -264,7 +272,7 @@ export class TePayeeMatchingEditor extends LitElement {
           ${
             cfg.matchType !== 'disabled'
               ? html`
-                  <span class="choice-item" style="margin-inline-start:8px">
+                  <span class="choice-item choice-item-gap">
                     <input
                       type="checkbox"
                       id="payee-match-ignore-case"
@@ -310,8 +318,7 @@ export class TePayeeMatchingEditor extends LitElement {
                   </div>
                   <button
                     type="submit"
-                    class="te-btn te-btn-primary te-btn-sm"
-                    style="margin-block-start:38px"
+                    class="te-btn te-btn-primary te-btn-sm save-patterns-btn"
                     data-testid="save-payee-match-keys-btn"
                   >
                     Save Patterns

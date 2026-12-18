@@ -39,11 +39,9 @@ export function renderCategoryBarsChart(
             @click=${() => onDrilldown(d)}
             title="Click to inspect transactions for ${d.label}"
           >
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-              ${d.label}
-            </span>
+            <span class="cat-label"> ${d.label} </span>
             <span class="cat-track">
-              <span class="cat-fill" style="display:block;width:${pct.toFixed(1)}%"></span>
+              <span class="cat-fill" style="width:${pct.toFixed(1)}%"></span>
             </span>
             <span class="te-num">${d.formattedPrimary}</span>
           </button>
@@ -68,11 +66,7 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
     .filter((x) => x.value > 0);
   const total = items.reduce((acc, x) => acc + x.value, 0);
   if (items.length === 0 || total <= 0) {
-    return html`<div
-      style="padding:20px;text-align:center;color:var(--_te-text-muted);font-size:12px"
-    >
-      No positive totals in this date range.
-    </div>`;
+    return html`<div class="pie-empty">No positive totals in this date range.</div>`;
   }
 
   const cx = 110;
@@ -145,15 +139,9 @@ export function renderPieOrRingChart(p: PieChartRenderParams): TemplateResult {
               @click=${() => p.onDrilldown(s.datum)}
             >
               <span class="pie-swatch" style="background:${s.color}"></span>
-              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                ${s.datum.label}
-              </span>
-              <span class="te-num" style="text-align:right;color:var(--_te-text-muted)">
-                ${(s.share * 100).toFixed(1)}%
-              </span>
-              <span class="te-num" style="text-align:right;font-weight:600">
-                ${s.datum.formattedPrimary}
-              </span>
+              <span class="pie-label"> ${s.datum.label} </span>
+              <span class="te-num pie-pct"> ${(s.share * 100).toFixed(1)}% </span>
+              <span class="te-num pie-amt"> ${s.datum.formattedPrimary} </span>
             </button>
           `,
         )}

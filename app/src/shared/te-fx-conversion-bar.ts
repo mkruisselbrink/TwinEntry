@@ -45,6 +45,13 @@ export class TeFxConversionBar extends LitElement {
           grid-template-columns: 1fr;
         }
       }
+
+      .fx-save-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding-bottom: 6px;
+      }
     `,
   ];
 
@@ -103,10 +110,7 @@ export class TeFxConversionBar extends LitElement {
               )}
           />
         </label>
-        <label
-          data-testid="fx-save-rate-label"
-          style="display:inline-flex;align-items:center;gap:6px;padding-bottom:6px"
-        >
+        <label class="fx-save-toggle" data-testid="fx-save-rate-label">
           <input
             type="checkbox"
             data-testid="fx-save-rate-checkbox"

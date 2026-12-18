@@ -58,11 +58,11 @@ export function renderReconciliationLineItemsSection(
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col" style="width:105px">Date</th>
-                      <th scope="col" style="width:80px">Number</th>
-                      <th scope="col" style="width:26%">Payee</th>
+                      <th scope="col" class="col-date">Date</th>
+                      <th scope="col" class="col-number">Number</th>
+                      <th scope="col" class="col-payee">Payee</th>
                       <th scope="col">Category / Description</th>
-                      <th scope="col" class="te-num" style="width:125px">Amount</th>
+                      <th scope="col" class="te-num col-amount">Amount</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -86,16 +86,13 @@ export function renderReconciliationLineItemsSection(
                             <span>${item.categoryOrTransferLabel}</span>
                             ${
                               item.memo
-                                ? html`<span style="color:var(--_te-text-muted)">
-                                    · ${item.memo}
-                                  </span>`
+                                ? html`<span class="item-memo"> · ${item.memo} </span>`
                                 : nothing
                             }
                             ${
                               item.laterReconciledDate
                                 ? html`<span
-                                    class="te-badge"
-                                    style="margin-inline-start:6px"
+                                    class="te-badge later-cleared-badge"
                                     title="Cleared on a subsequent statement"
                                   >
                                     Cleared ${item.laterReconciledDate}
