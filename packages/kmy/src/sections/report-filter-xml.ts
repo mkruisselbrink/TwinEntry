@@ -23,8 +23,8 @@ import {
   normalizeIsoPrefix,
   parseStrictRationalAttr,
   tTag,
-} from './../attrs.js';
-import { getAttr } from './../xml-ast.js';
+} from '../attrs.js';
+import { getAttr } from '../xml-ast.js';
 import {
   FILTER_TO_KMY_TYPE,
   FLAG_TO_KMY_STATE,

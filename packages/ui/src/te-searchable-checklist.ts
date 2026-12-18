@@ -8,7 +8,7 @@
 
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
+import { filterComboboxOptions, type ComboboxOption } from './combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
 
 /** Searchable multi-select checkbox list (`<te-searchable-checklist>`) for report and filter pickers. */

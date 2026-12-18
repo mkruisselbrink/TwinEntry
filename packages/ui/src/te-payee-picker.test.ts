@@ -7,7 +7,7 @@ import {
   filterComboboxOptions,
   resolveComboboxKeyAction,
   type ComboboxOption,
-} from './te-combobox-base.js';
+} from './combobox-base.js';
 import { buildPayeePickerOptions } from './te-payee-picker.js';
 
 describe('te-payee-picker option building & filtering', () => {

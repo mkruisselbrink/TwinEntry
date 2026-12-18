@@ -17,14 +17,14 @@ import {
   type RawXmlElement,
   type Tag,
 } from '@twinentry/core';
-import { findRawAttrValue, mergeRawAttrs, tTag } from './../attrs.js';
-import { deriveUuid, syncUuidIntoKvp } from './../kvp.js';
+import { findRawAttrValue, mergeRawAttrs, tTag } from '../attrs.js';
+import { deriveUuid, syncUuidIntoKvp } from '../kvp.js';
 import {
   appendEntityMetaChildren,
   buildSectionElement,
   parseEntityMeta,
-} from './../section-helpers.js';
-import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
+} from '../xml-section-utils.js';
+import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseInstitutionsSection(institutionsEl: RawXmlElement | undefined): {
   readonly institutions: Record<string, Institution>;

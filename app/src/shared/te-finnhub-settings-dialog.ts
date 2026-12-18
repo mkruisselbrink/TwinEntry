@@ -11,7 +11,7 @@ import { TeDialogBase, teTokensCss } from '@twinentry/ui';
 import { css, html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { loadFinnhubApiKey, saveFinnhubApiKey } from '../state/quote-provider.js';
-import { teModalFormCss } from '../styles/modal-form.css.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 
 export interface FinnhubKeySavedDetail {
   readonly apiKey: string;

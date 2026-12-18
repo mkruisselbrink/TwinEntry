@@ -7,7 +7,7 @@
 
 import type { LedgerState } from '@twinentry/core';
 import { customElement } from 'lit/decorators.js';
-import { TeComboboxBase, type ComboboxOption } from './te-combobox-base.js';
+import { TeComboboxBase, type ComboboxOption } from './combobox-base.js';
 
 export type InstitutionPickerOption = ComboboxOption;
 

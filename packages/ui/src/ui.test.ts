@@ -4,10 +4,7 @@
 import { rational, type RegisterDisplayItem, type RegisterRow } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import { dispatchKeyboardShortcut, isEditableShortcutTarget } from './shortcut-router.js';
-import {
-  captureVirtualScrollAnchor,
-  resolveAnchoredScrollTop,
-} from './te-virtual-ledger-scroll.js';
+import { captureVirtualScrollAnchor, resolveAnchoredScrollTop } from './virtual-ledger-scroll.js';
 import {
   TOPBAR_THEME_COLOR_DARK,
   TOPBAR_THEME_COLOR_LIGHT,

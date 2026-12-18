@@ -25,7 +25,7 @@ import { TeDialogBase, teDataTableCss, teTokensCss } from '@twinentry/ui';
 import { css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
-import { teModalFormCss } from '../styles/modal-form.css.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 
 export interface FilterReconciliationStatementDetail {
   readonly accountId: string;

@@ -16,7 +16,7 @@ import {
 } from '../loans.js';
 import { smallestFractionForCommodity } from '../lookup.js';
 import { absRational, negRational, sumRationals } from '../rational.js';
-import { allocateEntityId, stripUndefinedProps } from './helpers.js';
+import { allocateEntityId, stripUndefinedProps } from './split-utils.js';
 import type {
   CommandCreatedIds,
   CreateAmortizedLoanSpec,

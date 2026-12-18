@@ -22,8 +22,8 @@ import {
   mergeRawAttrs,
   preserveDateAttrIfEquivalent,
   tTag,
-} from './../attrs.js';
-import { ACCOUNT_TYPE_FROM_KMY, ACCOUNT_TYPE_TO_KMY } from './../enums.js';
+} from '../attrs.js';
+import { ACCOUNT_TYPE_FROM_KMY, ACCOUNT_TYPE_TO_KMY } from '../enums.js';
 import {
   deriveUuid,
   formatReconciliationHistoryKvp,
@@ -31,13 +31,13 @@ import {
   parseReconciliationHistoryKvp,
   syncLoanIntoKvp,
   syncUuidIntoKvp,
-} from './../kvp.js';
+} from '../kvp.js';
 import {
   appendEntityMetaChildren,
   buildSectionElement,
   parseEntityMeta,
-} from './../section-helpers.js';
-import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
+} from '../xml-section-utils.js';
+import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseAccountsSection(
   accountsEl: RawXmlElement | undefined,

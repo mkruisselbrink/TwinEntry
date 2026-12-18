@@ -10,7 +10,7 @@
 import type { LedgerState } from '@twinentry/core';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
-import { filterComboboxOptions, type ComboboxOption } from './te-combobox-base.js';
+import { filterComboboxOptions, type ComboboxOption } from './combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
 
 export type TagPickerOption = ComboboxOption & { readonly color?: string };

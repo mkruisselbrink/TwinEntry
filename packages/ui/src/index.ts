@@ -3,7 +3,7 @@
 
 export { teTokensCss } from './tokens.css.js';
 export { teDataTableCss, teSurfaceCss } from './surfaces.css.js';
-export { TeDialogBase, type RenderModalFrameOptions } from './te-dialog-base.js';
+export { TeDialogBase, type RenderModalFrameOptions } from './dialog-base.js';
 export { TeSearchableChecklist } from './te-searchable-checklist.js';
 export {
   COLOR_SCHEME_STORAGE_KEY,
@@ -29,7 +29,7 @@ export {
   type ComboboxKeyAction,
   type ComboboxOption,
   type ResolveComboboxKeyParams,
-} from './te-combobox-base.js';
+} from './combobox-base.js';
 export {
   TeAccountPicker,
   buildAccountPickerOptions,
@@ -68,4 +68,4 @@ export {
   type CapturedScrollAnchor,
   type ResolvedScrollAction,
   type ScrollAnchorCandidate,
-} from './te-virtual-ledger-scroll.js';
+} from './virtual-ledger-scroll.js';

@@ -2,4 +2,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import '@twinentry/ui';
-import './src/te-app.js';
+import './src/shell/te-app.js';

@@ -8,7 +8,7 @@
  * and imported bank text evaluation (`matchPayeeForImportedText`).
  */
 
-import { stripUndefinedProps } from './commands/helpers.js';
+import { stripUndefinedProps } from './commands/split-utils.js';
 import type { LedgerState, Payee, PayeeMatchType } from './entities.js';
 import { findPayeeByName } from './lookup.js';
 

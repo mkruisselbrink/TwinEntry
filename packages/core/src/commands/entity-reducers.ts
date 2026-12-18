@@ -19,7 +19,7 @@ import {
 } from '../entities.js';
 import { hasAccountParentCycle } from '../lookup.js';
 import { mergePayeeMatchRules } from '../payee-matching.js';
-import { advanceCounterIfInserted, stripUndefinedProps } from './helpers.js';
+import { advanceCounterIfInserted, stripUndefinedProps } from './split-utils.js';
 import { applyMarketOrBudgetAtomicCommand } from './market-budget-reducers.js';
 import type { ResolvedAtomicCommand } from './types.js';
 

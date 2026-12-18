@@ -23,11 +23,11 @@ import {
   parseStrictRationalAttr,
   preserveDateAttrIfEquivalent,
   tTag,
-} from './../attrs.js';
-import { decodeSecurityType, encodeSecurityType } from './../enums.js';
-import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from './../kvp.js';
-import { buildSectionElement } from './../section-helpers.js';
-import { childElements, firstChildElement, getAttr } from './../xml-ast.js';
+} from '../attrs.js';
+import { decodeSecurityType, encodeSecurityType } from '../enums.js';
+import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from '../kvp.js';
+import { buildSectionElement } from '../xml-section-utils.js';
+import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseCurrenciesSection(
   currenciesEl: RawXmlElement | undefined,

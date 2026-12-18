@@ -28,7 +28,7 @@ import {
 } from '@twinentry/core';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { ComboboxOption } from './te-combobox-base.js';
+import type { ComboboxOption } from './combobox-base.js';
 import './te-searchable-checklist.js';
 import { teTransactionFilterPanelCss } from './te-transaction-filter-panel.css.js';
 import { teTokensCss } from './tokens.css.js';

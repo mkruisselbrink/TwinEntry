@@ -3,7 +3,7 @@
 
 import { createEmptyLedgerState, normalizeAndApplyLedgerCommand } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
-import { filterComboboxOptions } from './te-combobox-base.js';
+import { filterComboboxOptions } from './combobox-base.js';
 import { buildCommodityPickerOptions } from './te-commodity-picker.js';
 import { buildInstitutionPickerOptions } from './te-institution-picker.js';
 import { TeSplitTotalBar } from './te-split-total-bar.js';

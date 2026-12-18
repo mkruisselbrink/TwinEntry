@@ -23,7 +23,7 @@ import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
 import { normalizePayeeUpsertFields } from '../payee-matching.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
-import { allocateEntityId, normalizeSplits, stripUndefinedProps } from './helpers.js';
+import { allocateEntityId, normalizeSplits, stripUndefinedProps } from './split-utils.js';
 import { normalizeCreateAmortizedLoan, normalizeUpdateAmortizedLoan } from './normalize-loans.js';
 import { applyTransactionOrScheduleAtomicCommand } from './transaction-schedule-reducers.js';
 import {

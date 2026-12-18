@@ -48,7 +48,7 @@ Any parity features added to TwinEntry follow four invariants from [`AGENTS.md`]
 
 ### 3.1 Budgets & Budget-vs-Actual Reporting
 
-**Status: Implemented** across [`packages/core/src/budgets.ts`](../../packages/core/src/budgets.ts), [`packages/kmy/src/sections/budgets.ts`](../../packages/kmy/src/sections/budgets.ts), [`app/src/views/budgets-view.ts`](../../app/src/views/budgets-view.ts), and [`app/src/views/reports/te-budget-vs-actual-report.ts`](../../app/src/views/reports/te-budget-vs-actual-report.ts).
+**Status: Implemented** across [`packages/core/src/budgets.ts`](../../packages/core/src/budgets.ts), [`packages/kmy/src/sections/budgets.ts`](../../packages/kmy/src/sections/budgets.ts), [`app/src/features/budgets/te-budgets-view.ts`](../../app/src/features/budgets/te-budgets-view.ts), and [`app/src/features/reports/te-budget-vs-actual-report.ts`](../../app/src/features/reports/te-budget-vs-actual-report.ts).
 
 - **Data Model (`@twinentry/core` + `@twinentry/kmy`):**
   - Native `<BUDGETS>` XML codec mapped into `LedgerState.budgets: Readonly<Record<string, Budget>>`:
@@ -202,7 +202,7 @@ All of these reuse `@twinentry/core`'s existing transaction, balance, budget, an
   - A treasurer (or household user) often deposits multiple checks and cash items in a single bank deposit.
   - A dedicated **Deposit Slip** entry workflow builds a single balanced multi-split transaction: one positive split on the Bank Account (`+$4,685.00`, matching the single line on the bank statement) offset by itemized counter-splits (each with its own payer/payee, memo, category, and optional check/receipt number), reusing `<te-splits-editor>`.
 - **Bank Statement Import (OFX / QFX / CSV — Implemented):**
-  - Implemented across [`packages/core/src/statement-import/`](../../packages/core/src/statement-import/matcher.ts) and [`te-statement-import-dialog.ts`](../../app/src/components/te-statement-import-dialog.ts) (shared with [`kmymoney-feature-parity.md` Section 3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports)): zero-dependency client-side OFX/QFX (SGML v1 & XML v2) and configurable CSV parsers (with saved per-account column profiles) deduplicating via `Split.bankId` (OFX `FITID` or deterministic CSV hash), auto-categorizing via Payee `<MATCH>` rules, linking opposite-sign cross-account transfers, and matching existing uncleared checks/deposits by check number/amount/date to promote them to **Cleared (`C`)**.
+  - Implemented across [`packages/core/src/statement-import/`](../../packages/core/src/statement-import/matcher.ts) and [`te-statement-import-dialog.ts`](../../app/src/features/statement-import/te-statement-import-dialog.ts) (shared with [`kmymoney-feature-parity.md` Section 3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports)): zero-dependency client-side OFX/QFX (SGML v1 & XML v2) and configurable CSV parsers (with saved per-account column profiles) deduplicating via `Split.bankId` (OFX `FITID` or deterministic CSV hash), auto-categorizing via Payee `<MATCH>` rules, linking opposite-sign cross-account transfers, and matching existing uncleared checks/deposits by check number/amount/date to promote them to **Cleared (`C`)**.
 
 ---
 
@@ -263,7 +263,7 @@ flowchart LR
 
 For both multi-device personal users and PTA boards, browser `IndexedDB` must be treated strictly as an offline working cache, never as the sole copy.
 
-- **Already Implemented in [`file-persistence-controller.ts`](../../app/src/controllers/file-persistence-controller.ts) & `@twinentry/state`:**
+- **Already Implemented in [`file-persistence-controller.ts`](../../app/src/shell/file-persistence-controller.ts) & `@twinentry/state`:**
   - Startup `requestPersistentBrowserStorage` (`navigator.storage.persist()`), explicit `<te-topbar>` durability badge (`computeBookDurabilityStatus`: `Local only`, `Saved to disk`, `Exported`, `Synced`, `Demo`, `Unsaved`, `Unexported`), debounced `IndexedDB` working-copy autosave, Chromium `FileSystemFileHandle` save-in-place, `beforeunload` unsaved-changes guard, cross-tab `BroadcastChannel` synchronization, and `StorageBackend` `etag` optimistic locking with `pendingCommands` conflict-merge replay (`<te-conflict-dialog>`).
 - **Remaining Durability Upgrades:**
   1. **Cloud File `StorageBackend` (`GoogleDriveStorageBackend` / `OneDriveStorageBackend` / `WebDavStorageBackend`):** Enables zero-server multi-device personal sync (including Safari/Firefox/iPad where `FileSystemFileHandle` is unavailable) and PTA-owned Shared Drive storage (surviving volunteer laptop failure and officer handoff).

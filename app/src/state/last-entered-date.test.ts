@@ -10,12 +10,12 @@ import {
 import { describe, expect, it } from 'vitest';
 import { LAST_ENTERED_DATE_IDLE_MS, LastEnteredDateStore } from './last-entered-date.js';
 import { saveCsvImportProfile, type CsvProfileStorage } from './csv-import-profiles.js';
-import { resolveCsvProfileForStatement } from '../components/te-statement-import-helpers.js';
+import { resolveCsvProfileForStatement } from '../features/statement-import/statement-import-target.js';
 import {
   computeReconcileSetupPreview,
   parseInternalEndingBalanceInput,
   resolveDefaultReconcileAdjustmentPayeeName,
-} from '../views/ledger/reconcile-setup-helpers.js';
+} from '../features/ledger/reconcile-setup-preview.js';
 
 describe('LastEnteredDateStore & credit-card reconcile setup helpers', () => {
   it('resolves per-account last-entered date within 30m idle window, falling back to statementDate then referenceDate', () => {

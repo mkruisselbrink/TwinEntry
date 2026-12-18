@@ -10,7 +10,7 @@
  */
 
 import { customElement } from 'lit/decorators.js';
-import { TeComboboxBase, type ComboboxOption } from './te-combobox-base.js';
+import { TeComboboxBase, type ComboboxOption } from './combobox-base.js';
 
 /** Free-text payee combobox (`<te-payee-input>`) supporting existing matches and inline new-payee creation. */
 @customElement('te-payee-input')

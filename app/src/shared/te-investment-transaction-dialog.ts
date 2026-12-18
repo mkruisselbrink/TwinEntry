@@ -31,7 +31,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
-import { teModalFormCss } from '../styles/modal-form.css.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 import { renderInvestmentTradeFields } from './investment-dialog-fields.js';
 
 /** Modal dialog (`<te-investment-transaction-dialog>`) for recording buys, sells, dividends, reinvestments, and splits. */

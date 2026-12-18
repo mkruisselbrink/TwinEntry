@@ -23,7 +23,7 @@ import {
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import { teModalFormCss } from '../styles/modal-form.css.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 
 /** Interactive loan amortization schedule and extra-principal payoff preview panel (`<te-loan-amortization-panel>`). */
 @customElement('te-loan-amortization-panel')

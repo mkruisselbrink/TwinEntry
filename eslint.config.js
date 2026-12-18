@@ -13,20 +13,20 @@ import tseslint from 'typescript-eslint';
  * new feature, extract a `.css.ts` or sub-domain module rather than raising its ceiling.
  */
 const LEGACY_LARGE_MODULE_RATCHET = [
-  ['app/src/te-app.ts', 845],
-  ['app/src/views/schedules/te-schedule-editor-dialog.ts', 650],
-  ['app/src/views/schedules/te-enter-schedule-dialog.ts', 645],
-  ['app/src/views/ledger/te-transaction-entry-form.ts', 635],
+  ['app/src/shell/te-app.ts', 845],
+  ['app/src/features/schedules/te-schedule-editor-dialog.ts', 650],
+  ['app/src/features/schedules/te-enter-schedule-dialog.ts', 645],
+  ['app/src/features/ledger/te-transaction-entry-form.ts', 635],
   ['packages/state/src/ledger-session-store.ts', 615],
-  ['app/src/views/reports-view.ts', 615],
+  ['app/src/features/reports/te-reports-view.ts', 615],
   ['packages/core/src/transaction-filter.ts', 590],
-  ['app/src/views/budgets-view.ts', 570],
+  ['app/src/features/budgets/te-budgets-view.ts', 570],
   ['app/src/shared/te-loan-dialog.ts', 560],
-  ['app/src/views/entities/te-account-dialog.ts', 550],
-  ['app/src/views/investments-view.ts', 545],
+  ['app/src/features/entities/te-account-dialog.ts', 550],
+  ['app/src/features/investments/te-investments-view.ts', 545],
   ['packages/core/src/reports.ts', 540],
   ['packages/core/src/budgets.ts', 515],
-  ['app/src/views/budgets/te-budget-allocation-editor.ts', 510],
+  ['app/src/features/budgets/te-budget-allocation-editor.ts', 510],
 ];
 
 /**

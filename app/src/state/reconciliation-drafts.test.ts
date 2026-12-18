@@ -9,7 +9,7 @@ import {
 } from '@twinentry/core';
 import { createHouseholdDemoLedger } from '@twinentry/kmy/fixtures';
 import { describe, expect, it } from 'vitest';
-import { computeLedgerDisplaySlice } from '../views/ledger/ledger-toolbar-helpers.js';
+import { computeLedgerDisplaySlice } from '../features/ledger/ledger-display-slice.js';
 import { ReconciliationDraftStore } from './reconciliation-drafts.js';
 
 describe('ReconciliationDraftStore & overdue schedules during reconciliation', () => {

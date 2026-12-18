@@ -14,9 +14,9 @@ import {
   type RawXmlElement,
   type SavedReportConfig,
 } from '@twinentry/core';
-import { findRawAttrValue, mergeRawAttrs, tTag } from './../attrs.js';
-import { buildSectionElement } from './../section-helpers.js';
-import { childElements, getAttr } from './../xml-ast.js';
+import { findRawAttrValue, mergeRawAttrs, tTag } from '../attrs.js';
+import { buildSectionElement } from '../xml-section-utils.js';
+import { childElements, getAttr } from '../xml-ast.js';
 import {
   REPORT_FILTER_CHILD_TAGS,
   defaultGroupForReportKind,

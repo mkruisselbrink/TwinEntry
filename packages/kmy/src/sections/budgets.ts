@@ -38,7 +38,7 @@ import {
   preserveDateAttrIfEquivalent,
   tTag,
 } from '../attrs.js';
-import { buildSectionElement } from '../section-helpers.js';
+import { buildSectionElement } from '../xml-section-utils.js';
 import { childElements, getAttr } from '../xml-ast.js';
 
 function parseBudgetLevel(raw: string | undefined): BudgetLevel {

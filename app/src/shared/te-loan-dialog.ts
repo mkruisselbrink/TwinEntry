@@ -43,7 +43,7 @@ import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { emitLedgerCommand } from '../state/command-event.js';
-import { teModalFormCss } from '../styles/modal-form.css.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 import { renderLoanDetailsForm } from './loan-dialog-details.js';
 import {
   addLoanRateHistoryEntry,

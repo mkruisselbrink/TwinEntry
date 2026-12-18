@@ -7,7 +7,7 @@
  */
 
 import { computeAccountBalances } from '../balances.js';
-import { stripUndefinedProps, validateTransactionSplits } from '../commands/helpers.js';
+import { stripUndefinedProps, validateTransactionSplits } from '../commands/split-utils.js';
 import type { Account, LedgerState, PriceEntry } from '../entities.js';
 import { getLedgerIndex } from '../index-cache.js';
 import { isKmyAutoCalcSentinel } from '../loans.js';

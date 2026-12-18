@@ -40,7 +40,7 @@ import {
   isRegisterRowSelected,
   resolveAnchoredScrollTop,
   type CapturedScrollAnchor,
-} from './te-virtual-ledger-scroll.js';
+} from './virtual-ledger-scroll.js';
 import { teVirtualLedgerCss } from './te-virtual-ledger.css.js';
 import { teTokensCss } from './tokens.css.js';
 

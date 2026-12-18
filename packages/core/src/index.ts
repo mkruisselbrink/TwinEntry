@@ -359,7 +359,7 @@ export {
   normalizeSplits,
   stripUndefinedProps,
   validateTransactionSplits,
-} from './commands/helpers.js';
+} from './commands/split-utils.js';
 
 export {
   applyAtomicCommand,
@@ -481,12 +481,12 @@ export {
   type ScheduleMultiSplitBalance,
   type SplitAmountLineLike,
   type SplitFlowDirection,
-} from './transaction-entry-helpers.js';
+} from './transaction-entry-validation.js';
 export {
   hasChildAccounts,
   validateAccountDialogDraft,
   type AccountDialogDraft,
-} from './account-helpers.js';
+} from './account-hierarchy.js';
 export {
   computeFilteredRegisterRows,
   type RegisterQueryOptions,
@@ -501,7 +501,7 @@ export {
   resolveDefaultDividendCategoryId,
   resolveDefaultInvestmentAccountId,
   resolveLinkedBrokerageAccountId,
-} from './investment-helpers.js';
+} from './investment-defaults.js';
 
 export {
   LOAN_FREQUENCIES,
@@ -514,7 +514,7 @@ export {
   validateAndBuildLoanCommand,
   type DraftAdditionalSplit,
   type LoanDialogSubmitParams,
-} from './loan-helpers.js';
+} from './loan-commands.js';
 
 export {
   buildConsistencyRepairCommand,
