@@ -21,8 +21,8 @@ import {
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { LazyDialogController } from '../routing/lazy-view-controller.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../state/command-event.js';
-import '../shared/te-finnhub-settings-dialog.js';
 import type {
   FinnhubKeySavedDetail,
   TeFinnhubSettingsDialog,
@@ -119,6 +119,8 @@ export class TePricesView extends LitElement {
 
   @state()
   private fetchingQuotes = false;
+
+  private readonly finnhubLoader = new LazyDialogController(this, 'finnhub-settings');
 
   private get finnhubDialog(): TeFinnhubSettingsDialog | null {
     return this.renderRoot.querySelector<TeFinnhubSettingsDialog>('te-finnhub-settings-dialog');
@@ -228,10 +230,16 @@ export class TePricesView extends LitElement {
     }
   }
 
+  private async openFinnhubDialog(): Promise<void> {
+    await this.finnhubLoader.ensureLoaded();
+    await this.updateComplete;
+    this.finnhubDialog?.openModal();
+  }
+
   private async handleFetchSecurityQuotes(explicitKey?: string): Promise<void> {
     const apiKey = explicitKey ?? loadFinnhubApiKey();
     if (!apiKey) {
-      this.finnhubDialog?.openModal();
+      await this.openFinnhubDialog();
       return;
     }
 
@@ -287,7 +295,11 @@ export class TePricesView extends LitElement {
     );
 
     return html`
-      <div class="wrap" data-doc-region="prices-table">
+      <div
+        class="wrap"
+        data-doc-region="prices-table"
+        aria-busy=${this.finnhubLoader.isLoading ? 'true' : nothing}
+      >
         <div class="head-row">
           <h1 class="head-title">Commodity Prices & Foreign Exchange Rates</h1>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -333,7 +345,7 @@ export class TePricesView extends LitElement {
               class="te-btn te-btn-sm"
               data-testid="finnhub-config-btn"
               title="Configure or remove your local Finnhub API key"
-              @click=${() => this.finnhubDialog?.openModal()}
+              @click=${() => void this.openFinnhubDialog()}
             >
               Finnhub Key…
             </button>
@@ -505,18 +517,24 @@ export class TePricesView extends LitElement {
         </section>
       </div>
 
-      <te-finnhub-settings-dialog
-        @finnhub-key-saved=${(e: CustomEvent<FinnhubKeySavedDetail>) => {
-          if (e.detail.fetchNow) {
-            void this.handleFetchSecurityQuotes(e.detail.apiKey);
-          } else {
-            this.statusTone = 'ok';
-            this.statusMsg = e.detail.apiKey
-              ? 'Saved Finnhub API key locally.'
-              : 'Removed saved Finnhub API key.';
-          }
-        }}
-      ></te-finnhub-settings-dialog>
+      ${
+        this.finnhubLoader.isLoaded
+          ? html`
+              <te-finnhub-settings-dialog
+                @finnhub-key-saved=${(e: CustomEvent<FinnhubKeySavedDetail>) => {
+                  if (e.detail.fetchNow) {
+                    void this.handleFetchSecurityQuotes(e.detail.apiKey);
+                  } else {
+                    this.statusTone = 'ok';
+                    this.statusMsg = e.detail.apiKey
+                      ? 'Saved Finnhub API key locally.'
+                      : 'Removed saved Finnhub API key.';
+                  }
+                }}
+              ></te-finnhub-settings-dialog>
+            `
+          : nothing
+      }
     `;
   }
 }

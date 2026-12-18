@@ -105,6 +105,16 @@ export class TeNavRail extends LitElement {
   @property({ type: Boolean })
   public collapsed = false;
 
+  private emitNavEvent(name: 'select-view' | 'prefetch-view', view: NavSection): void {
+    this.dispatchEvent(
+      new CustomEvent(name, {
+        detail: { view },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   protected render() {
     return html`
       <nav
@@ -122,14 +132,9 @@ export class TeNavRail extends LitElement {
               aria-label=${item.label}
               data-testid="nav-${item.id}"
               title=${item.label}
-              @click=${() =>
-                this.dispatchEvent(
-                  new CustomEvent('select-view', {
-                    detail: { view: item.id },
-                    bubbles: true,
-                    composed: true,
-                  }),
-                )}
+              @pointerenter=${() => this.emitNavEvent('prefetch-view', item.id)}
+              @focus=${() => this.emitNavEvent('prefetch-view', item.id)}
+              @click=${() => this.emitNavEvent('select-view', item.id)}
             >
               <span class="nav-short" aria-hidden="true">${item.short}</span>
               ${!this.collapsed ? html`<span>${item.label}</span>` : nothing}

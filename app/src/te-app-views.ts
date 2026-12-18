@@ -12,7 +12,8 @@ import type {
   LedgerState,
   TransactionFilterSpec,
 } from '@twinentry/core';
-import { html, type TemplateResult } from 'lit';
+import { html, nothing, type TemplateResult } from 'lit';
+import type { AppDialogId } from './routing/routes.js';
 import type { ConfirmActionRequest } from './state/command-event.js';
 import type { LedgerFilterSpec, NavSection } from './state/workspace-state.js';
 import type {
@@ -23,6 +24,7 @@ import type {
 
 export interface MainWorkspaceViewParams {
   readonly activeView: NavSection;
+  readonly routeLoaded: boolean;
   readonly ledgerState: LedgerState;
   readonly referenceDate: IsoDate;
   readonly activeAccountId: string;
@@ -44,6 +46,10 @@ export interface MainWorkspaceViewParams {
 }
 
 export function renderMainWorkspaceView(p: MainWorkspaceViewParams): TemplateResult {
+  if (!p.routeLoaded) {
+    return html`<div class="workspace-loading" aria-busy="true"></div>`;
+  }
+
   const handleOpenAccount = (
     e: CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>,
   ) => p.onOpenAccountLedgerAt(e.detail.accountId, e.detail.transactionId, e.detail.splitId);
@@ -187,6 +193,8 @@ export interface GlobalAppDialogsParams {
   readonly ledgerState: LedgerState;
   readonly referenceDate: IsoDate;
   readonly hasActiveBook: boolean;
+  readonly isDialogLoaded: (id: AppDialogId) => boolean;
+  readonly dialogBusy: boolean;
   readonly quickSwitchOpen: boolean;
   readonly findTransactionsOpen: boolean;
   readonly consistencyCheckOpen: boolean;
@@ -225,67 +233,104 @@ export interface GlobalAppDialogsParams {
 
 export function renderGlobalAppDialogs(p: GlobalAppDialogsParams): TemplateResult {
   return html`
-    <te-quick-switcher
-      .open=${p.quickSwitchOpen}
-      .accounts=${p.ledgerState.accounts}
-      @close-quick-switch=${p.onCloseQuickSwitch}
-      @open-find-transactions=${p.onOpenFindTransactions}
-      @open-consistency-check=${p.onOpenConsistencyCheck}
-      @open-statement-import=${() => p.onOpenStatementImport()}
-      @quick-select-account=${(e: CustomEvent<{ account: Account }>) =>
-        p.onQuickSelectAccount(e.detail.account)}
-    ></te-quick-switcher>
-
-    <te-find-transactions-dialog
-      .open=${p.findTransactionsOpen}
-      .ledgerState=${p.ledgerState}
-      .referenceDate=${p.referenceDate}
-      @close-find-transactions=${p.onCloseFindTransactions}
-      @jump-to-transaction=${(
-        e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
-      ) => p.onJumpToTransaction(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
-      @save-filter-as-report=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) =>
-        p.onSaveFilterAsReport(e.detail.filter)}
-    ></te-find-transactions-dialog>
-
-    <te-consistency-check-dialog
-      .open=${p.consistencyCheckOpen}
-      .ledgerState=${p.ledgerState}
-      .referenceDate=${p.referenceDate}
-      @close-consistency-check=${p.onCloseConsistencyCheck}
-      @open-consistency-target=${(e: CustomEvent<{ target: ConsistencyNavigationTarget }>) =>
-        p.onOpenConsistencyTarget(e.detail.target)}
-      @consistency-repaired=${(e: CustomEvent<{ count: number }>) =>
-        p.onConsistencyRepaired(e.detail.count)}
-    ></te-consistency-check-dialog>
-
-    <te-statement-import-dialog
-      .open=${p.statementImportOpen}
-      .ledgerState=${p.ledgerState}
-      .initialAccountId=${p.statementImportAccountId}
-      @close-statement-import=${p.onCloseStatementImport}
-      @statement-imported=${(e: CustomEvent<{ count: number; accountId: string }>) =>
-        p.onStatementImported(e.detail.count, e.detail.accountId)}
-    ></te-statement-import-dialog>
-
-    <te-conflict-dialog
-      .open=${p.conflictModalOpen}
-      .message=${p.conflictMessage}
-      @close-conflict=${p.onCloseConflict}
-      @merge-conflict=${p.onMergeConflict}
-      @overwrite-conflict=${p.onOverwriteConflict}
-    ></te-conflict-dialog>
-
-    <te-confirm-dialog
-      .open=${p.confirmRequest !== null}
-      .modalTitle=${p.confirmRequest?.title ?? 'Confirm Action'}
-      .message=${p.confirmRequest?.message ?? ''}
-      .confirmLabel=${p.confirmRequest?.confirmLabel ?? 'Confirm'}
-      @cancel-confirm=${p.onCancelConfirm}
-      @accept-confirm=${p.onAcceptConfirm}
-    ></te-confirm-dialog>
-
-    <te-enter-schedule-dialog .ledgerState=${p.ledgerState}></te-enter-schedule-dialog>
+    ${p.dialogBusy ? html`<div class="dialog-loading" aria-busy="true"></div>` : nothing}
+    ${
+      p.isDialogLoaded('quick-switcher')
+        ? html`
+            <te-quick-switcher
+              .open=${p.quickSwitchOpen}
+              .accounts=${p.ledgerState.accounts}
+              @close-quick-switch=${p.onCloseQuickSwitch}
+              @open-find-transactions=${p.onOpenFindTransactions}
+              @open-consistency-check=${p.onOpenConsistencyCheck}
+              @open-statement-import=${() => p.onOpenStatementImport()}
+              @quick-select-account=${(e: CustomEvent<{ account: Account }>) =>
+                p.onQuickSelectAccount(e.detail.account)}
+            ></te-quick-switcher>
+          `
+        : nothing
+    }
+    ${
+      p.isDialogLoaded('find-transactions')
+        ? html`
+            <te-find-transactions-dialog
+              .open=${p.findTransactionsOpen}
+              .ledgerState=${p.ledgerState}
+              .referenceDate=${p.referenceDate}
+              @close-find-transactions=${p.onCloseFindTransactions}
+              @jump-to-transaction=${(
+                e: CustomEvent<{ accountId: string; transactionId: string; splitId?: string }>,
+              ) =>
+                p.onJumpToTransaction(e.detail.accountId, e.detail.transactionId, e.detail.splitId)}
+              @save-filter-as-report=${(e: CustomEvent<{ filter: TransactionFilterSpec }>) =>
+                p.onSaveFilterAsReport(e.detail.filter)}
+            ></te-find-transactions-dialog>
+          `
+        : nothing
+    }
+    ${
+      p.isDialogLoaded('consistency-check')
+        ? html`
+            <te-consistency-check-dialog
+              .open=${p.consistencyCheckOpen}
+              .ledgerState=${p.ledgerState}
+              .referenceDate=${p.referenceDate}
+              @close-consistency-check=${p.onCloseConsistencyCheck}
+              @open-consistency-target=${(
+                e: CustomEvent<{ target: ConsistencyNavigationTarget }>,
+              ) => p.onOpenConsistencyTarget(e.detail.target)}
+              @consistency-repaired=${(e: CustomEvent<{ count: number }>) =>
+                p.onConsistencyRepaired(e.detail.count)}
+            ></te-consistency-check-dialog>
+          `
+        : nothing
+    }
+    ${
+      p.isDialogLoaded('statement-import')
+        ? html`
+            <te-statement-import-dialog
+              .open=${p.statementImportOpen}
+              .ledgerState=${p.ledgerState}
+              .initialAccountId=${p.statementImportAccountId}
+              @close-statement-import=${p.onCloseStatementImport}
+              @statement-imported=${(e: CustomEvent<{ count: number; accountId: string }>) =>
+                p.onStatementImported(e.detail.count, e.detail.accountId)}
+            ></te-statement-import-dialog>
+          `
+        : nothing
+    }
+    ${
+      p.isDialogLoaded('conflict')
+        ? html`
+            <te-conflict-dialog
+              .open=${p.conflictModalOpen}
+              .message=${p.conflictMessage}
+              @close-conflict=${p.onCloseConflict}
+              @merge-conflict=${p.onMergeConflict}
+              @overwrite-conflict=${p.onOverwriteConflict}
+            ></te-conflict-dialog>
+          `
+        : nothing
+    }
+    ${
+      p.isDialogLoaded('confirm')
+        ? html`
+            <te-confirm-dialog
+              .open=${p.confirmRequest !== null}
+              .modalTitle=${p.confirmRequest?.title ?? 'Confirm Action'}
+              .message=${p.confirmRequest?.message ?? ''}
+              .confirmLabel=${p.confirmRequest?.confirmLabel ?? 'Confirm'}
+              @cancel-confirm=${p.onCancelConfirm}
+              @accept-confirm=${p.onAcceptConfirm}
+            ></te-confirm-dialog>
+          `
+        : nothing
+    }
+    ${
+      p.isDialogLoaded('enter-schedule')
+        ? html`<te-enter-schedule-dialog .ledgerState=${p.ledgerState}></te-enter-schedule-dialog>`
+        : nothing
+    }
 
     <te-toast
       .message=${p.toastMessage}

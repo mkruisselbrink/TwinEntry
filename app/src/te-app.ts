@@ -43,18 +43,13 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
 import { renderGlobalAppDialogs, renderMainWorkspaceView } from './te-app-views.js';
-import './components/te-conflict-dialog.js';
-import './components/te-confirm-dialog.js';
-import './components/te-consistency-check-dialog.js';
-import './components/te-find-transactions-dialog.js';
 import './components/te-nav-rail.js';
 import './components/te-overdue-autoenter-banner.js';
-import './components/te-quick-switcher.js';
-import './components/te-statement-import-dialog.js';
 import './components/te-topbar.js';
 import type { TeTopbar } from './components/te-topbar.js';
-import './components/te-welcome-screen.js';
 import { FilePersistenceController } from './controllers/file-persistence-controller.js';
+import { LazyViewController } from './routing/lazy-view-controller.js';
+import type { AppDialogId, AppRouteId } from './routing/routes.js';
 import {
   isLedgerCommandEnvelope,
   type ConfirmActionRequest,
@@ -70,21 +65,8 @@ import {
   type NavSection,
   type WorkspaceLayoutPrefs,
 } from './state/workspace-state.js';
-import './views/budgets-view.js';
-import './views/entities/te-accounts-view.js';
-import './views/entities/te-categories-view.js';
-import './views/entities/te-institutions-view.js';
-import './views/entities/te-payees-view.js';
-import './views/entities/te-tags-view.js';
-import './views/home-view.js';
-import './views/investments-view.js';
-import './views/ledger-pane.js';
 import type { TeLedgerPane } from './views/ledger-pane.js';
-import './views/prices-view.js';
-import './views/reports-view.js';
 import type { BudgetReportTarget, ReconciliationReportTarget } from './views/reports-view.js';
-import './views/schedules-view.js';
-import './views/schedules/te-enter-schedule-dialog.js';
 import type { TeEnterScheduleDialog } from './views/schedules/te-enter-schedule-dialog.js';
 
 /** Root TwinEntry application shell (`<te-app>`) coordinating persistence, routing, dialogs, and global shortcuts. */
@@ -94,6 +76,7 @@ export class TeApp extends LitElement {
 
   private readonly persistence: FilePersistenceController;
   private readonly shellWindow: ShellWindowController;
+  private readonly lazyViews = new LazyViewController(this);
   private readonly toast = new ToastController(this, {
     defaultDurationMs: 3400,
     errorDurationMs: 3400,
@@ -257,6 +240,9 @@ export class TeApp extends LitElement {
     }
 
     void this.persistence.connect();
+    if (this.persistence.isDemoSession) {
+      this.lazyViews.ensureRoute(this.activeView);
+    }
 
     window.addEventListener('storage', this.handleCrossTabStorage);
     this.addEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
@@ -512,15 +498,37 @@ export class TeApp extends LitElement {
     saveWorkspacePrefs(this.prefs);
   }
 
-  private handleEnterScheduleOccurrence(
+  protected willUpdate(): void {
+    if (this.isHydrated) {
+      const activeRoute: AppRouteId = this.hasActiveBook ? this.activeView : 'welcome';
+      if (this.lazyViews.ensureRoute(activeRoute)) {
+        this.lazyViews.scheduleIdlePrefetch(activeRoute);
+      }
+    }
+
+    const requestedDialogs: AppDialogId[] = [];
+    if (this.quickSwitchOpen) requestedDialogs.push('quick-switcher');
+    if (this.findTransactionsOpen) requestedDialogs.push('find-transactions');
+    if (this.consistencyCheckOpen) requestedDialogs.push('consistency-check');
+    if (this.statementImportOpen) requestedDialogs.push('statement-import');
+    if (this.conflictModalOpen) requestedDialogs.push('conflict');
+    if (this.confirmRequest !== null) requestedDialogs.push('confirm');
+    if (requestedDialogs.length > 0) {
+      this.lazyViews.syncPendingDialogs(requestedDialogs);
+    }
+  }
+
+  private async handleEnterScheduleOccurrence(
     occ: Pick<
       UpcomingScheduleOccurrence | ScheduledCalendarOccurrence,
       'scheduleId' | 'name' | 'rawDueDate' | 'adjustedDueDate'
     >,
     forceEditDialog: boolean = false,
-  ): void {
+  ): Promise<void> {
     const sch = this.ledgerState.schedules[occ.scheduleId];
     if (forceEditDialog || (sch && !sch.fixed)) {
+      await this.lazyViews.ensureDialogLoaded('enter-schedule');
+      await this.updateComplete;
       this.renderRoot
         .querySelector<TeEnterScheduleDialog>('te-enter-schedule-dialog')
         ?.openForOccurrence({
@@ -652,6 +660,7 @@ export class TeApp extends LitElement {
   private renderMainView() {
     return renderMainWorkspaceView({
       activeView: this.activeView,
+      routeLoaded: this.lazyViews.isRouteLoaded(this.activeView),
       ledgerState: this.ledgerState,
       referenceDate: this.referenceDate,
       activeAccountId: this.prefs.activeAccountId,
@@ -688,6 +697,8 @@ export class TeApp extends LitElement {
     const overdueAuto = getOverdueAutoEnterOccurrences(this.ledgerState, this.referenceDate);
     const showAutoBanner =
       overdueAuto.length > 0 && this.autoEnterBannerDismissedForBook !== this.bookName;
+    const welcomeLoaded = this.lazyViews.isRouteLoaded('welcome');
+    const routeLoaded = this.lazyViews.isRouteLoaded(this.activeView);
 
     return html`
       <te-topbar
@@ -751,12 +762,18 @@ export class TeApp extends LitElement {
             ? html`<main class="workspace" aria-busy="true"></main>`
             : !this.hasActiveBook
               ? html`
-                  <main class="workspace">
-                    <te-welcome-screen
-                      @open-kmy=${() => void this.persistence.openLocalKmyFile()}
-                      @create-new-book=${() => void this.persistence.createNewBlankBook()}
-                      @load-demo-book=${() => void this.persistence.loadDemoBook()}
-                    ></te-welcome-screen>
+                  <main class="workspace" aria-busy=${welcomeLoaded ? nothing : 'true'}>
+                    ${
+                      welcomeLoaded
+                        ? html`
+                            <te-welcome-screen
+                              @open-kmy=${() => void this.persistence.openLocalKmyFile()}
+                              @create-new-book=${() => void this.persistence.createNewBlankBook()}
+                              @load-demo-book=${() => void this.persistence.loadDemoBook()}
+                            ></te-welcome-screen>
+                          `
+                        : nothing
+                    }
                   </main>
                 `
               : html`
@@ -765,21 +782,24 @@ export class TeApp extends LitElement {
                     .collapsed=${this.prefs.navCollapsed}
                     @select-view=${(e: CustomEvent<{ view: NavSection }>) =>
                       this.navigateTo(e.detail.view)}
+                    @prefetch-view=${(e: CustomEvent<{ view: NavSection }>) =>
+                      this.lazyViews.prefetch(e.detail.view)}
                   ></te-nav-rail>
 
                   <main
                     class="workspace"
+                    aria-busy=${routeLoaded ? nothing : 'true'}
                     @enter-schedule=${(
                       e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
                     ) => {
                       e.stopPropagation();
-                      this.handleEnterScheduleOccurrence(e.detail, false);
+                      void this.handleEnterScheduleOccurrence(e.detail, false);
                     }}
                     @enter-schedule-edit=${(
                       e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
                     ) => {
                       e.stopPropagation();
-                      this.handleEnterScheduleOccurrence(e.detail, true);
+                      void this.handleEnterScheduleOccurrence(e.detail, true);
                     }}
                     @skip-schedule=${(
                       e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
@@ -818,6 +838,8 @@ export class TeApp extends LitElement {
         ledgerState: this.ledgerState,
         referenceDate: this.referenceDate,
         hasActiveBook: this.hasActiveBook,
+        isDialogLoaded: (id) => this.lazyViews.isDialogLoaded(id),
+        dialogBusy: this.lazyViews.hasLoadingDialog,
         quickSwitchOpen: this.quickSwitchOpen,
         findTransactionsOpen: this.findTransactionsOpen,
         consistencyCheckOpen: this.consistencyCheckOpen,

@@ -26,9 +26,10 @@ import {
   type LedgerState,
 } from '@twinentry/core';
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import '../shared/te-finnhub-settings-dialog.js';
+import { teInvestmentsViewCss } from './investments/investments-view.css.js';
+import { LazyDialogController } from '../routing/lazy-view-controller.js';
 import type {
   FinnhubKeySavedDetail,
   TeFinnhubSettingsDialog,
@@ -44,89 +45,7 @@ import './investments/te-new-security-form.js';
 /** Investments portfolio workspace view (`<te-investments-view>`) with holdings, quotes, and trade entry. */
 @customElement('te-investments-view')
 export class TeInvestmentsView extends LitElement {
-  static styles = [
-    teTokensCss,
-    teSurfaceCss,
-    teDataTableCss,
-    css`
-      :host {
-        display: block;
-        height: 100%;
-        overflow-y: auto;
-        padding: 16px 20px 28px;
-      }
-
-      .wrap {
-        max-width: 1280px;
-        margin: 0 auto;
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
-
-      .head-row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-      }
-
-      .head-title {
-        margin: 0;
-        font-size: 16px;
-        font-weight: 700;
-      }
-
-      .kpi-row {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-        gap: 12px;
-      }
-
-      .kpi-box {
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-md);
-        padding: 10px 14px;
-      }
-
-      .kpi-lbl {
-        font-size: 11px;
-        font-weight: 600;
-        text-transform: uppercase;
-        color: var(--_te-text-muted);
-      }
-
-      .kpi-val {
-        margin-top: 4px;
-        font-size: 18px;
-        font-weight: 700;
-        font-variant-numeric: tabular-nums;
-      }
-
-      th {
-        background: var(--_te-bg-surface);
-      }
-
-      td {
-        padding: 7px 12px;
-        border-bottom: 1px solid var(--_te-border);
-      }
-
-      tr:last-child td {
-        border-bottom: none;
-      }
-
-      tr.clickable-row {
-        cursor: pointer;
-      }
-
-      tr.clickable-row:hover td {
-        background: var(--_te-bg-hover);
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teSurfaceCss, teDataTableCss, teInvestmentsViewCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -155,6 +74,8 @@ export class TeInvestmentsView extends LitElement {
   @state()
   private quoteStatusTone: 'ok' | 'warn' = 'ok';
 
+  private readonly finnhubLoader = new LazyDialogController(this, 'finnhub-settings');
+
   private get tradeDialog(): TeInvestmentTransactionDialog | null {
     return this.renderRoot.querySelector<TeInvestmentTransactionDialog>(
       'te-investment-transaction-dialog',
@@ -165,10 +86,16 @@ export class TeInvestmentsView extends LitElement {
     return this.renderRoot.querySelector<TeFinnhubSettingsDialog>('te-finnhub-settings-dialog');
   }
 
+  private async openFinnhubDialog(): Promise<void> {
+    await this.finnhubLoader.ensureLoaded();
+    await this.updateComplete;
+    this.finnhubDialog?.openModal();
+  }
+
   private async handleUpdateQuotes(explicitKey?: string): Promise<void> {
     const apiKey = explicitKey ?? loadFinnhubApiKey();
     if (!apiKey) {
-      this.finnhubDialog?.openModal();
+      await this.openFinnhubDialog();
       return;
     }
 
@@ -277,7 +204,11 @@ export class TeInvestmentsView extends LitElement {
     }
 
     return html`
-      <div class="wrap" data-doc-region="investments-workspace">
+      <div
+        class="wrap"
+        data-doc-region="investments-workspace"
+        aria-busy=${this.finnhubLoader.isLoading ? 'true' : nothing}
+      >
         <div class="head-row">
           <div style="display:flex;align-items:center;gap:10px">
             <h1 class="head-title">Investments & Securities</h1>
@@ -575,13 +506,19 @@ export class TeInvestmentsView extends LitElement {
         .referenceDate=${this.referenceDate}
       ></te-investment-transaction-dialog>
 
-      <te-finnhub-settings-dialog
-        @finnhub-key-saved=${(e: CustomEvent<FinnhubKeySavedDetail>) => {
-          if (e.detail.fetchNow) {
-            void this.handleUpdateQuotes(e.detail.apiKey);
-          }
-        }}
-      ></te-finnhub-settings-dialog>
+      ${
+        this.finnhubLoader.isLoaded
+          ? html`
+              <te-finnhub-settings-dialog
+                @finnhub-key-saved=${(e: CustomEvent<FinnhubKeySavedDetail>) => {
+                  if (e.detail.fetchNow) {
+                    void this.handleUpdateQuotes(e.detail.apiKey);
+                  }
+                }}
+              ></te-finnhub-settings-dialog>
+            `
+          : nothing
+      }
     `;
   }
 }
