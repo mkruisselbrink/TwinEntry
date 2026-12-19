@@ -20,10 +20,14 @@ import {
   supportsSaveFilePickerApi,
   type BookDurabilityStatus,
   type BrowserStoragePersistenceState,
-  type FileSystemFileHandleLike,
   type StorageBackend,
 } from '@twinentry/state';
 import { downloadBinaryFile } from 'stagebus/utils';
+import {
+  openBinaryFileViaPicker,
+  saveBinaryFileAs,
+  type FilePickerAcceptType,
+} from 'stagebus/utils/file-picker';
 import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
 
@@ -37,6 +41,15 @@ export interface FilePersistenceHost {
 
 const SESSION_BROADCAST_CHANNEL = 'twin-entry:session-sync';
 const PERSIST_DEBOUNCE_MS = 250;
+const KMY_FILE_PICKER_TYPES: readonly FilePickerAcceptType[] = [
+  {
+    description: 'KMyMoney Files (.kmy, .xml)',
+    accept: {
+      'application/x-kmymoney': ['.kmy'],
+      'application/xml': ['.xml'],
+    },
+  },
+];
 
 /** Reactive Lit controller coordinating `StorageBackend` I/O, autosave, conflict detection, and reconciliation drafts. */
 export class FilePersistenceController {
@@ -320,42 +333,27 @@ export class FilePersistenceController {
   public async openLocalKmyFile(): Promise<void> {
     if (typeof window !== 'undefined' && supportsFileSystemAccessApi(window)) {
       try {
-        const picker = (
-          window as unknown as {
-            showOpenFilePicker: (opts: unknown) => Promise<FileSystemFileHandleLike[]>;
-          }
-        ).showOpenFilePicker;
-        const [handle] = await picker({
-          multiple: false,
-          types: [
-            {
-              description: 'KMyMoney Files (.kmy, .xml)',
-              accept: {
-                'application/x-kmymoney': ['.kmy'],
-                'application/xml': ['.xml'],
-              },
-            },
-          ],
-        });
-        if (!handle) return;
-        const backend = new LocalFileHandleBackend(handle);
-        const loaded = await backend.load();
-        const decoded = await decodeKmyBytes(loaded.bytes);
+        const opened = await openBinaryFileViaPicker({ types: KMY_FILE_PICKER_TYPES });
+        if (!opened) return;
+        const backend = new LocalFileHandleBackend(opened.handle);
+        const decoded = await decodeKmyBytes(opened.bytes);
+        const revision = (await backend.checkRemoteRevision()) ?? {
+          etag: `open:${Date.now()}:${opened.bytes.byteLength}`,
+        };
         this.storageBackend = backend;
         this.reconciliationDrafts.clearAll();
         this.lastEnteredDates.clearAll();
-        this.sessionStore.loadBook(decoded.state, loaded.fileName, loaded.revision);
+        this.sessionStore.loadBook(decoded.state, opened.name, revision);
         this.hasBook = true;
         if (!this.isDemoSession) {
-          await this.sessionStore.savePersistedFileHandle(handle).catch(() => {});
+          await this.sessionStore.savePersistedFileHandle(opened.handle).catch(() => {});
           this.dirtyForIdb = true;
           await this.flushPendingPersist();
         }
         this.host.onStateOrMetaChanged();
-        this.host.onToast(`Opened ${loaded.fileName}`);
+        this.host.onToast(`Opened ${opened.name}`);
         return;
       } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
         this.host.onToast(
           `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
           'error',
@@ -434,36 +432,28 @@ export class FilePersistenceController {
     // Upgrade to a direct-save FileSystemFileHandle when showSaveFilePicker is supported
     if (typeof window !== 'undefined' && supportsSaveFilePickerApi(window)) {
       try {
-        const savePicker = (
-          window as unknown as {
-            showSaveFilePicker: (opts: unknown) => Promise<FileSystemFileHandleLike>;
-          }
-        ).showSaveFilePicker;
-        const pickedHandle = await savePicker({
+        const pickedHandle = await saveBinaryFileAs(bytes, {
           suggestedName: bookName,
-          types: [
-            {
-              description: 'KMyMoney File (.kmy, .xml)',
-              accept: {
-                'application/x-kmymoney': ['.kmy'],
-                'application/xml': ['.xml'],
-              },
-            },
-          ],
+          types: KMY_FILE_PICKER_TYPES,
         });
+        // User cancelled save picker: keep Unexported badge intact!
+        if (!pickedHandle) return;
         const nextBackend = new LocalFileHandleBackend(pickedHandle);
         const pickedCompress = !pickedHandle.name.toLowerCase().endsWith('.xml');
-        const pickedBytes =
-          pickedCompress === compress
-            ? bytes
-            : await encodeKmyBytes(stateToEncode, { compress: pickedCompress });
-        const saveOutcome = await nextBackend.save(pickedBytes, { forceOverwrite: true });
-        if (!saveOutcome.ok) {
-          this.host.onToast(saveOutcome.message, 'error');
-          return;
+        let revision = (await nextBackend.checkRemoteRevision()) ?? {
+          etag: `save:${Date.now()}:${bytes.byteLength}`,
+        };
+        if (pickedCompress !== compress) {
+          const pickedBytes = await encodeKmyBytes(stateToEncode, { compress: pickedCompress });
+          const saveOutcome = await nextBackend.save(pickedBytes, { forceOverwrite: true });
+          if (!saveOutcome.ok) {
+            this.host.onToast(saveOutcome.message, 'error');
+            return;
+          }
+          revision = saveOutcome.revision;
         }
         this.storageBackend = nextBackend;
-        this.sessionStore.markSynced(saveOutcome.revision, pickedHandle.name);
+        this.sessionStore.markSynced(revision, pickedHandle.name);
         if (!this.isDemoSession) {
           await this.sessionStore.savePersistedFileHandle(pickedHandle).catch(() => {});
           this.dirtyForIdb = true;
@@ -473,8 +463,6 @@ export class FilePersistenceController {
         this.host.onToast(`Saved to ${pickedHandle.name}`);
         return;
       } catch (err) {
-        // User cancelled save picker: keep Unexported badge intact!
-        if ((err as { name?: string })?.name === 'AbortError') return;
         this.host.onToast(
           `Save failed: ${err instanceof Error ? err.message : String(err)}`,
           'error',

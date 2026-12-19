@@ -8,6 +8,14 @@
  */
 
 import type { ResolvedLedgerCommand } from '@twinentry/core';
+import {
+  saveBinaryFileToHandle,
+  supportsOpenFilePicker,
+  supportsSaveFilePicker,
+  type BinaryFileHandleLike,
+  type BinaryFilePickerWindowLike,
+  type BinaryFileWritableLike,
+} from 'stagebus/utils/file-picker';
 
 export type StorageBackendKind =
   'local-file-handle' | 'manual-file' | 'cloud-file' | 'custom-server';
@@ -77,23 +85,9 @@ export interface CommandSyncBackend {
   }>;
 }
 
-export interface FileSystemWritableLike {
-  write(data: Uint8Array): Promise<void>;
-  close(): Promise<void>;
-}
+export type FileSystemWritableLike = BinaryFileWritableLike;
 
-export interface FileSystemFileHandleLike {
-  readonly name: string;
-  getFile(): Promise<{
-    readonly name: string;
-    readonly lastModified: number;
-    readonly size: number;
-    arrayBuffer(): Promise<ArrayBuffer>;
-  }>;
-  createWritable(): Promise<FileSystemWritableLike>;
-  queryPermission?(descriptor: { mode: 'read' | 'readwrite' }): Promise<string>;
-  requestPermission?(descriptor: { mode: 'read' | 'readwrite' }): Promise<string>;
-}
+export type FileSystemFileHandleLike = BinaryFileHandleLike;
 
 function buildLocalFileRevision(lastModified: number, size: number): StorageRevision {
   return {
@@ -103,21 +97,11 @@ function buildLocalFileRevision(lastModified: number, size: number): StorageRevi
 }
 
 export function supportsFileSystemAccessApi(win: unknown = globalThis): boolean {
-  return Boolean(
-    win &&
-    typeof win === 'object' &&
-    'showOpenFilePicker' in win &&
-    typeof (win as { showOpenFilePicker?: unknown }).showOpenFilePicker === 'function',
-  );
+  return supportsOpenFilePicker(win as BinaryFilePickerWindowLike | null);
 }
 
 export function supportsSaveFilePickerApi(win: unknown = globalThis): boolean {
-  return Boolean(
-    win &&
-    typeof win === 'object' &&
-    'showSaveFilePicker' in win &&
-    typeof (win as { showSaveFilePicker?: unknown }).showSaveFilePicker === 'function',
-  );
+  return supportsSaveFilePicker(win as BinaryFilePickerWindowLike | null);
 }
 
 /**
@@ -172,7 +156,7 @@ export class LocalFileHandleBackend implements StorageBackend {
       const ok = await this.hasPermission('read');
       if (!ok) return null;
       const file = await this.handle.getFile();
-      return buildLocalFileRevision(file.lastModified, file.size);
+      return buildLocalFileRevision(file.lastModified ?? 0, file.size ?? 0);
     } catch {
       return null;
     }
@@ -186,9 +170,9 @@ export class LocalFileHandleBackend implements StorageBackend {
     const file = await this.handle.getFile();
     const bytes = new Uint8Array(await file.arrayBuffer());
     return {
-      fileName: file.name,
+      fileName: file.name || this.handle.name,
       bytes,
-      revision: buildLocalFileRevision(file.lastModified, file.size),
+      revision: buildLocalFileRevision(file.lastModified ?? 0, file.size ?? bytes.byteLength),
     };
   }
 
@@ -221,13 +205,21 @@ export class LocalFileHandleBackend implements StorageBackend {
     }
 
     try {
-      const writable = await this.handle.createWritable();
-      await writable.write(bytes);
-      await writable.close();
+      const wrote = await saveBinaryFileToHandle(this.handle, bytes);
+      if (!wrote) {
+        return {
+          ok: false,
+          reason: 'permission-denied',
+          message: `Write permission was not granted for "${this.handle.name}".`,
+        };
+      }
       const updatedFile = await this.handle.getFile();
       return {
         ok: true,
-        revision: buildLocalFileRevision(updatedFile.lastModified, updatedFile.size),
+        revision: buildLocalFileRevision(
+          updatedFile.lastModified ?? 0,
+          updatedFile.size ?? bytes.byteLength,
+        ),
       };
     } catch (err) {
       return {
