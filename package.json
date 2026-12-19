@@ -42,7 +42,7 @@
     "istanbul-reports": "^3.2.0",
     "monocart-coverage-reports": "^3.3.1",
     "prettier": "^3.10.1",
-    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#12bb5265f10334d9485b7ee889e522d4319e8d3c",
+    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#91721df34f566c593b27db1a0339188e5782508a",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.3.8",
