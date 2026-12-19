@@ -1,11 +1,35 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import { createSbusVitestProjects } from 'stagebus/vitest';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    projects: ['packages/*', 'app', 'docs'],
+    projects: [
+      'packages/core',
+      'packages/kmy',
+      'packages/state',
+      ...createSbusVitestProjects({
+        root: './packages/ui',
+        namePrefix: '@twinentry/ui',
+        domIncludes: ['src/**/*.dom.test.ts', 'src/pure-barrels.test.ts'],
+        nodeIncludes: ['src/**/*.test.ts'],
+      }),
+      ...createSbusVitestProjects({
+        root: './packages/charts',
+        namePrefix: '@twinentry/charts',
+        domIncludes: ['src/**/*.dom.test.ts', 'src/pure-barrels.test.ts'],
+        nodeIncludes: ['src/**/*.test.ts'],
+      }),
+      ...createSbusVitestProjects({
+        root: './app',
+        namePrefix: 'twin-entry-web',
+        domIncludes: ['src/**/*.dom.test.ts', 'src/routing/routes.test.ts'],
+        nodeIncludes: ['src/**/*.test.ts'],
+      }),
+      'docs',
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html', 'json', 'json-summary', 'lcov'],
