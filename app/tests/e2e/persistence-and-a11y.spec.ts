@@ -300,7 +300,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await expect(page.getByTestId('reconciliations-modal')).toBeVisible();
     await page.getByTestId('delete-latest-reconciliation-btn').click();
     await driver.waitForUiSettled();
-    await page.getByTestId('confirm-accept-btn').click();
+    await page.getByTestId('confirm-ok-btn').click();
     await driver.waitForUiSettled();
     await page.getByTestId('reconciliations-modal').getByRole('button', { name: 'Close' }).click();
     await driver.waitForUiSettled();

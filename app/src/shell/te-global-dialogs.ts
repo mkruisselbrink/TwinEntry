@@ -5,7 +5,7 @@
  * Global on-demand dialog and toast host (`<te-global-dialogs>`) coordinating lazy
  * chunk loading, open/closed state, and shadow-DOM delegation for:
  * - `<te-quick-switcher>`, `<te-find-transactions-dialog>`, `<te-consistency-check-dialog>`,
- *   `<te-statement-import-dialog>`, `<te-conflict-dialog>`, `<te-confirm-dialog>`,
+ *   `<te-statement-import-dialog>`, `<te-conflict-dialog>`, `<sbus-confirm-dialog>`,
  *   `<te-enter-schedule-dialog>`, and `<te-toast>`.
  */
 
@@ -332,20 +332,23 @@ export class TeGlobalDialogs extends LitElement {
       ${
         this.lazyDialogs.isDialogLoaded('confirm')
           ? html`
-              <te-confirm-dialog
+              <sbus-confirm-dialog
                 .open=${this.confirmRequest !== null}
                 .modalTitle=${this.confirmRequest?.title ?? 'Confirm Action'}
                 .message=${this.confirmRequest?.message ?? ''}
                 .confirmLabel=${this.confirmRequest?.confirmLabel ?? 'Confirm'}
-                @cancel-confirm=${() => {
+                tone="danger"
+                maxWidth="440px"
+                dialogTestId="confirm-modal"
+                @sbus-cancel=${() => {
                   this.confirmRequest = null;
                 }}
-                @accept-confirm=${() => {
+                @sbus-confirm=${() => {
                   const fn = this.confirmRequest?.onConfirm;
                   this.confirmRequest = null;
                   fn?.();
                 }}
-              ></te-confirm-dialog>
+              ></sbus-confirm-dialog>
             `
           : nothing
       }
