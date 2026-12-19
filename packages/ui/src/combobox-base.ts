@@ -16,6 +16,7 @@
 
 import { LitElement, html, nothing } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { ComboboxListboxController } from 'stagebus/ui/combobox';
 import { teComboboxBaseCss } from './combobox-base.css.js';
 import {
   filterComboboxOptions,
@@ -61,18 +62,34 @@ export abstract class TeComboboxBase extends LitElement {
   public inputTestId = '';
 
   @state()
-  protected isOpen = false;
-
-  @state()
   protected query = '';
 
-  @state()
-  protected activeIndex = 0;
-
   protected readonly listboxId = `te-combo-list-${++nextComboboxId}`;
+  protected readonly listbox = new ComboboxListboxController(this, {
+    getAnchorSelector: () => '.combo-input',
+    getListboxSelector: () => '.dropdown',
+    getOptionIdPrefix: () => `${this.listboxId}-opt-`,
+    getMinWidth: (rect) => Math.max(rect.width, 280),
+    onOutsidePointerDown: () => {
+      this.commitPendingOnDismissIfTyped(null);
+      this.closeDropdown();
+    },
+  });
   private suppressOpenOnNextFocus = false;
   private userNavigatedList = false;
   private hasTypedInSession = false;
+
+  protected get isOpen(): boolean {
+    return this.listbox.open;
+  }
+
+  protected get activeIndex(): number {
+    return this.listbox.activeIndex;
+  }
+
+  protected set activeIndex(index: number) {
+    this.listbox.setActiveIndex(index);
+  }
 
   protected get allowFreeText(): boolean {
     return false;
@@ -141,114 +158,38 @@ export abstract class TeComboboxBase extends LitElement {
     }
   }
 
-  private handleDocPointerDown = (ev: PointerEvent): void => {
-    if (!this.isOpen) return;
-    const path = ev.composedPath();
-    if (!path.includes(this) && (!this.dropdownEl || !path.includes(this.dropdownEl))) {
-      this.commitPendingOnDismissIfTyped(path[0] ?? null);
-      this.closeDropdown();
-    }
-  };
-
-  private handleViewportChange = (): void => {
-    if (this.isOpen) {
-      this.positionDropdown();
-    }
-  };
-
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this.closeDropdown();
   }
 
-  private addGlobalListeners(): void {
-    document.addEventListener('pointerdown', this.handleDocPointerDown, true);
-    window.addEventListener('resize', this.handleViewportChange);
-    window.addEventListener('scroll', this.handleViewportChange, true);
-  }
-
-  private removeGlobalListeners(): void {
-    document.removeEventListener('pointerdown', this.handleDocPointerDown, true);
-    window.removeEventListener('resize', this.handleViewportChange);
-    window.removeEventListener('scroll', this.handleViewportChange, true);
-  }
-
   protected positionDropdown(): void {
-    const input = this.inputEl;
-    const dd = this.dropdownEl;
-    if (!input || !dd) return;
-
-    const rect = input.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const desiredWidth = Math.min(Math.max(rect.width, 280), vw - 16);
-    const left = Math.max(8, Math.min(rect.left, vw - desiredWidth - 8));
-    const spaceBelow = vh - rect.bottom - 8;
-    const spaceAbove = rect.top - 8;
-    const maxH = 260;
-
-    dd.style.position = 'fixed';
-    dd.style.width = `${Math.round(desiredWidth)}px`;
-    dd.style.left = `${Math.round(left)}px`;
-
-    if (spaceBelow < 180 && spaceAbove > spaceBelow) {
-      const avail = Math.min(maxH, Math.max(120, spaceAbove));
-      dd.style.maxHeight = `${Math.round(avail)}px`;
-      dd.style.top = 'auto';
-      dd.style.bottom = `${Math.round(vh - rect.top + 3)}px`;
-    } else {
-      const avail = Math.min(maxH, Math.max(120, spaceBelow));
-      dd.style.maxHeight = `${Math.round(avail)}px`;
-      dd.style.bottom = 'auto';
-      dd.style.top = `${Math.round(rect.bottom + 3)}px`;
-    }
+    this.listbox.positionListbox();
   }
 
   protected openDropdown(): void {
     if (this.disabled || this.isOpen) return;
-    this.isOpen = true;
     this.userNavigatedList = false;
     this.hasTypedInSession = false;
     this.query = this.allowFreeText ? this.closedDisplayValue : '';
     const list = this.filteredOptions;
     const selId = this.selectedOption?.id;
     const idx = selId !== undefined ? list.findIndex((o) => o.id === selId) : -1;
-    this.activeIndex = idx >= 0 ? idx : 0;
-    this.addGlobalListeners();
-
+    this.listbox.openDropdown();
+    this.listbox.setActiveIndex(idx >= 0 ? idx : 0);
     void this.updateComplete.then(() => {
-      const dd = this.dropdownEl;
-      if (dd && typeof dd.showPopover === 'function') {
-        try {
-          if (!dd.matches(':popover-open')) {
-            dd.showPopover();
-          }
-        } catch {
-          // Ignore if already open
-        }
+      if (this.isOpen) {
+        this.scrollActiveIntoView();
       }
-      this.positionDropdown();
-      this.scrollActiveIntoView();
     });
   }
 
   protected closeDropdown(): void {
     if (!this.isOpen) return;
-    this.isOpen = false;
     this.query = '';
     this.hasTypedInSession = false;
     this.userNavigatedList = false;
-    this.removeGlobalListeners();
-    const dd = this.dropdownEl;
-    if (dd && typeof dd.hidePopover === 'function') {
-      try {
-        if (dd.matches(':popover-open')) {
-          dd.hidePopover();
-        }
-      } catch {
-        // Ignore if already closed
-      }
-    }
+    this.listbox.closeDropdown();
   }
 
   protected scrollActiveIntoView(): void {
@@ -270,7 +211,7 @@ export abstract class TeComboboxBase extends LitElement {
     if (this.allowFreeText) {
       this.onFreeTextChange(text);
     }
-    void this.updateComplete.then(() => this.positionDropdown());
+    this.listbox.scheduleReposition();
   }
 
   protected handleKeyDown(ev: KeyboardEvent): void {

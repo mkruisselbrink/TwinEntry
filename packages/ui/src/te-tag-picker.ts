@@ -9,7 +9,8 @@
 
 import type { LedgerState } from '@twinentry/core';
 import { LitElement, css, html, nothing } from 'lit';
-import { property, query, state } from 'lit/decorators.js';
+import { property, state } from 'lit/decorators.js';
+import { ComboboxListboxController } from 'stagebus/ui/combobox';
 import { filterComboboxOptions, type ComboboxOption } from './combobox-base.js';
 import { teTokensCss } from './tokens.css.js';
 
@@ -177,33 +178,14 @@ export class TeTagPicker extends LitElement {
   @state()
   private query = '';
 
-  @state()
-  private open = false;
-
-  @state()
-  private activeIdx = 0;
-
-  @query('.chip-box')
-  private chipBoxEl?: HTMLDivElement;
-
-  @query('.menu')
-  private menuEl?: HTMLDivElement;
+  private readonly listbox = new ComboboxListboxController(this, {
+    getAnchorSelector: () => '.chip-box',
+    getListboxSelector: () => '.menu',
+    getOptionIdPrefix: () => 'te-tag-opt-',
+    getMinWidth: (rect) => Math.max(rect.width, 160),
+  });
 
   private blurTimerId: ReturnType<typeof setTimeout> | null = null;
-
-  private readonly handleViewportChange = (): void => {
-    if (this.open) this.positionAndShowPopover();
-  };
-
-  private attachViewportListeners(): void {
-    window.addEventListener('scroll', this.handleViewportChange, true);
-    window.addEventListener('resize', this.handleViewportChange);
-  }
-
-  private detachViewportListeners(): void {
-    window.removeEventListener('scroll', this.handleViewportChange, true);
-    window.removeEventListener('resize', this.handleViewportChange);
-  }
 
   public override disconnectedCallback(): void {
     super.disconnectedCallback();
@@ -211,9 +193,7 @@ export class TeTagPicker extends LitElement {
       clearTimeout(this.blurTimerId);
       this.blurTimerId = null;
     }
-    this.detachViewportListeners();
-    this.hideMenuPopover();
-    this.open = false;
+    this.listbox.closeDropdown();
   }
 
   private openDropdown(): void {
@@ -222,52 +202,11 @@ export class TeTagPicker extends LitElement {
       clearTimeout(this.blurTimerId);
       this.blurTimerId = null;
     }
-    this.open = true;
-    this.activeIdx = 0;
-    this.attachViewportListeners();
-    void this.updateComplete.then(() => this.positionAndShowPopover());
+    this.listbox.openDropdown();
   }
 
   private closeDropdown(): void {
-    this.open = false;
-    this.detachViewportListeners();
-    this.hideMenuPopover();
-  }
-
-  private positionAndShowPopover(): void {
-    const menu = this.menuEl;
-    const box = this.chipBoxEl;
-    if (!menu || !box) return;
-    const rect = box.getBoundingClientRect();
-    menu.style.left = `${rect.left}px`;
-    menu.style.width = `${Math.max(rect.width, 160)}px`;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow < 160 && rect.top > spaceBelow) {
-      menu.style.top = 'auto';
-      menu.style.bottom = `${window.innerHeight - rect.top + 2}px`;
-    } else {
-      menu.style.bottom = 'auto';
-      menu.style.top = `${rect.bottom + 2}px`;
-    }
-    try {
-      if (typeof menu.showPopover === 'function' && !menu.matches(':popover-open')) {
-        menu.showPopover();
-      }
-    } catch {
-      // Ignore if disconnected or unsupported
-    }
-  }
-
-  private hideMenuPopover(): void {
-    const menu = this.menuEl;
-    if (!menu) return;
-    try {
-      if (typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) {
-        menu.hidePopover();
-      }
-    } catch {
-      // Ignore
-    }
+    this.listbox.closeDropdown();
   }
 
   private emitSelection(nextIds: readonly string[], picked?: TagPickerOption): void {
@@ -311,21 +250,13 @@ export class TeTagPicker extends LitElement {
       : [...this.selectedIds, opt.id];
     this.emitSelection(next, opt);
     this.query = '';
-    this.activeIdx = 0;
-    if (this.open) {
-      void this.updateComplete?.then(() => {
-        if (this.open) this.positionAndShowPopover();
-      });
-    }
+    this.listbox?.setActiveIndex(0);
+    this.listbox?.scheduleReposition();
   }
 
   private removeTag(id: string): void {
     this.emitSelection(this.selectedIds.filter((x) => x !== id));
-    if (this.open) {
-      void this.updateComplete?.then(() => {
-        if (this.open) this.positionAndShowPopover();
-      });
-    }
+    this.listbox?.scheduleReposition();
   }
 
   protected render() {
@@ -334,7 +265,7 @@ export class TeTagPicker extends LitElement {
       ? this.options.filter((o) => o.id !== '' && !this.selectedIds.includes(o.id))
       : this.options;
     const filtered = filterComboboxOptions(available, this.query) as TagPickerOption[];
-    const clampedIdx = Math.min(this.activeIdx, Math.max(0, filtered.length - 1));
+    const clampedIdx = Math.min(this.listbox.activeIndex, Math.max(0, filtered.length - 1));
 
     return html`
       <div class="chip-box">
@@ -372,7 +303,7 @@ export class TeTagPicker extends LitElement {
           ?disabled=${this.disabled}
           @focus=${() => this.openDropdown()}
           @click=${() => {
-            if (!this.open) this.openDropdown();
+            if (!this.listbox.open) this.openDropdown();
           }}
           @blur=${() => {
             this.blurTimerId = setTimeout(() => {
@@ -388,23 +319,29 @@ export class TeTagPicker extends LitElement {
             if (e.isComposing || e.keyCode === 229) return;
             if (e.key === 'ArrowDown') {
               e.preventDefault();
-              if (!this.open) this.openDropdown();
-              else this.activeIdx = Math.min(clampedIdx + 1, Math.max(0, filtered.length - 1));
+              if (!this.listbox.open) this.openDropdown();
+              else {
+                this.listbox.setActiveIndex(
+                  Math.min(clampedIdx + 1, Math.max(0, filtered.length - 1)),
+                );
+                this.listbox.scrollActiveIntoView();
+              }
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
-              this.activeIdx = Math.max(0, clampedIdx - 1);
-            } else if (e.key === 'Enter' && this.open && filtered[clampedIdx]) {
+              this.listbox.setActiveIndex(Math.max(0, clampedIdx - 1));
+              this.listbox.scrollActiveIntoView();
+            } else if (e.key === 'Enter' && this.listbox.open && filtered[clampedIdx]) {
               e.preventDefault();
               this.addOrToggle(filtered[clampedIdx]);
             } else if (
               e.key === 'Tab' &&
-              this.open &&
+              this.listbox.open &&
               this.query.trim().length > 0 &&
               filtered[clampedIdx]
             ) {
               this.addOrToggle(filtered[clampedIdx]);
             } else if (e.key === 'Escape') {
-              if (this.open) {
+              if (this.listbox.open) {
                 e.preventDefault();
                 e.stopPropagation();
                 this.closeDropdown();
@@ -427,12 +364,13 @@ export class TeTagPicker extends LitElement {
         @mousedown=${(e: MouseEvent) => e.preventDefault()}
       >
         ${
-          this.open && !this.disabled
+          this.listbox.open && !this.disabled
             ? filtered.length === 0
               ? html`<div class="empty">No matching tags</div>`
               : filtered.map(
                   (opt, idx) => html`
                     <button
+                      id="te-tag-opt-${idx}"
                       type="button"
                       class="opt ${idx === clampedIdx ? 'active' : ''}"
                       role="option"
