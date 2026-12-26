@@ -32,7 +32,66 @@ export {
   type SyncedCommandEnvelope,
 } from './storage-backend.js';
 
-export { LedgerSessionStore } from './ledger-session-store.js';
+export {
+  DEFAULT_ASSETS_STORE,
+  DEFAULT_AUTOSAVE_DELAY_MS,
+  DEFAULT_DRAFTS_STORE,
+  DEFAULT_SESSION_CHANNEL,
+  DocumentSessionManager,
+  IdbAssetStore,
+  IdbDraftStore,
+  SessionPresenceTracker,
+  computePayloadHash,
+  createContentHashRevisionStrategy,
+  createOpaqueEtagRevisionStrategy,
+  createSessionIdbRepository,
+  type AppBinaryFileHandle,
+  type ConflictPromptState,
+  type ConflictReason,
+  type DocLockLease,
+  type DocumentCodec,
+  type DocumentReplacedReason,
+  type DocumentSessionManagerOptions,
+  type DraftRecord,
+  type DraftScope,
+  type DraftSource,
+  type DraftSummary,
+  type ExternalMergeResult,
+  type FilePickerDriverLike,
+  type IdbDraftStoreLike,
+  type OpenedSessionFile,
+  type PendingDiskFileInfo,
+  type ReadOnlyReason,
+  type SaveAsResult,
+  type SessionBroadcastMessage,
+  type SessionChannelHandle,
+  type SessionEnvLike,
+  type SessionFileMeta,
+  type SessionPayload,
+  type SessionRevisionStrategy,
+  type SessionStateSnapshot,
+  type SessionStatus,
+} from 'stagebus/session';
+
+export {
+  LEGACY_ACTIVE_SESSION_KEY,
+  LEGACY_FILE_HANDLES_STORE,
+  LEGACY_SESSIONS_STORE,
+  TWIN_ENTRY_IDB_NAME,
+  TWIN_ENTRY_IDB_VERSION,
+  createLedgerDocumentCodec,
+  createTwinEntrySessionRepository,
+  extractLedgerDocMeta,
+  migrateLegacyV1SessionToDraftStore,
+  resolveConflictRemoteDocument,
+  type CreateLedgerDocumentCodecOptions,
+  type CreateTwinEntrySessionRepositoryOptions,
+  type KmyBytesCodecAdapter,
+  type LedgerDocMeta,
+  type LedgerDraftExtras,
+} from './ledger-session-adapter.js';
+
+export { LedgerSessionStore, migrateRestoredLedgerState } from './ledger-session-store.js';
 
 export { computeStateDeltaCommand, replayLedgerCommands } from './command-replay.js';
 

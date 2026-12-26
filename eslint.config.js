@@ -116,13 +116,15 @@ const PACKAGE_DAG_RULES = [
           'stagebus/ui/*',
           'stagebus/define',
           'stagebus/define/*',
+          'stagebus/session/browser',
           'stagebus/pwa',
           'stagebus/pwa/*',
           'stagebus/doc-tools',
           'stagebus/doc-tools/*',
           'stagebus/eslint',
         ],
-        message: '@twinentry/state must remain zero-DOM (only stagebus/state|utils allowed).',
+        message:
+          '@twinentry/state must remain zero-DOM (only stagebus/state|session|utils allowed).',
       },
       {
         group: ['@twinentry/kmy', '@twinentry/ui', '@twinentry/charts'],

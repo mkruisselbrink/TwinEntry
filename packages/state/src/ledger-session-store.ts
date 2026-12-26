@@ -21,6 +21,7 @@ import {
   type LedgerState,
   type ResolvedLedgerCommand,
 } from '@twinentry/core';
+import type { DocumentReplacedReason } from 'stagebus/session';
 import {
   IdbRepository,
   ReactiveUndoStore,
@@ -28,6 +29,7 @@ import {
   type SnapshotRepository,
 } from 'stagebus/state';
 import { computeStateDeltaCommand, replayLedgerCommands } from './command-replay.js';
+import type { LedgerDraftExtras } from './ledger-session-adapter.js';
 import type {
   DispatchResult,
   FailedReplayCommand,
@@ -50,7 +52,8 @@ interface SessionHistoryEntry {
   readonly pendingCommands: readonly ResolvedLedgerCommand[];
 }
 
-function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
+/** Migrates older persisted `LedgerState` snapshots to ensure all top-level collections and counters exist. */
+export function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
   const counters = raw.fileMeta?.nextCounters;
   const needsMigration =
     !raw.budgets ||
@@ -349,6 +352,80 @@ export class LedgerSessionStore {
     );
     this.emitMeta();
     return result;
+  }
+
+  /** Serializes `pendingCommands`, `baseRevision`, and `bookName` for `DraftRecord.appState`. */
+  public exportDraftExtras(): LedgerDraftExtras {
+    return {
+      serializedPendingCommands: serializeWithRationals(this.pendingCommands),
+      baseRevision: this.baseRevision,
+      bookName: this.currentBookName,
+    };
+  }
+
+  /**
+   * Synchronizes `LedgerSessionStore` (including `ReactiveUndoStore` and `pendingCommands`)
+   * when `DocumentSessionManager` replaces the active document via `onDocumentReplaced`.
+   */
+  public syncFromSessionDocument(
+    nextState: LedgerState | null,
+    options: {
+      readonly bookName: string;
+      readonly revision: StorageRevision | null;
+      readonly extras?: LedgerDraftExtras;
+      readonly reason: DocumentReplacedReason;
+      readonly emptyFallbackState?: LedgerState;
+    },
+  ): void {
+    if (!nextState) {
+      if (options.emptyFallbackState) {
+        this.loadBook(options.emptyFallbackState, options.bookName, null);
+      }
+      return;
+    }
+
+    // `merge` is preceded by `replayPendingOntoRemote`, which already updated history and
+    // `failedReplayList`; avoid wiping `failedReplayList` if state reference already matches.
+    if (options.reason === 'merge' && nextState === this.state) {
+      this.currentBookName = options.bookName;
+      this.baseRevision = options.revision;
+      this.emitMeta();
+      return;
+    }
+
+    const migrated = migrateRestoredLedgerState(nextState);
+
+    if (
+      (options.reason === 'open' || options.reason === 'takeover' || options.reason === 'merge') &&
+      options.extras
+    ) {
+      const rawCommands = deserializeWithRationals<LedgerCommand[]>(
+        options.extras.serializedPendingCommands,
+      );
+      const normalizedCommands = rawCommands.map((cmd) =>
+        isResolvedLedgerCommand(cmd) ? cmd : normalizeLedgerCommand(migrated, cmd),
+      );
+      this.currentBookName = options.extras.bookName || options.bookName;
+      this.baseRevision = options.extras.baseRevision ?? options.revision;
+      this.syncEpoch += 1;
+      if (options.reason !== 'merge') {
+        this.failedReplayList = [];
+      }
+      this.cachedDelta = undefined;
+      this.syncedStateRef = normalizedCommands.length === 0 ? migrated : { ...migrated };
+      this.history.replace(
+        {
+          state: migrated,
+          syncEpoch: this.syncEpoch,
+          pendingCommands: normalizedCommands,
+        },
+        false,
+      );
+      this.emitMeta();
+      return;
+    }
+
+    this.loadBook(migrated, options.bookName, options.revision);
   }
 
   public async persistWorkingSnapshot(): Promise<void> {
