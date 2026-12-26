@@ -83,6 +83,7 @@ export {
   createTwinEntrySessionRepository,
   extractLedgerDocMeta,
   migrateLegacyV1SessionToDraftStore,
+  normalizeLegacyOpaqueEtag,
   resolveConflictRemoteDocument,
   type CreateLedgerDocumentCodecOptions,
   type CreateTwinEntrySessionRepositoryOptions,

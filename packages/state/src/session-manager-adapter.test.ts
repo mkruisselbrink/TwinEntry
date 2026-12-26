@@ -163,7 +163,7 @@ function createFakeFilePicker(
 }
 
 describe('stagebus/session TwinEntry adapter', () => {
-  it('extracts LedgerDocMeta, preserves binary Uint8Array round-trip, and gives copies fresh fileId', async () => {
+  it('extracts LedgerDocMeta, preserves binary Uint8Array round-trip, and clones copies cleanly', async () => {
     const store = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
       repository: new InMemorySnapshotRepository(),
     });
@@ -429,6 +429,20 @@ describe('stagebus/session TwinEntry adapter', () => {
         favorite: true,
       },
     });
+    v1Store.markSynced({ etag: 'mtime:1700000:size:3', modifiedAtMs: 1700000 });
+    v1Store.dispatch({
+      type: 'upsert-account',
+      account: {
+        id: 'A000002',
+        name: 'Legacy Savings',
+        type: 'savings',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
     await v1Store.persistWorkingSnapshot();
     const { handle } = createMockDiskHandle('LegacyFamily.kmy', new Uint8Array([1, 2, 3]), 1700000);
     await repo.put(LEGACY_FILE_HANDLES_STORE, {
@@ -444,6 +458,8 @@ describe('stagebus/session TwinEntry adapter', () => {
     expect(migrated?.title).toBe('LegacyFamily.kmy');
     expect(migrated?.fileName).toBe('LegacyFamily.kmy');
     expect(migrated?.fileHandle).toBe(handle);
+    expect(migrated?.lastSavedDiskHash).toBe('etag:1700000:3');
+    expect(migrated?.appState?.baseRevision?.etag).toBe('etag:1700000:3');
     expect(migrated?.dirty).toBe(true);
     expect(migrated?.document.accounts['A000001']?.name).toBe('Legacy Checking');
     expect(

@@ -388,7 +388,7 @@ export class LedgerSessionStore {
     // `failedReplayList`; avoid wiping `failedReplayList` if state reference already matches.
     if (options.reason === 'merge' && nextState === this.state) {
       this.currentBookName = options.bookName;
-      this.baseRevision = options.revision;
+      this.baseRevision = options.extras?.baseRevision ?? options.revision ?? this.baseRevision;
       this.emitMeta();
       return;
     }

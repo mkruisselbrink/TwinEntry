@@ -128,7 +128,8 @@ const PACKAGE_DAG_RULES = [
       },
       {
         group: ['@twinentry/kmy', '@twinentry/ui', '@twinentry/charts'],
-        message: '@twinentry/state may only depend on @twinentry/core and stagebus/state|utils.',
+        message:
+          '@twinentry/state may only depend on @twinentry/core and stagebus/state|session|utils.',
       },
       {
         group: ['**/app/**', '**/docs/**', '**/tools/**', '../../*', '../../**'],

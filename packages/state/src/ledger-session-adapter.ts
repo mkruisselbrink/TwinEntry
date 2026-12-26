@@ -198,6 +198,20 @@ export function createTwinEntrySessionRepository(
 }
 
 /**
+ * Normalizes legacy v1 `mtime:<ms>:size:<bytes>` etags to `stagebus/session`'s
+ * `createOpaqueEtagRevisionStrategy()` format (`etag:<ms>:<bytes>`) so migrated
+ * v1 sessions with a persisted `FileSystemFileHandle` never trigger spurious disk conflicts.
+ */
+export function normalizeLegacyOpaqueEtag(etag: string | null | undefined): string | null {
+  if (!etag) return null;
+  const legacyMatch = /^mtime:(\d+):size:(\d+)$/.exec(etag);
+  if (legacyMatch) {
+    return `etag:${legacyMatch[1]}:${legacyMatch[2]}`;
+  }
+  return etag;
+}
+
+/**
  * One-time idempotent post-open migration converting a legacy `twin-entry-db` v1
  * `'active-session'` record (and optional persisted file handle) into a UUID-keyed
  * `stagebus/session` `DraftRecord` inside `draftStore`.
@@ -244,19 +258,27 @@ export async function migrateLegacyV1SessionToDraftStore(
       ? new Date(saved.updatedAtMs).toISOString()
       : (options.now?.() ?? new Date().toISOString());
 
+  const normalizedEtag = normalizeLegacyOpaqueEtag(saved.baseRevision?.etag);
+  const normalizedBaseRevision: StorageRevision | null = saved.baseRevision
+    ? {
+        ...saved.baseRevision,
+        etag: normalizedEtag ?? saved.baseRevision.etag,
+      }
+    : null;
+
   const record: DraftRecord<LedgerState, LedgerDraftExtras, Uint8Array> = {
     docId,
     title: bookName,
     document: restoredState,
     appState: {
       serializedPendingCommands: serializeWithRationals(normalizedCommands),
-      baseRevision: saved.baseRevision,
+      baseRevision: normalizedBaseRevision,
       bookName,
     },
     dirty: normalizedCommands.length > 0,
-    fileName: handle ? handle.name : saved.baseRevision ? bookName : null,
+    fileName: handle ? handle.name : normalizedBaseRevision ? bookName : null,
     fileHandle: handle,
-    lastSavedDiskHash: saved.baseRevision?.etag ?? null,
+    lastSavedDiskHash: normalizedEtag,
     updatedAt,
     source: handle ? 'file' : 'local',
     scope: 'standalone',
@@ -314,7 +336,7 @@ export async function resolveConflictRemoteDocument(
     revision ??
     (fileMeta?.lastModified !== undefined
       ? {
-          etag: `mtime:${fileMeta.lastModified}:size:${fileMeta.size ?? content.byteLength}`,
+          etag: `etag:${fileMeta.lastModified}:${fileMeta.size ?? content.byteLength}`,
           modifiedAtMs: fileMeta.lastModified,
         }
       : null);
