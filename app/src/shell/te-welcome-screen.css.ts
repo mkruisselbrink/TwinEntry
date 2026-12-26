@@ -18,7 +18,7 @@ export const teWelcomeScreenCss = css`
   }
 
   .card {
-    width: min(640px, 100%);
+    width: min(700px, 100%);
     padding: 28px 30px;
     background: var(--_te-bg-surface);
     border: 1px solid var(--_te-border);

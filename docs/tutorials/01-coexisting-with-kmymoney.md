@@ -19,13 +19,15 @@ The verifier decompresses the `.kmy` archive, validates every double-entry trans
 
 ---
 
-## 2. Welcome Screen, Opening & Saving `.kmy` Files in the Browser
+## 2. Start / Recent Ledgers Picker, Multi-Tab Sessions & Saving `.kmy` Files
 
-On first launch (with no active book), TwinEntry presents the **Welcome Screen** with three starting options:
+On first launch (with no active book), TwinEntry presents the **Start / Recent Ledgers Picker** with three starting options:
 
 - **Open `.kmy` / `.xml` File…** — Open your existing KMyMoney book directly from disk.
 - **Create Blank Book** — Start a fresh double-entry book with standard KMyMoney root accounts.
 - **Explore Demo Book** — Load the built-in Household Demo Ledger to explore workflows safely (you can also open `?demo=1` directly).
+
+Once you have two or more local ledgers—or whenever you click the **Active Book Pill** in the top bar (or press `Jump ⌘K` → **Switch Ledger / Recent Ledgers…**)—the picker lists your recent ledgers with a **Reopen Last Ledger** shortcut, account/transaction counts, durability badges, **New Tab** links (`?doc=<uuid>`), and live **`Open in another tab`** presence badges.
 
 <!-- screenshot
 id: welcome-screen
@@ -47,6 +49,28 @@ annotations:
 -->
 
 ![TwinEntry Welcome Screen](./images/t01-welcome-screen.png)
+
+<!-- screenshot
+id: t01-start-picker-recents
+book: welcome
+theme: light
+setup: start-picker-recents
+annotations:
+  - badge: 1
+    testid: welcome-reopen-last-btn
+    label: One-click shortcut to resume most recent ledger
+    placement: left
+  - badge: 2
+    testid: open-in-other-tab-badge
+    label: Live cross-tab presence indicator
+    placement: left
+  - badge: 3
+    testid: recent-new-tab-link
+    label: Open a second ledger side-by-side in a new tab
+    placement: bottom
+-->
+
+![Start Picker with Recent Ledgers and Multi-Tab Presence](./images/t01-start-picker-recents.png)
 
 TwinEntry supports two local file workflows depending on your browser:
 
@@ -95,6 +119,19 @@ annotations:
 ## 4. Best Practices While Using Both Apps
 
 1. **Close or Save Before Switching:** Treat your `.kmy` file as single-writer at a time — save in KMyMoney before opening/reloading in TwinEntry, and press `Cmd/Ctrl+S` (or **Export `.kmy`**) in TwinEntry before reopening in KMyMoney.
-2. **Resolving External Conflicts Safely:** If desktop KMyMoney modifies your `.kmy` file while you have unsaved edits in TwinEntry, pressing `Cmd/Ctrl+S` opens the **External File Change Detected** dialog instead of silently overwriting your disk file. From there, you can **Merge Local Edits onto Disk File** (replaying your queued commands onto the latest disk file) or **Overwrite Disk File**.
-3. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files.
-4. **Return of Capital (`ReturnOfCapital`) Interop Note:** TwinEntry models Return of Capital as a 2-split brokerage-cash ↔ stock transaction (`shares="0"`, `value="-amount"`, `action="ReturnOfCapital"`) so cost basis is reduced without inflating ordinary income. Because upstream KMyMoney 5.x does not define a native `ReturnOfCapital` split action, desktop KMyMoney's `MyMoneyFile::consistencyCheck()` may flag `value != 0 && shares == 0` splits on those transactions even though they round-trip losslessly.
+2. **Resolving External Conflicts Safely:** If desktop KMyMoney modifies your `.kmy` file while you have unsaved edits in TwinEntry, pressing `Cmd/Ctrl+S` opens the session conflict dialog instead of silently overwriting your disk file. From there, you can **Merge Local Edits onto Disk File** (replaying your queued commands onto the latest disk file, with partial-merge reporting if any edit conflicts), **Reload from Disk**, or **Overwrite Disk File**.
+
+<!-- screenshot
+id: t01-external-conflict-dialog
+view: ledgers
+theme: light
+setup: external-disk-conflict
+annotations:
+  - badge: 1
+    testid: conflict-merge-btn
+    label: Replay queued local edits onto the updated disk file
+    placement: top
+    tone: ok
+-->
+
+![External Disk Conflict Dialog with Command-Log Merge](./images/t01-external-conflict-dialog.png) 3. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files. 4. **Return of Capital (`ReturnOfCapital`) Interop Note:** TwinEntry models Return of Capital as a 2-split brokerage-cash ↔ stock transaction (`shares="0"`, `value="-amount"`, `action="ReturnOfCapital"`) so cost basis is reduced without inflating ordinary income. Because upstream KMyMoney 5.x does not define a native `ReturnOfCapital` split action, desktop KMyMoney's `MyMoneyFile::consistencyCheck()` may flag `value != 0 && shares == 0` splits on those transactions even though they round-trip losslessly.
