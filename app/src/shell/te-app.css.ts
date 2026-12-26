@@ -50,7 +50,8 @@ export const teAppCss = css`
     te-topbar,
     te-nav-rail,
     te-global-dialogs,
-    te-overdue-autoenter-banner {
+    te-overdue-autoenter-banner,
+    te-read-only-banner {
       display: none !important;
     }
     .body-shell,

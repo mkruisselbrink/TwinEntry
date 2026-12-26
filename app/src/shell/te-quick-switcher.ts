@@ -154,6 +154,18 @@ export class TeQuickSwitcher extends LitElement {
           <button
             type="button"
             class="quick-item"
+            data-testid="quick-switch-ledger-btn"
+            @click=${() =>
+              this.dispatchEvent(
+                new CustomEvent('open-start-picker', { bubbles: true, composed: true }),
+              )}
+          >
+            <strong>Switch Ledger / Recent Ledgers…</strong>
+            <span class="te-badge">Ledgers</span>
+          </button>
+          <button
+            type="button"
+            class="quick-item"
             data-testid="quick-find-transactions-btn"
             @click=${() =>
               this.dispatchEvent(

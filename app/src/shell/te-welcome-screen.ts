@@ -2,113 +2,157 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * First-run Welcome / Get Started screen (`<te-welcome-screen>`).
+ * Start / Recent Ledgers picker (`<te-welcome-screen>`).
  *
- * Shown on normal startup when no working book is stored in IndexedDB yet, so
- * sample demo data is never flashed or loaded without explicit user opt-in.
+ * Shown on startup when no ledger is bound to the tab (0 or 2+ recent drafts) or when the
+ * user switches ledgers. Surfaces a "Reopen last ledger" shortcut, recent ledger cards with
+ * `LedgerDocMeta` summaries and live `Open in another tab` presence badges, plus Open `.kmy`,
+ * Create Blank Book, and Explore Demo Book actions.
  */
 
+import type { DraftSummary, LedgerDocMeta } from '@twinentry/state';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html } from 'lit';
-import { customElement } from 'lit/decorators.js';
+import { LitElement, html, nothing } from 'lit';
+import { customElement, property } from 'lit/decorators.js';
+import { teWelcomeScreenCss } from './te-welcome-screen.css.js';
 
-/** Initial landing screen (`<te-welcome-screen>`) for opening `.kmy` files, creating a new book, or launching the demo. */
+function formatUpdatedLabel(iso: string): string {
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return '';
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(ts));
+  } catch {
+    return iso.slice(0, 16).replace('T', ' ');
+  }
+}
+
+/** Start / Recent Ledgers picker (`<te-welcome-screen>`) for opening, resuming, or switching ledgers. */
 @customElement('te-welcome-screen')
 export class TeWelcomeScreen extends LitElement {
-  static styles = [
-    teTokensCss,
-    css`
-      :host {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        height: 100%;
-        padding: 24px;
-        box-sizing: border-box;
-        background: var(--_te-bg-app);
-      }
+  static styles = [teTokensCss, teWelcomeScreenCss];
 
-      .card {
-        width: min(520px, 100%);
-        padding: 28px 30px;
-        background: var(--_te-bg-surface);
-        border: 1px solid var(--_te-border);
-        border-radius: var(--_te-radius-lg);
-        box-shadow: 0 12px 32px color-mix(in srgb, black 10%, transparent);
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-      }
+  @property({ attribute: false })
+  public recentDrafts: readonly DraftSummary<LedgerDocMeta>[] = [];
 
-      .brand {
-        font-size: 20px;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        margin: 0;
-      }
+  private emit<T>(name: string, detail?: T): void {
+    this.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }));
+  }
 
-      .lead {
-        margin: 0;
-        font-size: 13.5px;
-        line-height: 1.5;
-        color: var(--_te-text-muted);
-      }
+  private renderRecentCard(draft: DraftSummary<LedgerDocMeta>) {
+    const displayName = draft.fileName ?? draft.title;
+    const meta = draft.metadata;
+    const summaryParts: string[] = [];
+    if (meta) {
+      summaryParts.push(
+        `${meta.accountCount} ${meta.accountCount === 1 ? 'account' : 'accounts'}`,
+        `${meta.transactionCount} ${meta.transactionCount === 1 ? 'transaction' : 'transactions'}`,
+        meta.baseCurrency,
+      );
+    }
+    const updatedLabel = formatUpdatedLabel(draft.updatedAt);
+    if (updatedLabel) {
+      summaryParts.push(`Updated ${updatedLabel}`);
+    }
 
-      .actions {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        margin-top: 4px;
-      }
-
-      .actions .te-btn {
-        justify-content: center;
-        padding: 10px 14px;
-        font-size: 13px;
-      }
-
-      .secondary-row {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 10px;
-      }
-
-      .privacy-note {
-        margin: 4px 0 0;
-        padding-top: 12px;
-        border-top: 1px solid var(--_te-border);
-        font-size: 11.5px;
-        color: var(--_te-text-muted);
-        line-height: 1.45;
-      }
-
-      @media (max-width: 520px) {
-        .secondary-row {
-          grid-template-columns: 1fr;
-        }
-      }
-    `,
-  ];
-
-  private emit(name: string): void {
-    this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true }));
+    return html`
+      <div class="recent-card" data-testid="recent-ledger-card" data-doc-id=${draft.docId}>
+        <div class="recent-main">
+          <div class="recent-name-row">
+            <span class="recent-name" title=${displayName}>${displayName}</span>
+            <span class="te-badge ${draft.source === 'file' ? 'te-badge-ok' : ''}">
+              ${draft.source === 'file' ? 'Disk file' : 'Browser draft'}
+            </span>
+            ${draft.dirty ? html`<span class="te-badge te-badge-warn">Unsaved</span>` : nothing}
+            ${
+              draft.openInOtherTab
+                ? html`<span
+                    class="te-badge te-badge-warn"
+                    data-testid="open-in-other-tab-badge"
+                    title="This ledger is currently open for editing in another browser tab"
+                  >
+                    Open in another tab
+                  </span>`
+                : nothing
+            }
+          </div>
+          ${
+            summaryParts.length > 0
+              ? html`<div class="recent-meta">${summaryParts.join(' · ')}</div>`
+              : nothing
+          }
+        </div>
+        <div class="recent-actions">
+          <button
+            type="button"
+            class="te-btn te-btn-sm ${draft.openInOtherTab ? '' : 'te-btn-primary'}"
+            data-testid="recent-open-btn"
+            @click=${() => this.emit('open-draft', { docId: draft.docId })}
+          >
+            ${draft.openInOtherTab ? 'Open / Take Over' : 'Open'}
+          </button>
+          <a
+            class="te-btn te-btn-sm recent-link"
+            href=${`?doc=${encodeURIComponent(draft.docId)}`}
+            target="_blank"
+            rel="noopener"
+            title="Open ledger in a new browser tab"
+            data-testid="recent-new-tab-link"
+          >
+            New Tab
+          </a>
+          <button
+            type="button"
+            class="te-btn te-btn-sm"
+            aria-label=${`Remove ${displayName} from recent ledgers`}
+            data-testid="recent-delete-btn"
+            @click=${() => this.emit('delete-draft', { docId: draft.docId, title: displayName })}
+          >
+            Remove
+          </button>
+        </div>
+      </div>
+    `;
   }
 
   protected render() {
+    const latest = this.recentDrafts[0];
+    const hasRecents = this.recentDrafts.length > 0;
+
     return html`
-      <section class="card" data-testid="welcome-screen" aria-labelledby="welcome-title">
+      <section
+        class="card"
+        data-testid="welcome-screen"
+        data-doc-region="welcome-screen"
+        aria-labelledby="welcome-title"
+      >
         <div>
           <h1 id="welcome-title" class="brand">Welcome to TwinEntry</h1>
         </div>
         <p class="lead">
-          Open an existing KMyMoney (<code>.kmy</code> / <code>.xml</code>) file, start a blank
-          double-entry ledger, or explore the sample household book.
+          Open an existing KMyMoney (<code>.kmy</code> / <code>.xml</code>) file, resume a recent
+          ledger, start a blank double-entry book, or explore the sample household book.
         </p>
 
         <div class="actions">
+          ${
+            latest
+              ? html`<button
+                  type="button"
+                  class="te-btn te-btn-primary"
+                  data-testid="welcome-reopen-last-btn"
+                  @click=${() => this.emit('open-draft', { docId: latest.docId })}
+                >
+                  Reopen Last Ledger (${latest.fileName ?? latest.title})
+                </button>`
+              : nothing
+          }
+
           <button
             type="button"
-            class="te-btn te-btn-primary"
+            class="te-btn ${hasRecents ? '' : 'te-btn-primary'}"
             data-testid="welcome-open-kmy-btn"
             @click=${() => this.emit('open-kmy')}
           >
@@ -134,6 +178,23 @@ export class TeWelcomeScreen extends LitElement {
             </button>
           </div>
         </div>
+
+        ${
+          hasRecents
+            ? html`
+                <div class="recent-section" aria-labelledby="recent-ledgers-heading">
+                  <div class="recent-header">
+                    <h2 id="recent-ledgers-heading" class="recent-title">
+                      Recent Ledgers (${this.recentDrafts.length})
+                    </h2>
+                  </div>
+                  <div class="recent-list" data-testid="recent-ledgers-list">
+                    ${this.recentDrafts.map((draft) => this.renderRecentCard(draft))}
+                  </div>
+                </div>
+              `
+            : nothing
+        }
 
         <p class="privacy-note">
           100% local-first &amp; offline-capable: your financial files stay on your device and are

@@ -10,6 +10,7 @@
  */
 
 import type { IsoDate, LedgerState } from '@twinentry/core';
+import type { DraftSummary, LedgerDocMeta } from '@twinentry/state';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
@@ -85,6 +86,9 @@ export class TeWorkspaceOutlet extends LitElement {
 
   @property({ type: Boolean })
   public isDemoSession = false;
+
+  @property({ attribute: false })
+  public recentDrafts: readonly DraftSummary<LedgerDocMeta>[] = [];
 
   @property({ type: String })
   public activeView: NavSection = 'home';
@@ -377,6 +381,7 @@ export class TeWorkspaceOutlet extends LitElement {
       }
       return html`
         <te-welcome-screen
+          .recentDrafts=${this.recentDrafts}
           @open-kmy=${(e: Event) => {
             e.stopPropagation();
             this.emit('open-kmy');
@@ -388,6 +393,14 @@ export class TeWorkspaceOutlet extends LitElement {
           @load-demo-book=${(e: Event) => {
             e.stopPropagation();
             this.emit('load-demo-book');
+          }}
+          @open-draft=${(e: CustomEvent<{ docId: string }>) => {
+            e.stopPropagation();
+            this.emit('open-draft', e.detail);
+          }}
+          @delete-draft=${(e: CustomEvent<{ docId: string; title: string }>) => {
+            e.stopPropagation();
+            this.emit('delete-draft', e.detail);
           }}
         ></te-welcome-screen>
       `;

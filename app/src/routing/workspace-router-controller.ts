@@ -41,6 +41,7 @@ export class WorkspaceRouterController implements ReactiveController {
   private readonly demoDateParam?: IsoDate;
   private readonly demoFlagParam?: boolean;
 
+  public activeDocId: string | null = null;
   public activeView: NavSection = 'home';
   public prefs: WorkspaceLayoutPrefs;
   public readonly referenceDate: IsoDate;
@@ -60,11 +61,21 @@ export class WorkspaceRouterController implements ReactiveController {
       initialSearch ?? (typeof window !== 'undefined' ? window.location.search : ''),
     );
     this.activeView = initialUrl.view;
+    this.activeDocId = initialUrl.docId ?? null;
     this.demoDateParam = initialUrl.demoDate;
     this.demoFlagParam = initialUrl.demo;
     // Use real wall-clock civil date unless ?demoDate=YYYY-MM-DD is explicitly requested
     this.referenceDate = resolveReferenceDate(initialUrl);
     this.prefs = loadWorkspacePrefs();
+    const docScoped = this.activeDocId ? this.prefs.perDoc?.[this.activeDocId] : undefined;
+    if (docScoped) {
+      this.prefs = {
+        ...this.prefs,
+        openAccountTabs: docScoped.openAccountTabs,
+        activeAccountId: docScoped.activeAccountId,
+        splitAccountId: docScoped.splitAccountId,
+      };
+    }
     if (initialUrl.accountId) {
       this.prefs = { ...this.prefs, activeAccountId: initialUrl.accountId };
     }
@@ -80,6 +91,24 @@ export class WorkspaceRouterController implements ReactiveController {
     return Boolean(this.demoDateParam || this.demoFlagParam);
   }
 
+  /** Updates the active `?doc=<uuid>` identifier and restores any doc-scoped tab layout prefs. */
+  public setActiveDocId(docId: string | null): void {
+    if (this.activeDocId === docId) return;
+    this.activeDocId = docId;
+    if (docId) {
+      const scoped = this.prefs.perDoc?.[docId];
+      if (scoped) {
+        this.prefs = {
+          ...this.prefs,
+          openAccountTabs: scoped.openAccountTabs,
+          activeAccountId: scoped.activeAccountId,
+          splitAccountId: scoped.splitAccountId,
+        };
+      }
+    }
+    this.host.requestUpdate();
+  }
+
   /** Synchronizes route and active account state from browser history `popstate`. */
   public handlePopState = (): void => {
     const parsed = parseUrlViewState(window.location.search);
@@ -89,6 +118,7 @@ export class WorkspaceRouterController implements ReactiveController {
       this.pendingReportFilter = undefined;
     }
     this.activeView = parsed.view;
+    this.activeDocId = parsed.docId ?? null;
     if (parsed.accountId) {
       this.updatePrefs({ activeAccountId: parsed.accountId });
     } else {
@@ -117,6 +147,7 @@ export class WorkspaceRouterController implements ReactiveController {
     syncBrowserQueryString(
       serializeUrlViewState({
         view,
+        docId: this.isExplicitDemo ? undefined : (this.activeDocId ?? undefined),
         accountId: view === 'ledgers' ? (accountId ?? this.prefs.activeAccountId) : undefined,
         demoDate: this.demoDateParam,
         demo: this.demoFlagParam,
@@ -278,7 +309,19 @@ export class WorkspaceRouterController implements ReactiveController {
 
   /** Merges `patch` into layout preferences, persists to `localStorage`, and updates host. */
   public updatePrefs(patch: Partial<WorkspaceLayoutPrefs>): void {
-    this.prefs = { ...this.prefs, ...patch };
+    const nextBase: WorkspaceLayoutPrefs = { ...this.prefs, ...patch };
+    const perDoc =
+      this.activeDocId && !this.isExplicitDemo
+        ? {
+            ...nextBase.perDoc,
+            [this.activeDocId]: {
+              openAccountTabs: nextBase.openAccountTabs,
+              activeAccountId: nextBase.activeAccountId,
+              splitAccountId: nextBase.splitAccountId,
+            },
+          }
+        : nextBase.perDoc;
+    this.prefs = perDoc ? { ...nextBase, perDoc } : nextBase;
     saveWorkspacePrefs(this.prefs);
     this.host.requestUpdate();
   }

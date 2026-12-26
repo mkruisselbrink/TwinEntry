@@ -2,75 +2,83 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * File I/O, IndexedDB working-copy hydration & debounced autosave, `FileSystemFileHandle`
- * restoration, `showSaveFilePicker` upgrade, `beforeunload` protection, and cross-tab
- * `BroadcastChannel` synchronization for `<te-app>`.
+ * Multi-tab file I/O, IndexedDB crash-recovery autosave, Web Locks / `BroadcastChannel`
+ * presence & takeover, `launchQueue` handling, and external `.kmy` conflict merge
+ * controller for `<te-app>`, powered by `stagebus/session`.
  */
 
 import { createEmptyLedgerState, todayIsoDate, type LedgerState } from '@twinentry/core';
-import { decodeKmyBytes, encodeKmyBytes } from '@twinentry/kmy';
 import {
+  DEFAULT_AUTOSAVE_DELAY_MS,
+  DocumentSessionManager,
+  IdbDraftStore,
   InMemorySnapshotRepository,
   LedgerSessionStore,
-  LocalFileHandleBackend,
-  ManualFileBackend,
   computeBookDurabilityStatus,
+  createOpaqueEtagRevisionStrategy,
+  createTwinEntrySessionRepository,
+  migrateLegacyV1SessionToDraftStore,
   requestPersistentBrowserStorage,
-  supportsFileSystemAccessApi,
-  supportsSaveFilePickerApi,
+  resolveConflictRemoteDocument,
   type BookDurabilityStatus,
   type BrowserStoragePersistenceState,
-  type StorageBackend,
+  type ConflictPromptState,
+  type DocumentCodec,
+  type DraftSummary,
+  type FilePickerDriverLike,
+  type LedgerDocMeta,
+  type LedgerDraftExtras,
+  type ReadOnlyReason,
+  type SessionStateSnapshot,
+  type SnapshotRepository,
+  type StorageRevision,
 } from '@twinentry/state';
-import { downloadBinaryFile } from 'stagebus/utils';
+import type { SessionConflictAction } from 'stagebus/ui/session-conflict-dialog';
 import {
-  openBinaryFileViaPicker,
-  saveBinaryFileAs,
-  type FilePickerAcceptType,
-} from 'stagebus/utils/file-picker';
+  SESSION_BROADCAST_CHANNEL,
+  createKmyBrowserSessionEnv,
+  createKmyFilePickerDriver,
+  createKmySessionCodec,
+} from './kmy-session-config.js';
 import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
 
 export interface FilePersistenceHost {
   onStateOrMetaChanged(): void;
+  onActiveDocChanged(docId: string | null): void;
   onToast(message: string, tone?: 'info' | 'error'): void;
-  onConflictDetected(message: string): void;
-  onConflictResolved(): void;
-  triggerFallbackFileInput(): void;
 }
 
-const SESSION_BROADCAST_CHANNEL = 'twin-entry:session-sync';
-const PERSIST_DEBOUNCE_MS = 250;
-const KMY_FILE_PICKER_TYPES: readonly FilePickerAcceptType[] = [
-  {
-    description: 'KMyMoney Files (.kmy, .xml)',
-    accept: {
-      'application/x-kmymoney': ['.kmy'],
-      'application/xml': ['.xml'],
-    },
-  },
-];
-
-/** Reactive Lit controller coordinating `StorageBackend` I/O, autosave, conflict detection, and reconciliation drafts. */
+/** Reactive controller coordinating `DocumentSessionManager`, `LedgerSessionStore`, and conflict merges. */
 export class FilePersistenceController {
   public readonly sessionStore: LedgerSessionStore;
   public readonly reconciliationDrafts = new ReconciliationDraftStore();
   public readonly lastEnteredDates = new LastEnteredDateStore();
   public readonly isDemoSession: boolean;
-  public storageBackend: StorageBackend;
 
   private readonly host: FilePersistenceHost;
-  private readonly tabId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  private readonly repository: SnapshotRepository;
+  private readonly draftStore: IdbDraftStore<LedgerState, LedgerDraftExtras, Uint8Array>;
+  private readonly codec: DocumentCodec<LedgerState, LedgerDocMeta, Uint8Array>;
+  private readonly filePicker: FilePickerDriverLike<Uint8Array>;
+  private readonly sessionManager: DocumentSessionManager<
+    LedgerState,
+    LedgerDocMeta,
+    Uint8Array,
+    LedgerDraftExtras
+  >;
+  private readonly initialEmptyState: LedgerState;
+
   private hydrated = false;
-  private hasBook = false;
+  private syncingFromSession = false;
+  private pendingBookTitle: string | null = null;
+  private lastSurfacedError: string | null = null;
   private storagePersistenceState: BrowserStoragePersistenceState = 'unsupported';
   private hydrationPromise: Promise<void> | null = null;
-  private persistTimer?: ReturnType<typeof setTimeout>;
-  private dirtyForIdb = false;
-  private broadcastChannel?: BroadcastChannel;
-  private unsubState?: () => void;
+  private unsubStore?: () => void;
   private unsubMeta?: () => void;
   private unsubDrafts?: () => void;
+  private unsubSession?: () => void;
 
   constructor(
     initialDemoState: LedgerState,
@@ -82,15 +90,71 @@ export class FilePersistenceController {
   ) {
     this.isDemoSession = options.isDemoSession;
     this.host = options.host;
+    this.initialEmptyState = initialDemoState;
     const bookName = options.defaultBookName ?? 'Maple Household.kmy';
 
-    // Isolate ?demoDate tutorial/E2E launches completely from the user's IndexedDB session
     this.sessionStore = new LedgerSessionStore(initialDemoState, {
       bookName,
-      sessionKey: options.isDemoSession ? 'demo-session' : 'active-session',
-      repository: options.isDemoSession ? new InMemorySnapshotRepository() : undefined,
+      repository: new InMemorySnapshotRepository(),
     });
-    this.storageBackend = new ManualFileBackend(bookName);
+
+    this.repository = createTwinEntrySessionRepository({
+      isDemoSession: options.isDemoSession,
+    });
+    this.draftStore = new IdbDraftStore<LedgerState, LedgerDraftExtras, Uint8Array>(
+      this.repository,
+    );
+
+    this.codec = createKmySessionCodec({
+      getBookName: () => this.bookName,
+      getTitle: () => this.pendingBookTitle ?? this.sessionStore.bookName,
+      hasUnsavedChanges: () => this.sessionStore.hasUnsavedFileChanges,
+    });
+    this.filePicker = createKmyFilePickerDriver();
+    const env = createKmyBrowserSessionEnv(options.isDemoSession);
+
+    this.sessionManager = new DocumentSessionManager({
+      codec: this.codec,
+      draftStore: this.draftStore,
+      env,
+      filePicker: this.filePicker,
+      revisionStrategy: createOpaqueEtagRevisionStrategy(),
+      channelName: SESSION_BROADCAST_CHANNEL,
+      autosaveDelayMs: DEFAULT_AUTOSAVE_DELAY_MS,
+      fileExtension: '.kmy',
+      onDocumentReplaced: (doc, reason) => {
+        const snap = this.sessionManager.getSnapshot();
+        const resolvedName =
+          snap.fileName ?? snap.appState?.bookName ?? this.pendingBookTitle ?? snap.title;
+        const revision: StorageRevision | null = snap.lastSavedDiskHash
+          ? { etag: snap.lastSavedDiskHash }
+          : null;
+        this.pendingBookTitle = null;
+        this.reconciliationDrafts.clearAll();
+        this.lastEnteredDates.clearAll();
+        this.syncingFromSession = true;
+        try {
+          this.sessionStore.syncFromSessionDocument(doc, {
+            bookName: resolvedName || 'My Finances.kmy',
+            revision,
+            extras: snap.appState,
+            reason,
+            emptyFallbackState: this.initialEmptyState,
+          });
+        } finally {
+          this.syncingFromSession = false;
+        }
+      },
+    });
+  }
+
+  public get sessionSnapshot(): SessionStateSnapshot<
+    LedgerState,
+    LedgerDocMeta,
+    Uint8Array,
+    LedgerDraftExtras
+  > {
+    return this.sessionManager.getSnapshot();
   }
 
   public get isHydrated(): boolean {
@@ -98,7 +162,37 @@ export class FilePersistenceController {
   }
 
   public get hasActiveBook(): boolean {
-    return this.hasBook;
+    const status = this.sessionSnapshot.status;
+    return status !== 'start_picker' && this.sessionSnapshot.document !== null;
+  }
+
+  public get bookName(): string {
+    const snap = this.sessionSnapshot;
+    return snap.fileName ?? snap.appState?.bookName ?? this.sessionStore.bookName;
+  }
+
+  public get supportsDirectSave(): boolean {
+    return Boolean(this.sessionSnapshot.fileHandle);
+  }
+
+  public get isReadOnly(): boolean {
+    return this.sessionSnapshot.readOnly;
+  }
+
+  public get readOnlyReason(): ReadOnlyReason {
+    return this.sessionSnapshot.readOnlyReason ?? null;
+  }
+
+  public get activeConflict(): ConflictPromptState<LedgerState, Uint8Array> | null {
+    return this.sessionSnapshot.conflict;
+  }
+
+  public get recentDrafts(): readonly DraftSummary<LedgerDocMeta>[] {
+    return this.sessionSnapshot.recentDrafts;
+  }
+
+  public get isUsingMemoryFallback(): boolean {
+    return !this.isDemoSession && this.repository.isUsingMemoryFallback;
   }
 
   public get storagePersistence(): BrowserStoragePersistenceState {
@@ -106,131 +200,102 @@ export class FilePersistenceController {
   }
 
   public get durabilityStatus(): BookDurabilityStatus {
+    const snap = this.sessionSnapshot;
+    const hasHandle = Boolean(snap.fileHandle);
     return computeBookDurabilityStatus({
       isDemoSession: this.isDemoSession,
-      backendKind: this.storageBackend.kind,
-      supportsDirectSave: this.storageBackend.supportsDirectSave,
+      backendKind: hasHandle ? 'local-file-handle' : 'manual-file',
+      supportsDirectSave: hasHandle,
       hasUnsavedFileChanges: this.sessionStore.hasUnsavedFileChanges,
-      hasFileRevision: this.sessionStore.lastSyncedRevision !== null,
+      hasFileRevision: Boolean(snap.lastSavedDiskHash || this.sessionStore.lastSyncedRevision),
       storagePersistence: this.storagePersistenceState,
     });
   }
 
-  public async createNewBlankBook(currencyId: string = 'USD'): Promise<void> {
-    const empty = createEmptyLedgerState(currencyId, todayIsoDate());
-    const name = 'My Finances.kmy';
-    this.storageBackend = new ManualFileBackend(name);
-    this.reconciliationDrafts.clearAll();
-    this.lastEnteredDates.clearAll();
-    this.sessionStore.loadBook(empty, name, null);
-    this.hasBook = true;
-    if (!this.isDemoSession) {
-      await this.sessionStore.clearPersistedFileHandle().catch(() => {});
-      this.dirtyForIdb = true;
-      await this.flushPendingPersist();
-    }
-    this.host.onStateOrMetaChanged();
-    this.host.onToast(`Created ${name}`);
-  }
-
-  public async loadDemoBook(): Promise<void> {
-    const { createHouseholdDemoLedger } = await import('@twinentry/kmy/fixtures');
-    const demo = createHouseholdDemoLedger();
-    const name = 'Maple Household.kmy';
-    this.storageBackend = new ManualFileBackend(name);
-    this.reconciliationDrafts.clearAll();
-    this.lastEnteredDates.clearAll();
-    this.sessionStore.loadBook(demo, name, null);
-    this.hasBook = true;
-    if (!this.isDemoSession) {
-      await this.sessionStore.clearPersistedFileHandle().catch(() => {});
-      this.dirtyForIdb = true;
-      await this.flushPendingPersist();
-    }
-    this.host.onStateOrMetaChanged();
-    this.host.onToast(`Loaded demo book (${name})`);
-  }
-
   public connect(): Promise<void> {
-    this.unsubState?.();
+    this.unsubStore?.();
     this.unsubMeta?.();
     this.unsubDrafts?.();
-    this.unsubState = this.sessionStore.subscribe(() => {
-      this.host.onStateOrMetaChanged();
+    this.unsubSession?.();
+
+    this.unsubStore = this.sessionStore.subscribe(() => {
       this.reconciliationDrafts.pruneStale(this.sessionStore.state);
-      if (this.hydrated && !this.isDemoSession) {
-        this.schedulePersist();
+      if (
+        !this.syncingFromSession &&
+        this.hydrated &&
+        this.sessionSnapshot.status === 'ready' &&
+        !this.sessionSnapshot.readOnly
+      ) {
+        this.sessionManager.updateDocument(
+          this.sessionStore.state,
+          this.sessionStore.exportDraftExtras(),
+        );
       }
+      this.host.onStateOrMetaChanged();
     });
+
     this.unsubMeta = this.sessionStore.subscribeMeta(() => {
       this.host.onStateOrMetaChanged();
     });
+
     this.unsubDrafts = this.reconciliationDrafts.subscribe(() => {
       this.host.onStateOrMetaChanged();
     });
 
-    if (typeof window !== 'undefined' && !this.isDemoSession) {
-      window.addEventListener('visibilitychange', this.handleVisibilityChange);
-      window.addEventListener('pagehide', this.handlePageHide);
-      window.addEventListener('beforeunload', this.handleBeforeUnload);
+    this.unsubSession = this.sessionManager.subscribe((snap) => {
+      this.host.onActiveDocChanged(this.isDemoSession ? null : snap.docId);
+      if (snap.error && snap.error !== this.lastSurfacedError) {
+        this.lastSurfacedError = snap.error;
+        this.host.onToast(snap.error, 'error');
+      } else if (!snap.error) {
+        this.lastSurfacedError = null;
+      }
+      this.host.onStateOrMetaChanged();
+    });
 
+    if (typeof window !== 'undefined' && !this.isDemoSession) {
+      window.addEventListener('beforeunload', this.handleBeforeUnload);
       if (typeof navigator !== 'undefined') {
         void requestPersistentBrowserStorage(navigator.storage).then((state) => {
           this.storagePersistenceState = state;
           this.host.onStateOrMetaChanged();
         });
       }
-
-      if (typeof BroadcastChannel !== 'undefined') {
-        try {
-          this.broadcastChannel = new BroadcastChannel(SESSION_BROADCAST_CHANNEL);
-          this.broadcastChannel.onmessage = (ev: MessageEvent<{ senderId?: string }>) => {
-            if (ev.data?.senderId && ev.data.senderId !== this.tabId) {
-              void this.reloadFromIdbFromSiblingTab();
-            }
-          };
-        } catch {
-          // Ignore BroadcastChannel unavailability
-        }
-      }
-    }
-
-    if (this.isDemoSession) {
-      if (!this.hydrationPromise) {
-        this.hydrationPromise = this.hydrateDemoBook();
-      }
-      return this.hydrationPromise;
     }
 
     if (!this.hydrationPromise) {
-      this.hydrationPromise = this.hydrateFromIndexedDb();
+      this.hydrationPromise = this.isDemoSession ? this.bootDemoSession() : this.bootRealSession();
     }
     return this.hydrationPromise;
   }
 
   public disconnect(): void {
     void this.flushPendingPersist();
-    this.unsubState?.();
-    this.unsubState = undefined;
+    this.unsubStore?.();
+    this.unsubStore = undefined;
     this.unsubMeta?.();
     this.unsubMeta = undefined;
     this.unsubDrafts?.();
     this.unsubDrafts = undefined;
+    this.unsubSession?.();
+    this.unsubSession = undefined;
     if (typeof window !== 'undefined' && !this.isDemoSession) {
-      window.removeEventListener('visibilitychange', this.handleVisibilityChange);
-      window.removeEventListener('pagehide', this.handlePageHide);
       window.removeEventListener('beforeunload', this.handleBeforeUnload);
     }
-    this.broadcastChannel?.close();
-    this.broadcastChannel = undefined;
+    void this.sessionManager.dispose();
   }
 
-  private async hydrateDemoBook(): Promise<void> {
+  public async flushPendingPersist(): Promise<void> {
+    if (!this.hydrated || this.isDemoSession) return;
+    await this.sessionManager.flushNow().catch(() => {});
+  }
+
+  private async bootDemoSession(): Promise<void> {
     try {
+      await this.sessionManager.boot();
       const { createHouseholdDemoLedger } = await import('@twinentry/kmy/fixtures');
-      this.hasBook = true;
-      this.hydrated = true;
-      this.sessionStore.loadBook(createHouseholdDemoLedger(), this.sessionStore.bookName, null);
+      this.pendingBookTitle = 'Maple Household.kmy';
+      await this.sessionManager.openFromTemplate(createHouseholdDemoLedger());
     } catch (err) {
       this.host.onToast(
         `Could not load demo book: ${err instanceof Error ? err.message : String(err)}`,
@@ -242,19 +307,13 @@ export class FilePersistenceController {
     }
   }
 
-  private async hydrateFromIndexedDb(): Promise<void> {
+  private async bootRealSession(): Promise<void> {
     try {
-      const [restored, savedHandle] = await Promise.all([
-        this.sessionStore.restoreWorkingSnapshot(),
-        this.sessionStore.loadPersistedFileHandle().catch(() => undefined),
-      ]);
-      if (restored) {
-        this.hasBook = true;
-      }
-      if (savedHandle) {
-        this.storageBackend = new LocalFileHandleBackend(savedHandle);
-      } else if (restored) {
-        this.storageBackend = new ManualFileBackend(this.sessionStore.bookName);
+      await migrateLegacyV1SessionToDraftStore(this.repository, this.draftStore);
+      const snap = await this.sessionManager.boot();
+      // On bare `/`, auto-reopen when exactly one draft exists; show Start Picker for 0 or 2+
+      if (snap.status === 'start_picker' && snap.recentDrafts.length === 1) {
+        await this.sessionManager.openDoc(snap.recentDrafts[0].docId);
       }
     } catch (err) {
       this.host.onToast(
@@ -267,62 +326,12 @@ export class FilePersistenceController {
     }
   }
 
-  private async reloadFromIdbFromSiblingTab(): Promise<void> {
-    if (!this.hydrated || this.dirtyForIdb) return;
-    try {
-      const restored = await this.sessionStore.restoreWorkingSnapshot();
-      if (restored) {
-        this.host.onStateOrMetaChanged();
-      }
-    } catch {
-      // Ignore background cross-tab refresh failures
-    }
-  }
-
-  private schedulePersist(): void {
-    this.dirtyForIdb = true;
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-    }
-    this.persistTimer = setTimeout(() => {
-      void this.flushPendingPersist();
-    }, PERSIST_DEBOUNCE_MS);
-  }
-
-  public async flushPendingPersist(): Promise<void> {
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer);
-      this.persistTimer = undefined;
-    }
-    if (!this.dirtyForIdb || this.isDemoSession || !this.hydrated) return;
-    this.dirtyForIdb = false;
-    try {
-      await this.sessionStore.persistWorkingSnapshot();
-      this.broadcastChannel?.postMessage({ senderId: this.tabId });
-    } catch (err) {
-      this.host.onToast(
-        `Local autosave warning: ${err instanceof Error ? err.message : String(err)}`,
-        'error',
-      );
-    }
-  }
-
-  private handleVisibilityChange = (): void => {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-      void this.flushPendingPersist();
-    }
-  };
-
-  private handlePageHide = (): void => {
-    void this.flushPendingPersist();
-  };
-
   private handleBeforeUnload = (ev: BeforeUnloadEvent): void => {
     void this.flushPendingPersist();
     const unbackedInMemory =
-      this.hasBook &&
+      this.hasActiveBook &&
       !this.isDemoSession &&
-      this.sessionStore.isUsingMemoryFallback &&
+      this.repository.isUsingMemoryFallback &&
       this.sessionStore.lastSyncedRevision === null;
     if (this.sessionStore.hasUnsavedFileChanges || unbackedInMemory) {
       ev.preventDefault();
@@ -330,59 +339,97 @@ export class FilePersistenceController {
     }
   };
 
-  public async openLocalKmyFile(): Promise<void> {
-    if (typeof window !== 'undefined' && supportsFileSystemAccessApi(window)) {
-      try {
-        const opened = await openBinaryFileViaPicker({ types: KMY_FILE_PICKER_TYPES });
-        if (!opened) return;
-        const backend = new LocalFileHandleBackend(opened.handle);
-        const decoded = await decodeKmyBytes(opened.bytes);
-        const revision = (await backend.checkRemoteRevision()) ?? {
-          etag: `open:${Date.now()}:${opened.bytes.byteLength}`,
-        };
-        this.storageBackend = backend;
-        this.reconciliationDrafts.clearAll();
-        this.lastEnteredDates.clearAll();
-        this.sessionStore.loadBook(decoded.state, opened.name, revision);
-        this.hasBook = true;
-        if (!this.isDemoSession) {
-          await this.sessionStore.savePersistedFileHandle(opened.handle).catch(() => {});
-          this.dirtyForIdb = true;
-          await this.flushPendingPersist();
-        }
-        this.host.onStateOrMetaChanged();
-        this.host.onToast(`Opened ${opened.name}`);
-        return;
-      } catch (err) {
-        this.host.onToast(
-          `Failed to open file: ${err instanceof Error ? err.message : String(err)}`,
-          'error',
-        );
-        return;
-      }
+  public dispatchCommand(
+    command: Parameters<LedgerSessionStore['dispatch']>[0],
+    txKey?: string,
+  ):
+    | { readonly ok: true; readonly result: ReturnType<LedgerSessionStore['dispatch']> }
+    | { readonly ok: false; readonly error: string } {
+    if (this.isReadOnly) {
+      const error =
+        'This ledger is open in Read-Only mode. Click Take Over or Open as Copy to edit.';
+      this.host.onToast(error, 'error');
+      return { ok: false, error };
     }
+    try {
+      return { ok: true, result: this.sessionStore.dispatch(command, txKey) };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err);
+      this.host.onToast(error, 'error');
+      return { ok: false, error };
+    }
+  }
 
-    this.host.triggerFallbackFileInput();
+  public undo(): void {
+    if (!this.hasActiveBook || this.isReadOnly) return;
+    if (this.sessionStore.undo()) {
+      this.host.onToast('Undid last change');
+    }
+  }
+
+  public redo(): void {
+    if (!this.hasActiveBook || this.isReadOnly) return;
+    if (this.sessionStore.redo()) {
+      this.host.onToast('Redid change');
+    }
+  }
+
+  public async createNewBlankBook(currencyId: string = 'USD'): Promise<void> {
+    const empty = createEmptyLedgerState(currencyId, todayIsoDate());
+    this.pendingBookTitle = 'My Finances.kmy';
+    await this.sessionManager.openFromTemplate(empty);
+    this.host.onToast('Created My Finances.kmy');
+  }
+
+  public async loadDemoBook(): Promise<void> {
+    const { createHouseholdDemoLedger } = await import('@twinentry/kmy/fixtures');
+    this.pendingBookTitle = 'Maple Household.kmy';
+    await this.sessionManager.openFromTemplate(createHouseholdDemoLedger());
+    this.host.onToast('Loaded demo book (Maple Household.kmy)');
+  }
+
+  public async openDraftById(docId: string): Promise<void> {
+    await this.sessionManager.openDoc(docId);
+  }
+
+  public async deleteDraftById(docId: string): Promise<void> {
+    await this.sessionManager.deleteDraft(docId);
+    this.host.onToast('Removed recent ledger');
+  }
+
+  public async returnToStartPicker(): Promise<void> {
+    await this.sessionManager.returnToPicker();
+  }
+
+  public async openLocalKmyFile(): Promise<void> {
+    const beforeDocId = this.sessionSnapshot.docId;
+    const beforeUpdated = this.sessionSnapshot.updatedAt;
+    const snap = await this.sessionManager.openFileFromPicker();
+    if (
+      snap.status === 'ready' &&
+      snap.fileName &&
+      (snap.docId !== beforeDocId || snap.updatedAt !== beforeUpdated)
+    ) {
+      this.host.onToast(`Opened ${snap.fileName}`);
+    }
   }
 
   public async importFallbackFile(file: File): Promise<void> {
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      const decoded = await decodeKmyBytes(bytes);
-      this.storageBackend = new ManualFileBackend(file.name, bytes);
-      this.reconciliationDrafts.clearAll();
-      this.lastEnteredDates.clearAll();
-      this.sessionStore.loadBook(decoded.state, file.name, {
-        etag: `import:${file.lastModified}:${file.size}`,
+      const snap = await this.sessionManager.openExternalFile({
+        name: file.name,
+        content: bytes,
+        handle: null,
+        fileMeta: {
+          name: file.name,
+          lastModified: file.lastModified,
+          size: file.size,
+        },
       });
-      this.hasBook = true;
-      if (!this.isDemoSession) {
-        await this.sessionStore.clearPersistedFileHandle().catch(() => {});
-        this.dirtyForIdb = true;
-        await this.flushPendingPersist();
+      if (snap.status === 'ready') {
+        this.host.onToast(`Imported ${file.name}`);
       }
-      this.host.onStateOrMetaChanged();
-      this.host.onToast(`Imported ${file.name}`);
     } catch (err) {
       this.host.onToast(
         `Failed to parse KMyMoney file: ${err instanceof Error ? err.message : String(err)}`,
@@ -392,106 +439,103 @@ export class FilePersistenceController {
   }
 
   public async saveOrExportBook(forceOverwrite: boolean = false): Promise<void> {
-    const currentState = this.sessionStore.state;
-    const stateToEncode: LedgerState = this.sessionStore.hasUnsavedFileChanges
-      ? {
-          ...currentState,
-          fileMeta: {
-            ...currentState.fileMeta,
-            lastModifiedDate: todayIsoDate(),
-          },
-        }
-      : currentState;
-
-    const bookName = this.sessionStore.bookName;
-    const compress = !bookName.toLowerCase().endsWith('.xml');
-    const bytes = await encodeKmyBytes(stateToEncode, { compress });
-
-    if (this.storageBackend.supportsDirectSave) {
-      const outcome = await this.storageBackend.save(bytes, {
-        expectedRevision: this.sessionStore.lastSyncedRevision ?? undefined,
-        forceOverwrite,
-      });
-      if (outcome.ok) {
-        this.sessionStore.markSynced(outcome.revision);
-        this.dirtyForIdb = true;
-        await this.flushPendingPersist();
-        this.host.onConflictResolved();
-        this.host.onStateOrMetaChanged();
-        this.host.onToast(`Saved directly to ${this.storageBackend.displayName}`);
-        return;
-      }
-      if (outcome.reason === 'conflict') {
-        this.host.onConflictDetected(outcome.message);
-        return;
-      }
-      this.host.onToast(outcome.message, 'error');
+    if (this.isReadOnly) {
+      await this.saveAsCopy();
       return;
     }
+    const ok = forceOverwrite
+      ? await this.sessionManager.overwriteDisk()
+      : await this.sessionManager.saveToDisk();
+    if (!ok) return;
 
-    // Upgrade to a direct-save FileSystemFileHandle when showSaveFilePicker is supported
-    if (typeof window !== 'undefined' && supportsSaveFilePickerApi(window)) {
-      try {
-        const pickedHandle = await saveBinaryFileAs(bytes, {
-          suggestedName: bookName,
-          types: KMY_FILE_PICKER_TYPES,
-        });
-        // User cancelled save picker: keep Unexported badge intact!
-        if (!pickedHandle) return;
-        const nextBackend = new LocalFileHandleBackend(pickedHandle);
-        const pickedCompress = !pickedHandle.name.toLowerCase().endsWith('.xml');
-        let revision = (await nextBackend.checkRemoteRevision()) ?? {
-          etag: `save:${Date.now()}:${bytes.byteLength}`,
-        };
-        if (pickedCompress !== compress) {
-          const pickedBytes = await encodeKmyBytes(stateToEncode, { compress: pickedCompress });
-          const saveOutcome = await nextBackend.save(pickedBytes, { forceOverwrite: true });
-          if (!saveOutcome.ok) {
-            this.host.onToast(saveOutcome.message, 'error');
-            return;
-          }
-          revision = saveOutcome.revision;
-        }
-        this.storageBackend = nextBackend;
-        this.sessionStore.markSynced(revision, pickedHandle.name);
-        if (!this.isDemoSession) {
-          await this.sessionStore.savePersistedFileHandle(pickedHandle).catch(() => {});
-          this.dirtyForIdb = true;
-          await this.flushPendingPersist();
-        }
-        this.host.onStateOrMetaChanged();
-        this.host.onToast(`Saved to ${pickedHandle.name}`);
-        return;
-      } catch (err) {
-        this.host.onToast(
-          `Save failed: ${err instanceof Error ? err.message : String(err)}`,
-          'error',
-        );
-        return;
-      }
-    }
+    const snap = this.sessionSnapshot;
+    const rev: StorageRevision | null = snap.lastSavedDiskHash
+      ? { etag: snap.lastSavedDiskHash }
+      : { etag: `saved:${Date.now()}` };
+    const savedName = snap.fileName ?? this.bookName;
+    this.sessionStore.markSynced(rev, savedName);
+    this.host.onStateOrMetaChanged();
+    this.host.onToast(
+      snap.fileHandle ? `Saved directly to ${savedName}` : `Downloaded export of ${savedName}`,
+    );
+  }
 
-    // Browser download fallback (Safari / Firefox)
-    downloadBinaryFile(bytes, bookName, compress ? 'application/gzip' : 'application/xml');
-
-    const saved = await this.storageBackend.save(bytes);
-    if (saved.ok) {
-      this.sessionStore.markSynced(saved.revision);
-      this.dirtyForIdb = true;
-      await this.flushPendingPersist();
+  public async saveAsCopy(): Promise<void> {
+    const ok = await this.sessionManager.saveAsToDisk();
+    if (!ok) return;
+    const snap = this.sessionSnapshot;
+    const rev: StorageRevision | null = snap.lastSavedDiskHash
+      ? { etag: snap.lastSavedDiskHash }
+      : { etag: `saved:${Date.now()}` };
+    const savedName = snap.fileName ?? this.bookName;
+    if (!snap.readOnly) {
+      this.sessionStore.markSynced(rev, savedName);
     }
     this.host.onStateOrMetaChanged();
-    this.host.onToast(`Downloaded export of ${bookName}`);
+    this.host.onToast(
+      snap.fileHandle ? `Saved to ${savedName}` : `Downloaded export of ${savedName}`,
+    );
+  }
+
+  public async takeOverActiveLedger(): Promise<void> {
+    const snap = await this.sessionManager.takeOver();
+    if (snap.status === 'ready' && !snap.readOnly) {
+      this.host.onToast(`Took over editing ${this.bookName}`);
+    }
+  }
+
+  public async openActiveAsCopy(): Promise<void> {
+    const snap = await this.sessionManager.openAsCopy();
+    if (snap.status === 'ready') {
+      this.host.onToast(`Opened a copy of ${this.bookName}`);
+    }
+  }
+
+  public async handleConflictResolve(action: SessionConflictAction): Promise<void> {
+    switch (action) {
+      case 'reload_from_disk': {
+        const snap = await this.sessionManager.reloadFromDisk();
+        if (snap.status === 'ready') {
+          this.host.onToast(`Reloaded ${this.bookName} from disk`);
+        }
+        return;
+      }
+      case 'overwrite_disk':
+        await this.saveOrExportBook(true);
+        return;
+      case 'save_as_copy':
+        await this.saveAsCopy();
+        return;
+      case 'open_as_copy':
+        await this.openActiveAsCopy();
+        return;
+      case 'view_read_only':
+        await this.sessionManager.viewReadOnly();
+        return;
+      case 'take_over':
+        await this.takeOverActiveLedger();
+        return;
+      case 'back_to_start':
+        await this.sessionManager.returnToPicker();
+        return;
+      case 'dismiss':
+        await this.sessionManager.dismissConflict();
+        return;
+    }
   }
 
   public async replayLocalOntoDiskFile(): Promise<void> {
     try {
-      const loaded = await this.storageBackend.load();
-      const decoded = await decodeKmyBytes(loaded.bytes);
-      const replay = this.sessionStore.replayPendingOntoRemote(decoded.state, loaded.revision);
-      this.dirtyForIdb = true;
-      await this.flushPendingPersist();
-      this.host.onConflictResolved();
+      const remote = await resolveConflictRemoteDocument(this.sessionSnapshot, {
+        codec: this.codec,
+        filePicker: this.filePicker,
+      });
+      const replay = this.sessionStore.replayPendingOntoRemote(remote.state, remote.revision);
+      await this.sessionManager.resolveExternalConflictWithDocument(this.sessionStore.state, {
+        appState: this.sessionStore.exportDraftExtras(),
+        appliedCount: replay.appliedCount,
+        failedItems: replay.failedCommands,
+      });
       this.host.onStateOrMetaChanged();
 
       if (replay.failedCommands.length > 0) {
@@ -501,7 +545,7 @@ export class FilePersistenceController {
         );
       } else {
         this.host.onToast(
-          `Merged ${replay.appliedCount} local edit(s) onto updated ${loaded.fileName}`,
+          `Merged ${replay.appliedCount} local edit(s) onto updated ${remote.fileName}`,
         );
       }
     } catch (err) {

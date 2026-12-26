@@ -127,7 +127,7 @@ const DIALOG_LOADERS: Readonly<Record<AppDialogId, () => Promise<unknown>>> = {
   'find-transactions': () => import('../features/find-transactions/te-find-transactions-dialog.js'),
   'consistency-check': () => import('../features/consistency-check/te-consistency-check-dialog.js'),
   'statement-import': () => import('../features/statement-import/te-statement-import-dialog.js'),
-  conflict: () => import('../shell/te-conflict-dialog.js'),
+  conflict: () => import('stagebus/define/sbus-session-conflict-dialog'),
   confirm: () => import('stagebus/define/sbus-confirm-dialog'),
   'enter-schedule': () => import('../features/schedules/te-enter-schedule-dialog.js'),
   'finnhub-settings': () => import('../shared/te-finnhub-settings-dialog.js'),

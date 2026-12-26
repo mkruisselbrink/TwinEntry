@@ -42,6 +42,9 @@ export class TeTopbar extends LitElement {
   @property({ type: Boolean })
   public isMemoryFallback = false;
 
+  @property({ type: Boolean })
+  public readOnly = false;
+
   @property({ attribute: false })
   public durabilityStatus?: BookDurabilityStatus;
 
@@ -137,9 +140,26 @@ export class TeTopbar extends LitElement {
         ${
           this.hasActiveBook
             ? html`
-                <span class="book-pill" data-testid="book-pill">
+                <button
+                  type="button"
+                  class="book-pill"
+                  data-testid="book-pill"
+                  title="Switch ledger or view recent ledgers"
+                  @click=${() => this.emit('open-start-picker')}
+                >
                   <strong class="book-name" title=${this.bookName}>${this.bookName}</strong>
                   ${this.renderDurabilityBadge()}
+                  ${
+                    this.readOnly
+                      ? html`<span
+                          class="te-badge te-badge-warn"
+                          data-testid="read-only-badge"
+                          title="Read-only mode — open in another tab"
+                        >
+                          Read-only
+                        </span>`
+                      : nothing
+                  }
                   ${
                     this.isMemoryFallback
                       ? html`<span
@@ -151,7 +171,7 @@ export class TeTopbar extends LitElement {
                         </span>`
                       : nothing
                   }
-                </span>
+                </button>
               `
             : nothing
         }
@@ -185,7 +205,7 @@ export class TeTopbar extends LitElement {
           ?disabled=${!this.hasActiveBook}
           @click=${() => this.emit('save-kmy')}
         >
-          ${this.supportsDirectSave ? 'Save' : 'Export .kmy'}
+          ${this.readOnly ? 'Save Copy' : this.supportsDirectSave ? 'Save' : 'Export .kmy'}
         </button>
 
         <div

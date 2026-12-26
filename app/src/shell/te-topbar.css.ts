@@ -70,8 +70,16 @@ export const teTopbarCss = css`
     border-radius: var(--_te-radius-sm);
     background: var(--_te-bg-surface);
     border: 1px solid var(--_te-border);
+    font: inherit;
     font-size: 12px;
+    color: inherit;
     white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .book-pill:hover {
+    background: var(--_te-bg-hover);
+    border-color: var(--_te-border-strong);
   }
 
   .book-name {

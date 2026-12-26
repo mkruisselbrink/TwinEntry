@@ -27,15 +27,15 @@ import {
   registerOfflineServiceWorker,
 } from 'stagebus/pwa/client';
 import { ShellWindowController, ToastController } from 'stagebus/ui/controllers';
-import type { BookDurabilityStatus } from '@twinentry/state';
-import {
-  COLOR_SCHEME_STORAGE_KEY,
-  applyThemePreferenceToDocument,
-  dispatchKeyboardShortcut,
-  readThemePreference,
-  teTokensCss,
-  type ThemePreference,
-} from '@twinentry/ui';
+import type { SessionConflictResolveDetail } from 'stagebus/ui/session-conflict-dialog';
+import type {
+  BookDurabilityStatus,
+  ConflictPromptState,
+  DraftSummary,
+  LedgerDocMeta,
+  ReadOnlyReason,
+} from '@twinentry/state';
+import { dispatchKeyboardShortcut, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { teAppCss } from './te-app.css.js';
@@ -43,9 +43,10 @@ import './te-global-dialogs.js';
 import type { TeGlobalDialogs } from './te-global-dialogs.js';
 import './te-nav-rail.js';
 import './te-overdue-autoenter-banner.js';
+import './te-read-only-banner.js';
 import './te-topbar.js';
-import type { TeTopbar } from './te-topbar.js';
 import { FilePersistenceController } from './file-persistence-controller.js';
+import { ThemePreferenceController } from './theme-preference-controller.js';
 import '../routing/te-workspace-outlet.js';
 import type { TeWorkspaceOutlet } from '../routing/te-workspace-outlet.js';
 import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
@@ -65,6 +66,7 @@ export class TeApp extends LitElement {
   private readonly persistence: FilePersistenceController;
   private readonly router: WorkspaceRouterController;
   private readonly shellWindow: ShellWindowController;
+  private readonly theme = new ThemePreferenceController(this);
   private readonly toast = new ToastController(this, {
     defaultDurationMs: 3400,
     errorDurationMs: 3400,
@@ -73,11 +75,14 @@ export class TeApp extends LitElement {
   @state() private ledgerState: LedgerState;
   @state() private isHydrated = false;
   @state() private hasActiveBook = false;
-  @state() private themePref: ThemePreference = 'system';
   @state() private bookName = 'Maple Household.kmy';
   @state() private hasUnsavedChanges = false;
   @state() private supportsDirectSave = false;
   @state() private isMemoryFallback = false;
+  @state() private readOnly = false;
+  @state() private readOnlyReason: ReadOnlyReason = null;
+  @state() private sessionConflict: ConflictPromptState<LedgerState, Uint8Array> | null = null;
+  @state() private recentDrafts: readonly DraftSummary<LedgerDocMeta>[] = [];
   @state() private durabilityStatus?: BookDurabilityStatus;
   @state() private canUndo = false;
   @state() private canRedo = false;
@@ -94,12 +99,8 @@ export class TeApp extends LitElement {
       defaultBookName: isExplicitDemo ? 'Maple Household.kmy' : 'Untitled.kmy',
       host: {
         onStateOrMetaChanged: () => this.syncStoreSnapshot(),
+        onActiveDocChanged: (docId) => this.router.setActiveDocId(docId),
         onToast: (msg, tone) => this.showToast(msg, tone),
-        onConflictDetected: (msg) => this.globalDialogs?.openConflict(msg),
-        onConflictResolved: () => this.globalDialogs?.closeConflict(),
-        triggerFallbackFileInput: () => {
-          this.renderRoot.querySelector<TeTopbar>('te-topbar')?.clickFallbackFileInput();
-        },
       },
     });
 
@@ -109,7 +110,6 @@ export class TeApp extends LitElement {
     this.isHydrated = this.persistence.isHydrated;
     this.hasActiveBook = this.persistence.hasActiveBook;
     this.durabilityStatus = this.persistence.durabilityStatus;
-    this.themePref = readThemePreference();
     this.shellWindow = new ShellWindowController(this, {
       onKeyDown: this.handleGlobalKeyDown,
       onPopState: this.router.handlePopState,
@@ -129,8 +129,6 @@ export class TeApp extends LitElement {
 
   public connectedCallback(): void {
     super.connectedCallback();
-    applyThemePreferenceToDocument(this.themePref);
-
     // Register Service Worker strictly in production builds
     const env = (import.meta as unknown as { env?: { PROD?: boolean; BASE_URL?: string } }).env;
     if (env?.PROD) {
@@ -138,10 +136,7 @@ export class TeApp extends LitElement {
         baseUrl: env.BASE_URL,
       });
     }
-
     void this.persistence.connect();
-
-    window.addEventListener('storage', this.handleCrossTabStorage);
     this.addEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
     this.addEventListener('request-confirm', this.handleRequestConfirm as EventListener);
     this.addEventListener(
@@ -153,7 +148,6 @@ export class TeApp extends LitElement {
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this.persistence.disconnect();
-    window.removeEventListener('storage', this.handleCrossTabStorage);
     this.removeEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
     this.removeEventListener('request-confirm', this.handleRequestConfirm as EventListener);
     this.removeEventListener(
@@ -165,15 +159,19 @@ export class TeApp extends LitElement {
   private syncStoreSnapshot(): void {
     const store = this.persistence.sessionStore;
     this.ledgerState = store.state;
-    this.bookName = store.bookName;
+    this.bookName = this.persistence.bookName;
     this.isHydrated = this.persistence.isHydrated;
     this.hasActiveBook = this.persistence.hasActiveBook;
     this.hasUnsavedChanges = store.hasUnsavedFileChanges;
-    this.supportsDirectSave = this.persistence.storageBackend.supportsDirectSave;
-    this.isMemoryFallback = !this.persistence.isDemoSession && store.isUsingMemoryFallback;
+    this.supportsDirectSave = this.persistence.supportsDirectSave;
+    this.isMemoryFallback = this.persistence.isUsingMemoryFallback;
+    this.readOnly = this.persistence.isReadOnly;
+    this.readOnlyReason = this.persistence.readOnlyReason;
+    this.sessionConflict = this.persistence.activeConflict;
+    this.recentDrafts = this.persistence.recentDrafts;
     this.durabilityStatus = this.persistence.durabilityStatus;
-    this.canUndo = store.canUndo;
-    this.canRedo = store.canRedo;
+    this.canUndo = !this.readOnly && store.canUndo;
+    this.canRedo = !this.readOnly && store.canRedo;
     this.reconciliationDraftsSnapshot = this.persistence.reconciliationDrafts.snapshot;
     this.router.syncActiveAccount(this.ledgerState.accounts);
   }
@@ -188,17 +186,10 @@ export class TeApp extends LitElement {
     ev.stopPropagation();
     const detail = ev.detail;
     if (isLedgerCommandEnvelope(detail)) {
-      try {
-        const res = this.persistence.sessionStore.dispatch(detail.command, detail.txKey);
-        detail.outcome = { ok: true, result: res };
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        detail.outcome = { ok: false, error: message };
-        this.showToast(message, 'error');
-      }
+      detail.outcome = this.persistence.dispatchCommand(detail.command, detail.txKey);
       return;
     }
-    this.executeCommand(detail);
+    this.persistence.dispatchCommand(detail);
   };
 
   private handleRequestConfirm = (ev: CustomEvent<ConfirmActionRequest>): void => {
@@ -214,21 +205,8 @@ export class TeApp extends LitElement {
   };
 
   private executeCommand(command: LedgerCommand): boolean {
-    try {
-      this.persistence.sessionStore.dispatch(command);
-      return true;
-    } catch (err) {
-      this.showToast(err instanceof Error ? err.message : String(err), 'error');
-      return false;
-    }
+    return this.persistence.dispatchCommand(command).ok;
   }
-
-  private handleCrossTabStorage = (ev: StorageEvent): void => {
-    if (ev.key === COLOR_SCHEME_STORAGE_KEY || ev.key === 'color-scheme') {
-      this.themePref = readThemePreference();
-      applyThemePreferenceToDocument(this.themePref);
-    }
-  };
 
   private handleGlobalKeyDown = (ev: KeyboardEvent): void => {
     dispatchKeyboardShortcut(ev, {
@@ -239,16 +217,8 @@ export class TeApp extends LitElement {
       },
       onQuickSwitch: () => this.globalDialogs?.toggleQuickSwitcher(),
       onFindTransactions: () => this.globalDialogs?.toggleFindTransactions(),
-      onUndo: () => {
-        if (this.hasActiveBook && this.persistence.sessionStore.undo()) {
-          this.showToast('Undid last change');
-        }
-      },
-      onRedo: () => {
-        if (this.hasActiveBook && this.persistence.sessionStore.redo()) {
-          this.showToast('Redid change');
-        }
-      },
+      onUndo: () => this.persistence.undo(),
+      onRedo: () => this.persistence.redo(),
       onEscape: () => this.globalDialogs?.closeQuickSwitcherIfOpen() ?? false,
       bindings: {
         n: () => {
@@ -309,13 +279,6 @@ export class TeApp extends LitElement {
     }
   }
 
-  private cycleTheme(): void {
-    const next: ThemePreference =
-      this.themePref === 'system' ? 'light' : this.themePref === 'light' ? 'dark' : 'system';
-    this.themePref = next;
-    applyThemePreferenceToDocument(next);
-  }
-
   private handleStatementImported = (
     e: CustomEvent<{ count: number; accountId: string }>,
   ): void => {
@@ -345,6 +308,7 @@ export class TeApp extends LitElement {
         .hasUnsavedChanges=${this.hasUnsavedChanges}
         .supportsDirectSave=${this.supportsDirectSave}
         .isMemoryFallback=${this.isMemoryFallback}
+        .readOnly=${this.readOnly}
         .durabilityStatus=${this.durabilityStatus}
         .accounts=${this.ledgerState.accounts}
         .openAccountTabs=${prefs.openAccountTabs}
@@ -353,10 +317,11 @@ export class TeApp extends LitElement {
         .splitActive=${Boolean(prefs.splitAccountId)}
         .canUndo=${this.canUndo}
         .canRedo=${this.canRedo}
-        .themePref=${this.themePref}
+        .themePref=${this.theme.current}
         .hasActiveBook=${this.hasActiveBook}
         .swUpdateReady=${this.shellWindow.swUpdateReady}
         @toggle-nav=${() => this.router.updatePrefs({ navCollapsed: !prefs.navCollapsed })}
+        @open-start-picker=${() => void this.persistence.returnToStartPicker()}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
         @import-kmy-file=${(e: CustomEvent<{ file: File }>) =>
           void this.persistence.importFallbackFile(e.detail.file)}
@@ -369,13 +334,9 @@ export class TeApp extends LitElement {
         @open-find-transactions=${() => this.globalDialogs?.openFindTransactions()}
         @open-consistency-check=${() => this.globalDialogs?.openConsistencyCheck()}
         @open-quick-switch=${() => this.globalDialogs?.openQuickSwitcher()}
-        @undo=${() => {
-          if (this.persistence.sessionStore.undo()) this.showToast('Undid last change');
-        }}
-        @redo=${() => {
-          if (this.persistence.sessionStore.redo()) this.showToast('Redid change');
-        }}
-        @cycle-theme=${() => this.cycleTheme()}
+        @undo=${() => this.persistence.undo()}
+        @redo=${() => this.persistence.redo()}
+        @cycle-theme=${() => this.theme.cycle()}
         @apply-sw-update=${() => this.shellWindow.applyServiceWorkerUpdate()}
       ></te-topbar>
 
@@ -421,6 +382,18 @@ export class TeApp extends LitElement {
           }}
         >
           ${
+            this.isHydrated && this.hasActiveBook && this.readOnly
+              ? html`
+                  <te-read-only-banner
+                    .reason=${this.readOnlyReason}
+                    @take-over-ledger=${() => void this.persistence.takeOverActiveLedger()}
+                    @open-as-copy=${() => void this.persistence.openActiveAsCopy()}
+                    @open-start-picker=${() => void this.persistence.returnToStartPicker()}
+                  ></te-read-only-banner>
+                `
+              : nothing
+          }
+          ${
             showAutoBanner
               ? html`
                   <te-overdue-autoenter-banner
@@ -440,6 +413,7 @@ export class TeApp extends LitElement {
             .hydrated=${this.isHydrated}
             .hasActiveBook=${this.hasActiveBook}
             .isDemoSession=${this.persistence.isDemoSession}
+            .recentDrafts=${this.recentDrafts}
             .activeView=${activeView}
             .ledgerState=${this.ledgerState}
             .referenceDate=${referenceDate}
@@ -457,6 +431,15 @@ export class TeApp extends LitElement {
             @open-kmy=${() => void this.persistence.openLocalKmyFile()}
             @create-new-book=${() => void this.persistence.createNewBlankBook()}
             @load-demo-book=${() => void this.persistence.loadDemoBook()}
+            @open-draft=${(e: CustomEvent<{ docId: string }>) =>
+              void this.persistence.openDraftById(e.detail.docId)}
+            @delete-draft=${(e: CustomEvent<{ docId: string; title: string }>) =>
+              this.globalDialogs?.openConfirm({
+                title: 'Remove Recent Ledger',
+                message: `Remove "${e.detail.title}" from local browser storage? Any backing .kmy file on disk will not be deleted.`,
+                confirmLabel: 'Remove',
+                onConfirm: () => void this.persistence.deleteDraftById(e.detail.docId),
+              })}
             @navigate-view=${(e: CustomEvent<{ view: NavSection }>) =>
               this.router.navigateTo(e.detail.view)}
             @open-account-ledger=${(
@@ -491,12 +474,14 @@ export class TeApp extends LitElement {
         .referenceDate=${referenceDate}
         .hasActiveBook=${this.hasActiveBook}
         .activeAccountId=${prefs.activeAccountId}
+        .sessionConflict=${this.sessionConflict}
         .toastMessage=${this.toast.message}
         .toastTone=${this.toast.variant === 'error' ? 'error' : 'info'}
         .toastSeq=${this.toast.seq}
         @dialog-load-error=${(e: CustomEvent<{ message: string }>) =>
           this.showToast(e.detail.message, 'error')}
         @dismiss-toast=${() => this.toast.clear()}
+        @open-start-picker=${() => void this.persistence.returnToStartPicker()}
         @quick-select-account=${(e: CustomEvent<{ account: Account }>) =>
           this.router.selectQuickAccount(e.detail.account)}
         @jump-to-transaction=${(
@@ -516,8 +501,9 @@ export class TeApp extends LitElement {
             `Repaired ${e.detail.count} consistency ${e.detail.count === 1 ? 'issue' : 'issues'} (Undo available)`,
           )}
         @statement-imported=${this.handleStatementImported}
+        @session-conflict-resolve=${(e: CustomEvent<SessionConflictResolveDetail>) =>
+          void this.persistence.handleConflictResolve(e.detail.action)}
         @merge-conflict=${() => void this.persistence.replayLocalOntoDiskFile()}
-        @overwrite-conflict=${() => void this.persistence.saveOrExportBook(true)}
       ></te-global-dialogs>
     `;
   }

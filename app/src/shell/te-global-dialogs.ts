@@ -16,10 +16,12 @@ import type {
   LedgerState,
   TransactionFilterSpec,
 } from '@twinentry/core';
+import type { ConflictPromptState } from '@twinentry/state';
 import '@twinentry/ui/define/te-toast';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import type { SessionConflictResolveDetail } from 'stagebus/ui/session-conflict-dialog';
 import type {
   EnterScheduleDialogTarget,
   TeEnterScheduleDialog,
@@ -85,13 +87,14 @@ export class TeGlobalDialogs extends LitElement {
   @property({ type: Number })
   public toastSeq = 0;
 
+  @property({ attribute: false })
+  public sessionConflict: ConflictPromptState<LedgerState, Uint8Array> | null = null;
+
   @state() private quickSwitchOpen = false;
   @state() private findTransactionsOpen = false;
   @state() private consistencyCheckOpen = false;
   @state() private statementImportOpen = false;
   @state() private statementImportAccountId = '';
-  @state() private conflictModalOpen = false;
-  @state() private conflictMessage = '';
   @state() private confirmRequest: ConfirmActionRequest | null = null;
 
   /** Toggles the Quick Switcher modal when a book is active. */
@@ -142,17 +145,6 @@ export class TeGlobalDialogs extends LitElement {
     }
   }
 
-  /** Opens the external `.kmy` file conflict resolution modal. */
-  public openConflict(message: string): void {
-    this.conflictMessage = message;
-    this.conflictModalOpen = true;
-  }
-
-  /** Closes the external `.kmy` file conflict resolution modal. */
-  public closeConflict(): void {
-    this.conflictModalOpen = false;
-  }
-
   /** Opens the reusable confirmation prompt for `request`. */
   public openConfirm(request: ConfirmActionRequest): void {
     this.confirmRequest = request;
@@ -180,7 +172,7 @@ export class TeGlobalDialogs extends LitElement {
     if (this.findTransactionsOpen) requestedDialogs.push('find-transactions');
     if (this.consistencyCheckOpen) requestedDialogs.push('consistency-check');
     if (this.statementImportOpen) requestedDialogs.push('statement-import');
-    if (this.conflictModalOpen) requestedDialogs.push('conflict');
+    if (this.sessionConflict !== null) requestedDialogs.push('conflict');
     if (this.confirmRequest !== null) requestedDialogs.push('confirm');
     this.lazyDialogs.syncPendingDialogs(requestedDialogs);
   }
@@ -200,7 +192,6 @@ export class TeGlobalDialogs extends LitElement {
     else if (id === 'find-transactions') this.findTransactionsOpen = false;
     else if (id === 'consistency-check') this.consistencyCheckOpen = false;
     else if (id === 'statement-import') this.statementImportOpen = false;
-    else if (id === 'conflict') this.conflictModalOpen = false;
     else if (id === 'confirm') this.confirmRequest = null;
     this.emitDialogLoadError(err);
   }
@@ -217,6 +208,11 @@ export class TeGlobalDialogs extends LitElement {
                 .accounts=${this.ledgerState.accounts}
                 @close-quick-switch=${() => {
                   this.quickSwitchOpen = false;
+                }}
+                @open-start-picker=${(e: Event) => {
+                  e.stopPropagation();
+                  this.quickSwitchOpen = false;
+                  this.emit('open-start-picker');
                 }}
                 @open-find-transactions=${(e: Event) => {
                   e.stopPropagation();
@@ -311,21 +307,30 @@ export class TeGlobalDialogs extends LitElement {
       ${
         this.lazyDialogs.isDialogLoaded('conflict')
           ? html`
-              <te-conflict-dialog
-                .open=${this.conflictModalOpen}
-                .message=${this.conflictMessage}
-                @close-conflict=${() => {
-                  this.conflictModalOpen = false;
-                }}
-                @merge-conflict=${(e: Event) => {
+              <sbus-session-conflict-dialog
+                .open=${this.sessionConflict !== null}
+                .conflict=${this.sessionConflict}
+                entity-label="ledger"
+                dialogTestId="conflict-modal"
+                @sbus-conflict-resolve=${(e: CustomEvent<SessionConflictResolveDetail>) => {
                   e.stopPropagation();
-                  this.emit('merge-conflict');
+                  this.emit('session-conflict-resolve', e.detail);
                 }}
-                @overwrite-conflict=${(e: Event) => {
-                  e.stopPropagation();
-                  this.emit('overwrite-conflict');
-                }}
-              ></te-conflict-dialog>
+              >
+                ${
+                  this.sessionConflict?.reason === 'external_disk_change'
+                    ? html`<button
+                        slot="extra-actions"
+                        type="button"
+                        class="te-btn te-btn-primary"
+                        data-testid="conflict-merge-btn"
+                        @click=${() => this.emit('merge-conflict')}
+                      >
+                        Merge Local Edits onto Disk File
+                      </button>`
+                    : nothing
+                }
+              </sbus-session-conflict-dialog>
             `
           : nothing
       }

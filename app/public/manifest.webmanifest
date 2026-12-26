@@ -16,6 +16,15 @@
       "purpose": "any"
     }
   ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "application/x-kmymoney": [".kmy"],
+        "application/xml": [".xml"]
+      }
+    }
+  ],
   "screenshots": [
     {
       "src": "screenshots/01-home-dashboard.png",

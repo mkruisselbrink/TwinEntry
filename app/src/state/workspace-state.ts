@@ -53,6 +53,7 @@ export const WORKSPACE_STORAGE_KEY = 'twin-entry:workspace:v1';
 
 export interface UrlViewState {
   readonly view: NavSection;
+  readonly docId?: string;
   readonly accountId?: string;
   readonly demoDate?: IsoDate;
   readonly demo?: boolean;
@@ -72,6 +73,12 @@ export interface LedgerFilterSpec {
   readonly reconcileStatementFilter?: ReconcileStatementFilterTarget;
 }
 
+export interface PerDocLayoutPrefs {
+  readonly openAccountTabs: readonly string[];
+  readonly activeAccountId: string;
+  readonly splitAccountId: string | null;
+}
+
 export interface WorkspaceLayoutPrefs {
   readonly version: 1;
   readonly navCollapsed: boolean;
@@ -79,6 +86,7 @@ export interface WorkspaceLayoutPrefs {
   readonly activeAccountId: string;
   readonly splitAccountId: string | null;
   readonly showReconciliationDividers: boolean;
+  readonly perDoc?: Readonly<Record<string, PerDocLayoutPrefs>>;
 }
 
 export const DEFAULT_WORKSPACE_PREFS: WorkspaceLayoutPrefs = Object.freeze({
@@ -94,6 +102,8 @@ export function parseUrlViewState(search: string): UrlViewState {
   const params = parseSearchParams(search);
   const rawView = (params.get('view') ?? 'home') as NavSection;
   const view: NavSection = VALID_NAV_SECTIONS.has(rawView) ? rawView : 'home';
+  const rawDoc = params.get('doc') ?? '';
+  const docId = /^[A-Za-z0-9:_-]+$/.test(rawDoc) ? rawDoc : undefined;
   const rawAcct = params.get('acct') ?? '';
   const accountId = /^[A-Za-z0-9:_-]+$/.test(rawAcct) ? rawAcct : undefined;
   const rawDemoDate = params.get('demoDate') ?? '';
@@ -101,11 +111,14 @@ export function parseUrlViewState(search: string): UrlViewState {
   const rawDemo = params.get('demo') ?? '';
   const demo = rawDemo === '1' || rawDemo === 'true' ? true : undefined;
 
-  return { view, accountId, demoDate, demo };
+  return { view, docId, accountId, demoDate, demo };
 }
 
 export function serializeUrlViewState(state: UrlViewState): string {
   const params = new URLSearchParams();
+  if (state.docId) {
+    params.set('doc', state.docId);
+  }
   if (state.view !== 'home') {
     params.set('view', state.view);
   }
@@ -154,6 +167,7 @@ export function loadWorkspacePrefs(storage?: Partial<StorageLike> | null): Works
       parsed.showReconciliationDividers === undefined
         ? true
         : Boolean(parsed.showReconciliationDividers),
+    ...(parsed.perDoc && typeof parsed.perDoc === 'object' ? { perDoc: parsed.perDoc } : {}),
   };
 }
 
