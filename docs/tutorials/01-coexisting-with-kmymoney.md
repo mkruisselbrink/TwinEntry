@@ -134,4 +134,7 @@ annotations:
     tone: ok
 -->
 
-![External Disk Conflict Dialog with Command-Log Merge](./images/t01-external-conflict-dialog.png) 3. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files. 4. **Return of Capital (`ReturnOfCapital`) Interop Note:** TwinEntry models Return of Capital as a 2-split brokerage-cash ↔ stock transaction (`shares="0"`, `value="-amount"`, `action="ReturnOfCapital"`) so cost basis is reduced without inflating ordinary income. Because upstream KMyMoney 5.x does not define a native `ReturnOfCapital` split action, desktop KMyMoney's `MyMoneyFile::consistencyCheck()` may flag `value != 0 && shares == 0` splits on those transactions even though they round-trip losslessly.
+![External Disk Conflict Dialog with Command-Log Merge](./images/t01-external-conflict-dialog.png)
+
+3. **Supported Formats:** Use KMyMoney's standard `.kmy` (gzipped XML) or uncompressed `.xml` storage format rather than GPG-encrypted or SQLite `.sql` files.
+4. **Return of Capital (`ReturnOfCapital`) Interop Note:** TwinEntry models Return of Capital as a 2-split brokerage-cash ↔ stock transaction (`shares="0"`, `value="-amount"`, `action="ReturnOfCapital"`) so cost basis is reduced without inflating ordinary income. Because upstream KMyMoney 5.x does not define a native `ReturnOfCapital` split action, desktop KMyMoney's `MyMoneyFile::consistencyCheck()` may flag `value != 0 && shares == 0` splits on those transactions even though they round-trip losslessly.

@@ -45,10 +45,8 @@ async function setupStartPickerRecents(
   await page.getByTestId('book-pill').click();
   await driver.waitForUiSettled();
   await bgPage.goto(bgDocUrl);
-  await new Promise<void>((r) => setTimeout(r, 350));
   await page.goto(`${baseUrl}/`);
-  await driver.waitForUiSettled();
-  await bgPage.waitForTimeout(250);
+  await page.getByTestId('open-in-other-tab-badge').waitFor({ state: 'visible', timeout: 5000 });
   await driver.waitForUiSettled();
   // Clean up background tab when the main page closes
   page.once('close', () => void bgPage.close().catch(() => {}));
