@@ -20,6 +20,6 @@
     "@twinentry/state": "0.1.0",
     "@twinentry/ui": "0.1.0",
     "lit": "^3.3.3",
-    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#59fbc8100c15313e5e2bd49e54cacc980225eca3"
+    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#0d3da16ae885fb9ddf39ee7642e01c0159291ab9"
   }
 }

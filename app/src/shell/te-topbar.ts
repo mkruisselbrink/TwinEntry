@@ -75,9 +75,6 @@ export class TeTopbar extends LitElement {
   @property({ type: Boolean })
   public hasActiveBook = true;
 
-  @property({ type: Boolean })
-  public swUpdateReady = false;
-
   private emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
@@ -261,19 +258,6 @@ export class TeTopbar extends LitElement {
             `;
           })}
         </div>
-
-        ${
-          this.swUpdateReady
-            ? html`<button
-                type="button"
-                class="te-btn te-btn-primary te-btn-sm"
-                data-testid="sw-update-btn"
-                @click=${() => this.emit('apply-sw-update')}
-              >
-                Update ready — Reload
-              </button>`
-            : nothing
-        }
 
         <button
           type="button"

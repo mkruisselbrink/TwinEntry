@@ -44,6 +44,7 @@ import type { TeGlobalDialogs } from './te-global-dialogs.js';
 import './te-nav-rail.js';
 import './te-overdue-autoenter-banner.js';
 import './te-read-only-banner.js';
+import './te-sw-update-banner.js';
 import './te-topbar.js';
 import { FilePersistenceController } from './file-persistence-controller.js';
 import { ThemePreferenceController } from './theme-preference-controller.js';
@@ -299,6 +300,9 @@ export class TeApp extends LitElement {
       this.hasActiveBook &&
       overdueAuto.length > 0 &&
       this.autoEnterBannerDismissedForBook !== this.bookName;
+    const updateBannerMessage = this.shellWindow.updateOrOfflineMessage;
+    const showSwUpdateActions =
+      this.shellWindow.swUpdateReady && !this.shellWindow.swUpdateDismissed;
 
     return html`
       <te-topbar
@@ -319,7 +323,6 @@ export class TeApp extends LitElement {
         .canRedo=${this.canRedo}
         .themePref=${this.theme.current}
         .hasActiveBook=${this.hasActiveBook}
-        .swUpdateReady=${this.shellWindow.swUpdateReady}
         @toggle-nav=${() => this.router.updatePrefs({ navCollapsed: !prefs.navCollapsed })}
         @open-start-picker=${() => void this.persistence.returnToStartPicker()}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
@@ -337,8 +340,15 @@ export class TeApp extends LitElement {
         @undo=${() => this.persistence.undo()}
         @redo=${() => this.persistence.redo()}
         @cycle-theme=${() => this.theme.cycle()}
-        @apply-sw-update=${() => this.shellWindow.applyServiceWorkerUpdate()}
       ></te-topbar>
+
+      <te-sw-update-banner
+        .message=${updateBannerMessage ?? ''}
+        .showUpdateActions=${showSwUpdateActions}
+        .offline=${this.shellWindow.preloadErrorOffline}
+        @apply-sw-update=${() => this.shellWindow.applyServiceWorkerUpdate()}
+        @dismiss-sw-update=${() => this.shellWindow.dismissServiceWorkerUpdate()}
+      ></te-sw-update-banner>
 
       <div class="body-shell">
         ${
