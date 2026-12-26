@@ -5,7 +5,7 @@
  * Global on-demand dialog and toast host (`<te-global-dialogs>`) coordinating lazy
  * chunk loading, open/closed state, and shadow-DOM delegation for:
  * - `<te-quick-switcher>`, `<te-find-transactions-dialog>`, `<te-consistency-check-dialog>`,
- *   `<te-statement-import-dialog>`, `<te-conflict-dialog>`, `<sbus-confirm-dialog>`,
+ *   `<te-statement-import-dialog>`, `<sbus-session-conflict-dialog>`, `<sbus-confirm-dialog>`,
  *   `<te-enter-schedule-dialog>`, and `<te-toast>`.
  */
 
@@ -41,8 +41,9 @@ import type { ConfirmActionRequest } from '../state/command-event.js';
  * @fires open-consistency-target - Emitted with `{ target }` to navigate to a consistency audit issue.
  * @fires consistency-repaired - Emitted with `{ count }` after repairing book consistency issues.
  * @fires statement-imported - Emitted with `{ count, accountId }` after importing bank statement transactions.
+ * @fires open-start-picker - Emitted when the quick switcher requests returning to the Start / Recent Ledgers picker.
+ * @fires session-conflict-resolve - Emitted with `{ action }` from `<sbus-session-conflict-dialog>`.
  * @fires merge-conflict - Emitted when the user chooses to merge local edits onto an updated disk file.
- * @fires overwrite-conflict - Emitted when the user chooses to overwrite the updated disk file.
  * @fires dismiss-toast - Emitted when the active toast notification is dismissed.
  */
 @customElement('te-global-dialogs')

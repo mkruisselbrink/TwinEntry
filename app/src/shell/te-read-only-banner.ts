@@ -27,11 +27,9 @@ export class TeReadOnlyBanner extends LitElement {
         justify-content: space-between;
         gap: 12px;
         padding: 8px 14px;
-        background: var(
-          --_te-bg-warn-subtle,
-          color-mix(in srgb, orange 14%, var(--_te-bg-surface))
-        );
-        border-bottom: 1px solid var(--_te-border-strong);
+        background: var(--_te-warning-bg);
+        border-bottom: 1px solid var(--_te-warning);
+        color: var(--_te-text);
         font-size: 12.5px;
         flex-wrap: wrap;
       }

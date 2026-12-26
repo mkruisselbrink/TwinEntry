@@ -88,6 +88,7 @@ export class TeWelcomeScreen extends LitElement {
           <button
             type="button"
             class="te-btn te-btn-sm ${draft.openInOtherTab ? '' : 'te-btn-primary'}"
+            aria-label=${draft.openInOtherTab ? `Open or take over ${displayName}` : `Open ${displayName}`}
             data-testid="recent-open-btn"
             @click=${() => this.emit('open-draft', { docId: draft.docId })}
           >
@@ -98,6 +99,7 @@ export class TeWelcomeScreen extends LitElement {
             href=${`?doc=${encodeURIComponent(draft.docId)}`}
             target="_blank"
             rel="noopener"
+            aria-label=${`Open ${displayName} in a new browser tab`}
             title="Open ledger in a new browser tab"
             data-testid="recent-new-tab-link"
           >
@@ -182,7 +184,7 @@ export class TeWelcomeScreen extends LitElement {
         ${
           hasRecents
             ? html`
-                <div class="recent-section" aria-labelledby="recent-ledgers-heading">
+                <section class="recent-section" aria-labelledby="recent-ledgers-heading">
                   <div class="recent-header">
                     <h2 id="recent-ledgers-heading" class="recent-title">
                       Recent Ledgers (${this.recentDrafts.length})
@@ -191,7 +193,7 @@ export class TeWelcomeScreen extends LitElement {
                   <div class="recent-list" data-testid="recent-ledgers-list">
                     ${this.recentDrafts.map((draft) => this.renderRecentCard(draft))}
                   </div>
-                </div>
+                </section>
               `
             : nothing
         }

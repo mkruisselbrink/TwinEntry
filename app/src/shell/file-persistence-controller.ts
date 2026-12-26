@@ -11,7 +11,6 @@ import { createEmptyLedgerState, todayIsoDate, type LedgerState } from '@twinent
 import {
   DEFAULT_AUTOSAVE_DELAY_MS,
   DocumentSessionManager,
-  IdbDraftStore,
   InMemorySnapshotRepository,
   LedgerSessionStore,
   computeBookDurabilityStatus,
@@ -26,10 +25,10 @@ import {
   type DocumentCodec,
   type DraftSummary,
   type FilePickerDriverLike,
+  type IdbDraftStoreLike,
   type LedgerDocMeta,
   type LedgerDraftExtras,
   type ReadOnlyReason,
-  type SessionStateSnapshot,
   type SnapshotRepository,
   type StorageRevision,
 } from '@twinentry/state';
@@ -39,15 +38,15 @@ import {
   createKmyBrowserSessionEnv,
   createKmyFilePickerDriver,
   createKmySessionCodec,
+  createResilientLedgerDraftStore,
+  type FilePersistenceHost,
+  type LedgerSessionManager,
+  type LedgerSessionSnapshot,
 } from './kmy-session-config.js';
 import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
 
-export interface FilePersistenceHost {
-  onStateOrMetaChanged(): void;
-  onActiveDocChanged(docId: string | null): void;
-  onToast(message: string, tone?: 'info' | 'error'): void;
-}
+export type { FilePersistenceHost } from './kmy-session-config.js';
 
 /** Reactive controller coordinating `DocumentSessionManager`, `LedgerSessionStore`, and conflict merges. */
 export class FilePersistenceController {
@@ -58,15 +57,10 @@ export class FilePersistenceController {
 
   private readonly host: FilePersistenceHost;
   private readonly repository: SnapshotRepository;
-  private readonly draftStore: IdbDraftStore<LedgerState, LedgerDraftExtras, Uint8Array>;
+  private readonly draftStore: IdbDraftStoreLike<LedgerState, LedgerDraftExtras, Uint8Array>;
   private readonly codec: DocumentCodec<LedgerState, LedgerDocMeta, Uint8Array>;
   private readonly filePicker: FilePickerDriverLike<Uint8Array>;
-  private readonly sessionManager: DocumentSessionManager<
-    LedgerState,
-    LedgerDocMeta,
-    Uint8Array,
-    LedgerDraftExtras
-  >;
+  private readonly sessionManager: LedgerSessionManager;
   private readonly initialEmptyState: LedgerState;
 
   private hydrated = false;
@@ -101,9 +95,7 @@ export class FilePersistenceController {
     this.repository = createTwinEntrySessionRepository({
       isDemoSession: options.isDemoSession,
     });
-    this.draftStore = new IdbDraftStore<LedgerState, LedgerDraftExtras, Uint8Array>(
-      this.repository,
-    );
+    this.draftStore = createResilientLedgerDraftStore(this.repository);
 
     this.codec = createKmySessionCodec({
       getBookName: () => this.bookName,
@@ -148,12 +140,7 @@ export class FilePersistenceController {
     });
   }
 
-  public get sessionSnapshot(): SessionStateSnapshot<
-    LedgerState,
-    LedgerDocMeta,
-    Uint8Array,
-    LedgerDraftExtras
-  > {
+  public get sessionSnapshot(): LedgerSessionSnapshot {
     return this.sessionManager.getSnapshot();
   }
 
@@ -271,14 +258,10 @@ export class FilePersistenceController {
 
   public disconnect(): void {
     void this.flushPendingPersist();
-    this.unsubStore?.();
-    this.unsubStore = undefined;
-    this.unsubMeta?.();
-    this.unsubMeta = undefined;
-    this.unsubDrafts?.();
-    this.unsubDrafts = undefined;
-    this.unsubSession?.();
-    this.unsubSession = undefined;
+    for (const unsub of [this.unsubStore, this.unsubMeta, this.unsubDrafts, this.unsubSession]) {
+      unsub?.();
+    }
+    this.unsubStore = this.unsubMeta = this.unsubDrafts = this.unsubSession = undefined;
     if (typeof window !== 'undefined' && !this.isDemoSession) {
       window.removeEventListener('beforeunload', this.handleBeforeUnload);
     }
@@ -302,6 +285,7 @@ export class FilePersistenceController {
         'error',
       );
     } finally {
+      this.pendingBookTitle = null;
       this.hydrated = true;
       this.host.onStateOrMetaChanged();
     }
@@ -374,18 +358,35 @@ export class FilePersistenceController {
     }
   }
 
+  private async openTemplateWithTitle(
+    state: LedgerState,
+    title: string,
+    toastMessage: string,
+  ): Promise<void> {
+    this.pendingBookTitle = title;
+    try {
+      await this.sessionManager.openFromTemplate(state);
+      this.host.onToast(toastMessage);
+    } finally {
+      this.pendingBookTitle = null;
+    }
+  }
+
   public async createNewBlankBook(currencyId: string = 'USD'): Promise<void> {
-    const empty = createEmptyLedgerState(currencyId, todayIsoDate());
-    this.pendingBookTitle = 'My Finances.kmy';
-    await this.sessionManager.openFromTemplate(empty);
-    this.host.onToast('Created My Finances.kmy');
+    await this.openTemplateWithTitle(
+      createEmptyLedgerState(currencyId, todayIsoDate()),
+      'My Finances.kmy',
+      'Created My Finances.kmy',
+    );
   }
 
   public async loadDemoBook(): Promise<void> {
     const { createHouseholdDemoLedger } = await import('@twinentry/kmy/fixtures');
-    this.pendingBookTitle = 'Maple Household.kmy';
-    await this.sessionManager.openFromTemplate(createHouseholdDemoLedger());
-    this.host.onToast('Loaded demo book (Maple Household.kmy)');
+    await this.openTemplateWithTitle(
+      createHouseholdDemoLedger(),
+      'Maple Household.kmy',
+      'Loaded demo book (Maple Household.kmy)',
+    );
   }
 
   public async openDraftById(docId: string): Promise<void> {
@@ -394,7 +395,9 @@ export class FilePersistenceController {
 
   public async deleteDraftById(docId: string): Promise<void> {
     await this.sessionManager.deleteDraft(docId);
-    this.host.onToast('Removed recent ledger');
+    if (!this.sessionSnapshot.error && !this.recentDrafts.some((d) => d.docId === docId)) {
+      this.host.onToast('Removed recent ledger');
+    }
   }
 
   public async returnToStartPicker(): Promise<void> {
@@ -438,6 +441,21 @@ export class FilePersistenceController {
     }
   }
 
+  private finalizeSavedSnapshot(markSynced: boolean, directVerb: string): void {
+    const snap = this.sessionSnapshot;
+    const savedName = snap.fileName ?? this.bookName;
+    if (markSynced && !snap.readOnly) {
+      const rev: StorageRevision = snap.lastSavedDiskHash
+        ? { etag: snap.lastSavedDiskHash }
+        : { etag: `saved:${Date.now()}` };
+      this.sessionStore.markSynced(rev, savedName);
+    }
+    this.host.onStateOrMetaChanged();
+    this.host.onToast(
+      snap.fileHandle ? `${directVerb} ${savedName}` : `Downloaded export of ${savedName}`,
+    );
+  }
+
   public async saveOrExportBook(forceOverwrite: boolean = false): Promise<void> {
     if (this.isReadOnly) {
       await this.saveAsCopy();
@@ -447,34 +465,13 @@ export class FilePersistenceController {
       ? await this.sessionManager.overwriteDisk()
       : await this.sessionManager.saveToDisk();
     if (!ok) return;
-
-    const snap = this.sessionSnapshot;
-    const rev: StorageRevision | null = snap.lastSavedDiskHash
-      ? { etag: snap.lastSavedDiskHash }
-      : { etag: `saved:${Date.now()}` };
-    const savedName = snap.fileName ?? this.bookName;
-    this.sessionStore.markSynced(rev, savedName);
-    this.host.onStateOrMetaChanged();
-    this.host.onToast(
-      snap.fileHandle ? `Saved directly to ${savedName}` : `Downloaded export of ${savedName}`,
-    );
+    this.finalizeSavedSnapshot(true, 'Saved directly to');
   }
 
   public async saveAsCopy(): Promise<void> {
     const ok = await this.sessionManager.saveAsToDisk();
     if (!ok) return;
-    const snap = this.sessionSnapshot;
-    const rev: StorageRevision | null = snap.lastSavedDiskHash
-      ? { etag: snap.lastSavedDiskHash }
-      : { etag: `saved:${Date.now()}` };
-    const savedName = snap.fileName ?? this.bookName;
-    if (!snap.readOnly) {
-      this.sessionStore.markSynced(rev, savedName);
-    }
-    this.host.onStateOrMetaChanged();
-    this.host.onToast(
-      snap.fileHandle ? `Saved to ${savedName}` : `Downloaded export of ${savedName}`,
-    );
+    this.finalizeSavedSnapshot(true, 'Saved to');
   }
 
   public async takeOverActiveLedger(): Promise<void> {
