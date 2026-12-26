@@ -8,7 +8,7 @@
 
 import type { KmyEntityPrefix } from '../defaults.js';
 import type { EntityIdCounters, LedgerState, PriceEntry, SavedReportConfig } from '../entities.js';
-import { stripUndefinedProps } from './split-utils.js';
+import { stripUndefinedProps } from './split-normalization.js';
 import type { ResolvedAtomicCommand } from './types.js';
 
 export type ReplaySafeEntityResolver = <

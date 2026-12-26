@@ -371,7 +371,7 @@ export {
   normalizeSplits,
   stripUndefinedProps,
   validateTransactionSplits,
-} from './commands/split-utils.js';
+} from './commands/split-normalization.js';
 
 export {
   applyAtomicCommand,

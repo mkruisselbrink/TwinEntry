@@ -18,7 +18,7 @@ import {
   advanceCounterIfInserted,
   stripUndefinedProps,
   validateTransactionSplits,
-} from './split-utils.js';
+} from './split-normalization.js';
 import type { ResolvedAtomicCommand } from './types.js';
 
 function upsertResolvedTransaction(

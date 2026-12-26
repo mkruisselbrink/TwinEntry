@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import type { ReactiveController, ReactiveControllerHost } from 'lit';
-import { resetLazyLoadCacheForTests } from 'stagebus/ui/lazy-load';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VALID_NAV_SECTIONS } from '../state/workspace-state.js';
 import {
@@ -43,7 +42,6 @@ function createFakeHost(): ReactiveControllerHost & {
 
 describe('lazy route & dialog module registry', () => {
   afterEach(() => {
-    resetLazyLoadCacheForTests();
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -57,16 +55,16 @@ describe('lazy route & dialog module registry', () => {
   });
 
   it('deduplicates concurrent in-flight loads and returns synchronous isLoaded afterward', async () => {
-    let resolveAlpha!: () => void;
+    let resolveAlpha!: (mod: object) => void;
     const alphaLoader = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
+        new Promise<object>((resolve) => {
           resolveAlpha = resolve;
         }),
     );
     const registry = createLazyModuleRegistry({
       alpha: alphaLoader,
-      beta: () => Promise.resolve(),
+      beta: () => Promise.resolve({}),
     });
 
     expect(registry.isLoaded('alpha')).toBe(false);
@@ -77,7 +75,7 @@ describe('lazy route & dialog module registry', () => {
     expect(alphaLoader).toHaveBeenCalledTimes(1);
     expect(registry.isLoaded('alpha')).toBe(false);
 
-    resolveAlpha();
+    resolveAlpha({});
     await Promise.all([p1, p2]);
 
     expect(registry.isLoaded('alpha')).toBe(true);
@@ -92,6 +90,7 @@ describe('lazy route & dialog module registry', () => {
       if (attempt === 1) {
         throw new Error('transient network error');
       }
+      return {};
     });
     const registry = createLazyModuleRegistry({ flaky: flakyLoader });
 
@@ -353,6 +352,7 @@ describe('lazy route & dialog module registry', () => {
       if (attempt < 3) {
         throw new Error(`blip ${attempt}`);
       }
+      return {};
     });
     const registry = createLazyModuleRegistry(
       { chunk: loader },

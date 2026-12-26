@@ -23,7 +23,7 @@ import {
   appendEntityMetaChildren,
   buildSectionElement,
   parseEntityMeta,
-} from '../xml-section-utils.js';
+} from '../xml-section-builder.js';
 import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseInstitutionsSection(institutionsEl: RawXmlElement | undefined): {

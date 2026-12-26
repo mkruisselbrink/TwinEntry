@@ -6,7 +6,7 @@
  * and saved report configurations.
  */
 
-import { stripUndefinedProps } from '../commands/split-utils.js';
+import { stripUndefinedProps } from '../commands/split-normalization.js';
 import { STANDARD_ACCOUNT_IDS, isStandardRootAccountId, type LedgerState } from '../entities.js';
 import { formatAccountPath, hasAccountParentCycle } from '../lookup.js';
 import {

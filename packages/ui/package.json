@@ -18,6 +18,6 @@
   "dependencies": {
     "@twinentry/core": "0.1.0",
     "lit": "^3.3.3",
-    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#91721df34f566c593b27db1a0339188e5782508a"
+    "stagebus": "git+https://github.com/mkruisselbrink/stagebus.git#59fbc8100c15313e5e2bd49e54cacc980225eca3"
   }
 }

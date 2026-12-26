@@ -40,7 +40,7 @@ import {
   encodeWeekendOption,
 } from '../enums.js';
 import { buildKvpElement, deriveUuid, parseKvpElement, syncUuidIntoKvp } from '../kvp.js';
-import { appendEntityMetaChildren, buildSectionElement } from '../xml-section-utils.js';
+import { appendEntityMetaChildren, buildSectionElement } from '../xml-section-builder.js';
 import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
 export function parseTransactionElement(
