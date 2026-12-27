@@ -497,4 +497,128 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     expect(session.state.accounts[stockId]).toBeUndefined();
     expect(session.state.accounts[invId]).toBeUndefined();
   });
+
+  it('orders transactionTemplate deletion before referenced account deletion and replays template edits across markSynced()', () => {
+    const session = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
+      repository: new InMemorySnapshotRepository(),
+    });
+    session.markSynced({ etag: 'rev-0' });
+
+    const acctRes = session.dispatch({
+      type: 'upsert-account',
+      account: {
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    const acctId = acctRes.createdIds.accountId!;
+    const tmplRes = session.dispatch({
+      type: 'upsert-transaction-template',
+      template: {
+        name: 'Weekly Coffee',
+        defaultAccountId: acctId,
+        commodity: 'USD',
+        memo: 'Original',
+        splits: [
+          {
+            accountId: acctId,
+            tagIds: [],
+            value: rational(-12, 1),
+            shares: rational(-12, 1),
+          },
+          {
+            accountId: STANDARD_ACCOUNT_IDS.expense,
+            tagIds: [],
+            value: rational(12, 1),
+            shares: rational(12, 1),
+          },
+        ],
+      },
+    });
+    const tmplId = tmplRes.createdIds.templateId!;
+    const syncedWithTmpl = session.state;
+    session.markSynced({ etag: 'rev-1' });
+
+    // Edit template, sync again, then undo edit past rev-2 and replay onto rev-2
+    session.dispatch({
+      type: 'upsert-transaction-template',
+      template: {
+        ...session.state.transactionTemplates![tmplId],
+        memo: 'Edited Memo',
+      },
+    });
+    const syncedEdited = session.state;
+    session.markSynced({ etag: 'rev-2' });
+
+    expect(session.undo()).toBe(true);
+    expect(session.pendingCommands[0]?.actions.map((a) => a.type)).toEqual([
+      'upsert-transaction-template',
+    ]);
+    const editReplay = session.replayPendingOntoRemote(syncedEdited, { etag: 'rev-2b' });
+    expect(editReplay.appliedCount).toBe(1);
+    expect(editReplay.failedCommands).toEqual([]);
+    expect(session.state.transactionTemplates![tmplId].memo).toBe('Original');
+
+    // Now test paired account + template undo past markSynced in a fresh session
+    const paired = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
+      repository: new InMemorySnapshotRepository(),
+    });
+    const pAcct = paired.dispatch({
+      type: 'upsert-account',
+      account: {
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    const pAcctId = pAcct.createdIds.accountId!;
+    const pTmpl = paired.dispatch({
+      type: 'upsert-transaction-template',
+      template: {
+        ...syncedWithTmpl.transactionTemplates![tmplId],
+        id: undefined,
+        uuid: undefined,
+        splits: [
+          {
+            accountId: pAcctId,
+            tagIds: [],
+            value: rational(-12, 1),
+            shares: rational(-12, 1),
+          },
+          {
+            accountId: STANDARD_ACCOUNT_IDS.expense,
+            tagIds: [],
+            value: rational(12, 1),
+            shares: rational(12, 1),
+          },
+        ],
+      },
+    });
+    const pTmplId = pTmpl.createdIds.templateId!;
+    const pairedSynced = paired.state;
+    paired.markSynced({ etag: 'rev-p1' });
+
+    expect(paired.undo()).toBe(true);
+    expect(paired.undo()).toBe(true);
+    const deltaTypes = (paired.pendingCommands[0]?.actions ?? []).map((a) => a.type);
+    expect(deltaTypes.indexOf('delete-transaction-template')).toBeGreaterThanOrEqual(0);
+    expect(deltaTypes.indexOf('delete-account')).toBeGreaterThan(
+      deltaTypes.indexOf('delete-transaction-template'),
+    );
+
+    const pairedReplay = paired.replayPendingOntoRemote(pairedSynced, { etag: 'rev-p2' });
+    expect(pairedReplay.appliedCount).toBe(1);
+    expect(pairedReplay.failedCommands).toEqual([]);
+    expect(paired.state.transactionTemplates?.[pTmplId]).toBeUndefined();
+    expect(paired.state.accounts[pAcctId]).toBeUndefined();
+  });
 });

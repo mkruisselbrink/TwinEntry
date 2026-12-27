@@ -28,6 +28,7 @@ import type {
 } from '../../state/reconciliation-drafts.js';
 import {
   loadAccountRegisterSort,
+  resolveActiveWorkspaceDocId,
   saveAccountRegisterSort,
   type LedgerFilterSpec,
 } from '../../state/workspace-state.js';
@@ -72,7 +73,7 @@ export class LedgerViewController implements ReactiveController {
   private sliceDirty = true;
   private unsubDrafts?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
-  private loadedSortAccountId = '';
+  private loadedSortAccountKey = '';
 
   constructor(host: LedgerViewHost) {
     this.host = host;
@@ -122,9 +123,11 @@ export class LedgerViewController implements ReactiveController {
     if (changed.has('reconciliationDrafts') || changed.has('reconciliationDraftsSnapshot')) {
       this.bindDraftStore();
     }
-    if (changed.has('accountId') || this.loadedSortAccountId !== this.host.accountId) {
-      this.loadedSortAccountId = this.host.accountId;
-      this.sortCriteria = loadAccountRegisterSort(this.host.accountId);
+    const docId = resolveActiveWorkspaceDocId();
+    const sortAccountKey = `${docId ?? ''}:${this.host.accountId}`;
+    if (changed.has('accountId') || this.loadedSortAccountKey !== sortAccountKey) {
+      this.loadedSortAccountKey = sortAccountKey;
+      this.sortCriteria = loadAccountRegisterSort(this.host.accountId, docId);
       if (changed.has('accountId')) {
         this.selectedTransactionId = '';
         this.selectedSplitId = '';

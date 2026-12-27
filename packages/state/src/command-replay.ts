@@ -7,6 +7,7 @@
 
 import {
   applyLedgerCommand,
+  eqRational,
   generateEntityUuid,
   isResolvedLedgerCommand,
   isStandardRootAccountId,
@@ -16,8 +17,42 @@ import {
   type LedgerState,
   type ResolvedAtomicCommand,
   type ResolvedLedgerCommand,
+  type TransactionTemplate,
 } from '@twinentry/core';
 import type { FailedReplayCommand, ReplayCommandsResult } from './session-types.js';
+
+function areTemplatesEqual(a: TransactionTemplate | undefined, b: TransactionTemplate): boolean {
+  if (a === b) return true;
+  if (!a) return false;
+  if (
+    a.id !== b.id ||
+    a.uuid !== b.uuid ||
+    a.name !== b.name ||
+    a.defaultAccountId !== b.defaultAccountId ||
+    a.commodity !== b.commodity ||
+    a.memo !== b.memo ||
+    a.splits.length !== b.splits.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.splits.length; i++) {
+    const sa = a.splits[i]!;
+    const sb = b.splits[i]!;
+    if (
+      sa.accountId !== sb.accountId ||
+      sa.payeeId !== sb.payeeId ||
+      sa.memo !== sb.memo ||
+      sa.action !== sb.action ||
+      !eqRational(sa.value, sb.value) ||
+      !eqRational(sa.shares, sb.shares) ||
+      sa.tagIds.length !== sb.tagIds.length ||
+      sa.tagIds.some((t, idx) => t !== sb.tagIds[idx])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function sortAccountsParentFirst(accounts: readonly Account[]): Account[] {
   const byId = new Map(accounts.map((a) => [a.id, a]));
@@ -125,7 +160,7 @@ export function computeStateDeltaCommand(
     }
   }
 
-  // Delete removed schedules & transactions BEFORE deleting accounts they referenced
+  // Delete removed schedules, transactions, & templates BEFORE deleting accounts they referenced
   for (const id of Object.keys(fromState.schedules)) {
     if (!toState.schedules[id]) {
       actions.push({ type: 'delete-schedule', scheduleId: id });
@@ -136,8 +171,13 @@ export function computeStateDeltaCommand(
       actions.push({ type: 'delete-transaction', transactionId: id });
     }
   }
+  for (const id of Object.keys(fromState.transactionTemplates ?? {})) {
+    if (!toState.transactionTemplates?.[id]) {
+      actions.push({ type: 'delete-transaction-template', templateId: id });
+    }
+  }
 
-  // Upsert added/modified transactions, schedules, reports, budgets
+  // Upsert added/modified transactions, schedules, templates, reports, budgets
   for (const [id, tx] of Object.entries(toState.transactions)) {
     if (fromState.transactions[id] !== tx) {
       actions.push({
@@ -153,6 +193,15 @@ export function computeStateDeltaCommand(
         type: 'upsert-schedule',
         schedule: sch,
         isInsert: !fromState.schedules[id],
+      });
+    }
+  }
+  for (const [id, tmpl] of Object.entries(toState.transactionTemplates ?? {})) {
+    if (!areTemplatesEqual(fromState.transactionTemplates?.[id], tmpl)) {
+      actions.push({
+        type: 'upsert-transaction-template',
+        template: tmpl,
+        isInsert: !fromState.transactionTemplates?.[id],
       });
     }
   }
