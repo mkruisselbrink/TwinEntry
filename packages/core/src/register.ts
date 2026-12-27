@@ -47,6 +47,7 @@ export interface RegisterRow {
   readonly splitId: string;
   readonly accountId: string;
   readonly postDate: IsoDate;
+  readonly entryDate?: IsoDate;
   readonly number: string;
   readonly payeeId: string;
   readonly payeeName: string;
@@ -181,6 +182,7 @@ function buildInvestmentPortfolioRegisterRows(
       splitId: sp.id,
       accountId: investmentAccountId,
       postDate: tx.postDate,
+      entryDate: tx.entryDate,
       number: sp.number ?? '',
       payeeId: resolvedPayeeId,
       payeeName,
@@ -258,6 +260,7 @@ export function computeAccountRegisterRows(state: LedgerState, accountId: string
       splitId: sp.id,
       accountId,
       postDate: tx.postDate,
+      entryDate: tx.entryDate,
       number: sp.number ?? '',
       payeeId: resolvedPayeeId,
       payeeName,

@@ -16,6 +16,8 @@ import {
   type SavedReportConfig,
   type ScheduledTransaction,
   type Transaction,
+  type TransactionTemplate,
+  type TransactionTemplateSplit,
 } from '../entities.js';
 import { hasAccountParentCycle } from '../lookup.js';
 import { mergePayeeMatchRules } from '../payee-matching.js';
@@ -65,6 +67,24 @@ function resolveReplaySafeEntityId<
     entity: preserved,
     nextCounter: advanceCounterIfInserted(counter, targetId, !colliding),
   };
+}
+
+function mapTransactionTemplates(
+  templates: Readonly<Record<string, TransactionTemplate>> | undefined,
+  transform: (tmpl: TransactionTemplate) => TransactionTemplate,
+): {
+  readonly next: Readonly<Record<string, TransactionTemplate>> | undefined;
+  readonly changed: boolean;
+} {
+  if (!templates) return { next: templates, changed: false };
+  let changed = false;
+  const next: Record<string, TransactionTemplate> = {};
+  for (const [id, tmpl] of Object.entries(templates)) {
+    const updated = transform(tmpl);
+    if (updated !== tmpl) changed = true;
+    next[id] = updated;
+  }
+  return { next: changed ? next : templates, changed };
 }
 
 function updateCounter(
@@ -132,6 +152,14 @@ export function applyEntityAtomicCommand(
           `Cannot delete account ${accountId} while scheduled transactions reference it`,
         );
       }
+      const referencedInTemplate = Object.values(state.transactionTemplates ?? {}).some((tmpl) =>
+        tmpl.splits.some((sp) => sp.accountId === accountId),
+      );
+      if (referencedInTemplate) {
+        throw new Error(
+          `Cannot delete account ${accountId} while transaction templates reference it`,
+        );
+      }
       const referencedByOtherAccount = Object.values(state.accounts).some(
         (acct) =>
           acct.id !== accountId &&
@@ -192,12 +220,19 @@ export function applyEntityAtomicCommand(
         }
       }
 
+      const { next: nextTemplates } = mapTransactionTemplates(state.transactionTemplates, (tmpl) =>
+        tmpl.defaultAccountId === accountId
+          ? stripUndefinedProps({ ...tmpl, defaultAccountId: undefined })
+          : tmpl,
+      );
+
       return {
         ...state,
         accounts: nextAccounts,
         payees: payeesChanged ? nextPayees : state.payees,
         reports: reportsChanged ? nextReports : state.reports,
         budgets: budgetsChanged ? nextBudgets : state.budgets,
+        ...(nextTemplates !== undefined ? { transactionTemplates: nextTemplates } : {}),
       };
     }
 
@@ -303,12 +338,24 @@ export function applyEntityAtomicCommand(
         }
       }
 
+      const { next: nextTemplates } = mapTransactionTemplates(state.transactionTemplates, (tmpl) =>
+        tmpl.splits.some((sp) => sp.payeeId === payeeId)
+          ? {
+              ...tmpl,
+              splits: tmpl.splits.map((sp): TransactionTemplateSplit =>
+                sp.payeeId === payeeId ? stripUndefinedProps({ ...sp, payeeId: undefined }) : sp,
+              ),
+            }
+          : tmpl,
+      );
+
       return {
         ...state,
         payees: nextPayees,
         transactions: nextTransactions,
         schedules: nextSchedules,
         reports: reportsChanged ? nextReports : state.reports,
+        ...(nextTemplates !== undefined ? { transactionTemplates: nextTemplates } : {}),
       };
     }
 
@@ -373,83 +420,24 @@ export function applyEntityAtomicCommand(
         }
       }
 
+      const { next: nextTemplates } = mapTransactionTemplates(state.transactionTemplates, (tmpl) =>
+        tmpl.splits.some((sp) => sp.payeeId && sourceSet.has(sp.payeeId))
+          ? {
+              ...tmpl,
+              splits: tmpl.splits.map((sp) =>
+                sp.payeeId && sourceSet.has(sp.payeeId) ? { ...sp, payeeId: targetPayeeId } : sp,
+              ),
+            }
+          : tmpl,
+      );
+
       return {
         ...state,
         payees: nextPayees,
         transactions: nextTransactions,
         schedules: nextSchedules,
         reports: reportsChanged ? nextReports : state.reports,
-      };
-    }
-
-    case 'upsert-tag': {
-      const { entity: tag, nextCounter } = resolveReplaySafeEntityId(
-        state.tags,
-        command.tag,
-        command.isInsert,
-        state.fileMeta.nextCounters.tag,
-        'G',
-      );
-      return {
-        ...state,
-        fileMeta: updateCounter(state, 'tag', nextCounter),
-        tags: { ...state.tags, [tag.id]: tag },
-      };
-    }
-
-    case 'delete-tag': {
-      const { tagId } = command;
-      if (!state.tags[tagId]) return state;
-      const nextTags = { ...state.tags };
-      delete nextTags[tagId];
-
-      const stripTagFromTx = (tx: Transaction): Transaction => {
-        if (!tx.splits.some((sp) => sp.tagIds.includes(tagId))) return tx;
-        return {
-          ...tx,
-          splits: tx.splits.map((sp) =>
-            sp.tagIds.includes(tagId)
-              ? { ...sp, tagIds: sp.tagIds.filter((t) => t !== tagId) }
-              : sp,
-          ),
-        };
-      };
-
-      const nextTransactions: Record<string, Transaction> = {};
-      for (const [txId, tx] of Object.entries(state.transactions)) {
-        nextTransactions[txId] = stripTagFromTx(tx);
-      }
-
-      const nextSchedules: Record<string, ScheduledTransaction> = {};
-      for (const [schId, sch] of Object.entries(state.schedules)) {
-        const updatedTmpl = stripTagFromTx(sch.templateTransaction);
-        nextSchedules[schId] =
-          updatedTmpl === sch.templateTransaction
-            ? sch
-            : { ...sch, templateTransaction: updatedTmpl };
-      }
-
-      let reportsChanged = false;
-      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
-      for (const [rId, rep] of Object.entries(state.reports)) {
-        if (rep.filter?.tagIds?.includes(tagId)) {
-          reportsChanged = true;
-          nextReports[rId] = {
-            ...rep,
-            filter: {
-              ...rep.filter,
-              tagIds: rep.filter.tagIds.filter((id) => id !== tagId),
-            },
-          };
-        }
-      }
-
-      return {
-        ...state,
-        tags: nextTags,
-        transactions: nextTransactions,
-        schedules: nextSchedules,
-        reports: reportsChanged ? nextReports : state.reports,
+        ...(nextTemplates !== undefined ? { transactionTemplates: nextTemplates } : {}),
       };
     }
 

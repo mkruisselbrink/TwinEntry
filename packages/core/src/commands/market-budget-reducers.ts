@@ -7,13 +7,19 @@
  */
 
 import type { KmyEntityPrefix } from '../defaults.js';
-import type { EntityIdCounters, LedgerState, PriceEntry, SavedReportConfig } from '../entities.js';
+import type {
+  EntityIdCounters,
+  LedgerState,
+  PriceEntry,
+  SavedReportConfig,
+  ScheduledTransaction,
+  Transaction,
+  TransactionTemplate,
+} from '../entities.js';
 import { stripUndefinedProps } from './split-normalization.js';
 import type { ResolvedAtomicCommand } from './types.js';
 
-export type ReplaySafeEntityResolver = <
-  T extends { readonly id: string; readonly uuid: string; readonly kmyMeta?: unknown },
->(
+export type ReplaySafeEntityResolver = <T extends { readonly id: string; readonly uuid: string }>(
   existingMap: Readonly<Record<string, T>>,
   incoming: T,
   isInsert: boolean,
@@ -44,6 +50,103 @@ export function applyMarketOrBudgetAtomicCommand(
   updateCounter: CounterUpdater,
 ): LedgerState | null {
   switch (command.type) {
+    case 'upsert-tag': {
+      const { entity: tag, nextCounter } = resolveEntityId(
+        state.tags,
+        command.tag,
+        command.isInsert,
+        state.fileMeta.nextCounters.tag,
+        'G',
+      );
+      return {
+        ...state,
+        fileMeta: updateCounter(state, 'tag', nextCounter),
+        tags: { ...state.tags, [tag.id]: tag },
+      };
+    }
+
+    case 'delete-tag': {
+      const { tagId, reassignToTagId } = command;
+      if (!state.tags[tagId]) return state;
+      const trimmedReassign = reassignToTagId?.trim();
+      if (trimmedReassign) {
+        if (trimmedReassign === tagId || !state.tags[trimmedReassign]) {
+          throw new Error(`Invalid tag reassignment target ${trimmedReassign}`);
+        }
+      }
+      const nextTags = { ...state.tags };
+      delete nextTags[tagId];
+
+      const remapTagIds = (tagIds: readonly string[]): string[] =>
+        trimmedReassign
+          ? Array.from(new Set(tagIds.map((t) => (t === tagId ? trimmedReassign : t))))
+          : tagIds.filter((t) => t !== tagId);
+
+      const stripTagFromTx = (tx: Transaction): Transaction => {
+        if (!tx.splits.some((sp) => sp.tagIds.includes(tagId))) return tx;
+        return {
+          ...tx,
+          splits: tx.splits.map((sp) =>
+            sp.tagIds.includes(tagId) ? { ...sp, tagIds: remapTagIds(sp.tagIds) } : sp,
+          ),
+        };
+      };
+
+      const nextTransactions: Record<string, Transaction> = {};
+      for (const [txId, tx] of Object.entries(state.transactions)) {
+        nextTransactions[txId] = stripTagFromTx(tx);
+      }
+
+      const nextSchedules: Record<string, ScheduledTransaction> = {};
+      for (const [schId, sch] of Object.entries(state.schedules)) {
+        const updatedTmpl = stripTagFromTx(sch.templateTransaction);
+        nextSchedules[schId] =
+          updatedTmpl === sch.templateTransaction
+            ? sch
+            : { ...sch, templateTransaction: updatedTmpl };
+      }
+
+      let templatesChanged = false;
+      const nextTemplates: Record<string, TransactionTemplate> = {
+        ...(state.transactionTemplates ?? {}),
+      };
+      for (const [tId, tmpl] of Object.entries(nextTemplates)) {
+        if (tmpl.splits.some((sp) => sp.tagIds.includes(tagId))) {
+          templatesChanged = true;
+          nextTemplates[tId] = {
+            ...tmpl,
+            splits: tmpl.splits.map((sp) =>
+              sp.tagIds.includes(tagId) ? { ...sp, tagIds: remapTagIds(sp.tagIds) } : sp,
+            ),
+          };
+        }
+      }
+
+      let reportsChanged = false;
+      const nextReports: Record<string, SavedReportConfig> = { ...state.reports };
+      for (const [rId, rep] of Object.entries(state.reports)) {
+        if (rep.filter?.tagIds?.includes(tagId)) {
+          reportsChanged = true;
+          nextReports[rId] = {
+            ...rep,
+            filter: {
+              ...rep.filter,
+              tagIds: remapTagIds(rep.filter.tagIds),
+            },
+          };
+        }
+      }
+
+      return {
+        ...state,
+        tags: nextTags,
+        transactions: nextTransactions,
+        schedules: nextSchedules,
+        reports: reportsChanged ? nextReports : state.reports,
+        ...(templatesChanged ? { transactionTemplates: nextTemplates } : {}),
+      };
+    }
+
     case 'upsert-currency': {
       const existing = state.currencies[command.currency.id];
       const merged =
@@ -177,6 +280,33 @@ export function applyMarketOrBudgetAtomicCommand(
         ...state,
         budgets: nextBudgets,
         reports: reportsChanged ? nextReports : state.reports,
+      };
+    }
+
+    case 'upsert-transaction-template': {
+      const existingTemplates = state.transactionTemplates ?? {};
+      const { entity: tmpl, nextCounter } = resolveEntityId<TransactionTemplate>(
+        existingTemplates,
+        command.template,
+        command.isInsert,
+        state.fileMeta.nextCounters.transactionTemplate ?? 1,
+        'TMPL',
+      );
+      return {
+        ...state,
+        fileMeta: updateCounter(state, 'transactionTemplate', nextCounter),
+        transactionTemplates: { ...existingTemplates, [tmpl.id]: tmpl },
+      };
+    }
+
+    case 'delete-transaction-template': {
+      const existingTemplates = state.transactionTemplates;
+      if (!existingTemplates?.[command.templateId]) return state;
+      const nextTemplates = { ...existingTemplates };
+      delete nextTemplates[command.templateId];
+      return {
+        ...state,
+        transactionTemplates: nextTemplates,
       };
     }
 

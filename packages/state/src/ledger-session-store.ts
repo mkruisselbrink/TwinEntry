@@ -67,8 +67,10 @@ export function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
     !raw.prices ||
     !raw.transactions ||
     !raw.accounts ||
+    !raw.transactionTemplates ||
     typeof counters?.budget !== 'number' ||
-    typeof counters?.report !== 'number';
+    typeof counters?.report !== 'number' ||
+    typeof counters?.transactionTemplate !== 'number';
 
   if (!needsMigration) return raw;
 
@@ -86,6 +88,7 @@ export function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
         schedule: counters?.schedule ?? 1,
         report: counters?.report ?? 1,
         budget: counters?.budget ?? 1,
+        transactionTemplate: counters?.transactionTemplate ?? 1,
       },
     },
     currencies: raw.currencies ?? {},
@@ -99,6 +102,7 @@ export function migrateRestoredLedgerState(raw: LedgerState): LedgerState {
     prices: raw.prices ?? [],
     reports: raw.reports ?? {},
     budgets: raw.budgets ?? {},
+    transactionTemplates: raw.transactionTemplates ?? {},
   };
 }
 

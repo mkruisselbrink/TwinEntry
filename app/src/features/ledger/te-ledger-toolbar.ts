@@ -6,9 +6,11 @@
  */
 
 import {
+  DEFAULT_REGISTER_SORT,
   ZERO_RATIONAL,
   computeAccountBalances,
   currencySpecForCommodity,
+  evaluateAccountBalanceLimits,
   formatMoney,
   isCategoryAccountType,
   isDepositEligibleAccountType,
@@ -18,23 +20,26 @@ import {
   type Account,
   type IsoDate,
   type LedgerState,
+  type RegisterSortCriterion,
   type RegisterStatusFilter,
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-account-picker';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { buildLedgerRegisterPickerOptions } from './ledger-display-slice.js';
 import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
+import './te-register-sort-popover.js';
 
 /**
  * Register toolbar (`<te-ledger-toolbar>`) hosting the account switcher, search & status
- * filters, toggle checkboxes, live balance summary, reconciliation/import/CSV actions, and
- * Edit / + New transaction buttons.
+ * filters, multi-key sort popover, toggle checkboxes, live balance & limit summary,
+ * reconciliation/import/CSV actions, single-row ergonomics, and + New transaction button.
  *
  * @fires select-account - Emitted with `{ accountId }` when switching accounts via the toolbar picker.
  * @fires search-change - Emitted with `{ query }` when the search filter text changes.
  * @fires status-change - Emitted with `{ status }` when the register status filter changes.
+ * @fires register-sort-change - Emitted with `{ criteria }` when the register sort order changes.
  * @fires toggle-all-accounts - Emitted with `{ checked }` when the "All accounts" toggle changes.
  * @fires toggle-dividers - Emitted with `{ checked }` when the "Statements" divider toggle changes.
  * @fires toggle-upcoming - Emitted with `{ checked }` when the "Upcoming" schedules toggle changes.
@@ -46,6 +51,10 @@ import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
  * @fires open-reconcile-setup - Emitted when the user starts or edits statement reconciliation.
  * @fires export-csv - Emitted when the user requests CSV export of the visible register rows.
  * @fires edit-selected - Emitted when the user clicks Edit for the selected transaction.
+ * @fires duplicate-selected - Emitted when the user clicks Duplicate for the selected transaction.
+ * @fires move-selected - Emitted when the user clicks Move… for the selected transaction.
+ * @fires schedule-selected - Emitted when the user clicks Schedule… for the selected transaction.
+ * @fires save-template-selected - Emitted when the user clicks Save Template… for the selected transaction.
  * @fires void-selected - Emitted when the user clicks Void… for the selected transaction.
  * @fires unvoid-selected - Emitted when the user clicks Unvoid for the selected voided/reversal transaction.
  * @fires new-deposit-slip - Emitted when the user clicks + Deposit Slip on a deposit-eligible account.
@@ -53,38 +62,7 @@ import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
  */
 @customElement('te-ledger-toolbar')
 export class TeLedgerToolbar extends LitElement {
-  static styles = [
-    teTokensCss,
-    teLedgerToolbarCss,
-    css`
-      .review-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        min-height: 26px;
-        padding: 2px 9px;
-        border-radius: 999px;
-        border: 1px solid color-mix(in srgb, var(--_te-accent) 45%, var(--_te-border-strong));
-        background: var(--_te-bg-selected);
-        color: var(--_te-accent);
-        font-size: 11.5px;
-        font-weight: 600;
-        cursor: pointer;
-        flex-shrink: 0;
-        white-space: nowrap;
-      }
-
-      .review-chip:hover {
-        background: color-mix(in srgb, var(--_te-accent) 18%, var(--_te-bg-surface));
-      }
-
-      .review-chip.active {
-        background: var(--_te-accent-strong);
-        border-color: var(--_te-accent-strong);
-        color: var(--_te-accent-fg);
-      }
-    `,
-  ];
+  static styles = [teTokensCss, teLedgerToolbarCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -119,6 +97,9 @@ export class TeLedgerToolbar extends LitElement {
   @property({ type: Boolean })
   public canEditSelected = false;
 
+  @property({ type: Boolean })
+  public selectedIsInvestment = false;
+
   @property({ type: String })
   public selectedVoidMode: 'none' | 'void' | 'unvoid' = 'none';
 
@@ -133,6 +114,9 @@ export class TeLedgerToolbar extends LitElement {
 
   @property({ type: Number })
   public needsReviewCount = 0;
+
+  @property({ attribute: false })
+  public sortCriteria: readonly RegisterSortCriterion[] = DEFAULT_REGISTER_SORT;
 
   private emit<T>(name: string, detail?: T): void {
     this.dispatchEvent(
@@ -163,6 +147,13 @@ export class TeLedgerToolbar extends LitElement {
       acctBal?.nativeCleared ?? ZERO_RATIONAL,
     );
     const displayTotal = toDisplayAccountBalance(acct.type, acctBal?.nativeTotal ?? ZERO_RATIONAL);
+    const limitEval =
+      !isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock'
+        ? evaluateAccountBalanceLimits(acct, acctBal?.nativeTotal ?? ZERO_RATIONAL)
+        : { level: 'ok' as const };
+    const canMoveRow =
+      this.canEditSelected && !isCategoryLedger && !isPortfolioContainer && acct.type !== 'stock';
+    const canStandardRowAction = this.canEditSelected && !this.selectedIsInvestment;
 
     return html`
       <div class="toolbar">
@@ -203,6 +194,16 @@ export class TeLedgerToolbar extends LitElement {
           </option>
           <option value="cleared" ?selected=${this.statusFilter === 'cleared'}>Cleared Only</option>
         </select>
+
+        <te-register-sort-popover
+          .criteria=${this.sortCriteria}
+          @register-sort-change=${(
+            e: CustomEvent<{ criteria: readonly RegisterSortCriterion[] }>,
+          ) => {
+            e.stopPropagation();
+            this.emit('register-sort-change', e.detail);
+          }}
+        ></te-register-sort-popover>
 
         <label class="secondary-toggle">
           <input
@@ -304,6 +305,21 @@ export class TeLedgerToolbar extends LitElement {
         </span>
 
         ${
+          limitEval.level !== 'ok'
+            ? html`<span
+                class="te-badge ${
+                  limitEval.level === 'absolute' ? 'te-badge-danger' : 'te-badge-warn'
+                }"
+                data-testid="ledger-limit-badge"
+                role="status"
+                aria-label=${limitEval.message ?? 'Balance limit warning'}
+                title=${limitEval.message ?? 'Balance limit warning'}
+              >
+                ${limitEval.level === 'absolute' ? 'Limit Exceeded' : 'Near Limit'}
+              </span>`
+            : nothing
+        }
+        ${
           acct.type === 'loan' || acct.type === 'asset-loan'
             ? html`
                 <button
@@ -370,6 +386,58 @@ export class TeLedgerToolbar extends LitElement {
           @click=${() => this.emit('edit-selected')}
         >
           Edit
+        </button>
+
+        <button
+          type="button"
+          class="te-btn toolbar-btn"
+          data-testid="duplicate-selected-tx-btn"
+          title="Duplicate selected transaction (Cmd/Ctrl+D)"
+          ?disabled=${!this.canEditSelected}
+          @click=${() => this.emit('duplicate-selected')}
+        >
+          Duplicate
+        </button>
+
+        <button
+          type="button"
+          class="te-btn toolbar-btn"
+          data-testid="move-selected-tx-btn"
+          title="Move selected transaction to another account"
+          ?disabled=${!canMoveRow}
+          @click=${() => this.emit('move-selected')}
+        >
+          Move…
+        </button>
+
+        <button
+          type="button"
+          class="te-btn toolbar-btn"
+          data-testid="schedule-selected-tx-btn"
+          title=${
+            this.selectedIsInvestment
+              ? 'Investment transactions cannot be turned into schedules'
+              : 'Create a recurring schedule from selected transaction'
+          }
+          ?disabled=${!canStandardRowAction}
+          @click=${() => this.emit('schedule-selected')}
+        >
+          Schedule…
+        </button>
+
+        <button
+          type="button"
+          class="te-btn toolbar-btn"
+          data-testid="save-template-selected-tx-btn"
+          title=${
+            this.selectedIsInvestment
+              ? 'Investment transactions cannot be saved as templates'
+              : 'Save selected transaction as a memorized template'
+          }
+          ?disabled=${!canStandardRowAction}
+          @click=${() => this.emit('save-template-selected')}
+        >
+          Save Template…
         </button>
 
         ${

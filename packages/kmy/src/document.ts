@@ -6,12 +6,14 @@
  * serializer (`parseKmyXmlString` & `serializeLedgerToKmyXml`).
  */
 
-import type {
-  EntityIdCounters,
-  FileCodecHints,
-  KmyXmlDialect,
-  LedgerState,
-  RawXmlElement,
+import {
+  parseTransactionTemplatesJson,
+  serializeTransactionTemplatesJson,
+  type EntityIdCounters,
+  type FileCodecHints,
+  type KmyXmlDialect,
+  type LedgerState,
+  type RawXmlElement,
 } from '@twinentry/core';
 import {
   extractIsoDatePrefix,
@@ -53,6 +55,8 @@ import {
   serializeXmlDocument,
   type XmlDocument,
 } from './xml-ast.js';
+
+const KVP_TX_TEMPLATES = 'te-tx-templates';
 
 const STANDARD_SECTION_NAMES = new Set([
   'FILEINFO',
@@ -125,6 +129,10 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
 
   const rootKvp = parseKvpElement(rootKvpEl);
   const baseCurrencyId = rootKvp['kmm-baseCurrency'] || 'USD';
+  const { transactionTemplates, maxTemplate } = parseTransactionTemplatesJson(
+    rootKvp[KVP_TX_TEMPLATES],
+  );
+  delete rootKvp[KVP_TX_TEMPLATES];
 
   const creationEl =
     (fileInfoEl && firstChildElement(fileInfoEl, 'CREATION_DATE')) ||
@@ -177,6 +185,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
     schedule: maxSchedule + 1,
     report: maxReport + 1,
     budget: maxBudget + 1,
+    transactionTemplate: maxTemplate + 1,
   };
 
   const fileExtraNodes: RawXmlElement[] = [];
@@ -230,6 +239,7 @@ export function parseKmyXmlString(xmlSource: string): LedgerState {
     schedules,
     reports,
     budgets,
+    transactionTemplates,
   };
 }
 
@@ -284,43 +294,21 @@ function buildUpdatedFileInfoNode(
     kind: 'element',
     tag: tTag('FILEINFO', dialect),
     attrs: [],
-    children: [
-      {
-        kind: 'element',
-        tag: tTag('CREATION_DATE', dialect),
-        attrs: [['date', state.fileMeta.createdDate]],
-        children: [],
-        selfClosing: true,
-      },
-      {
-        kind: 'element',
-        tag: tTag('LAST_MODIFIED_DATE', dialect),
-        attrs: [['date', state.fileMeta.lastModifiedDate]],
-        children: [],
-        selfClosing: true,
-      },
-      {
-        kind: 'element',
-        tag: tTag('VERSION', dialect),
-        attrs: [['id', '1']],
-        children: [],
-        selfClosing: true,
-      },
-      {
-        kind: 'element',
-        tag: tTag('FIXVERSION', dialect),
-        attrs: [['id', state.fileMeta.fixVersion]],
-        children: [],
-        selfClosing: true,
-      },
-      {
-        kind: 'element',
-        tag: tTag('APPVERSION', dialect),
-        attrs: [['id', state.fileMeta.appVersion]],
-        children: [],
-        selfClosing: true,
-      },
-    ],
+    children: (
+      [
+        ['CREATION_DATE', 'date', state.fileMeta.createdDate],
+        ['LAST_MODIFIED_DATE', 'date', state.fileMeta.lastModifiedDate],
+        ['VERSION', 'id', '1'],
+        ['FIXVERSION', 'id', state.fileMeta.fixVersion],
+        ['APPVERSION', 'id', state.fileMeta.appVersion],
+      ] as const
+    ).map(([tag, attr, val]) => ({
+      kind: 'element' as const,
+      tag: tTag(tag, dialect),
+      attrs: [[attr, val]] as const,
+      children: [],
+      selfClosing: true,
+    })),
   };
 }
 
@@ -372,10 +360,17 @@ export function serializeLedgerToKmyXml(state: LedgerState): string {
     ? rawDeclaration.replace(/\bencoding\s*=\s*(['"])[^'"]*\1/i, 'encoding=$1utf-8$1')
     : rawDeclaration;
 
-  const rootKvp = {
+  const rootKvp: Record<string, string> = {
     ...(state.fileMeta.kmyMeta?.kvp ?? {}),
     'kmm-baseCurrency': state.fileMeta.baseCurrencyId,
   };
+  delete rootKvp[KVP_TX_TEMPLATES];
+  const templates = Object.values(state.transactionTemplates ?? {}).sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
+  if (templates.length > 0) {
+    rootKvp[KVP_TX_TEMPLATES] = serializeTransactionTemplatesJson(templates);
+  }
 
   const extraNodes = state.fileMeta.kmyMeta?.extraChildren ?? [];
   const origFileInfo = extraNodes.find((n) => n.tag.toUpperCase() === 'FILEINFO');

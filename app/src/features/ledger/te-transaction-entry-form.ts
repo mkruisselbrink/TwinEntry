@@ -3,39 +3,38 @@
 
 /**
  * Modal Double-Entry Transaction Dialog (`<te-transaction-entry-form>`) coordinating
- * modal open/close state, `<te-transaction-entry-fields>` draft hydration,
- * counter-split-preserving submission (`buildTransactionFromDraft`), reconciled-split
- * confirmation guards, `Save & New` batch entry, and explicit `Cancel` (`Esc`) / `Delete`.
+ * modal open/close state, `<te-transaction-entry-fields>` draft hydration, memorized
+ * template recall (`<te-tx-template-bar>`), `Save as Template…`, and submission via
+ * {@link TransactionEntryActionsController}.
  */
 
 import {
   KVP_VOIDED,
   KVP_VOIDED_YES,
-  buildCounterSplitsFromDraftForm,
-  buildTransactionFromDraft,
-  detectReconciledSplitImpact,
-  findPayeeByName,
-  hasReconciledOrFrozenSplit,
   hydrateTransactionDraft,
   isInvestmentTransaction,
   isTransactionVoided,
   isVoidReversalTransaction,
   type Account,
-  type BuiltRegisterTransaction,
   type IsoDate,
   type LedgerState,
-  type Payee,
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
-import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import './te-transaction-entry-fields.js';
 import type { TeTransactionEntryFields } from './te-transaction-entry-fields.js';
+import { teTransactionEntryFormCss } from './te-transaction-entry-form.css.js';
+import './te-tx-template-bar.js';
 import {
-  parseDraftPrimarySignedAmount,
+  TransactionEntryActionsController,
+  type TransactionEntryActionsHost,
+} from './transaction-entry-actions-controller.js';
+import {
+  hydrateDraftFromTemplate,
+  type TransactionEntryDraftValues,
   type TransactionEntrySessionDraft,
 } from './transaction-entry-draft.js';
 
@@ -44,23 +43,12 @@ import {
  * register transactions and splits.
  *
  * @fires transaction-created - Emitted with `{ postDate }` when a newly created transaction is saved.
+ * @fires request-void-transaction - Emitted with `{ transactionId }` when Path B void modal is requested.
+ * @fires request-save-template - Emitted with `{ transactionId }` when Save as Template is clicked.
  */
 @customElement('te-transaction-entry-form')
-export class TeTransactionEntryForm extends LitElement {
-  static styles = [
-    teTokensCss,
-    teModalFormCss,
-    css`
-      .voided-notice {
-        padding: 8px 10px;
-        border-radius: var(--_te-radius-sm);
-        background: var(--_te-warning-bg);
-        border: 1px solid color-mix(in srgb, var(--_te-warning) 50%, var(--_te-border));
-        font-size: 12px;
-        color: var(--_te-text);
-      }
-    `,
-  ];
+export class TeTransactionEntryForm extends LitElement implements TransactionEntryActionsHost {
+  static styles = [teTokensCss, teModalFormCss, teTransactionEntryFormCss];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -78,7 +66,7 @@ export class TeTransactionEntryForm extends LitElement {
   private open = false;
 
   @state()
-  private editingTransactionId: string | null = null;
+  public editingTransactionId: string | null = null;
 
   @state()
   private sessionDraft: TransactionEntrySessionDraft | null = null;
@@ -87,6 +75,7 @@ export class TeTransactionEntryForm extends LitElement {
   private formError = '';
 
   private draftSeq = 0;
+  private readonly actions = new TransactionEntryActionsController(this);
 
   private get fieldsEl(): TeTransactionEntryFields | null {
     return this.renderRoot.querySelector<TeTransactionEntryFields>('te-transaction-entry-fields');
@@ -96,6 +85,16 @@ export class TeTransactionEntryForm extends LitElement {
     if (changed.has('account') && this.open) {
       this.closeModal();
     }
+  }
+
+  /** Reads the current draft snapshot from `<te-transaction-entry-fields>`. */
+  public readFormDraft(): TransactionEntryDraftValues | undefined {
+    return this.fieldsEl?.readDraft();
+  }
+
+  /** Sets the inline alert error message. */
+  public setFormError(message: string): void {
+    this.formError = message;
   }
 
   /** Resets the dialog draft fields for creating a new transaction, optionally preserving the current entry date. */
@@ -109,6 +108,12 @@ export class TeTransactionEntryForm extends LitElement {
       initialDate,
       seq: ++this.draftSeq,
     };
+  }
+
+  /** Resets draft fields and returns focus to the date input for Save & New. */
+  public resetForAnother(): void {
+    this.resetFields(true);
+    this.focusDateField();
   }
 
   /** Opens the modal for creating a new transaction, optionally seeded with `initialDate`. */
@@ -174,216 +179,38 @@ export class TeTransactionEntryForm extends LitElement {
     });
   }
 
-  private handleVoidEditing(): void {
-    const txId = this.editingTransactionId;
-    const tx = txId ? this.ledgerState?.transactions[txId] : undefined;
-    if (!tx || isInvestmentTransaction(this.ledgerState, tx)) return;
-    if (isTransactionVoided(this.ledgerState, tx) || isVoidReversalTransaction(tx)) return;
-
-    if (hasReconciledOrFrozenSplit(tx)) {
-      this.closeModal();
-      this.dispatchEvent(
-        new CustomEvent<{ transactionId: string }>('request-void-transaction', {
-          detail: { transactionId: tx.id },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-      return;
-    }
-
-    requestActionConfirmation(this, {
-      title: 'Void Transaction',
-      message:
-        'Void this transaction? Its splits will be zeroed to $0.00 and marked VOID (reversible via Unvoid or Cmd/Ctrl+Z).',
-      confirmLabel: 'Void Transaction',
-      onConfirm: () => {
-        const res = emitLedgerCommand(this, {
-          type: 'void-transaction',
-          transactionId: tx.id,
-        });
-        if (res.ok) {
-          this.closeModal();
-          this.dispatchEvent(
-            new CustomEvent('ledger-feedback', {
-              detail: { message: 'Transaction voided (Undo available)', tone: 'info' },
-              bubbles: true,
-              composed: true,
-            }),
-          );
-        } else {
-          this.formError = res.error;
-        }
-      },
-    });
-  }
-
-  private handleUnvoidEditing(): void {
-    const txId = this.editingTransactionId;
-    if (!txId) return;
-    const res = emitLedgerCommand(this, {
-      type: 'unvoid-transaction',
-      transactionId: txId,
-    });
-    if (res.ok) {
-      this.closeModal();
-      this.dispatchEvent(
-        new CustomEvent('ledger-feedback', {
-          detail: { message: 'Transaction unvoided (Undo available)', tone: 'info' },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    } else {
-      this.formError = res.error;
-      this.dispatchEvent(
-        new CustomEvent('ledger-feedback', {
-          detail: { message: res.error, tone: 'error' },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    }
-  }
-
-  private handleDeleteEditing(): void {
-    const txId = this.editingTransactionId;
-    if (!txId) return;
-    const draft = this.fieldsEl?.readDraft();
-    const recWarning = detectReconciledSplitImpact(this.ledgerState, txId, null);
-    const dateLabel = draft?.entryDate || '';
-    const payeeLabel = draft?.entryPayeeName ? ` · ${draft.entryPayeeName}` : '';
-    requestActionConfirmation(this, {
-      title: recWarning ? 'Delete Reconciled Transaction' : 'Delete Transaction',
-      message:
-        recWarning ??
-        `Delete this transaction (${dateLabel}${payeeLabel})? You can Undo immediately with Cmd/Ctrl+Z.`,
-      confirmLabel: 'Delete Transaction',
-      onConfirm: () => {
-        const res = emitLedgerCommand(this, {
-          type: 'delete-transaction',
-          transactionId: txId,
-        });
-        if (res.ok) {
-          this.closeModal();
-        } else {
-          this.formError = res.error;
-        }
-      },
-    });
-  }
-
-  private commitBuiltTransaction(
-    built: BuiltRegisterTransaction,
-    existingPayee: Payee | undefined,
-    trimmedPayee: string,
-    keepOpenForAnother: boolean,
-  ): void {
-    const outcome = emitLedgerCommand(this, {
-      type: 'upsert-transaction',
-      transaction: built.transaction,
-      newPayeeName: !existingPayee && trimmedPayee ? trimmedPayee : undefined,
-      impliedPrices: built.impliedPrices.length > 0 ? built.impliedPrices : undefined,
-    });
-
-    if (!outcome.ok) {
-      this.formError = outcome.error;
-      return;
-    }
-
-    const wasCreatingNew = !this.editingTransactionId;
-    if (wasCreatingNew) {
-      this.dispatchEvent(
-        new CustomEvent<{ postDate: IsoDate }>('transaction-created', {
-          detail: { postDate: built.transaction.postDate },
-          bubbles: true,
-          composed: true,
-        }),
-      );
-    }
-
-    if (keepOpenForAnother) {
-      this.resetFields(true);
-      this.focusDateField();
-    } else {
-      this.closeModal();
-    }
-  }
-
-  private submitTransaction(keepOpenForAnother: boolean): void {
+  private applyTemplate(templateId: string): void {
     this.formError = '';
-    const editingTx = this.editingTransactionId
-      ? this.ledgerState?.transactions[this.editingTransactionId]
-      : undefined;
-    if (editingTx?.kmyMeta?.kvp?.[KVP_VOIDED] === KVP_VOIDED_YES) {
-      this.formError =
-        'This transaction is voided. Click Unvoid to restore original amounts before editing.';
-      return;
-    }
-    const draft = this.fieldsEl?.readDraft();
-    if (!draft) return;
-
-    const signedPrimary = parseDraftPrimarySignedAmount(draft.entryDirection, draft.entryAmount);
-    if (!signedPrimary || signedPrimary.num === 0n) {
-      this.formError = 'Enter a non-zero transaction amount.';
-      return;
-    }
-
-    const counterRes = buildCounterSplitsFromDraftForm({
-      splitMode: draft.splitMode,
-      draftSplits: [...draft.draftSplits],
-      entryCounterAccountId: draft.entryCounterAccountId,
-      signedPrimary,
-      fxTargetAmountInput: draft.fxTargetAmountInput,
-      fxRateInput: draft.fxRateInput,
-    });
-    if (!counterRes.ok) {
-      this.formError = counterRes.error;
-      return;
-    }
-
-    const trimmedPayee = draft.entryPayeeName.trim();
-    const existingPayee = trimmedPayee
-      ? findPayeeByName(this.ledgerState, trimmedPayee)
-      : undefined;
-
+    const postDate = this.fieldsEl?.readDraft().entryDate || this.defaultDate || this.referenceDate;
     try {
-      const built = buildTransactionFromDraft(this.ledgerState, {
-        editingTransactionId: this.editingTransactionId ?? undefined,
-        primaryAccountId: this.account.id,
-        postDate: draft.entryDate,
-        number: draft.entryNumber,
-        payeeId: existingPayee?.id,
-        tagIds: Array.from(new Set(draft.entryTagIds)),
-        memo: draft.entryMemo,
-        primarySignedAmount: signedPrimary,
-        counterSplits: counterRes.counterSplits,
-        saveImpliedFxPrice: draft.saveFxToPriceTable,
+      const result = hydrateDraftFromTemplate({
+        ledgerState: this.ledgerState,
+        account: this.account,
+        templateId,
+        postDate,
       });
-
-      if (this.editingTransactionId) {
-        const recWarning = detectReconciledSplitImpact(
-          this.ledgerState,
-          this.editingTransactionId,
-          built.transaction,
-        );
-        if (recWarning) {
-          requestActionConfirmation(this, {
-            title: 'Modify Reconciled Transaction',
-            message: recWarning,
-            confirmLabel: 'Save Changes',
-            onConfirm: () => {
-              this.commitBuiltTransaction(built, existingPayee, trimmedPayee, keepOpenForAnother);
-            },
-          });
-          return;
-        }
-      }
-
-      this.commitBuiltTransaction(built, existingPayee, trimmedPayee, keepOpenForAnother);
+      if (!result) return;
+      this.editingTransactionId = null;
+      this.sessionDraft = {
+        mode: 'template',
+        hydrated: result.hydrated,
+        tagIds: result.tagIds,
+        seq: ++this.draftSeq,
+      };
     } catch (err) {
       this.formError = err instanceof Error ? err.message : String(err);
     }
+  }
+
+  private handleSaveAsTemplate(): void {
+    if (!this.editingTransactionId) return;
+    this.dispatchEvent(
+      new CustomEvent<{ transactionId: string }>('request-save-template', {
+        detail: { transactionId: this.editingTransactionId },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   protected override render() {
@@ -425,9 +252,36 @@ export class TeTransactionEntryForm extends LitElement {
           class="dlg-form"
           @submit=${(e: Event) => {
             e.preventDefault();
-            this.submitTransaction(false);
+            this.actions.submit(false);
           }}
         >
+          ${
+            !this.editingTransactionId
+              ? html`
+                  <te-tx-template-bar
+                    .ledgerState=${this.ledgerState}
+                    .account=${this.account}
+                    @apply-template=${(e: CustomEvent<{ templateId: string }>) => {
+                      e.stopPropagation();
+                      this.applyTemplate(e.detail.templateId);
+                    }}
+                    @template-deleted=${(e: CustomEvent<{ name: string }>) => {
+                      e.stopPropagation();
+                      this.dispatchEvent(
+                        new CustomEvent('ledger-feedback', {
+                          detail: {
+                            message: `Deleted template "${e.detail.name}" (Undo available)`,
+                            tone: 'info',
+                          },
+                          bubbles: true,
+                          composed: true,
+                        }),
+                      );
+                    }}
+                  ></te-tx-template-bar>
+                `
+              : nothing
+          }
           <te-transaction-entry-fields
             .ledgerState=${this.ledgerState}
             .account=${this.account}
@@ -435,7 +289,7 @@ export class TeTransactionEntryForm extends LitElement {
             .defaultDate=${this.defaultDate}
             .isEditing=${Boolean(this.editingTransactionId)}
             .sessionDraft=${this.sessionDraft}
-            @submit-form=${() => this.submitTransaction(false)}
+            @submit-form=${() => this.actions.submit(false)}
           ></te-transaction-entry-fields>
           ${
             isInPlaceVoided
@@ -460,7 +314,7 @@ export class TeTransactionEntryForm extends LitElement {
                         type="button"
                         class="te-btn te-btn-danger"
                         data-testid="entry-delete-btn"
-                        @click=${() => this.handleDeleteEditing()}
+                        @click=${() => this.actions.deleteEditing()}
                       >
                         Delete Transaction
                       </button>
@@ -471,7 +325,7 @@ export class TeTransactionEntryForm extends LitElement {
                                 type="button"
                                 class="te-btn"
                                 data-testid="entry-unvoid-btn"
-                                @click=${() => this.handleUnvoidEditing()}
+                                @click=${() => this.actions.unvoidEditing()}
                               >
                                 Unvoid
                               </button>
@@ -487,11 +341,25 @@ export class TeTransactionEntryForm extends LitElement {
                                     ? 'Investment transactions cannot be voided'
                                     : 'Void this transaction'
                                 }
-                                @click=${() => this.handleVoidEditing()}
+                                @click=${() => this.actions.voidEditing()}
                               >
                                 Void…
                               </button>
                             `
+                      }
+                      ${
+                        !isInvestment
+                          ? html`
+                              <button
+                                type="button"
+                                class="te-btn"
+                                data-testid="entry-save-template-btn"
+                                @click=${() => this.handleSaveAsTemplate()}
+                              >
+                                Save as Template…
+                              </button>
+                            `
+                          : nothing
                       }
                     `
                   : nothing
@@ -514,7 +382,7 @@ export class TeTransactionEntryForm extends LitElement {
                         type="button"
                         class="te-btn"
                         data-testid="entry-save-and-new-btn"
-                        @click=${() => this.submitTransaction(true)}
+                        @click=${() => this.actions.submit(true)}
                       >
                         Save &amp; New
                       </button>

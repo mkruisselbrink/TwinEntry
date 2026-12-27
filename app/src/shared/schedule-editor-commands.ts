@@ -24,6 +24,7 @@ import {
   type LedgerState,
   type ScheduleFrequency,
   type ScheduleType,
+  type ScheduledTransaction,
   type Split,
   type WeekendOption,
 } from '@twinentry/core';
@@ -133,13 +134,12 @@ export function createEmptyScheduleEditorDraft(
   };
 }
 
-/** Hydrates a `ScheduleEditorDraft` from an existing schedule ID, or returns `null` if missing. */
-export function hydrateScheduleEditorDraft(
+/** Hydrates a `ScheduleEditorDraft` from an existing or unsaved `ScheduledTransaction` record. */
+export function hydrateScheduleEditorDraftFromRecord(
   ledgerState: LedgerState | undefined,
-  scheduleId: string,
+  sch: Omit<ScheduledTransaction, 'id' | 'uuid'> & { readonly id?: string },
 ): ScheduleEditorDraft | null {
-  const sch = ledgerState?.schedules[scheduleId];
-  if (!sch || !ledgerState) return null;
+  if (!ledgerState) return null;
 
   const splits = sch.templateTransaction.splits;
   const primarySplit =
@@ -193,7 +193,7 @@ export function hydrateScheduleEditorDraft(
   });
 
   return {
-    editingId: sch.id,
+    editingId: sch.id ?? '',
     schName: sch.name,
     schType: sch.type,
     occurrence: sch.occurrence,
@@ -211,6 +211,16 @@ export function hydrateScheduleEditorDraft(
     counterSplits,
     expectedNet,
   };
+}
+
+/** Hydrates a `ScheduleEditorDraft` from an existing schedule ID, or returns `null` if missing. */
+export function hydrateScheduleEditorDraft(
+  ledgerState: LedgerState | undefined,
+  scheduleId: string,
+): ScheduleEditorDraft | null {
+  const sch = ledgerState?.schedules[scheduleId];
+  if (!sch || !ledgerState) return null;
+  return hydrateScheduleEditorDraftFromRecord(ledgerState, sch);
 }
 
 /** Validates a `ScheduleEditorDraft` and builds an `upsert-schedule` command. */

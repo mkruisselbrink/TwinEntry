@@ -13,12 +13,37 @@ export const teLedgerToolbarCss = css`
 
   .toolbar {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 6px;
     min-height: 32px;
-    overflow-x: auto;
+  }
+
+  .review-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--_te-accent) 45%, var(--_te-border-strong));
+    background: var(--_te-bg-selected);
+    color: var(--_te-accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
     white-space: nowrap;
+  }
+
+  .review-chip:hover {
+    background: color-mix(in srgb, var(--_te-accent) 18%, var(--_te-bg-surface));
+  }
+
+  .review-chip.active {
+    background: var(--_te-accent-strong);
+    border-color: var(--_te-accent-strong);
+    color: var(--_te-accent-fg);
   }
 
   .acct-select {

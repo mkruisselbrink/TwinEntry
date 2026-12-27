@@ -23,6 +23,10 @@ import { buildInvestmentTrade } from '../investments.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
 import { normalizePayeeUpsertFields } from '../payee-matching.js';
+import {
+  normalizeMoveTransactionAccount,
+  normalizeUpsertTransactionTemplate,
+} from '../register-actions.js';
 import { normalizeVoidCommand } from '../voiding.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
 import { allocateEntityId, normalizeSplits, stripUndefinedProps } from './split-normalization.js';
@@ -102,6 +106,24 @@ export function normalizeAndApplyLedgerCommand(
     actions.push(action);
   };
 
+  const resolveEntity = <T extends { readonly id: string; readonly uuid: string }>(
+    existingMap: Readonly<Record<string, T>>,
+    counter: number,
+    prefix: 'A' | 'I' | 'G' | 'E' | 'R' | 'B',
+    inputEntity: Omit<T, 'id' | 'uuid'> & { readonly id?: string; readonly uuid?: string },
+  ): { readonly entity: T; readonly isInsert: boolean } => {
+    const alloc = allocateEntityId(existingMap, counter, prefix, inputEntity.id, inputEntity.uuid);
+    return {
+      entity: stripUndefinedProps<T>({
+        ...alloc.existing,
+        ...inputEntity,
+        id: alloc.id,
+        uuid: inputEntity.uuid ?? alloc.existing?.uuid ?? nextUuid(),
+      } as T),
+      isInsert: alloc.isInsert,
+    };
+  };
+
   const normalizeOne = (cmd: LedgerCommandInput): void => {
     switch (cmd.type) {
       case 'batch': {
@@ -112,21 +134,14 @@ export function normalizeAndApplyLedgerCommand(
       }
 
       case 'upsert-account': {
-        const alloc = allocateEntityId(
+        const { entity, isInsert } = resolveEntity<Account>(
           workingState.accounts,
           workingState.fileMeta.nextCounters.account,
           'A',
-          cmd.account.id,
-          cmd.account.uuid,
+          cmd.account,
         );
-        const resolved = stripUndefinedProps<Account>({
-          ...alloc.existing,
-          ...cmd.account,
-          id: alloc.id,
-          uuid: cmd.account.uuid ?? alloc.existing?.uuid ?? nextUuid(),
-        });
-        pushAndApply({ type: 'upsert-account', account: resolved, isInsert: alloc.isInsert });
-        createdIds = { ...createdIds, accountId: resolved.id };
+        pushAndApply({ type: 'upsert-account', account: entity, isInsert });
+        createdIds = { ...createdIds, accountId: entity.id };
         return;
       }
 
@@ -147,31 +162,22 @@ export function normalizeAndApplyLedgerCommand(
       case 'delete-schedule':
       case 'skip-schedule-occurrence':
       case 'delete-report':
-      case 'delete-budget': {
+      case 'delete-budget':
+      case 'delete-transaction-template':
+      case 'delete-security': {
         pushAndApply(stripUndefinedProps(cmd) as ResolvedAtomicCommand);
         return;
       }
 
       case 'upsert-institution': {
-        const alloc = allocateEntityId(
+        const { entity, isInsert } = resolveEntity<Institution>(
           workingState.institutions,
           workingState.fileMeta.nextCounters.institution,
           'I',
-          cmd.institution.id,
-          cmd.institution.uuid,
+          cmd.institution,
         );
-        const resolved = stripUndefinedProps<Institution>({
-          ...alloc.existing,
-          ...cmd.institution,
-          id: alloc.id,
-          uuid: cmd.institution.uuid ?? alloc.existing?.uuid ?? nextUuid(),
-        });
-        pushAndApply({
-          type: 'upsert-institution',
-          institution: resolved,
-          isInsert: alloc.isInsert,
-        });
-        createdIds = { ...createdIds, institutionId: resolved.id };
+        pushAndApply({ type: 'upsert-institution', institution: entity, isInsert });
+        createdIds = { ...createdIds, institutionId: entity.id };
         return;
       }
 
@@ -195,49 +201,26 @@ export function normalizeAndApplyLedgerCommand(
       }
 
       case 'upsert-tag': {
-        const alloc = allocateEntityId(
+        const { entity, isInsert } = resolveEntity<Tag>(
           workingState.tags,
           workingState.fileMeta.nextCounters.tag,
           'G',
-          cmd.tag.id,
-          cmd.tag.uuid,
+          cmd.tag,
         );
-        const resolved = stripUndefinedProps<Tag>({
-          ...alloc.existing,
-          ...cmd.tag,
-          id: alloc.id,
-          uuid: cmd.tag.uuid ?? alloc.existing?.uuid ?? nextUuid(),
-        });
-        pushAndApply({ type: 'upsert-tag', tag: resolved, isInsert: alloc.isInsert });
-        createdIds = { ...createdIds, tagId: resolved.id };
+        pushAndApply({ type: 'upsert-tag', tag: entity, isInsert });
+        createdIds = { ...createdIds, tagId: entity.id };
         return;
       }
 
       case 'upsert-security': {
-        const alloc = allocateEntityId(
+        const { entity, isInsert } = resolveEntity<SecurityDef>(
           workingState.securities,
           workingState.fileMeta.nextCounters.security,
           'E',
-          cmd.security.id,
-          cmd.security.uuid,
+          cmd.security,
         );
-        const resolved = stripUndefinedProps<SecurityDef>({
-          ...alloc.existing,
-          ...cmd.security,
-          id: alloc.id,
-          uuid: cmd.security.uuid ?? alloc.existing?.uuid ?? nextUuid(),
-        });
-        pushAndApply({
-          type: 'upsert-security',
-          security: resolved,
-          isInsert: alloc.isInsert,
-        });
-        createdIds = { ...createdIds, securityId: resolved.id };
-        return;
-      }
-
-      case 'delete-security': {
-        pushAndApply({ type: 'delete-security', securityId: cmd.securityId });
+        pushAndApply({ type: 'upsert-security', security: entity, isInsert });
+        createdIds = { ...createdIds, securityId: entity.id };
         return;
       }
 
@@ -370,40 +353,46 @@ export function normalizeAndApplyLedgerCommand(
       }
 
       case 'upsert-report': {
-        const alloc = allocateEntityId(
+        const { entity, isInsert } = resolveEntity<SavedReportConfig>(
           workingState.reports,
           workingState.fileMeta.nextCounters.report,
           'R',
-          cmd.report.id,
-          cmd.report.uuid,
+          cmd.report,
         );
-        const resolved = stripUndefinedProps<SavedReportConfig>({
-          ...alloc.existing,
-          ...cmd.report,
-          id: alloc.id,
-          uuid: cmd.report.uuid ?? alloc.existing?.uuid ?? nextUuid(),
-        });
-        pushAndApply({ type: 'upsert-report', report: resolved, isInsert: alloc.isInsert });
-        createdIds = { ...createdIds, reportId: resolved.id };
+        pushAndApply({ type: 'upsert-report', report: entity, isInsert });
+        createdIds = { ...createdIds, reportId: entity.id };
         return;
       }
 
       case 'upsert-budget': {
-        const alloc = allocateEntityId(
+        const { entity, isInsert } = resolveEntity<Budget>(
           workingState.budgets,
           workingState.fileMeta.nextCounters.budget,
           'B',
-          cmd.budget.id,
-          cmd.budget.uuid,
+          cmd.budget,
         );
-        const resolved = stripUndefinedProps<Budget>({
-          ...alloc.existing,
-          ...cmd.budget,
-          id: alloc.id,
-          uuid: cmd.budget.uuid ?? alloc.existing?.uuid ?? nextUuid(),
+        pushAndApply({ type: 'upsert-budget', budget: entity, isInsert });
+        createdIds = { ...createdIds, budgetId: entity.id };
+        return;
+      }
+
+      case 'upsert-transaction-template': {
+        normalizeUpsertTransactionTemplate(cmd, {
+          getState: () => workingState,
+          nextUuid,
+          pushAndApply,
+          recordTemplateId: (templateId) => {
+            createdIds = { ...createdIds, templateId };
+          },
         });
-        pushAndApply({ type: 'upsert-budget', budget: resolved, isInsert: alloc.isInsert });
-        createdIds = { ...createdIds, budgetId: resolved.id };
+        return;
+      }
+
+      case 'move-transaction-account': {
+        normalizeMoveTransactionAccount(cmd, {
+          getState: () => workingState,
+          pushAndApply,
+        });
         return;
       }
 
@@ -525,6 +514,9 @@ function extractCreatedIdsFromActions(
         break;
       case 'upsert-budget':
         ids = { ...ids, budgetId: act.budget.id };
+        break;
+      case 'upsert-transaction-template':
+        ids = { ...ids, templateId: act.template.id };
         break;
     }
   }

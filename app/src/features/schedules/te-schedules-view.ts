@@ -34,8 +34,8 @@ import { emitLedgerCommand, requestActionConfirmation } from '../../state/comman
 import '../../shared/te-loan-dialog.js';
 import type { TeLoanDialog } from '../../shared/te-loan-dialog.js';
 import './te-schedule-calendar.js';
-import './te-schedule-editor-dialog.js';
-import type { TeScheduleEditorDialog } from './te-schedule-editor-dialog.js';
+import '../../shared/te-schedule-editor-dialog.js';
+import type { TeScheduleEditorDialog } from '../../shared/te-schedule-editor-dialog.js';
 
 /** Scheduled Transactions workspace view (`<te-schedules-view>`) with Upcoming, All Schedules, and Calendar tabs. */
 @customElement('te-schedules-view')

@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  DEFAULT_REGISTER_SORT,
   STANDARD_ACCOUNT_IDS,
   applyLedgerCommand,
   createEmptyLedgerState,
   formatDecimal,
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
+import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
 import {
   fetchFinnhubSecurityQuotes,
   loadFinnhubApiKey,
@@ -15,8 +17,11 @@ import {
   selectQuoteableSecurities,
 } from './quote-provider.js';
 import {
+  loadAccountRegisterSort,
+  loadWorkspacePrefs,
   parseUrlViewState,
   resolveReferenceDate,
+  saveAccountRegisterSort,
   serializeUrlViewState,
 } from './workspace-state.js';
 
@@ -187,5 +192,65 @@ describe('Privacy-safe URL view state & Finnhub client-side quote fetcher', () =
       ok: false,
       error: 'Finnhub rejected the API key (HTTP 401). Check your key and try again.',
     });
+  });
+
+  it('persists per-account registerSorts and preserves them across tab switches and nav toggles', () => {
+    const mem = new Map<string, string>();
+    const mockStorage = {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        mem.set(k, v);
+      },
+    };
+    const origLocalStorage = (globalThis as { localStorage?: Storage }).localStorage;
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: mockStorage,
+      configurable: true,
+    });
+    try {
+      const host = {
+        addController: () => {},
+        removeController: () => {},
+        requestUpdate: () => {},
+        updateComplete: Promise.resolve(true),
+      };
+      const router = new WorkspaceRouterController(host, '?doc=doc-1&view=ledgers&acct=A000001');
+      expect(loadAccountRegisterSort('A000001', 'doc-1')).toEqual(DEFAULT_REGISTER_SORT);
+
+      saveAccountRegisterSort(
+        'A000001',
+        [
+          { key: 'amount', direction: 'desc' },
+          { key: 'payee', direction: 'asc' },
+        ],
+        'doc-1',
+      );
+      expect(loadAccountRegisterSort('A000001', 'doc-1')).toEqual([
+        { key: 'amount', direction: 'desc' },
+        { key: 'payee', direction: 'asc' },
+      ]);
+      expect(loadAccountRegisterSort('A000002', 'doc-1')).toEqual(DEFAULT_REGISTER_SORT);
+
+      // Simulate nav toggle and tab switch via WorkspaceRouterController
+      router.updatePrefs({ navCollapsed: true });
+      router.updatePrefs({ openAccountTabs: ['A000001', 'A000002'], activeAccountId: 'A000002' });
+
+      const prefs = loadWorkspacePrefs(mockStorage);
+      expect(prefs.navCollapsed).toBe(true);
+      expect(prefs.perDoc?.['doc-1']?.activeAccountId).toBe('A000002');
+      expect(prefs.perDoc?.['doc-1']?.registerSorts?.['A000001']).toEqual([
+        { key: 'amount', direction: 'desc' },
+        { key: 'payee', direction: 'asc' },
+      ]);
+
+      // Resetting back to default sort removes the account key cleanly
+      saveAccountRegisterSort('A000001', DEFAULT_REGISTER_SORT, 'doc-1');
+      expect(loadAccountRegisterSort('A000001', 'doc-1')).toEqual(DEFAULT_REGISTER_SORT);
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        value: origLocalStorage,
+        configurable: true,
+      });
+    }
   });
 });

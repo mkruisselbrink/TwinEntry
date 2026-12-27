@@ -12,6 +12,7 @@ import {
   buildAccountHierarchyRows,
   computeAccountBalances,
   computeAllAccountReconciliationStatuses,
+  evaluateAccountBalanceLimits,
   formatCommodityMoney,
   isCategoryAccountType,
   isLiabilityAccountType,
@@ -226,6 +227,10 @@ export class TeAccountsView extends LitElement {
                   ? (this.ledgerState.institutions[a.institutionId]?.name ?? '')
                   : '';
                 const indentPx = Math.max(0, (node.depth - 1) * 18);
+                const limitEval =
+                  !isCategoryAccountType(a.type) && a.type !== 'stock'
+                    ? evaluateAccountBalanceLimits(a, bal.nativeTotal)
+                    : { level: 'ok' as const };
                 const isLiability = isLiabilityAccountType(a.type);
                 const dispOwn = toDisplayAccountBalance(a.type, bal.nativeTotal);
                 const dispRollup = toDisplayAccountBalance(a.type, bal.rollupBaseTotal);
@@ -293,6 +298,23 @@ export class TeAccountsView extends LitElement {
                         </button>
                         <span class="te-badge">${a.type}</span>
                         ${a.closed ? html`<span class="te-badge">Closed</span>` : nothing}
+                        ${
+                          limitEval.level !== 'ok'
+                            ? html`<span
+                                class="te-badge ${
+                                  limitEval.level === 'absolute'
+                                    ? 'te-badge-danger'
+                                    : 'te-badge-warn'
+                                }"
+                                data-testid="account-limit-badge-${a.id}"
+                                role="status"
+                                aria-label=${limitEval.message ?? 'Balance limit warning'}
+                                title=${limitEval.message ?? 'Balance limit warning'}
+                              >
+                                ${limitEval.level === 'absolute' ? 'Limit Exceeded' : 'Near Limit'}
+                              </span>`
+                            : nothing
+                        }
                       </span>
                     </td>
                     <td>${instName || '—'}</td>

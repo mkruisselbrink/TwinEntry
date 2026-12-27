@@ -33,7 +33,7 @@ import {
   validateMultiSplitExpectedNet,
   validateScheduleSplitRowAmounts,
   type ExpectedNetDraft,
-} from './schedule-splits.js';
+} from '../../shared/schedule-splits.js';
 
 /** Target schedule occurrence descriptor passed to `openForOccurrence`. */
 export interface EnterScheduleDialogTarget {

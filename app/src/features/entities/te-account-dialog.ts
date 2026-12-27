@@ -9,11 +9,16 @@
 
 import {
   accountGroupForType,
+  decimalsForSmallestFraction,
+  formatDecimal,
   isCategoryAccountType,
+  isLiabilityAccountType,
   isStandardRootAccountId,
+  smallestFractionForCommodity,
   type AccountType,
   type IsoDate,
   type LedgerState,
+  type Rational,
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-modal';
 import { TeDialogBase, teTokensCss } from '@twinentry/ui';
@@ -83,6 +88,18 @@ export class TeAccountDialog extends TeDialogBase {
   @state()
   private createMatchingBrokerage = true;
 
+  @state()
+  private minBalanceEarlyInput = '';
+
+  @state()
+  private minBalanceAbsoluteInput = '';
+
+  @state()
+  private maxCreditEarlyInput = '';
+
+  @state()
+  private maxCreditAbsoluteInput = '';
+
   protected willUpdate(changed: PropertyValues): void {
     if (!this.currencyId && this.ledgerState && changed.has('ledgerState')) {
       this.currencyId = this.ledgerState.fileMeta.baseCurrencyId;
@@ -109,6 +126,10 @@ export class TeAccountDialog extends TeDialogBase {
     this.description = '';
     this.favorite = false;
     this.closed = false;
+    this.minBalanceEarlyInput = '';
+    this.minBalanceAbsoluteInput = '';
+    this.maxCreditEarlyInput = '';
+    this.maxCreditAbsoluteInput = '';
     this.formError = '';
     this.open = true;
     this.focusNameInput();
@@ -133,6 +154,15 @@ export class TeAccountDialog extends TeDialogBase {
     this.description = acct.description ?? '';
     this.favorite = acct.favorite;
     this.closed = acct.closed;
+    const dec = decimalsForSmallestFraction(
+      smallestFractionForCommodity(this.ledgerState, acct.currencyId),
+    );
+    const fmtLimit = (val: Rational | undefined): string =>
+      val !== undefined ? formatDecimal(val, dec, { groupThousands: false }) : '';
+    this.minBalanceEarlyInput = fmtLimit(acct.balanceLimits?.minBalanceEarly);
+    this.minBalanceAbsoluteInput = fmtLimit(acct.balanceLimits?.minBalanceAbsolute);
+    this.maxCreditEarlyInput = fmtLimit(acct.balanceLimits?.maxCreditEarly);
+    this.maxCreditAbsoluteInput = fmtLimit(acct.balanceLimits?.maxCreditAbsolute);
     this.formError = '';
     this.open = true;
     this.focusNameInput();
@@ -204,6 +234,18 @@ export class TeAccountDialog extends TeDialogBase {
       description: this.description,
       favorite: this.favorite,
       closed: this.closed,
+      ...(isCategoryAccountType(this.accountType) || this.accountType === 'stock'
+        ? {}
+        : {
+            minBalanceEarlyInput: this.minBalanceEarlyInput,
+            minBalanceAbsoluteInput: this.minBalanceAbsoluteInput,
+            maxCreditEarlyInput: isLiabilityAccountType(this.accountType)
+              ? this.maxCreditEarlyInput
+              : '',
+            maxCreditAbsoluteInput: isLiabilityAccountType(this.accountType)
+              ? this.maxCreditAbsoluteInput
+              : '',
+          }),
     });
     if (err) {
       this.formError = err;
@@ -323,6 +365,87 @@ export class TeAccountDialog extends TeDialogBase {
               }}
             />
           </label>
+
+          ${
+            !isCategoryAccountType(this.accountType) && this.accountType !== 'stock'
+              ? html`
+                  <div class="grid-2">
+                    <label class="field">
+                      <span class="field-label"
+                        >Min Balance Early Warning (${this.currencyId})</span
+                      >
+                      <input
+                        type="text"
+                        class="te-input te-num"
+                        data-testid="account-min-balance-early-input"
+                        placeholder="Optional"
+                        .value=${this.minBalanceEarlyInput}
+                        @input=${(e: Event) => {
+                          this.minBalanceEarlyInput = (e.currentTarget as HTMLInputElement).value;
+                        }}
+                      />
+                    </label>
+                    <label class="field">
+                      <span class="field-label">Min Balance Absolute (${this.currencyId})</span>
+                      <input
+                        type="text"
+                        class="te-input te-num"
+                        data-testid="account-min-balance-absolute-input"
+                        placeholder="Optional"
+                        .value=${this.minBalanceAbsoluteInput}
+                        @input=${(e: Event) => {
+                          this.minBalanceAbsoluteInput = (
+                            e.currentTarget as HTMLInputElement
+                          ).value;
+                        }}
+                      />
+                    </label>
+                  </div>
+                  ${
+                    isLiabilityAccountType(this.accountType)
+                      ? html`
+                          <div class="grid-2">
+                            <label class="field">
+                              <span class="field-label">
+                                Max Credit Limit Early Warning (${this.currencyId})
+                              </span>
+                              <input
+                                type="text"
+                                class="te-input te-num"
+                                data-testid="account-max-credit-early-input"
+                                placeholder="Optional"
+                                .value=${this.maxCreditEarlyInput}
+                                @input=${(e: Event) => {
+                                  this.maxCreditEarlyInput = (
+                                    e.currentTarget as HTMLInputElement
+                                  ).value;
+                                }}
+                              />
+                            </label>
+                            <label class="field">
+                              <span class="field-label">
+                                Max Credit Limit Absolute (${this.currencyId})
+                              </span>
+                              <input
+                                type="text"
+                                class="te-input te-num"
+                                data-testid="account-max-credit-absolute-input"
+                                placeholder="Optional"
+                                .value=${this.maxCreditAbsoluteInput}
+                                @input=${(e: Event) => {
+                                  this.maxCreditAbsoluteInput = (
+                                    e.currentTarget as HTMLInputElement
+                                  ).value;
+                                }}
+                              />
+                            </label>
+                          </div>
+                        `
+                      : nothing
+                  }
+                `
+              : nothing
+          }
 
           <div class="checks-row">
             <label>

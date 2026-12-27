@@ -104,6 +104,15 @@ export class TransactionEntryDraftController implements ReactiveController {
     this.fxRateInput = hydrated.fxRateInput;
     this.splitMode = hydrated.splitMode;
     this.draftSplits = hydrated.draftSplits;
+    if (draft.mode === 'template') {
+      this.autofill.markDirectionTouched();
+      if (hydrated.entryCounterAccountId || hydrated.splitMode) {
+        this.autofill.markCategoryTouched();
+      }
+      if (hydrated.entryAmount) {
+        this.autofill.markAmountTouched();
+      }
+    }
   }
 
   /** Returns an immutable snapshot of all current form field values. */

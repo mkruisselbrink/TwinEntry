@@ -9,7 +9,7 @@ import {
   syncExpectedNetOnRowCountChange,
   validateMultiSplitExpectedNet,
   validateScheduleSplitRowAmounts,
-} from './schedule-splits.js';
+} from '../../shared/schedule-splits.js';
 
 describe('schedule-splits-section helpers', () => {
   const state = createEmptyLedgerState('USD', '2026-04-01');

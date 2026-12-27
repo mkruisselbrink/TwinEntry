@@ -8,6 +8,7 @@
  */
 
 import {
+  DEFAULT_REGISTER_SORT,
   STANDARD_ACCOUNT_IDS,
   ZERO_RATIONAL,
   appendDueScheduledRowsToRegister,
@@ -18,12 +19,15 @@ import {
   interleaveInProgressReconciliationDivider,
   interleaveReconciliationDividers,
   isCategoryAccountType,
+  isDefaultRegisterSort,
+  sortRegisterRows,
   type Account,
   type IsoDate,
   type LedgerState,
   type Rational,
   type RegisterDisplayItem,
   type RegisterRow,
+  type RegisterSortCriterion,
   type RegisterStatusFilter,
 } from '@twinentry/core';
 import type { AccountPickerOption } from '@twinentry/ui';
@@ -46,6 +50,7 @@ export interface LedgerDisplaySliceParams {
   readonly hideReconciledDuringReconcile: boolean;
   readonly showReconciliationDividers: boolean;
   readonly needsReviewOnly?: boolean;
+  readonly sortCriteria?: readonly RegisterSortCriterion[];
 }
 
 export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
@@ -57,7 +62,7 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
       ? 'unreconciled'
       : p.statusFilter;
 
-  const rows = computeFilteredRegisterRows(p.state, {
+  const rawRows = computeFilteredRegisterRows(p.state, {
     accountId: p.accountId,
     searchAllAccounts: p.searchAllAccounts,
     statusFilter: effectiveStatusFilter,
@@ -71,6 +76,11 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
     reconcileStatementFilter: p.externalFilter.reconcileStatementFilter,
     needsReviewOnly: Boolean(p.needsReviewOnly),
   });
+
+  const criteria =
+    p.sortCriteria && p.sortCriteria.length > 0 ? p.sortCriteria : DEFAULT_REGISTER_SORT;
+  const isDefaultSort = isDefaultRegisterSort(criteria);
+  const rows = isDefaultSort ? rawRows : sortRegisterRows(p.state, rawRows, criteria);
 
   const acct = p.state.accounts[p.accountId];
   const hasQueryOrScopeFilter =
@@ -88,12 +98,13 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
     Boolean(acct) &&
     p.showReconciliationDividers &&
     !hasQueryOrScopeFilter &&
-    effectiveStatusFilter === 'all';
+    effectiveStatusFilter === 'all' &&
+    isDefaultSort;
 
   let withDividers: readonly RegisterDisplayItem[] =
     canShowCompletedDividers && acct ? interleaveReconciliationDividers(p.state, acct, rows) : rows;
 
-  if (p.activeReconciliation && acct && !hasQueryOrScopeFilter) {
+  if (p.activeReconciliation && acct && !hasQueryOrScopeFilter && isDefaultSort) {
     const snap = computeAccountBalances(p.state, p.activeReconciliation.statementDate);
     const clearedBalance = snap.byAccount[acct.id]?.nativeCleared ?? ZERO_RATIONAL;
     withDividers = interleaveInProgressReconciliationDivider(withDividers, {
@@ -109,6 +120,7 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
     acct!.type !== 'investment' &&
     acct!.type !== 'stock' &&
     !hasQueryOrScopeFilter &&
+    isDefaultSort &&
     (p.isReconciling ? effectiveStatusFilter !== 'cleared' : effectiveStatusFilter === 'all');
 
   const displayItems =

@@ -201,6 +201,13 @@ export interface LoanMetadata {
   readonly borrower?: string;
 }
 
+export interface AccountBalanceLimits {
+  readonly minBalanceEarly?: Rational;
+  readonly minBalanceAbsolute?: Rational;
+  readonly maxCreditEarly?: Rational;
+  readonly maxCreditAbsolute?: Rational;
+}
+
 export interface Account {
   readonly id: string;
   readonly uuid: string;
@@ -217,6 +224,7 @@ export interface Account {
   readonly brokerageAccountId?: string;
   readonly lastReconciledDate?: IsoDate;
   readonly reconciliationHistory?: Readonly<Record<IsoDate, Rational>>;
+  readonly balanceLimits?: AccountBalanceLimits;
   readonly loan?: LoanMetadata;
   readonly kmyMeta?: KmyPassthroughMeta;
 }
@@ -471,6 +479,26 @@ export interface SavedReportConfig {
 
 export type KmyXmlDialect = 'kmy-5.1-upper' | 'kmy-5.2-lower';
 
+export interface TransactionTemplateSplit {
+  readonly accountId: string;
+  readonly payeeId?: string;
+  readonly tagIds: readonly string[];
+  readonly value: Rational;
+  readonly shares: Rational;
+  readonly memo?: string;
+  readonly action?: SplitAction;
+}
+
+export interface TransactionTemplate {
+  readonly id: string;
+  readonly uuid: string;
+  readonly name: string;
+  readonly defaultAccountId?: string;
+  readonly commodity: string;
+  readonly memo?: string;
+  readonly splits: readonly TransactionTemplateSplit[];
+}
+
 export interface EntityIdCounters {
   readonly institution: number;
   readonly account: number;
@@ -481,6 +509,7 @@ export interface EntityIdCounters {
   readonly schedule: number;
   readonly report: number;
   readonly budget: number;
+  readonly transactionTemplate?: number;
 }
 
 export interface FileMetadata {
@@ -512,4 +541,5 @@ export interface LedgerState {
   readonly schedules: Readonly<Record<string, ScheduledTransaction>>;
   readonly reports: Readonly<Record<string, SavedReportConfig>>;
   readonly budgets: Readonly<Record<string, Budget>>;
+  readonly transactionTemplates?: Readonly<Record<string, TransactionTemplate>>;
 }

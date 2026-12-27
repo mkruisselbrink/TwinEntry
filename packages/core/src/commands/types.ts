@@ -22,6 +22,7 @@ import type {
   Split,
   Tag,
   Transaction,
+  TransactionTemplate,
 } from '../entities.js';
 import type { InvestmentTradeSpec } from '../investments.js';
 import type { Rational } from '../rational.js';
@@ -122,7 +123,7 @@ export type LedgerCommandInput =
         readonly uuid?: string;
       };
     }
-  | { readonly type: 'delete-tag'; readonly tagId: string }
+  | { readonly type: 'delete-tag'; readonly tagId: string; readonly reassignToTagId?: string }
   | { readonly type: 'upsert-currency'; readonly currency: CurrencyDef }
   | {
       readonly type: 'upsert-security';
@@ -232,6 +233,20 @@ export type LedgerCommandInput =
       readonly transactionId: string;
     }
   | {
+      readonly type: 'move-transaction-account';
+      readonly transactionId: string;
+      readonly fromAccountId: string;
+      readonly toAccountId: string;
+    }
+  | {
+      readonly type: 'upsert-transaction-template';
+      readonly template: Omit<TransactionTemplate, 'id' | 'uuid'> & {
+        readonly id?: string;
+        readonly uuid?: string;
+      };
+    }
+  | { readonly type: 'delete-transaction-template'; readonly templateId: string }
+  | {
       readonly type: 'batch';
       readonly commands: readonly LedgerCommandInput[];
       readonly label?: string;
@@ -267,7 +282,7 @@ export type ResolvedAtomicCommand =
       readonly tag: Tag;
       readonly isInsert: boolean;
     }
-  | { readonly type: 'delete-tag'; readonly tagId: string }
+  | { readonly type: 'delete-tag'; readonly tagId: string; readonly reassignToTagId?: string }
   | { readonly type: 'upsert-currency'; readonly currency: CurrencyDef }
   | {
       readonly type: 'upsert-security';
@@ -335,7 +350,13 @@ export type ResolvedAtomicCommand =
       readonly budget: Budget;
       readonly isInsert: boolean;
     }
-  | { readonly type: 'delete-budget'; readonly budgetId: string };
+  | { readonly type: 'delete-budget'; readonly budgetId: string }
+  | {
+      readonly type: 'upsert-transaction-template';
+      readonly template: TransactionTemplate;
+      readonly isInsert: boolean;
+    }
+  | { readonly type: 'delete-transaction-template'; readonly templateId: string };
 
 export interface ResolvedLedgerCommand {
   readonly __resolved: true;
@@ -356,6 +377,7 @@ export interface CommandCreatedIds {
   readonly scheduleId?: string;
   readonly reportId?: string;
   readonly budgetId?: string;
+  readonly templateId?: string;
 }
 
 export interface NormalizeCommandOptions {

@@ -4,10 +4,12 @@
 /**
  * Ledger modal dialog host (`<te-ledger-dialogs>`) coordinating
  * `<te-transaction-entry-form>`, `<te-investment-transaction-dialog>`,
+ * `<te-move-account-dialog>`, `<te-save-template-dialog>`, `<te-schedule-editor-dialog>`,
  * `<te-reconcile-setup-dialog>`, `<te-reconciliations-dialog>`, and `<te-loan-dialog>`.
  */
 
 import {
+  buildScheduleDraftFromTransaction,
   hasReconciledOrFrozenSplit,
   isInvestmentTransaction,
   isTransactionVoided,
@@ -24,16 +26,22 @@ import '../../shared/te-loan-dialog.js';
 import type { TeLoanDialog } from '../../shared/te-loan-dialog.js';
 import '../../shared/te-reconciliations-dialog.js';
 import type { TeReconciliationsDialog } from '../../shared/te-reconciliations-dialog.js';
+import '../../shared/te-schedule-editor-dialog.js';
+import type { TeScheduleEditorDialog } from '../../shared/te-schedule-editor-dialog.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { LastEnteredDateStore } from '../../state/last-entered-date.js';
 import type { InProgressReconciliation } from '../../state/reconciliation-drafts.js';
 import './te-deposit-slip-dialog.js';
 import type { TeDepositSlipDialog } from './te-deposit-slip-dialog.js';
+import './te-move-account-dialog.js';
+import type { TeMoveAccountDialog } from './te-move-account-dialog.js';
 import './te-reconcile-setup-dialog.js';
 import type {
   ReconcileSetupConfirmedDetail,
   TeReconcileSetupDialog,
 } from './te-reconcile-setup-dialog.js';
+import './te-save-template-dialog.js';
+import type { TeSaveTemplateDialog } from './te-save-template-dialog.js';
 import './te-transaction-entry-form.js';
 import type { TeTransactionEntryForm } from './te-transaction-entry-form.js';
 import './te-void-transaction-dialog.js';
@@ -102,6 +110,31 @@ export class TeLedgerDialogs extends LitElement {
       return;
     }
     this.transactionForm?.openEdit(transactionId);
+  }
+
+  /** Opens the Move Transaction to Another Account modal for `transactionId`. */
+  public openMoveAccount(transactionId: string): void {
+    this.moveAccountDialog?.openForTransaction(transactionId);
+  }
+
+  /** Opens `<te-schedule-editor-dialog>` pre-populated from `transactionId`. */
+  public openScheduleFromTransaction(transactionId: string): void {
+    if (!this.ledgerState || !this.account) return;
+    try {
+      const draft = buildScheduleDraftFromTransaction(
+        this.ledgerState,
+        transactionId,
+        this.account.id,
+      );
+      this.scheduleEditorDialog?.openFromDraft(draft);
+    } catch (err) {
+      this.emitFeedback(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
+  /** Opens the Save Transaction as Template prompt for `transactionId`. */
+  public openSaveTemplate(transactionId: string): void {
+    this.saveTemplateDialog?.openForTransaction(transactionId);
   }
 
   /** Opens the batch deposit slip modal for the active account. */
@@ -211,6 +244,18 @@ export class TeLedgerDialogs extends LitElement {
     return this.renderRoot.querySelector<TeVoidTransactionDialog>('te-void-transaction-dialog');
   }
 
+  private get moveAccountDialog(): TeMoveAccountDialog | null {
+    return this.renderRoot.querySelector<TeMoveAccountDialog>('te-move-account-dialog');
+  }
+
+  private get saveTemplateDialog(): TeSaveTemplateDialog | null {
+    return this.renderRoot.querySelector<TeSaveTemplateDialog>('te-save-template-dialog');
+  }
+
+  private get scheduleEditorDialog(): TeScheduleEditorDialog | null {
+    return this.renderRoot.querySelector<TeScheduleEditorDialog>('te-schedule-editor-dialog');
+  }
+
   protected override render() {
     if (!this.ledgerState || !this.account) return nothing;
     const acct = this.account;
@@ -229,6 +274,10 @@ export class TeLedgerDialogs extends LitElement {
         @request-void-transaction=${(e: CustomEvent<{ transactionId: string }>) => {
           e.stopPropagation();
           this.requestVoidTransaction(e.detail.transactionId);
+        }}
+        @request-save-template=${(e: CustomEvent<{ transactionId: string }>) => {
+          e.stopPropagation();
+          this.openSaveTemplate(e.detail.transactionId);
         }}
         @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
           this.lastEnteredDates.record(acct.id, e.detail.postDate);
@@ -249,6 +298,27 @@ export class TeLedgerDialogs extends LitElement {
         .ledgerState=${this.ledgerState}
         .referenceDate=${this.referenceDate}
       ></te-void-transaction-dialog>
+
+      <te-move-account-dialog
+        .ledgerState=${this.ledgerState}
+        .account=${acct}
+      ></te-move-account-dialog>
+
+      <te-save-template-dialog
+        .ledgerState=${this.ledgerState}
+        .account=${acct}
+      ></te-save-template-dialog>
+
+      <te-schedule-editor-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+        @schedule-saved=${(e: CustomEvent<{ name: string; isNew: boolean }>) => {
+          e.stopPropagation();
+          if (e.detail.isNew) {
+            this.emitFeedback(`Created schedule "${e.detail.name}" (Undo available)`, 'info');
+          }
+        }}
+      ></te-schedule-editor-dialog>
 
       <te-investment-transaction-dialog
         .ledgerState=${this.ledgerState}

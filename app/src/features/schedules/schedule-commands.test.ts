@@ -11,7 +11,7 @@ import {
   createEmptyScheduleEditorDraft,
   hydrateScheduleEditorDraft,
   validateAndBuildUpsertScheduleCommand,
-} from './schedule-editor-commands.js';
+} from '../../shared/schedule-editor-commands.js';
 
 describe('schedule-editor-commands & enter-schedule-commands', () => {
   const demo = createHouseholdDemoLedger();

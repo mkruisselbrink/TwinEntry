@@ -44,10 +44,13 @@ import {
   type EnterScheduleDialogTarget,
   type EnterScheduleDraft,
 } from './enter-schedule-commands.js';
-import { defaultScheduleCounterCategoryId, type ExpectedNetDraft } from './schedule-splits.js';
+import {
+  defaultScheduleCounterCategoryId,
+  type ExpectedNetDraft,
+} from '../../shared/schedule-splits.js';
 import { teEnterScheduleDialogCss } from './te-enter-schedule-dialog.css.js';
-import './te-schedule-splits-editor.js';
-import type { TeScheduleSplitsEditor } from './te-schedule-splits-editor.js';
+import '../../shared/te-schedule-splits-editor.js';
+import type { TeScheduleSplitsEditor } from '../../shared/te-schedule-splits-editor.js';
 
 export type { EnterScheduleDialogTarget };
 

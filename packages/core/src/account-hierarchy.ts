@@ -6,9 +6,15 @@
  */
 
 import type { IsoDate } from './calendar.js';
-import type { Account, AccountType, LedgerState } from './entities.js';
+import { stripUndefinedProps } from './commands/split-normalization.js';
+import type { Account, AccountBalanceLimits, AccountType, LedgerState } from './entities.js';
 import { defaultParentForAccountType, hasAccountParentCycle } from './lookup.js';
-import { parseAmountExpression, type Rational } from './rational.js';
+import {
+  cmpRational,
+  isNegativeRational,
+  parseAmountExpression,
+  type Rational,
+} from './rational.js';
 
 export interface AccountDialogDraft {
   readonly categoryMode: boolean;
@@ -26,10 +32,29 @@ export interface AccountDialogDraft {
   readonly description: string;
   readonly favorite: boolean;
   readonly closed: boolean;
+  readonly minBalanceEarlyInput?: string;
+  readonly minBalanceAbsoluteInput?: string;
+  readonly maxCreditEarlyInput?: string;
+  readonly maxCreditAbsoluteInput?: string;
 }
 
 export function hasChildAccounts(ledgerState: LedgerState, accountId: string): boolean {
   return Object.values(ledgerState.accounts).some((a) => a.parentId === accountId);
+}
+
+function parseOptionalLimitField(
+  raw: string | undefined,
+  label: string,
+):
+  | { readonly ok: true; readonly value: Rational | undefined }
+  | { readonly ok: false; readonly error: string } {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return { ok: true, value: undefined };
+  const parsed = parseAmountExpression(trimmed);
+  if (!parsed) {
+    return { ok: false, error: `Enter a valid numeric ${label} (or leave blank).` };
+  }
+  return { ok: true, value: parsed };
 }
 
 export function validateAccountDialogDraft(
@@ -42,6 +67,7 @@ export function validateAccountDialogDraft(
       readonly existing: Account | undefined;
       readonly targetParentId: string;
       readonly parsedOpeningBal: Rational | null;
+      readonly balanceLimits?: AccountBalanceLimits;
     }
   | { readonly ok: false; readonly error: string } {
   const trimmedName = draft.name.trim();
@@ -74,5 +100,68 @@ export function validateAccountDialogDraft(
     return { ok: false, error: 'Enter a valid numeric Opening Balance (or leave blank).' };
   }
 
-  return { ok: true, trimmedName, existing, targetParentId, parsedOpeningBal };
+  let balanceLimits: AccountBalanceLimits | undefined;
+  if (!draft.categoryMode) {
+    const minEarly = parseOptionalLimitField(
+      draft.minBalanceEarlyInput,
+      'Minimum Balance (Early Warning)',
+    );
+    if (!minEarly.ok) return minEarly;
+    const minAbs = parseOptionalLimitField(
+      draft.minBalanceAbsoluteInput,
+      'Minimum Balance (Absolute)',
+    );
+    if (!minAbs.ok) return minAbs;
+    const maxEarly = parseOptionalLimitField(
+      draft.maxCreditEarlyInput,
+      'Maximum Credit Limit (Early Warning)',
+    );
+    if (!maxEarly.ok) return maxEarly;
+    const maxAbs = parseOptionalLimitField(
+      draft.maxCreditAbsoluteInput,
+      'Maximum Credit Limit (Absolute)',
+    );
+    if (!maxAbs.ok) return maxAbs;
+
+    if (
+      minEarly.value !== undefined &&
+      minAbs.value !== undefined &&
+      cmpRational(minEarly.value, minAbs.value) < 0
+    ) {
+      return {
+        ok: false,
+        error:
+          'Minimum Balance (Early Warning) must be greater than or equal to Minimum Balance (Absolute).',
+      };
+    }
+    if (maxEarly.value !== undefined && isNegativeRational(maxEarly.value)) {
+      return { ok: false, error: 'Maximum Credit Limit (Early Warning) cannot be negative.' };
+    }
+    if (maxAbs.value !== undefined && isNegativeRational(maxAbs.value)) {
+      return { ok: false, error: 'Maximum Credit Limit (Absolute) cannot be negative.' };
+    }
+    if (
+      maxEarly.value !== undefined &&
+      maxAbs.value !== undefined &&
+      cmpRational(maxEarly.value, maxAbs.value) > 0
+    ) {
+      return {
+        ok: false,
+        error:
+          'Maximum Credit Limit (Early Warning) must be less than or equal to Maximum Credit Limit (Absolute).',
+      };
+    }
+
+    const built = stripUndefinedProps<AccountBalanceLimits>({
+      minBalanceEarly: minEarly.value,
+      minBalanceAbsolute: minAbs.value,
+      maxCreditEarly: maxEarly.value,
+      maxCreditAbsolute: maxAbs.value,
+    });
+    if (Object.keys(built).length > 0) {
+      balanceLimits = built;
+    }
+  }
+
+  return { ok: true, trimmedName, existing, targetParentId, parsedOpeningBal, balanceLimits };
 }

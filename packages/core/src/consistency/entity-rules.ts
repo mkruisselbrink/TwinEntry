@@ -355,4 +355,96 @@ export function auditEntityConsistency(
       );
     }
   }
+
+  for (const tmpl of Object.values(state.transactionTemplates ?? {}).sort((a, b) =>
+    a.id.localeCompare(b.id),
+  )) {
+    if (!isKnownCommodity(state, tmpl.commodity)) {
+      addFinding({
+        id: `tmpl-commodity:${tmpl.id}`,
+        severity: 'error',
+        category: 'dangling-reference',
+        title: `Template "${tmpl.name}" references unknown commodity "${tmpl.commodity || '(empty)'}"`,
+        detail: `Commodity "${tmpl.commodity || '(empty)'}" is not defined in Currencies or Securities.`,
+        entityId: tmpl.id,
+        repairable: false,
+      });
+    }
+
+    const missingAcctIds = Array.from(
+      new Set(tmpl.splits.map((sp) => sp.accountId).filter((id) => !state.accounts[id])),
+    );
+    if (missingAcctIds.length > 0) {
+      addFinding({
+        id: `tmpl-split-acct:${tmpl.id}`,
+        severity: 'error',
+        category: 'dangling-reference',
+        title: `Template "${tmpl.name}" references ${missingAcctIds.length} missing account(s)`,
+        detail: `Missing split account IDs: ${missingAcctIds.join(', ')}.`,
+        entityId: tmpl.id,
+        repairable: false,
+      });
+    }
+
+    if (tmpl.defaultAccountId && !state.accounts[tmpl.defaultAccountId]) {
+      addFinding(
+        {
+          id: `tmpl-default-acct:${tmpl.id}`,
+          severity: 'warning',
+          category: 'dangling-reference',
+          title: `Template "${tmpl.name}" references missing default account ${tmpl.defaultAccountId}`,
+          detail: `Default account "${tmpl.defaultAccountId}" no longer exists.`,
+          entityId: tmpl.id,
+          repairable: true,
+          repairLabel: 'Clear default account',
+        },
+        (cur) => {
+          const latest = cur.transactionTemplates?.[tmpl.id];
+          return latest
+            ? {
+                type: 'upsert-transaction-template',
+                template: withClearedOptionalKeys(latest, {
+                  ...latest,
+                  defaultAccountId: undefined,
+                }),
+              }
+            : null;
+        },
+      );
+    }
+
+    const hasBadPayee = tmpl.splits.some((sp) => Boolean(sp.payeeId && !state.payees[sp.payeeId]));
+    const hasBadTag = tmpl.splits.some((sp) => sp.tagIds.some((tId) => !state.tags[tId]));
+    if (hasBadPayee || hasBadTag) {
+      addFinding(
+        {
+          id: `tmpl-split-refs:${tmpl.id}`,
+          severity: 'warning',
+          category: 'dangling-reference',
+          title: `Template "${tmpl.name}" references deleted payees or tags`,
+          detail: `Contains stale payeeId or tagIds that no longer exist in this book.`,
+          entityId: tmpl.id,
+          repairable: true,
+          repairLabel: 'Scrub stale payee/tag links',
+        },
+        (cur) => {
+          const latest = cur.transactionTemplates?.[tmpl.id];
+          if (!latest) return null;
+          return {
+            type: 'upsert-transaction-template',
+            template: {
+              ...latest,
+              splits: latest.splits.map((sp) =>
+                stripUndefinedProps({
+                  ...sp,
+                  payeeId: sp.payeeId && cur.payees[sp.payeeId] ? sp.payeeId : undefined,
+                  tagIds: sp.tagIds.filter((tId) => Boolean(cur.tags[tId])),
+                }),
+              ),
+            },
+          };
+        },
+      );
+    }
+  }
 }

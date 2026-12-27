@@ -8,10 +8,90 @@
  */
 
 import type { IsoDate } from './calendar.js';
-import { accountGroupForType, type LedgerState } from './entities.js';
+import { accountGroupForType, type Account, type LedgerState } from './entities.js';
 import { getLedgerIndex, type IndexedAccountSplitEntry } from './index-cache.js';
+import { isLiabilityAccountType, toDisplayAccountBalance } from './liability-display.js';
 import { convertCommodityAmountWithStatus } from './prices.js';
-import { ZERO_RATIONAL, addRational, type Rational } from './rational.js';
+import { ZERO_RATIONAL, addRational, cmpRational, type Rational } from './rational.js';
+
+export type AccountBalanceLimitKind =
+  'min-early' | 'min-absolute' | 'max-credit-early' | 'max-credit-absolute';
+
+export interface AccountBalanceLimitEvaluation {
+  readonly level: 'ok' | 'early' | 'absolute';
+  readonly kind?: AccountBalanceLimitKind;
+  readonly message?: string;
+  readonly limitValue?: Rational;
+}
+
+/**
+ * Evaluates configured early/absolute minimum balance and credit ceilings against an
+ * account's `nativeBalance` (`toDisplayAccountBalance` for liability credit limits).
+ */
+export function evaluateAccountBalanceLimits(
+  account: Account,
+  nativeBalance: Rational,
+): AccountBalanceLimitEvaluation {
+  const limits = account.balanceLimits;
+  if (!limits) return { level: 'ok' };
+
+  if (
+    limits.minBalanceAbsolute !== undefined &&
+    cmpRational(nativeBalance, limits.minBalanceAbsolute) < 0
+  ) {
+    return {
+      level: 'absolute',
+      kind: 'min-absolute',
+      limitValue: limits.minBalanceAbsolute,
+      message: `Balance fell below absolute minimum limit for "${account.name}".`,
+    };
+  }
+
+  const isLiability = isLiabilityAccountType(account.type);
+  const displayOwed = isLiability ? toDisplayAccountBalance(account.type, nativeBalance) : null;
+
+  if (
+    isLiability &&
+    displayOwed !== null &&
+    limits.maxCreditAbsolute !== undefined &&
+    cmpRational(displayOwed, limits.maxCreditAbsolute) > 0
+  ) {
+    return {
+      level: 'absolute',
+      kind: 'max-credit-absolute',
+      limitValue: limits.maxCreditAbsolute,
+      message: `Credit balance exceeded absolute limit for "${account.name}".`,
+    };
+  }
+
+  if (
+    limits.minBalanceEarly !== undefined &&
+    cmpRational(nativeBalance, limits.minBalanceEarly) < 0
+  ) {
+    return {
+      level: 'early',
+      kind: 'min-early',
+      limitValue: limits.minBalanceEarly,
+      message: `Balance fell below early minimum warning for "${account.name}".`,
+    };
+  }
+
+  if (
+    isLiability &&
+    displayOwed !== null &&
+    limits.maxCreditEarly !== undefined &&
+    cmpRational(displayOwed, limits.maxCreditEarly) > 0
+  ) {
+    return {
+      level: 'early',
+      kind: 'max-credit-early',
+      limitValue: limits.maxCreditEarly,
+      message: `Credit balance exceeded early warning limit for "${account.name}".`,
+    };
+  }
+
+  return { level: 'ok' };
+}
 
 export interface AccountBalanceSummary {
   readonly accountId: string;

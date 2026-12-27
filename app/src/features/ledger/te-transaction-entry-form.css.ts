@@ -54,4 +54,13 @@ export const teTransactionEntryFormCss = css`
     font-weight: 700;
     font-size: 12px;
   }
+
+  .voided-notice {
+    padding: 8px 10px;
+    border-radius: var(--_te-radius-sm);
+    background: var(--_te-warning-bg);
+    border: 1px solid color-mix(in srgb, var(--_te-warning) 50%, var(--_te-border));
+    font-size: 12px;
+    color: var(--_te-text);
+  }
 `;

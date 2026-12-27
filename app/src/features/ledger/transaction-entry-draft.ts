@@ -9,11 +9,13 @@
 import {
   ZERO_RATIONAL,
   absRational,
+  buildTransactionDraftFromTemplate,
   computeDraftSplitUnassigned,
   decimalsForSmallestFraction,
   divRational,
   findExchangeRate,
   formatDecimal,
+  hydrateTransactionDraft,
   isPositiveRational,
   mulRational,
   parseAmountExpression,
@@ -26,7 +28,9 @@ import {
   type LedgerState,
   type PrimaryFlowDirection,
   type Rational,
+  type Split,
   type SplitFlowDirection,
+  type Transaction,
 } from '@twinentry/core';
 import {
   buildAccountPickerOptions,
@@ -42,11 +46,59 @@ export type TransactionEntrySessionDraft =
       readonly seq: number;
     }
   | {
-      readonly mode: 'edit';
+      readonly mode: 'edit' | 'template';
       readonly hydrated: HydratedTransactionDraft;
       readonly tagIds: readonly string[];
       readonly seq: number;
     };
+
+/** Builds a hydrated entry form payload from a memorized `TransactionTemplate`. */
+export function hydrateDraftFromTemplate(params: {
+  readonly ledgerState: LedgerState;
+  readonly account: Account;
+  readonly templateId: string;
+  readonly postDate: IsoDate;
+}): { readonly hydrated: HydratedTransactionDraft; readonly tagIds: readonly string[] } | null {
+  const txInput = buildTransactionDraftFromTemplate(
+    params.ledgerState,
+    params.templateId,
+    params.account.id,
+    params.postDate,
+  );
+  const syntheticId = '__template_preview__';
+  const syntheticSplits: Split[] = txInput.splits.map((sp, i) => ({
+    ...sp,
+    id: sp.id || `S${String(i + 1).padStart(4, '0')}`,
+  }));
+  const syntheticTx: Transaction = {
+    id: syntheticId,
+    uuid: syntheticId,
+    postDate: txInput.postDate,
+    entryDate: txInput.entryDate,
+    commodity: txInput.commodity,
+    memo: txInput.memo,
+    splits: syntheticSplits,
+  };
+  const syntheticState: LedgerState = {
+    ...params.ledgerState,
+    transactions: {
+      ...params.ledgerState.transactions,
+      [syntheticId]: syntheticTx,
+    },
+  };
+  const hydrated = hydrateTransactionDraft(syntheticState, params.account, syntheticId);
+  if (!hydrated) return null;
+  const primarySplit =
+    syntheticSplits.find((s) => s.accountId === params.account.id) ?? syntheticSplits[0];
+  return {
+    hydrated: {
+      ...hydrated,
+      editingTransactionId: '',
+      draftSplits: hydrated.draftSplits.map((row) => ({ ...row, splitId: undefined })),
+    },
+    tagIds: primarySplit ? [...primarySplit.tagIds] : [],
+  };
+}
 
 /** Current form field values collected from `<te-transaction-entry-fields>` for submission or deletion. */
 export interface TransactionEntryDraftValues {

@@ -16,6 +16,7 @@ import {
   type LedgerState,
   type ScheduleFrequency,
   type ScheduleType,
+  type ScheduledTransaction,
   type WeekendOption,
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-account-picker';
@@ -31,21 +32,26 @@ import {
 } from '@twinentry/ui';
 import { html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { emitLedgerCommand } from '../../state/command-event.js';
-import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
+import { emitLedgerCommand } from '../state/command-event.js';
 import {
   SCHEDULE_FREQUENCIES,
   createEmptyScheduleEditorDraft,
   hydrateScheduleEditorDraft,
+  hydrateScheduleEditorDraftFromRecord,
   validateAndBuildUpsertScheduleCommand,
   type ScheduleEditorDraft,
 } from './schedule-editor-commands.js';
 import { defaultScheduleCounterCategoryId, type ExpectedNetDraft } from './schedule-splits.js';
+import { teModalFormCss } from './styles/modal-form.css.js';
 import { teScheduleEditorDialogCss } from './te-schedule-editor-dialog.css.js';
 import './te-schedule-splits-editor.js';
 import type { TeScheduleSplitsEditor } from './te-schedule-splits-editor.js';
 
-/** Modal dialog (`<te-schedule-editor-dialog>`) for creating and editing recurring scheduled transactions. */
+/**
+ * Modal dialog (`<te-schedule-editor-dialog>`) for creating and editing recurring scheduled transactions.
+ *
+ * @fires schedule-saved - Emitted with `{ name, isNew }` after a schedule is created or updated.
+ */
 @customElement('te-schedule-editor-dialog')
 export class TeScheduleEditorDialog extends TeDialogBase {
   static styles = [teTokensCss, teModalFormCss, teScheduleEditorDialogCss];
@@ -66,6 +72,15 @@ export class TeScheduleEditorDialog extends TeDialogBase {
   /** Opens the schedule editor modal in create mode with default values. */
   public openCreate(): void {
     this.draft = createEmptyScheduleEditorDraft(this.ledgerState, this.defaultDate);
+    this.formError = '';
+    this.open = true;
+  }
+
+  /** Opens the schedule editor modal in create mode pre-populated from a transaction-derived draft. */
+  public openFromDraft(draft: Omit<ScheduledTransaction, 'id' | 'uuid'>): void {
+    const hydrated = hydrateScheduleEditorDraftFromRecord(this.ledgerState, draft);
+    if (!hydrated) return;
+    this.draft = hydrated;
     this.formError = '';
     this.open = true;
   }
@@ -104,6 +119,13 @@ export class TeScheduleEditorDialog extends TeDialogBase {
       this.formError = outcome.error;
       return;
     }
+    this.dispatchEvent(
+      new CustomEvent<{ name: string; isNew: boolean }>('schedule-saved', {
+        detail: { name: this.draft.schName.trim(), isNew: !this.draft.editingId },
+        bubbles: true,
+        composed: true,
+      }),
+    );
     this.open = false;
   }
 

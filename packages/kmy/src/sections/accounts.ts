@@ -7,12 +7,16 @@
  */
 
 import {
+  absRational,
   formatRational,
   parseNumericIdSuffix,
+  tryParseRational,
   type Account,
+  type AccountBalanceLimits,
   type AccountType,
   type IsoDate,
   type KmyXmlDialect,
+  type Rational,
   type RawXmlChild,
   type RawXmlElement,
 } from '@twinentry/core';
@@ -39,6 +43,62 @@ import {
 } from '../xml-section-builder.js';
 import { childElements, firstChildElement, getAttr } from '../xml-ast.js';
 
+const BALANCE_LIMIT_KVP_KEYS = [
+  'minBalanceEarly',
+  'minBalanceAbsolute',
+  'maxCreditEarly',
+  'maxCreditAbsolute',
+] as const;
+
+function parseAccountBalanceLimits(
+  kvp: Readonly<Record<string, string>>,
+): AccountBalanceLimits | undefined {
+  const minBalanceEarly = kvp.minBalanceEarly ? tryParseRational(kvp.minBalanceEarly) : null;
+  const minBalanceAbsolute = kvp.minBalanceAbsolute
+    ? tryParseRational(kvp.minBalanceAbsolute)
+    : null;
+  const rawMaxCreditEarly = kvp.maxCreditEarly ? tryParseRational(kvp.maxCreditEarly) : null;
+  const rawMaxCreditAbsolute = kvp.maxCreditAbsolute
+    ? tryParseRational(kvp.maxCreditAbsolute)
+    : null;
+
+  const maxCreditEarly = rawMaxCreditEarly ? absRational(rawMaxCreditEarly) : null;
+  const maxCreditAbsolute = rawMaxCreditAbsolute ? absRational(rawMaxCreditAbsolute) : null;
+
+  if (!minBalanceEarly && !minBalanceAbsolute && !maxCreditEarly && !maxCreditAbsolute) {
+    return undefined;
+  }
+
+  return {
+    ...(minBalanceEarly ? { minBalanceEarly } : {}),
+    ...(minBalanceAbsolute ? { minBalanceAbsolute } : {}),
+    ...(maxCreditEarly ? { maxCreditEarly } : {}),
+    ...(maxCreditAbsolute ? { maxCreditAbsolute } : {}),
+  };
+}
+
+function syncAccountBalanceLimitsIntoKvp(
+  kvp: Record<string, string>,
+  limits: AccountBalanceLimits | undefined,
+): void {
+  for (const key of BALANCE_LIMIT_KVP_KEYS) {
+    delete kvp[key];
+  }
+  if (!limits) return;
+  const assign = (
+    key: (typeof BALANCE_LIMIT_KVP_KEYS)[number],
+    val: Rational | undefined,
+  ): void => {
+    if (val !== undefined) {
+      kvp[key] = formatRational(val);
+    }
+  };
+  assign('minBalanceEarly', limits.minBalanceEarly);
+  assign('minBalanceAbsolute', limits.minBalanceAbsolute);
+  assign('maxCreditEarly', limits.maxCreditEarly);
+  assign('maxCreditAbsolute', limits.maxCreditAbsolute);
+}
+
 export function parseAccountsSection(
   accountsEl: RawXmlElement | undefined,
   baseCurrencyId: string,
@@ -64,6 +124,11 @@ export function parseAccountsSection(
     const type: AccountType = ACCOUNT_TYPE_FROM_KMY[typeCode] ?? 'asset';
     const parentRaw = getAttr(aEl, 'parentaccount');
     const instRaw = getAttr(aEl, 'institution');
+    const balanceLimits = parseAccountBalanceLimits(aKvp);
+    const cleanKvp: Record<string, string> = { ...aKvp };
+    for (const limitKey of BALANCE_LIMIT_KVP_KEYS) {
+      delete cleanKvp[limitKey];
+    }
 
     accounts[id] = {
       id,
@@ -81,9 +146,11 @@ export function parseAccountsSection(
       brokerageAccountId: aKvp['kmm-brokerage-account'] || undefined,
       lastReconciledDate: extractIsoDatePrefix(getAttr(aEl, 'lastreconciled')),
       reconciliationHistory: parseReconciliationHistoryKvp(aKvp['reconciliationHistory']),
+      ...(balanceLimits ? { balanceLimits } : {}),
       loan: type === 'loan' || type === 'asset-loan' ? parseLoanFromKvp(aKvp) : undefined,
       kmyMeta: {
         ...kmyMeta,
+        kvp: Object.keys(cleanKvp).length > 0 ? cleanKvp : undefined,
         codecHints: origSubOrder.length > 0 ? { subAccountOrder: origSubOrder } : undefined,
       },
     };
@@ -142,6 +209,7 @@ export function serializeAccountsSection(
       if (acct.loan) {
         syncLoanIntoKvp(kvp, acct.loan, acct.openingDate ?? createdDate);
       }
+      syncAccountBalanceLimitsIntoKvp(kvp, acct.balanceLimits);
 
       const rawSubIds = subAccountsMap.get(id) ?? [];
       const subIds =

@@ -1074,4 +1074,96 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       ),
     ).toBe(false);
   });
+
+  it('round-trips te-tx-templates, account balance limits (including negative external maxCredit*), and Tag.closed with 0 AST diffs', async () => {
+    const withLimitsAndClosedTag = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">',
+    )
+      .replace(
+        '<TAG id="G000001" name="Weekend" closed="0" tagcolor="#10b981"/>',
+        '<TAG id="G000001" name="Weekend" closed="1" tagcolor="#10b981"/>',
+      )
+      .replace(
+        '<PAIR key="reconciliationHistory" value="2026-03-31:50000/100"/>',
+        `<PAIR key="maxCreditAbsolute" value="-5000/1"/>
+    <PAIR key="maxCreditEarly" value="4000/1"/>
+    <PAIR key="minBalanceAbsolute" value="100/1"/>
+    <PAIR key="minBalanceEarly" value="500/1"/>
+    <PAIR key="reconciliationHistory" value="2026-03-31:50000/100"/>`,
+      );
+
+    let s = parseKmyXmlString(withLimitsAndClosedTag);
+    expect(s.tags['G000001']?.closed).toBe(true);
+    const checking = s.accounts['A000001'];
+    expect(checking.balanceLimits).toEqual({
+      minBalanceEarly: { num: 500n, denom: 1n },
+      minBalanceAbsolute: { num: 100n, denom: 1n },
+      maxCreditEarly: { num: 4000n, denom: 1n },
+      maxCreditAbsolute: { num: 5000n, denom: 1n },
+    });
+    // Stripped from kmyMeta.kvp on parse
+    expect(checking.kmyMeta?.kvp?.['minBalanceEarly']).toBeUndefined();
+    expect(checking.kmyMeta?.kvp?.['maxCreditAbsolute']).toBeUndefined();
+
+    // Add memorized transaction template
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction-template',
+      template: {
+        name: 'Coffee Run',
+        defaultAccountId: 'A000001',
+        commodity: 'USD',
+        memo: 'Morning coffee',
+        splits: [
+          {
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: ['G000001'],
+            value: parseRational('-12.50'),
+            shares: parseRational('-12.50'),
+          },
+          {
+            accountId: 'A000002',
+            tagIds: [],
+            value: parseRational('12.50'),
+            shares: parseRational('12.50'),
+          },
+        ],
+      },
+    });
+
+    const bytes1 = await encodeKmyBytes(s, { compress: true });
+    const decoded1 = await decodeKmyBytes(bytes1);
+    expect(decoded1.state.tags['G000001']?.closed).toBe(true);
+    expect(decoded1.state.fileMeta.kmyMeta?.kvp?.['te-tx-templates']).toBeUndefined();
+    expect(decoded1.state.transactionTemplates?.['TMPL000001']?.name).toBe('Coffee Run');
+    expect(decoded1.state.transactionTemplates?.['TMPL000001']?.splits[0].value).toEqual({
+      num: -25n,
+      denom: 2n,
+    });
+    expect(decoded1.state.accounts['A000001'].balanceLimits?.maxCreditAbsolute).toEqual({
+      num: 5000n,
+      denom: 1n,
+    });
+
+    // Second pass XML round-trip must produce 0 AST diffs
+    const secondXml = serializeLedgerToKmyXml(decoded1.state);
+    expect(
+      diffXmlElements(parseXmlDocument(decoded1.xmlText).root, parseXmlDocument(secondXml).root),
+    ).toEqual([]);
+
+    // Clearing balanceLimits and deleting template cleanly omits KVPs on serialize
+    let cleared = applyLedgerCommand(decoded1.state, {
+      type: 'upsert-account',
+      account: { ...decoded1.state.accounts['A000001'], balanceLimits: undefined },
+    });
+    cleared = applyLedgerCommand(cleared, {
+      type: 'delete-transaction-template',
+      templateId: 'TMPL000001',
+    });
+    const clearedXml = serializeLedgerToKmyXml(cleared);
+    expect(clearedXml).not.toContain('minBalanceEarly');
+    expect(clearedXml).not.toContain('maxCreditAbsolute');
+    expect(clearedXml).not.toContain('te-tx-templates');
+  });
 });

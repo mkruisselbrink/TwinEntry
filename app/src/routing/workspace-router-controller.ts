@@ -74,6 +74,7 @@ export class WorkspaceRouterController implements ReactiveController {
         openAccountTabs: docScoped.openAccountTabs,
         activeAccountId: docScoped.activeAccountId,
         splitAccountId: docScoped.splitAccountId,
+        registerSorts: docScoped.registerSorts,
       };
     }
     if (initialUrl.accountId) {
@@ -96,13 +97,21 @@ export class WorkspaceRouterController implements ReactiveController {
     if (this.activeDocId === docId) return;
     this.activeDocId = docId;
     if (docId) {
-      const scoped = this.prefs.perDoc?.[docId];
+      const latest = loadWorkspacePrefs();
+      const scoped = latest.perDoc?.[docId] ?? this.prefs.perDoc?.[docId];
       if (scoped) {
         this.prefs = {
           ...this.prefs,
+          ...(latest.perDoc ? { perDoc: latest.perDoc } : {}),
           openAccountTabs: scoped.openAccountTabs,
           activeAccountId: scoped.activeAccountId,
           splitAccountId: scoped.splitAccountId,
+          registerSorts: scoped.registerSorts,
+        };
+      } else {
+        this.prefs = {
+          ...this.prefs,
+          registerSorts: undefined,
         };
       }
     }
@@ -141,8 +150,7 @@ export class WorkspaceRouterController implements ReactiveController {
       const openTabs = this.prefs.openAccountTabs.includes(accountId)
         ? this.prefs.openAccountTabs
         : [...this.prefs.openAccountTabs, accountId];
-      this.prefs = { ...this.prefs, activeAccountId: accountId, openAccountTabs: openTabs };
-      saveWorkspacePrefs(this.prefs);
+      this.applyPrefsPatch({ activeAccountId: accountId, openAccountTabs: openTabs });
     }
     syncBrowserQueryString(
       serializeUrlViewState({
@@ -307,22 +315,39 @@ export class WorkspaceRouterController implements ReactiveController {
     });
   }
 
-  /** Merges `patch` into layout preferences, persists to `localStorage`, and updates host. */
-  public updatePrefs(patch: Partial<WorkspaceLayoutPrefs>): void {
-    const nextBase: WorkspaceLayoutPrefs = { ...this.prefs, ...patch };
+  private applyPrefsPatch(patch: Partial<WorkspaceLayoutPrefs>): void {
+    // Re-read storage so per-account registerSorts written by <te-ledger-pane> are never clobbered
+    const stored = loadWorkspacePrefs();
+    const nextBase: WorkspaceLayoutPrefs = {
+      ...this.prefs,
+      ...patch,
+      ...(patch.registerSorts === undefined && stored.registerSorts !== undefined
+        ? { registerSorts: stored.registerSorts }
+        : {}),
+    };
+    const perDocSource = stored.perDoc ?? nextBase.perDoc;
+    const existingDoc = this.activeDocId ? perDocSource?.[this.activeDocId] : undefined;
+    const nextDocRegisterSorts =
+      patch.registerSorts !== undefined ? patch.registerSorts : existingDoc?.registerSorts;
     const perDoc =
       this.activeDocId && !this.isExplicitDemo
         ? {
-            ...nextBase.perDoc,
+            ...perDocSource,
             [this.activeDocId]: {
               openAccountTabs: nextBase.openAccountTabs,
               activeAccountId: nextBase.activeAccountId,
               splitAccountId: nextBase.splitAccountId,
+              ...(nextDocRegisterSorts ? { registerSorts: nextDocRegisterSorts } : {}),
             },
           }
-        : nextBase.perDoc;
+        : perDocSource;
     this.prefs = perDoc ? { ...nextBase, perDoc } : nextBase;
     saveWorkspacePrefs(this.prefs);
+  }
+
+  /** Merges `patch` into layout preferences, persists to `localStorage`, and updates host. */
+  public updatePrefs(patch: Partial<WorkspaceLayoutPrefs>): void {
+    this.applyPrefsPatch(patch);
     this.host.requestUpdate();
   }
 }

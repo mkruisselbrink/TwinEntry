@@ -65,7 +65,7 @@ export const COMMON_CURRENCIES: readonly CurrencyDef[] = Object.freeze([
   },
 ]);
 
-export type KmyEntityPrefix = 'I' | 'A' | 'T' | 'P' | 'G' | 'E' | 'SCH' | 'R' | 'B' | 'S';
+export type KmyEntityPrefix = 'I' | 'A' | 'T' | 'P' | 'G' | 'E' | 'SCH' | 'R' | 'B' | 'S' | 'TMPL';
 
 export function formatKmyId(prefix: KmyEntityPrefix, index: number, padWidth?: number): string {
   const defaultWidth = prefix === 'T' ? 18 : prefix === 'S' ? 4 : 6;
@@ -186,6 +186,7 @@ export function createEmptyLedgerState(
         schedule: 1,
         report: 1,
         budget: 1,
+        transactionTemplate: 1,
       },
       passthroughBlocks: [],
     },
@@ -200,5 +201,6 @@ export function createEmptyLedgerState(
     schedules: {},
     reports: {},
     budgets: {},
+    transactionTemplates: {},
   };
 }

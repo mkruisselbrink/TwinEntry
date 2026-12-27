@@ -55,7 +55,7 @@ export function submitAccountDialogDraft(
 ): string | null {
   const validated = validateAccountDialogDraft(ledgerState, draft);
   if (!validated.ok) return validated.error;
-  const { trimmedName, existing, targetParentId, parsedOpeningBal } = validated;
+  const { trimmedName, existing, targetParentId, parsedOpeningBal, balanceLimits } = validated;
 
   const shouldAutoCreateBrokerage =
     !existing &&
@@ -112,6 +112,8 @@ export function submitAccountDialogDraft(
     brokerageAccountId: draft.accountType === 'investment' ? resolvedBrokerageId : undefined,
     favorite: draft.categoryMode ? false : draft.favorite,
     closed: draft.closed,
+    balanceLimits:
+      draft.categoryMode || draft.accountType === 'stock' ? existing?.balanceLimits : balanceLimits,
   };
 
   const out = emitLedgerCommand(
