@@ -13,10 +13,9 @@ import {
   buildBulkSetReconcileStateCommand,
   buildBulkTagCommand,
   canManualMatchTransactions,
+  isSplitMatchedImport,
   isTransactionImportPending,
-  isTransactionMatchedImport,
   parseBulkRowKey,
-  readMatchedImportRecords,
   summarizeBulkSelection,
   type Account,
   type BulkCommandBuildResult,
@@ -193,16 +192,18 @@ export class TeLedgerBulkBar extends LitElement {
   private handleApplyTool(targets: readonly BulkSelectionTarget[]): void {
     if (this.activeTool === 'category') {
       const res = buildBulkSetCategoryCommand(this.ledgerState, targets, this.pendingValue);
-      const skip =
-        res.skippedMultiSplitCount > 0
-          ? ` (skipped ${res.skippedMultiSplitCount} multi-split)`
-          : '';
+      const skipParts: string[] = [];
+      if (res.skippedMultiSplitCount > 0)
+        skipParts.push(`${res.skippedMultiSplitCount} multi-split`);
+      if (res.skippedInvestmentCount > 0)
+        skipParts.push(`${res.skippedInvestmentCount} investment`);
+      const skip = skipParts.length > 0 ? ` (skipped ${skipParts.join(', ')})` : '';
       this.runBulkBuildResult(res, {
         confirmTitle: 'Change Category on Reconciled Splits',
         successMessage: `Updated category on ${res.affectedCount} transaction(s)${skip} (Undo available)`,
         emptyMessage:
-          res.skippedMultiSplitCount > 0
-            ? `Skipped ${res.skippedMultiSplitCount} multi-split transaction(s); Set Category only updates 2-split transactions.`
+          skipParts.length > 0
+            ? `Skipped ${skipParts.join(' and ')} transaction(s); Set Category only updates 2-split non-investment transactions.`
             : 'No selected 2-split transactions needed a category change.',
       });
     } else if (this.activeTool === 'payee') {
@@ -280,17 +281,17 @@ export class TeLedgerBulkBar extends LitElement {
     );
   }
 
-  private handleUnmatchSelected(distinctTxIds: readonly string[]): void {
+  private handleUnmatchSelected(targets: readonly BulkSelectionTarget[]): void {
     const cmds: LedgerCommandInput[] = [];
-    for (const id of distinctTxIds) {
-      const tx = this.ledgerState.transactions[id];
-      if (!tx || !isTransactionMatchedImport(tx)) continue;
-      const recs = readMatchedImportRecords(tx);
-      const acctId =
-        recs.find((r) => r.targetAccountId === this.account.id)?.targetAccountId ??
-        recs[0]?.targetAccountId ??
-        this.account.id;
-      cmds.push({ type: 'unmatch-transaction', transactionId: id, accountId: acctId });
+    const seen = new Set<string>();
+    for (const t of targets) {
+      const tx = this.ledgerState.transactions[t.transactionId];
+      const sp = tx?.splits.find((s) => s.id === t.splitId);
+      if (!tx || !sp || !isSplitMatchedImport(tx, sp.accountId, sp.id)) continue;
+      const key = `${tx.id}:${sp.accountId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cmds.push({ type: 'unmatch-transaction', transactionId: tx.id, accountId: sp.accountId });
     }
     if (cmds.length === 0) return;
     const cmd: LedgerCommandInput =
@@ -499,7 +500,7 @@ export class TeLedgerBulkBar extends LitElement {
             data-testid="bulk-unmatch-btn"
             ?disabled=${!summary.canUnmatch}
             title="Unmatch selected matched imported transaction(s)"
-            @click=${() => this.handleUnmatchSelected(summary.distinctTransactionIds)}
+            @click=${() => this.handleUnmatchSelected(targets)}
           >
             Unmatch
           </button>
