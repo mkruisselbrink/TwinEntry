@@ -54,6 +54,49 @@ annotations:
    - **`Import New`** — Auto-fills matched payees and categories; use the per-row searchable category/transfer combobox to adjust any row or set **Action** to **`Skip Row`**.
 4. Click **`Import N Transactions`**. Every imported and matched row is applied in a single undoable command (`Cmd/Ctrl + Z`). You can also click **`Export CSV`** in the ledger toolbar at any time to download the currently filtered register rows as CSV.
 
+### Post-Import Review, Manual Match & Persistent Unmatch
+
+- **`Imported` Pill & `Needs review (N)` Filter Chip:** Newly imported or auto-matched transactions carry an **`Imported`** pill in the Payee column and increment the **`Needs review (N)`** chip in the register toolbar. Click **`Needs review (N)`** to filter down to pending imports, then click a row's **`Imported`** pill to accept it individually—or check multiple rows and click **`Accept`** in the floating bulk action bar.
+- **2-Row Manual Match (`Match`):** If a downloaded bank entry did not auto-match a hand-entered transaction (for example, a multi-split receipt entered on a different date), select **both** the imported transaction and the manual transaction (2 rows total) and click **`Match`** in the bulk action bar. TwinEntry attaches the bank `FITID`/`bankId`, promotes the split to **Cleared (`C`)**, preserves your hand-entered splits, and adds **`Matched`** and **`Unmatch`** pills.
+- **Persistent Unmatch (`Unmatch`):** Click the **`Unmatch`** pill on any matched row (or select matched rows and click **`Unmatch`** in the bulk bar) to split the imported bank entry back out into its own cleared **`Imported`** transaction while keeping your original hand-entered transaction intact (`·`). Matched and unmatched states persist across reloads and `.kmy` exports; reconciled (`R`) and frozen (`F`) rows cannot be unmatched.
+
+<!-- screenshot
+id: t03-import-review
+view: ledgers
+theme: light
+steps:
+  - click: ledger-import-statement-btn
+  - click: paste-statement-summary
+  - fill: statement-raw-textarea
+    value: |
+      Date,Check,Payee,Amount,Memo
+      2026-04-13,1042,CHECK 1042,-248.60,Cleared check
+      2026-04-14,,POS BALLARD MKT #04,-64.15,Seattle WA
+      2026-04-14,,SQ *FREMONT ROASTERS,-8.75,Morning espresso
+  - click: parse-pasted-statement-btn
+  - click: confirm-statement-import-btn
+  - click: ledger-needs-review-chip
+  - click: ledger-select-all-checkbox
+annotations:
+  - badge: 1
+    testid: ledger-needs-review-chip
+    label: Isolate rows awaiting review
+    placement: top
+    tone: warn
+  - badge: 2
+    testid: ledger-accept-import-T000000000000000027
+    label: 1-click row Accept (or Unmatch)
+    placement: bottom
+    tone: ok
+  - badge: 3
+    testid: bulk-unmatch-btn
+    label: Bulk Accept, Match, or Unmatch
+    placement: right
+    tone: ok
+-->
+
+![Post-Import Review Filter Chip, Matched Pills and Bulk Actions](./images/t03-import-review.png)
+
 ---
 
 ## 2. Step-by-Step Reconciliation Workflow
@@ -139,7 +182,7 @@ annotations:
 
 - **Inline Statement Dividers:** Unfiltered account registers display a **`✓ Reconciled YYYY-MM-DD · Statement Balance`** divider bar after each completed statement (toggleable via the **`Statements`** checkbox in the ledger toolbar), with a 1-click **`Report →`** link to that statement's reconciliation report.
 - **Inspecting Past Statements & Reconciliation Reports:** Click **`History`** in the ledger toolbar (or **`Reconciliations`** on any account in **Accounts**) to view every past statement date, ending balance, and reconciled split count. Click any statement date (or **`Report`**) to open its full **Account Reconciliation Report** in **Reports → Reconciliations** (showing Statement Beginning/Ending Balances, itemized Cleared vs. Uncleared Payments and Deposits as of the statement date, and **`Print / Save PDF`**), or click **`View Splits`** to filter the register.
-- **Reverting `R` → `C`:** If you need to redo a reconciliation, open **`History`** and click **`Delete Latest`** on the most recent statement — its **`R`** splits revert cleanly back to **Cleared (`C`)** so you can adjust and re-reconcile. Editing the date, account, or amount of an already-reconciled split (or deleting it) prompts for confirmation first so you never alter a past statement balance by accident.
+- **Reverting `R` → `C` & Audit-Safe Reconciled Voiding:** If you need to redo a reconciliation, open **`History`** and click **`Delete Latest`** on the most recent statement — its **`R`** splits revert cleanly back to **Cleared (`C`)** so you can adjust and re-reconcile. Editing the date, account, or amount of an already-reconciled split (or deleting it) prompts for confirmation first so you never alter a past statement balance by accident; to void a reconciled check without disturbing statement history, click **`Void…`** to create a linked **Void Reversal** on a new date (see **[Tutorial 02](02-daily-ledger-and-splits.md#5-audit-safe-check-voiding--batch-deposit-slips)**).
 - **Overdue Reconciliation Indicators:** Once an active checking, savings, credit card, or loan account has at least two historical statements establishing a regular cadence (monthly, bi-monthly, quarterly, semi-annual, annual, or custom), TwinEntry automatically flags it when today's date passes the predicted next statement date plus a 5-day statement-delivery grace window and there are unreconciled transactions waiting:
   - **Home → Preferred Accounts** and **Accounts Hierarchy (`Reconciled` column):** Show an amber **`Due`** badge (or a blue **`In progress`** badge when a reconciliation draft is open) with a hover tooltip showing the last reconciled date, typical cadence, and days overdue.
   - **Home → Assets & Liabilities Summary:** Shows a subtle amber (or blue) indicator dot with the same explanatory tooltip next to the account name.
