@@ -19,6 +19,7 @@ TwinEntry already implements a complete local-first personal finance core with z
 - **Book Consistency Audit & Local Durability Signals (M1):** Pure `checkLedgerConsistency` + `buildConsistencyRepairCommand` engine (`@twinentry/core`), **`Check Book Consistency`** modal (`<te-consistency-check-dialog>`), startup `navigator.storage.persist()`, and explicit `<te-topbar>` book durability status badges (`Saved to disk`, `Exported`, `Synced`, `Local only`, `Demo`, `Unsaved`, `Unexported`).
 - **Multi-Tab / Multi-File Offline Document Sessions (`stagebus/session`):** `DocumentSessionManager` coordinating per-tab `?doc=<uuid>` sessions over `twin-entry-db` (`IndexedDB` v2 `'drafts'` and `'assets'` with one-time v1 migration), `<te-welcome-screen>` Start / Recent Ledgers picker, non-blocking Web Locks and `BroadcastChannel` tab presence/takeover, 400 ms debounced IDB autosave of queued `pendingCommands`, `createOpaqueEtagRevisionStrategy()`, and `<sbus-session-conflict-dialog entity-label="ledger">` deterministic external conflict-merge replay (`replayPendingOntoRemote`).
 - **Payee `<MATCH>` Rules & Core Bank Import/Export (M2):** Lossless KMyMoney `<PAYEE>` `usingmatchkey` / `matchignorecase` / `matchkey` codec (`@twinentry/kmy`), `matchPayeeForImportedText` engine + `<te-payee-matching-editor>` (`<te-payees-view>`), zero-dependency client-side **OFX / QFX** (SGML v1 & XML v2) and configurable **CSV** statement importers (`<te-statement-import-dialog>`, saved per-account CSV profiles, `Split.bankId` deduplication, ±4-day / check-number `· → C` matching, opposite-sign transfer linking), and **Account Register CSV Export**.
+- **Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips (M3):** Multi-select register checkboxes (`Shift+Click` range, `Cmd/Ctrl+Click`, Select-All-Filtered) + floating `<te-ledger-bulk-bar>` (**Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Status**, **Accept**, **Match**, **Unmatch**, **Delete**), `te-import-review=pending` `Imported` pills + **`Needs review (N)`** filter and persistent 2-row **Match / Unmatch** (`te-matched-import`), reconcile-aware **`void-transaction` / `unvoid-transaction`** (in-place `$0.00` `VOID` row for `·`/`C` via `te-void-orig-splits`; linked reversing entry for `R`/`F` via `te-void-of`), **`+ Deposit Slip`** (`<te-deposit-slip-dialog>`), **Duplicate (`Ctrl/Cmd+D`)**, **Move to Account**, **Create Schedule from Transaction**, per-account multi-key register sort, portable **`TransactionTemplate`** (`te-tx-templates`), exact-`Rational` **Account Balance Limits**, and `Tag.closed` lifecycle + reassign-on-delete.
 
 ---
 
@@ -41,13 +42,13 @@ flowchart TD
   subgraph PhaseA["Phase A: Shared Cutover & Ledger Bookkeeping"]
     M1["M1: Consistency Check & Persistence Guard (Done)"]
     M2["M2: Payee Match Rules + OFX/QFX & CSV Import/Export (Done)"]
-    M3["M3: Bulk Ledger Tools + Audit-Safe Voiding + Deposit Slips"]
-    S1["Stabilization Checkpoint 1"]
+    M3["M3: Bulk Ledger Tools + Audit-Safe Voiding + Deposit Slips (Done)"]
+    S1["Stabilization Checkpoint 1 (Done)"]
     M1 --> M2 --> M3 --> S1
   end
 
   subgraph PhaseB["Phase B: Multi-Device Sync & KMyMoney Parity (M6 → M4 → M5)"]
-    M6["M6: Google Drive Sync + Milestone Snapshots"]
+    M6["M6: Google Drive Sync + Milestone Snapshots (Next)"]
     M4["M4: 5-Tab Cash Flow Forecast + Tax/CashFlow/IRR Reports"]
     M5["M5: Customizable Home Widgets, Unified Settings & Link Matching"]
     S2["Stabilization Checkpoint 2"]
@@ -96,25 +97,24 @@ Everything in Phase A directly serves **both** personal KMyMoney daily-driver cu
   - Client-side **Account Register CSV Export** (`exportAccountRegisterCsv` in `packages/core/src/register-csv.ts` + `Export CSV` toolbar action in `<te-ledger-pane>`) over any filtered register view.
 - **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
 
-#### M3. Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips
+#### M3. Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips (Completed)
 
-- **Scope (Clean TwinEntry `.kmy` `<KEYVALUEPAIRS>` metadata, prioritizing fast UX while preserving lossless `.kmy` round-tripping):**
-  - **M3.1 — Multi-Select Bulk Editing & Full Import Review / Match / Unmatch:**
-    - Always-visible compact checkbox column in `<te-virtual-ledger>` (`Shift+Click` range, `Cmd/Ctrl+Click` toggle, header Select-All-Filtered) + floating `<te-ledger-bulk-bar>` (**Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Status (`·` / `C`)**, **Accept**, **Match (2 rows)**, **Delete Selected**) dispatching a single atomic undoable `batch` command (confirming via `<sbus-confirm-dialog>` when deleting or touching `R`/`F` splits).
-    - Newly imported and auto-matched rows carry `te-import-review=pending` rendered as a subtle `Imported` pill paired with a **`Needs review (N)`** filter chip in `<te-ledger-toolbar>`. **Accept** clears `te-import-review`; **2-Row Manual Match** merges an imported row's `bankId`, memo/check-#, and `C` state onto a hand-entered transaction (preserving multi-category splits) and stashes original fields in `te-matched-import` JSON KVP; **Persistent Unmatch** splits any auto-matched or manually matched transaction back into two rows across reloads.
-  - **M3.2 — Audit-Safe Check Voiding & Batch Deposit Slips:**
-    - `void-transaction` / `unvoid-transaction` in `@twinentry/core` auto-selected by reconcile state: Uncleared (`·`) / Cleared (`C`) creates an in-place `$0.00` `VOID` audit row preserving check `#`, `postDate`, and `payeeId` while stashing exact `Rational` split amounts in `te-void-orig-splits` KVP; Reconciled (`R`) / Frozen (`F`) prompts for a void date and creates a linked reversing transaction (`Void of Check #<num>`, `te-void-of=<origUuid>` KVP) leaving prior reconciled statements untouched.
-    - Dedicated **`+ Deposit Slip`** dialog (`<te-deposit-slip-dialog>`) sibling to **`+ New`** for entering itemized checks/cash (Payer, Check #, Category, Memo, Amount) with live total and 1-click commit into a balanced multi-split deposit transaction, reusing `@twinentry/ui` pickers (`<te-payee-picker>`, `<te-account-picker>`).
-  - **M3.3 — Single-Row Ergonomics, Per-Account Sort, Memorized Templates, Balance Limits & Tags:**
-    - **Duplicate Transaction (`Ctrl/Cmd+D`)**, **Move Transaction to Another Account** (with transfer/reconcile guards), and **Create Schedule from Transaction**.
-    - Configurable per-account multi-key register sort (`postDate`, `entryDate`, `number`, `payee`, `amount`, `reconcileState` + asc/desc) persisted in `localStorage` (`twin-entry:workspace:v1`), falling back to the global default sort.
-    - First-class `TransactionTemplate` stored in book `<KEYVALUEPAIRS>` (`te-tx-templates`, portable across devices) with `upsert-transaction-template` / `delete-transaction-template`, **Save as Template…**, and quick recall in **`+ New`**.
+- **Shipped (Clean TwinEntry `.kmy` `<KEYVALUEPAIRS>` metadata with lossless `.kmy` round-tripping):**
+  - **M3.1 — Multi-Select Bulk Editing & Full Import Review / Match / Unmatch (Completed):**
+    - Always-visible compact checkbox column in `<te-virtual-ledger>` (`Shift+Click` range, `Cmd/Ctrl+Click` toggle, header Select-All-Filtered) + floating `<te-ledger-bulk-bar>` (**Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Status (`·` / `C`)**, **Accept**, **Match (2 rows)**, **Unmatch**, **Delete Selected**) backed by `packages/core/src/register-bulk-actions.ts` dispatching a single atomic undoable `batch` command (confirming via `<sbus-confirm-dialog>` when deleting or touching `R`/`F` splits).
+    - Newly imported and auto-matched rows carry `te-import-review=pending` rendered as a subtle `Imported` pill paired with a **`Needs review (N)`** filter chip in `<te-ledger-toolbar>`. **Accept** clears `te-import-review`; **2-Row Manual Match** (`packages/core/src/import-matching.ts`) merges an imported row's `bankId`, memo/check-#, and `C` state onto a hand-entered transaction (preserving multi-category splits) and stashes original fields in `te-matched-import` JSON KVP; **Persistent Unmatch** splits any auto-matched or manually matched transaction back into two rows across reloads.
+  - **M3.2 — Audit-Safe Check Voiding & Batch Deposit Slips (Completed):**
+    - `void-transaction` / `unvoid-transaction` (`packages/core/src/voiding.ts` + `<te-void-transaction-dialog>`) auto-selected by reconcile state: Uncleared (`·`) / Cleared (`C`) creates an in-place `$0.00` `VOID` audit row preserving check `#`, `postDate`, and `payeeId` while stashing exact `Rational` split amounts in `te-void-orig-splits` KVP; Reconciled (`R`) / Frozen (`F`) prompts for a void date and creates a linked reversing transaction (`Void of Check #<num>`, `te-void-of=<origUuid>` KVP) leaving prior reconciled statements untouched.
+    - Dedicated **`+ Deposit Slip`** dialog (`<te-deposit-slip-dialog>` + `packages/core/src/deposit-slip.ts`) sibling to **`+ New`** for entering itemized checks/cash (Payer, Check #, Category, Memo, Amount) with live total and 1-click commit into a balanced multi-split deposit transaction, reusing `@twinentry/ui` pickers (`<te-payee-picker>`, `<te-account-picker>`).
+  - **M3.3 — Single-Row Ergonomics, Per-Account Sort, Memorized Templates, Balance Limits & Tags (Completed):**
+    - **Duplicate Transaction (`Ctrl/Cmd+D`)**, **Move Transaction to Another Account** (`<te-move-account-dialog>` with transfer/reconcile guards), and **Create Schedule from Transaction** (`packages/core/src/register-actions.ts`).
+    - Configurable per-account multi-key register sort (`packages/core/src/register-sort.ts` + `<te-register-sort-popover>`, supporting `postDate`, `entryDate`, `number`, `payee`, `amount`, `reconcileState` + asc/desc) persisted in `localStorage` (`twin-entry:workspace:v1`), falling back to the global default sort.
+    - First-class `TransactionTemplate` stored in book `<KEYVALUEPAIRS>` (`te-tx-templates`, portable across devices) with `upsert-transaction-template` / `delete-transaction-template`, **Save as Template…** (`<te-save-template-dialog>`), and quick recall in **`+ New`** (`<te-tx-template-bar>`).
     - Exact-`Rational` **Account Balance Limits** (`minBalanceEarly`, `minBalanceAbsolute`, `maxCreditEarly`, `maxCreditAbsolute` KVPs) with inputs in `<te-account-dialog>` and warning badges in `<te-accounts-view>`, `<te-ledger-toolbar>`, and M4 Forecast.
-    - Expose `Tag.closed` toggle and optional reassign-on-delete in `<te-tags-view>`; hide closed tags by default in `<te-tag-picker>`.
+    - Exposed `Tag.closed` toggle and optional reassign-on-delete in `<te-tags-view>`, hiding closed tags by default in `<te-tag-picker>`.
 - **Refs:** [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining), [myPTEZ §3.2](./myptez-feature-parity.md#32-audit-safe-check-voiding--check-stock-printing), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
-- **Why interleaved here:** Upgrading `<te-ledger-pane>` and `<te-transaction-entry-form>` in one cohesive pass serves both household checkbook users and PTA treasurers, immediately complements M2's bank imports, and establishes the canonical `void-transaction` model before migration importers need it.
 
-> **Stabilization Checkpoint 1 (End of Phase A):** Full `.kmy` round-trip verification across all new TwinEntry KVPs (`te-import-review`, `te-matched-import`, `te-void-orig-splits`, `te-void-of`, `te-tx-templates`, balance limits) with KMyMoney 5.1/5.2 fixtures, large-register E2E performance verification, and updated docs with visually inspected screenshots before Phase B.
+> **Stabilization Checkpoint 1 (End of Phase A — Completed):** Full `.kmy` round-trip verification across all M3 TwinEntry KVPs (`te-import-review`, `te-matched-import`, `te-void-orig-splits`, `te-void-of`, `te-tx-templates`, balance limits) in `packages/kmy/src/m3-roundtrip.test.ts`, 5,000-row virtualized register bulk-edit E2E verification (`app/tests/e2e/m3-large-register.spec.ts` + M3 E2E suites), and updated user guide/tutorials with visually inspected screenshots completed before Phase B.
 
 ---
 
@@ -122,7 +122,7 @@ Everything in Phase A directly serves **both** personal KMyMoney daily-driver cu
 
 Finalized execution sequence: **`M3 → Stabilization Checkpoint 1 → M6 → M4 → M5 → Stabilization Checkpoint 2`**. **M6 (Google Drive Sync)** is pulled immediately after Stabilization Checkpoint 1 so multi-device sync lands earliest, followed by **M4** and **M5**.
 
-#### M6. Google Drive Sync (`GoogleDriveStorageBackend`) & Milestone Snapshots
+#### M6. Google Drive Sync (`GoogleDriveStorageBackend`) & Milestone Snapshots (Next)
 
 - **Scope:**
   - Implement `GoogleDriveStorageBackend` (`@twinentry/state`, `noDomGlobals`-clean with injectable `fetch`) using least-privilege **`drive.file`** OAuth scope + **Google Picker** (supporting personal Drive and PTA Shared Drives without restricted-scope app verification; Client ID configurable via `VITE_GOOGLE_CLIENT_ID` or Settings).
@@ -216,8 +216,8 @@ Initiated only after Stage-1 `.kmy` workflows across Phases A–C are complete a
 | :-------- | :------- | :------ | :------------ | :------------------ | :----------------------------------------------------------------------------------------------- |
 | **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge                            |
 | **M2**    | **Done** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export                          |
-| **M3**    | **Next** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Import Review/Match/Unmatch, Voiding, Deposit Slips, Templates, Balance Limits |
-| **M6**    | Planned  | Phase B | Shared        | Primary (lossless)  | `GoogleDriveStorageBackend` (`drive.file` + Picker) + automatic milestone snapshots              |
+| **M3**    | **Done** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Import Review/Match/Unmatch, Voiding, Deposit Slips, Templates, Balance Limits |
+| **M6**    | **Next** | Phase B | Shared        | Primary (lossless)  | `GoogleDriveStorageBackend` (`drive.file` + Picker) + automatic milestone snapshots              |
 | **M4**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast + Tax, Liquidity-Only Cash Flow & Investment Holdings/IRR/XIRR reports  |
 | **M5**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | Customizable Home widgets, Unified Settings (`<te-settings-dialog>`), Payee Link Matching        |
 | **M7**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish                     |
