@@ -8,6 +8,7 @@
  * evaluated bank statement import plans.
  */
 
+import { stripUndefinedProps } from '../commands/split-normalization.js';
 import type { LedgerCommandInput } from '../commands/types.js';
 import { formatKmyId } from '../defaults.js';
 import {
@@ -15,8 +16,17 @@ import {
   isStandardRootAccountId,
   type Account,
   type LedgerState,
+  type MatchedImportRecord,
   type Transaction,
 } from '../entities.js';
+import {
+  KVP_IMPORT_REVIEW,
+  KVP_IMPORT_REVIEW_PENDING,
+  KVP_MATCHED_IMPORT,
+  readMatchedImportRecords,
+  serializeMatchedImportRecords,
+  withUpdatedTransactionKvp,
+} from '../import-matching.js';
 import { smallestFractionForCommodity } from '../lookup.js';
 import { escapePayeeMatchRegExp } from '../payee-matching.js';
 import { findExchangeRate } from '../prices.js';
@@ -225,22 +235,51 @@ export function buildStatementImportBatchCommand(
         updatedTxSnapshots.get(r.matchedTransactionId) ??
         state.transactions[r.matchedTransactionId];
       if (!baseTx) continue;
+      const matchedSp = baseTx.splits.find((sp) => sp.id === r.matchedSplitId);
+      if (!matchedSp) continue;
 
-      const updatedTx: Transaction = {
-        ...baseTx,
-        memo: baseTx.memo || cand.rawMemo || undefined,
-        splits: baseTx.splits.map((sp) => {
-          if (sp.id !== r.matchedSplitId) return sp;
-          return {
-            ...sp,
-            reconcileState: 'cleared',
-            bankId: cand.bankId,
-            payeeId: sp.payeeId || effectivePayeeId || undefined,
-            number: sp.number || cand.number || undefined,
-            memo: sp.memo || cand.rawMemo || undefined,
-          };
-        }),
-      };
+      const matchRecord: MatchedImportRecord = stripUndefinedProps<MatchedImportRecord>({
+        version: 1,
+        targetAccountId: targetAcct.id,
+        matchedSplitId: matchedSp.id,
+        postDate: cand.postDate,
+        amount: quantizeRational(cand.amount, targetSf),
+        rawPayee: cand.rawPayee,
+        rawMemo: cand.rawMemo,
+        number: cand.number,
+        bankId: cand.bankId,
+        action: cand.action,
+        counterAccountId: isValidImportCounterAccount(state, r.counterAccountId, targetAcct.id)
+          ? r.counterAccountId
+          : undefined,
+        previousTxMemo: baseTx.memo,
+        previousSplitNumber: matchedSp.number,
+        previousSplitMemo: matchedSp.memo,
+        previousSplitPayeeId: matchedSp.payeeId,
+      });
+      const nextRecords = [...readMatchedImportRecords(baseTx), matchRecord];
+
+      const updatedTx = withUpdatedTransactionKvp(
+        {
+          ...baseTx,
+          memo: baseTx.memo || cand.rawMemo || undefined,
+          splits: baseTx.splits.map((sp) => {
+            if (sp.id !== r.matchedSplitId) return sp;
+            return {
+              ...sp,
+              reconcileState: 'cleared',
+              bankId: cand.bankId,
+              payeeId: sp.payeeId || effectivePayeeId || undefined,
+              number: sp.number || cand.number || undefined,
+              memo: sp.memo || cand.rawMemo || undefined,
+            };
+          }),
+        },
+        (kvp) => {
+          kvp[KVP_MATCHED_IMPORT] = serializeMatchedImportRecords(nextRecords);
+          kvp[KVP_IMPORT_REVIEW] = KVP_IMPORT_REVIEW_PENDING;
+        },
+      );
       updatedTxSnapshots.set(baseTx.id, updatedTx);
       const cmd: LedgerCommandInput = {
         type: 'upsert-transaction',
@@ -274,25 +313,30 @@ export function buildStatementImportBatchCommand(
           ? divRational(absRational(peerSplit.value), absRational(quantizedAmt))
           : undefined;
 
-      const updatedTx: Transaction = {
-        ...baseTx,
-        splits: baseTx.splits.map((sp) => {
-          if (sp.id !== r.matchedSplitId) return sp;
-          return {
-            ...sp,
-            accountId: targetAcct.id,
-            reconcileState: 'cleared',
-            bankId: cand.bankId,
-            payeeId: sp.payeeId || r.payeeId || peerSplit.payeeId || undefined,
-            number: cand.number || sp.number || undefined,
-            action: 'transfer',
-            memo: sp.memo || cand.rawMemo || undefined,
-            value: negRational(peerSplit.value),
-            shares: quantizedAmt,
-            price: crossCommodityPrice,
-          };
-        }),
-      };
+      const updatedTx = withUpdatedTransactionKvp(
+        {
+          ...baseTx,
+          splits: baseTx.splits.map((sp) => {
+            if (sp.id !== r.matchedSplitId) return sp;
+            return {
+              ...sp,
+              accountId: targetAcct.id,
+              reconcileState: 'cleared',
+              bankId: cand.bankId,
+              payeeId: sp.payeeId || r.payeeId || peerSplit.payeeId || undefined,
+              number: cand.number || sp.number || undefined,
+              action: 'transfer',
+              memo: sp.memo || cand.rawMemo || undefined,
+              value: negRational(peerSplit.value),
+              shares: quantizedAmt,
+              price: crossCommodityPrice,
+            };
+          }),
+        },
+        (kvp) => {
+          kvp[KVP_IMPORT_REVIEW] = KVP_IMPORT_REVIEW_PENDING;
+        },
+      );
       updatedTxSnapshots.set(baseTx.id, updatedTx);
       const cmd: LedgerCommandInput = {
         type: 'upsert-transaction',
@@ -332,6 +376,7 @@ export function buildStatementImportBatchCommand(
           postDate: cand.postDate,
           commodity: targetAcct.currencyId,
           memo: memoText,
+          kmyMeta: { kvp: { [KVP_IMPORT_REVIEW]: KVP_IMPORT_REVIEW_PENDING } },
           splits: [
             {
               accountId: targetAcct.id,

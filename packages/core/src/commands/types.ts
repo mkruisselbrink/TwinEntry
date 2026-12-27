@@ -208,6 +208,20 @@ export type LedgerCommandInput =
   | { readonly type: 'create-amortized-loan'; readonly spec: CreateAmortizedLoanSpec }
   | { readonly type: 'update-amortized-loan'; readonly spec: UpdateAmortizedLoanSpec }
   | {
+      readonly type: 'accept-imported-transactions';
+      readonly transactionIds: readonly string[];
+    }
+  | {
+      readonly type: 'manual-match-transactions';
+      readonly accountId: string;
+      readonly transactionIds: readonly [string, string];
+    }
+  | {
+      readonly type: 'unmatch-transaction';
+      readonly transactionId: string;
+      readonly accountId?: string;
+    }
+  | {
       readonly type: 'batch';
       readonly commands: readonly LedgerCommandInput[];
       readonly label?: string;

@@ -92,6 +92,14 @@ export const teVirtualLedgerCss = css`
     background: var(--_te-bg-selected);
   }
 
+  tbody tr.data-row.bulk-selected td {
+    background: color-mix(in srgb, var(--_te-accent) 14%, var(--_te-bg-surface));
+  }
+
+  tbody tr.data-row.bulk-selected:hover td {
+    background: color-mix(in srgb, var(--_te-accent) 22%, var(--_te-bg-surface));
+  }
+
   td {
     height: 31px;
     max-height: 31px;
@@ -105,21 +113,34 @@ export const teVirtualLedgerCss = css`
     vertical-align: middle;
   }
 
+  .col-sel {
+    width: 32px;
+    text-align: center;
+    padding: 0 4px;
+  }
+  .sel-checkbox {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    vertical-align: middle;
+    accent-color: var(--_te-accent);
+    cursor: pointer;
+  }
   .col-date {
-    width: 98px;
+    width: 96px;
     font-variant-numeric: tabular-nums;
   }
   .col-num {
-    width: 66px;
+    width: 64px;
   }
   .col-payee {
     width: 21%;
   }
   .col-cat {
-    width: 22%;
+    width: 21%;
   }
   .col-memo {
-    width: 19%;
+    width: 18%;
     color: var(--_te-text-muted);
   }
   .col-rec {
@@ -127,10 +148,10 @@ export const teVirtualLedgerCss = css`
     text-align: center;
   }
   .col-amt {
-    width: 108px;
+    width: 104px;
   }
   .col-bal {
-    width: 118px;
+    width: 112px;
     font-weight: 600;
   }
 
@@ -216,6 +237,72 @@ export const teVirtualLedgerCss = css`
     outline: 2px solid var(--_te-accent);
     outline-offset: 1px;
     border-radius: 2px;
+  }
+
+  .payee-cell-inner {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .payee-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .payee-cell-inner .cell-link {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+
+  .import-pill,
+  .matched-pill,
+  .unmatch-pill {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    height: 17px;
+    line-height: 1;
+    padding: 0 5px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .import-pill {
+    border: 1px solid color-mix(in srgb, var(--_te-accent) 55%, transparent);
+    background: var(--_te-bg-selected);
+    color: var(--_te-accent);
+    cursor: pointer;
+  }
+
+  .import-pill:hover {
+    background: var(--_te-accent-strong);
+    border-color: var(--_te-accent-strong);
+    color: var(--_te-accent-fg);
+  }
+
+  .matched-pill {
+    border: 1px solid color-mix(in srgb, var(--_te-positive) 45%, transparent);
+    background: var(--_te-positive-bg);
+    color: var(--_te-positive);
+  }
+
+  .unmatch-pill {
+    border: 1px solid var(--_te-border-strong);
+    background: var(--_te-bg-surface);
+    color: var(--_te-text-muted);
+    cursor: pointer;
+  }
+
+  .unmatch-pill:hover {
+    border-color: var(--_te-negative);
+    color: var(--_te-negative);
   }
 
   .split-sep {

@@ -2,12 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import {
+  KVP_IMPORT_REVIEW,
+  KVP_IMPORT_REVIEW_PENDING,
+  KVP_MATCHED_IMPORT,
   applyLedgerCommand,
   checkLedgerConsistency,
   computeAccountBalances,
   formatDecimal,
   getUpcomingScheduleOccurrences,
+  isTransactionImportPending,
+  isTransactionMatchedImport,
   matchPayeeForImportedText,
+  parseRational,
+  readMatchedImportRecords,
 } from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import { DEMO_REFERENCE_DATE, createHouseholdDemoLedger } from './fixtures/demo-ledger.js';
@@ -737,5 +744,189 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(
       diffXmlElements(parseXmlDocument(xmlWithReports).root, parseXmlDocument(exportedXml).root),
     ).toEqual([]);
+  });
+
+  it('round-trips te-import-review and te-matched-import transaction KVPs losslessly across XML and gzipped .kmy', async () => {
+    let s = createHouseholdDemoLedger();
+
+    // 1. Hand-entered multi-split transaction on A000001 (-$95.50)
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T900000000000000001',
+        postDate: '2026-04-04',
+        commodity: 'USD',
+        memo: 'Hand multi-split',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000008',
+            tagIds: ['G000001'],
+            reconcileState: 'not-reconciled',
+            value: parseRational('-95.50'),
+            shares: parseRational('-95.50'),
+            memo: 'Co-op split run',
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000025',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('70.00'),
+            shares: parseRational('70.00'),
+            memo: 'Groceries portion',
+          },
+          {
+            id: 'S0003',
+            accountId: 'A000028',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('25.50'),
+            shares: parseRational('25.50'),
+            memo: 'Supplies portion',
+          },
+        ],
+      },
+    });
+
+    // 2. Two imported transactions awaiting review: one to match onto T9000...1, one left pending
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T900000000000000002',
+        postDate: '2026-04-14',
+        commodity: 'USD',
+        memo: 'POS CO-OP MARKET #9',
+        kmyMeta: { kvp: { [KVP_IMPORT_REVIEW]: KVP_IMPORT_REVIEW_PENDING } },
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000008',
+            tagIds: [],
+            reconcileState: 'cleared',
+            bankId: 'FIT-MATCH-902',
+            number: '204',
+            value: parseRational('-95.50'),
+            shares: parseRational('-95.50'),
+            memo: 'POS CO-OP MARKET #9',
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000025',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('95.50'),
+            shares: parseRational('95.50'),
+          },
+        ],
+      },
+    });
+
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T900000000000000003',
+        postDate: '2026-04-15',
+        commodity: 'USD',
+        memo: 'FREMONT ROASTERS #2',
+        kmyMeta: { kvp: { [KVP_IMPORT_REVIEW]: KVP_IMPORT_REVIEW_PENDING } },
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000006',
+            tagIds: [],
+            reconcileState: 'cleared',
+            bankId: 'FIT-PEND-903',
+            value: parseRational('-18.25'),
+            shares: parseRational('-18.25'),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000026',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('18.25'),
+            shares: parseRational('18.25'),
+          },
+        ],
+      },
+    });
+
+    // Manual-match T9000...2 onto hand-entered multi-split T9000...1
+    s = applyLedgerCommand(s, {
+      type: 'manual-match-transactions',
+      accountId: 'A000001',
+      transactionIds: ['T900000000000000001', 'T900000000000000002'],
+    });
+
+    // Encode to gzipped .kmy and decode back
+    const kmyBytes = await encodeKmyBytes(s, { compress: true });
+    const decoded = await decodeKmyBytes(kmyBytes);
+
+    const matchedTx = decoded.state.transactions['T900000000000000001'];
+    const pendingTx = decoded.state.transactions['T900000000000000003'];
+    expect(matchedTx).toBeDefined();
+    expect(decoded.state.transactions['T900000000000000002']).toBeUndefined();
+    expect(isTransactionImportPending(matchedTx)).toBe(true);
+    expect(isTransactionMatchedImport(matchedTx)).toBe(true);
+    expect(matchedTx.kmyMeta?.kvp?.[KVP_IMPORT_REVIEW]).toBe(KVP_IMPORT_REVIEW_PENDING);
+    expect(typeof matchedTx.kmyMeta?.kvp?.[KVP_MATCHED_IMPORT]).toBe('string');
+
+    const records = readMatchedImportRecords(matchedTx);
+    expect(records).toHaveLength(1);
+    expect(records[0]).toMatchObject({
+      version: 1,
+      targetAccountId: 'A000001',
+      matchedSplitId: 'S0001',
+      postDate: '2026-04-14',
+      bankId: 'FIT-MATCH-902',
+      number: '204',
+      previousTxMemo: 'Hand multi-split',
+      previousSplitMemo: 'Co-op split run',
+    });
+    expect(records[0].amount).toEqual({ num: -191n, denom: 2n });
+
+    expect(isTransactionImportPending(pendingTx)).toBe(true);
+    expect(isTransactionMatchedImport(pendingTx)).toBe(false);
+
+    // Second-pass XML serialization must produce 0 AST diffs
+    const secondXml = serializeLedgerToKmyXml(decoded.state);
+    expect(
+      diffXmlElements(parseXmlDocument(decoded.xmlText).root, parseXmlDocument(secondXml).root),
+    ).toEqual([]);
+
+    // Accepting clears te-import-review while preserving te-matched-import across another round-trip
+    const accepted = applyLedgerCommand(decoded.state, {
+      type: 'accept-imported-transactions',
+      transactionIds: ['T900000000000000001'],
+    });
+    const decodedAccepted = await decodeKmyBytes(
+      await encodeKmyBytes(accepted, { compress: false }),
+    );
+    const afterAcceptTx = decodedAccepted.state.transactions['T900000000000000001'];
+    expect(isTransactionImportPending(afterAcceptTx)).toBe(false);
+    expect(isTransactionMatchedImport(afterAcceptTx)).toBe(true);
+
+    // Unmatching after .kmy reload restores the multi-split transaction and splits out the imported entry
+    const unmatched = applyLedgerCommand(decodedAccepted.state, {
+      type: 'unmatch-transaction',
+      transactionId: 'T900000000000000001',
+      accountId: 'A000001',
+    });
+    const restoredHandTx = unmatched.transactions['T900000000000000001'];
+    expect(isTransactionMatchedImport(restoredHandTx)).toBe(false);
+    expect(restoredHandTx.splits).toHaveLength(3);
+    expect(restoredHandTx.splits[0].reconcileState).toBe('not-reconciled');
+    expect(restoredHandTx.splits[0].bankId).toBeUndefined();
+
+    const splitOut = Object.values(unmatched.transactions).find((tx) =>
+      tx.splits.some((sp) => sp.bankId === 'FIT-MATCH-902'),
+    );
+    expect(splitOut).toBeDefined();
+    expect(splitOut!.postDate).toBe('2026-04-14');
+    expect(isTransactionImportPending(splitOut!)).toBe(true);
   });
 });

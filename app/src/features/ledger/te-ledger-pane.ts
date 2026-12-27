@@ -20,6 +20,7 @@ import {
   type RegisterRow,
   type RegisterStatusFilter,
 } from '@twinentry/core';
+import '@twinentry/ui/define/te-toast';
 import '@twinentry/ui/define/te-virtual-ledger';
 import { teTokensCss, type TeVirtualLedger } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
@@ -32,7 +33,12 @@ import {
   type ReconciliationDraftMap,
 } from '../../state/reconciliation-drafts.js';
 import type { LedgerFilterSpec } from '../../state/workspace-state.js';
-import { computeLedgerDisplaySlice, downloadFilteredRegisterCsv } from './ledger-display-slice.js';
+import {
+  computeLedgerDisplaySlice,
+  countNeedsReviewRows,
+  downloadFilteredRegisterCsv,
+} from './ledger-display-slice.js';
+import './te-ledger-bulk-bar.js';
 import './te-ledger-dialogs.js';
 import type { TeLedgerDialogs } from './te-ledger-dialogs.js';
 import { teLedgerPaneCss } from './te-ledger-pane.css.js';
@@ -77,15 +83,21 @@ export class TeLedgerPane extends LitElement {
   @state() private searchQuery = '';
   @state() private statusFilter: RegisterStatusFilter = 'all';
   @state() private searchAllAccounts = false;
+  @state() private needsReviewOnly = false;
   @state() private showUpcomingSchedules = false;
   @state() private selectedTransactionId = '';
   @state() private selectedSplitId = '';
+  @state() private selectedRowKeys: ReadonlySet<string> = new Set();
   @state() private draftRevision = 0;
+  @state() private toastMessage = '';
+  @state() private toastTone: 'info' | 'error' = 'info';
+  @state() private toastSeq = 0;
 
   private unsubDrafts?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
   private cachedRows: RegisterRow[] = [];
   private displayItems: readonly RegisterDisplayItem[] = [];
+  private cachedNeedsReviewCount = 0;
 
   private get activeReconciliation(): InProgressReconciliation | null {
     return this.reconciliationDraftsSnapshot !== undefined
@@ -129,6 +141,8 @@ export class TeLedgerPane extends LitElement {
     if (changed.has('accountId')) {
       this.selectedTransactionId = '';
       this.selectedSplitId = '';
+      this.selectedRowKeys = new Set();
+      this.needsReviewOnly = false;
     }
     if (changed.has('externalFilter') && this.externalFilter) {
       this.applyExternalFilter(this.externalFilter);
@@ -143,6 +157,7 @@ export class TeLedgerPane extends LitElement {
         changed.has('searchQuery') ||
         changed.has('statusFilter') ||
         changed.has('searchAllAccounts') ||
+        changed.has('needsReviewOnly') ||
         changed.has('reconciliationDrafts') ||
         changed.has('reconciliationDraftsSnapshot') ||
         changed.has('draftRevision') ||
@@ -160,9 +175,25 @@ export class TeLedgerPane extends LitElement {
         activeReconciliation: activeRec,
         hideReconciledDuringReconcile: Boolean(activeRec?.hideReconciled),
         showReconciliationDividers: this.showReconciliationDividers,
+        needsReviewOnly: this.needsReviewOnly,
       });
       this.cachedRows = slice.rows;
       this.displayItems = slice.displayItems;
+      this.cachedNeedsReviewCount = countNeedsReviewRows(
+        this.ledgerState,
+        this.accountId,
+        this.searchAllAccounts,
+      );
+      if (this.selectedRowKeys.size > 0) {
+        const validKeys = new Set(this.cachedRows.map((r) => `${r.transactionId}:${r.splitId}`));
+        const nextSel = new Set<string>();
+        let pruned = false;
+        for (const k of this.selectedRowKeys) {
+          if (validKeys.has(k)) nextSel.add(k);
+          else pruned = true;
+        }
+        if (pruned) this.selectedRowKeys = nextSel;
+      }
     }
   }
 
@@ -228,6 +259,33 @@ export class TeLedgerPane extends LitElement {
     this.dialogsEl?.openEditTransaction(row.transactionId);
   }
 
+  private showFeedback(message: string, tone: 'info' | 'error' = 'info'): void {
+    this.toastMessage = message;
+    this.toastTone = tone;
+    this.toastSeq += 1;
+  }
+
+  private handleAcceptRowImport(transactionId: string): void {
+    const outcome = emitLedgerCommand(this, {
+      type: 'accept-imported-transactions',
+      transactionIds: [transactionId],
+    });
+    if (outcome.ok) {
+      this.showFeedback('Accepted imported transaction (Undo available)');
+    }
+  }
+
+  private handleUnmatchRowImport(transactionId: string, accountId: string): void {
+    const outcome = emitLedgerCommand(this, {
+      type: 'unmatch-transaction',
+      transactionId,
+      accountId: accountId || this.accountId,
+    });
+    if (outcome.ok) {
+      this.showFeedback('Unmatched imported transaction (Undo available)');
+    }
+  }
+
   protected override render() {
     if (!this.ledgerState) return nothing;
     const acct = this.currentAccount;
@@ -260,6 +318,8 @@ export class TeLedgerPane extends LitElement {
         .hasActiveDrilldown=${hasActiveDrilldown}
         .isReconciling=${Boolean(this.activeReconciliation)}
         .canEditSelected=${Boolean(this.selectedTransactionId)}
+        .needsReviewOnly=${this.needsReviewOnly}
+        .needsReviewCount=${this.cachedNeedsReviewCount}
         @select-account=${(e: CustomEvent<{ accountId: string }>) =>
           this.emitPaneEvent('account-change', { accountId: e.detail.accountId })}
         @search-change=${(e: CustomEvent<{ query: string }>) => {
@@ -270,6 +330,9 @@ export class TeLedgerPane extends LitElement {
         }}
         @toggle-all-accounts=${(e: CustomEvent<{ checked: boolean }>) => {
           this.searchAllAccounts = e.detail.checked;
+        }}
+        @toggle-needs-review=${(e: CustomEvent<{ checked: boolean }>) => {
+          this.needsReviewOnly = e.detail.checked;
         }}
         @toggle-dividers=${(e: CustomEvent<{ checked: boolean }>) =>
           this.emitPaneEvent('toggle-reconciliation-dividers', { checked: e.detail.checked })}
@@ -320,6 +383,22 @@ export class TeLedgerPane extends LitElement {
             `
           : nothing
       }
+      ${
+        this.selectedRowKeys.size > 0
+          ? html`
+              <te-ledger-bulk-bar
+                .ledgerState=${this.ledgerState}
+                .account=${acct}
+                .selectedRowKeys=${this.selectedRowKeys}
+                @clear-selection=${() => {
+                  this.selectedRowKeys = new Set();
+                }}
+                @bulk-feedback=${(e: CustomEvent<{ message: string; tone: 'info' | 'error' }>) =>
+                  this.showFeedback(e.detail.message, e.detail.tone)}
+              ></te-ledger-bulk-bar>
+            `
+          : nothing
+      }
 
       <div class="ledger-wrap" data-doc-region="ledger-grid">
         <te-virtual-ledger
@@ -331,12 +410,20 @@ export class TeLedgerPane extends LitElement {
           .smallestFraction=${sf}
           .selectedTransactionId=${this.selectedTransactionId}
           .selectedSplitId=${this.selectedSplitId}
+          .selectedRowKeys=${this.selectedRowKeys}
           .tagsById=${this.ledgerState.tags}
           ariaLabel="${acct.name} register"
           @select-row=${(e: CustomEvent<RegisterRow>) => {
             this.selectedTransactionId = e.detail.transactionId;
             this.selectedSplitId = e.detail.splitId;
           }}
+          @bulk-selection-change=${(e: CustomEvent<{ selectedKeys: readonly string[] }>) => {
+            this.selectedRowKeys = new Set(e.detail.selectedKeys);
+          }}
+          @accept-row-import=${(e: CustomEvent<{ transactionId: string }>) =>
+            this.handleAcceptRowImport(e.detail.transactionId)}
+          @unmatch-row-import=${(e: CustomEvent<{ transactionId: string; accountId: string }>) =>
+            this.handleUnmatchRowImport(e.detail.transactionId, e.detail.accountId)}
           @edit-row=${(e: CustomEvent<RegisterRow>) => this.handleEditRow(e.detail)}
           @toggle-reconcile=${(e: CustomEvent<RegisterRow>) =>
             this.handleToggleRowReconcile(e.detail)}
@@ -378,6 +465,15 @@ export class TeLedgerPane extends LitElement {
           });
         }}
       ></te-ledger-dialogs>
+
+      <te-toast
+        .message=${this.toastMessage}
+        .tone=${this.toastTone}
+        .seq=${this.toastSeq}
+        @dismiss-toast=${() => {
+          this.toastMessage = '';
+        }}
+      ></te-toast>
     `;
   }
 }

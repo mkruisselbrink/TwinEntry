@@ -45,6 +45,7 @@ export interface LedgerDisplaySliceParams {
   } | null;
   readonly hideReconciledDuringReconcile: boolean;
   readonly showReconciliationDividers: boolean;
+  readonly needsReviewOnly?: boolean;
 }
 
 export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
@@ -68,12 +69,14 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
     startDate: p.externalFilter.startDate,
     endDate: p.externalFilter.endDate,
     reconcileStatementFilter: p.externalFilter.reconcileStatementFilter,
+    needsReviewOnly: Boolean(p.needsReviewOnly),
   });
 
   const acct = p.state.accounts[p.accountId];
   const hasQueryOrScopeFilter =
     p.searchAllAccounts ||
     Boolean(p.searchQuery.trim()) ||
+    Boolean(p.needsReviewOnly) ||
     Boolean(p.externalFilter.categoryId) ||
     Boolean(p.externalFilter.payeeId) ||
     Boolean(p.externalFilter.tagId) ||
@@ -114,6 +117,21 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
       : withDividers;
 
   return { rows, displayItems };
+}
+
+/** Counts pending imported rows awaiting review in the active account (or across all accounts). */
+export function countNeedsReviewRows(
+  state: LedgerState,
+  accountId: string,
+  searchAllAccounts: boolean,
+): number {
+  return computeFilteredRegisterRows(state, {
+    accountId,
+    searchAllAccounts,
+    statusFilter: 'all',
+    query: '',
+    needsReviewOnly: true,
+  }).length;
 }
 
 export function buildLedgerRegisterPickerOptions(

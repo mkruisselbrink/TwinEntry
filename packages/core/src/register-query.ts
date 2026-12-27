@@ -28,6 +28,7 @@ export interface RegisterQueryOptions {
   readonly startDate?: IsoDate | '';
   readonly endDate?: IsoDate | '';
   readonly reconcileStatementFilter?: ReconcileStatementFilterTarget;
+  readonly needsReviewOnly?: boolean;
 }
 
 export function computeFilteredRegisterRows(
@@ -74,6 +75,7 @@ export function computeFilteredRegisterRows(
     Boolean(options.tagId) ||
     Boolean(options.startDate) ||
     Boolean(options.endDate) ||
+    Boolean(options.needsReviewOnly) ||
     statementAllowedKeys !== null ||
     q.length > 0;
 
@@ -99,6 +101,9 @@ export function computeFilteredRegisterRows(
   }
 
   return rows.filter((r) => {
+    if (options.needsReviewOnly && !r.isImportPending) {
+      return false;
+    }
     if (statementAllowedKeys && !statementAllowedKeys.has(`${r.transactionId}:${r.splitId}`)) {
       return false;
     }

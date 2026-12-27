@@ -20,13 +20,17 @@ import {
   type IsoDate,
   type RegisterDisplayItem,
   type RegisterRow,
-  type RegisterScheduledRow,
   type Tag,
 } from '@twinentry/core';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { property, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import {
+  computeBulkSelectionStats,
+  computeBulkSelectionUpdate,
+  extractDataRowKeys,
+  registerRowCompositeKey,
   renderReconciliationDividerRow,
   renderScheduledDueRow,
   renderRegisterTransactionRow,
@@ -79,6 +83,12 @@ export class TeVirtualLedger extends LitElement {
   @property({ attribute: false })
   public tagsById: Readonly<Record<string, Tag>> = {};
 
+  @property({ attribute: false })
+  public selectedRowKeys: ReadonlySet<string> = new Set();
+
+  @property({ type: Boolean })
+  public showSelectionColumn = true;
+
   @property({ type: String })
   public ariaLabel = 'Account transaction register';
 
@@ -97,22 +107,56 @@ export class TeVirtualLedger extends LitElement {
   private suppressNextAnchorRestore = false;
   private scrollJobSeq = 0;
   private resizeObserver?: ResizeObserver;
+  private selectionAnchorKey = '';
+  private cachedDataRowKeys: string[] = [];
+  private cachedSelectionStats = { allSelected: false, someSelected: false };
 
-  private computeStartIdxForScrollTop(scrollTop: number): number {
-    return Math.max(0, Math.floor(scrollTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS);
-  }
+  private readonly rowCallbacks: LedgerRowRenderCallbacks = {
+    onSelectReconcileDivider: (statementDate) =>
+      this.emit('select-reconcile-divider', { statementDate }),
+    onScheduledAction: (eventName, row) =>
+      this.emit(eventName, {
+        scheduleId: row.scheduleId,
+        name: row.name,
+        rawDueDate: row.rawDueDate,
+        adjustedDueDate: row.adjustedDueDate,
+      }),
+    onRowClick: (row, ev) => this.handleRowClick(row, ev),
+    onToggleRowSelection: (row, ev) => this.applyBulkSelectionClick(row, ev.shiftKey),
+    onEditRow: (row) => this.emit('edit-row', row),
+    onNavigatePayee: (row) => {
+      if (row.payeeId) {
+        this.emit('navigate-payee', { payeeId: row.payeeId, transactionId: row.transactionId });
+      }
+    },
+    onNavigateCounterAccount: (transactionId, accountId, splitId) =>
+      this.emit('navigate-counter-account', { accountId, transactionId, splitId }),
+    onToggleReconcile: (row) => this.emit('toggle-reconcile', row),
+    onAcceptImport: (row) => this.emit('accept-row-import', { transactionId: row.transactionId }),
+    onUnmatchImport: (row) =>
+      this.emit('unmatch-row-import', {
+        transactionId: row.transactionId,
+        accountId: row.accountId,
+      }),
+  };
 
   private syncWindowFromScrollTop(scrollTop: number): void {
     const clampedTop = Math.max(0, scrollTop);
     this.lastScrollTop = clampedTop;
-    const nextStart = this.computeStartIdxForScrollTop(clampedTop);
-    if (nextStart !== this.windowStartIdx) {
-      this.windowStartIdx = nextStart;
-    }
+    const nextStart = Math.max(0, Math.floor(clampedTop / ROW_HEIGHT_PX) - OVERSCAN_ROWS);
+    if (nextStart !== this.windowStartIdx) this.windowStartIdx = nextStart;
+  }
+
+  private bodyHeight(vp: HTMLElement | null): number {
+    return Math.max(
+      ROW_HEIGHT_PX,
+      (vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight) - HEADER_HEIGHT_PX,
+    );
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('rows')) {
+      this.cachedDataRowKeys = extractDataRowKeys(this.rows);
       const prevRows = changed.get('rows') as readonly RegisterDisplayItem[] | undefined;
       if (this.suppressNextAnchorRestore) {
         this.pendingScrollAnchor = null;
@@ -132,38 +176,33 @@ export class TeVirtualLedger extends LitElement {
         this.pendingScrollAnchor = null;
       }
     }
+    if (changed.has('rows') || changed.has('selectedRowKeys')) {
+      this.cachedSelectionStats = computeBulkSelectionStats(
+        this.cachedDataRowKeys,
+        this.selectedRowKeys,
+      );
+      if (this.selectedRowKeys.size === 0 && !this.selectedTransactionId) {
+        this.selectionAnchorKey = '';
+      }
+    }
   }
 
   protected firstUpdated(): void {
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
     if (!vp) return;
-    if (vp.clientHeight > 0) {
-      this.viewportHeight = vp.clientHeight;
-    }
-    if (vp.clientWidth > 0) {
-      this.isNarrow = vp.clientWidth < 760;
-    }
-    if (this.selectedTransactionId) {
-      this.scrollToSelectedRow();
-    } else if (this.pinnedToBottom) {
-      this.applyScrollToBottom();
-    }
+    if (vp.clientHeight > 0) this.viewportHeight = vp.clientHeight;
+    if (vp.clientWidth > 0) this.isNarrow = vp.clientWidth < 760;
+    if (this.selectedTransactionId) this.scrollToSelectedRow();
+    else if (this.pinnedToBottom) this.applyScrollToBottom();
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver((entries) => {
         const rect = entries[0]?.contentRect;
         const width = Math.round(rect?.width ?? this.clientWidth);
         const height = Math.round(vp.clientHeight || rect?.height || 0);
-        if (width > 0) {
-          const narrow = width < 760;
-          if (narrow !== this.isNarrow) {
-            this.isNarrow = narrow;
-          }
-        }
+        if (width > 0) this.isNarrow = width < 760;
         if (height > 0 && height !== this.viewportHeight) {
           this.viewportHeight = height;
-          if (this.pinnedToBottom) {
-            this.applyScrollToBottom();
-          }
+          if (this.pinnedToBottom) this.applyScrollToBottom();
         }
       });
       this.resizeObserver.observe(this);
@@ -178,9 +217,7 @@ export class TeVirtualLedger extends LitElement {
 
     if (wasSuppressed) {
       this.pendingScrollAnchor = null;
-      if (this.pinnedToBottom) {
-        this.applyScrollToBottom();
-      }
+      if (this.pinnedToBottom) this.applyScrollToBottom();
       return;
     }
 
@@ -201,7 +238,7 @@ export class TeVirtualLedger extends LitElement {
       this.applyScrollToBottom();
     } else if (action.mode === 'scroll-top') {
       this.pinnedToBottom = false;
-      this.applyExactScrollTop(action.scrollTop);
+      this.applyScrollPosition(action.scrollTop, false);
     }
   }
 
@@ -211,23 +248,28 @@ export class TeVirtualLedger extends LitElement {
     this.resizeObserver = undefined;
   }
 
-  private applyExactScrollTop(targetScrollTop: number): void {
+  private applyScrollPosition(targetScrollTop: number, pinBottom: boolean): void {
     const seq = ++this.scrollJobSeq;
     const clamped = Math.max(0, targetScrollTop);
     this.syncWindowFromScrollTop(clamped);
     const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
     if (vp) {
-      vp.scrollTop = clamped;
+      vp.scrollTop = pinBottom ? Math.max(clamped, vp.scrollHeight) : clamped;
       this.lastScrollTop = vp.scrollTop;
     }
     void this.updateComplete.then(() => {
-      if (seq !== this.scrollJobSeq) return;
+      if (seq !== this.scrollJobSeq || (pinBottom && !this.pinnedToBottom)) return;
       const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
       if (latestVp) {
-        latestVp.scrollTop = clamped;
+        latestVp.scrollTop = pinBottom ? latestVp.scrollHeight : clamped;
         this.syncWindowFromScrollTop(latestVp.scrollTop);
       }
     });
+  }
+
+  private applyScrollToBottom(): void {
+    const bodyHeight = this.bodyHeight(this.renderRoot.querySelector<HTMLElement>('.viewport'));
+    this.applyScrollPosition(Math.max(0, this.rows.length * ROW_HEIGHT_PX - bodyHeight), true);
   }
 
   private ensureRowIndexVisible(index: number): void {
@@ -277,40 +319,29 @@ export class TeVirtualLedger extends LitElement {
       this.selectedTransactionId,
       this.selectedSplitId,
     );
-
-    if (ev.key === 'ArrowDown') {
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       ev.preventDefault();
-      const nextIdx = findAdjacentRegisterDataRowIndex(this.rows, idx, 1);
-      if (nextIdx >= 0 && isRegisterDataRow(this.rows[nextIdx])) {
-        this.ensureRowIndexVisible(nextIdx);
-        this.emitSelect(this.rows[nextIdx]);
+      const adjIdx = findAdjacentRegisterDataRowIndex(
+        this.rows,
+        idx,
+        ev.key === 'ArrowDown' ? 1 : -1,
+      );
+      if (adjIdx >= 0 && isRegisterDataRow(this.rows[adjIdx])) {
+        this.ensureRowIndexVisible(adjIdx);
+        this.emit('select-row', this.rows[adjIdx]);
       }
-    } else if (ev.key === 'ArrowUp') {
-      ev.preventDefault();
-      const prevIdx = findAdjacentRegisterDataRowIndex(this.rows, idx, -1);
-      if (prevIdx >= 0 && isRegisterDataRow(this.rows[prevIdx])) {
-        this.ensureRowIndexVisible(prevIdx);
-        this.emitSelect(this.rows[prevIdx]);
-      }
-    } else if (
-      !isInteractiveTarget &&
-      (ev.key === 'c' || ev.key === 'C' || ev.key === ' ') &&
-      idx >= 0
-    ) {
-      ev.preventDefault();
+    } else if (!isInteractiveTarget && idx >= 0 && isRegisterDataRow(this.rows[idx])) {
       const item = this.rows[idx];
       if (
-        isRegisterDataRow(item) &&
+        (ev.key === 'c' || ev.key === 'C' || ev.key === ' ') &&
         item.reconcileState !== 'frozen' &&
         item.reconcileState !== 'reconciled'
       ) {
-        this.emitToggleReconcile(item);
-      }
-    } else if (!isInteractiveTarget && ev.key === 'Enter' && idx >= 0) {
-      ev.preventDefault();
-      const item = this.rows[idx];
-      if (isRegisterDataRow(item)) {
-        this.emitEdit(item);
+        ev.preventDefault();
+        this.emit('toggle-reconcile', item);
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        this.emit('edit-row', item);
       }
     }
   };
@@ -319,64 +350,43 @@ export class TeVirtualLedger extends LitElement {
     this.dispatchEvent(new CustomEvent(eventName, { detail, bubbles: true, composed: true }));
   }
 
-  private emitScheduledAction(
-    eventName: 'enter-schedule' | 'enter-schedule-edit' | 'skip-schedule',
-    row: RegisterScheduledRow,
-  ): void {
-    this.emit(eventName, {
-      scheduleId: row.scheduleId,
-      name: row.name,
-      rawDueDate: row.rawDueDate,
-      adjustedDueDate: row.adjustedDueDate,
-    });
+  private resolveEffectiveAnchorKey(): string {
+    if (this.selectionAnchorKey && this.cachedDataRowKeys.includes(this.selectionAnchorKey)) {
+      return this.selectionAnchorKey;
+    }
+    if (!this.selectedTransactionId) return '';
+    const exact = this.selectedSplitId
+      ? `${this.selectedTransactionId}:${this.selectedSplitId}`
+      : '';
+    if (exact && this.cachedDataRowKeys.includes(exact)) return exact;
+    return this.cachedDataRowKeys.find((k) => k.startsWith(`${this.selectedTransactionId}:`)) ?? '';
   }
 
-  private emitSelect(row: RegisterRow): void {
+  private applyBulkSelectionClick(row: RegisterRow, shiftKey: boolean): void {
+    const res = computeBulkSelectionUpdate({
+      dataRowKeys: this.cachedDataRowKeys,
+      selectedRowKeys: this.selectedRowKeys,
+      anchorKey: shiftKey ? this.resolveEffectiveAnchorKey() : this.selectionAnchorKey,
+      clickedKey: registerRowCompositeKey(row),
+      shiftKey,
+    });
+    this.selectionAnchorKey = res.nextAnchorKey;
+    this.emit('bulk-selection-change', { selectedKeys: res.nextKeys });
+  }
+
+  private handleRowClick(row: RegisterRow, ev: MouseEvent): void {
+    if (this.showSelectionColumn && (ev.shiftKey || ev.metaKey || ev.ctrlKey)) {
+      this.applyBulkSelectionClick(row, ev.shiftKey);
+      return;
+    }
+    this.selectionAnchorKey = registerRowCompositeKey(row);
     this.emit('select-row', row);
   }
 
-  private emitEdit(row: RegisterRow): void {
-    this.emit('edit-row', row);
-  }
-
-  private emitToggleReconcile(row: RegisterRow): void {
-    this.emit('toggle-reconcile', row);
-  }
-
-  private emitNavigatePayee(row: RegisterRow): void {
-    if (row.payeeId) {
-      this.emit('navigate-payee', { payeeId: row.payeeId, transactionId: row.transactionId });
-    }
-  }
-
-  private emitNavigateCounterAccount(
-    transactionId: string,
-    accountId: string,
-    splitId: string,
-  ): void {
-    this.emit('navigate-counter-account', { accountId, transactionId, splitId });
-  }
-
-  private applyScrollToBottom(): void {
-    const seq = ++this.scrollJobSeq;
-    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
-    const bodyHeight = Math.max(
-      ROW_HEIGHT_PX,
-      (vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight) - HEADER_HEIGHT_PX,
-    );
-    const targetScrollTop = Math.max(0, this.rows.length * ROW_HEIGHT_PX - bodyHeight);
-    this.syncWindowFromScrollTop(targetScrollTop);
-    if (vp) {
-      vp.scrollTop = Math.max(targetScrollTop, vp.scrollHeight);
-      this.lastScrollTop = vp.scrollTop;
-    }
-    void this.updateComplete.then(() => {
-      if (seq !== this.scrollJobSeq || !this.pinnedToBottom) return;
-      const latestVp = this.renderRoot.querySelector<HTMLElement>('.viewport');
-      if (latestVp) {
-        latestVp.scrollTop = latestVp.scrollHeight;
-        this.syncWindowFromScrollTop(latestVp.scrollTop);
-      }
+  private handleToggleSelectAll(ev: MouseEvent): void {
+    ev.stopPropagation();
+    this.emit('bulk-selection-change', {
+      selectedKeys: this.cachedSelectionStats.allSelected ? [] : [...this.cachedDataRowKeys],
     });
   }
 
@@ -397,31 +407,76 @@ export class TeVirtualLedger extends LitElement {
     this.suppressNextAnchorRestore = this.isUpdatePending;
     this.pendingScrollAnchor = null;
     this.pinnedToBottom = false;
-    const vp = this.renderRoot.querySelector<HTMLElement>('.viewport');
-    const bodyHeight = Math.max(
-      ROW_HEIGHT_PX,
-      (vp && vp.clientHeight > 0 ? vp.clientHeight : this.viewportHeight) - HEADER_HEIGHT_PX,
+    const bodyHeight = this.bodyHeight(this.renderRoot.querySelector<HTMLElement>('.viewport'));
+    this.applyScrollPosition(
+      Math.max(0, idx * ROW_HEIGHT_PX - Math.floor((bodyHeight - ROW_HEIGHT_PX) / 2)),
+      false,
     );
-    const centeredTop = Math.max(
-      0,
-      idx * ROW_HEIGHT_PX - Math.floor((bodyHeight - ROW_HEIGHT_PX) / 2),
+  }
+
+  private renderSpacer(heightPx: number, colSpan: number) {
+    return heightPx > 0
+      ? html`<tr aria-hidden="true">
+          <td colspan=${colSpan} class="spacer-cell" style="height:${heightPx}px"></td>
+        </tr>`
+      : nothing;
+  }
+
+  private renderDisplayRow(
+    item: RegisterDisplayItem,
+    absIdx: number,
+    colSpan: number,
+    ccy: CurrencyFormatSpec | string,
+  ) {
+    if (isRegisterReconciliationDivider(item)) {
+      return renderReconciliationDividerRow(
+        item,
+        colSpan,
+        ccy,
+        this.smallestFraction,
+        this.accountType,
+        this.rowCallbacks,
+      );
+    }
+    if (isRegisterScheduledRow(item)) {
+      return renderScheduledDueRow(
+        item,
+        ccy,
+        this.smallestFraction,
+        this.accountType,
+        this.showSelectionColumn,
+        this.rowCallbacks,
+      );
+    }
+    const sel = isRegisterRowSelected(item, this.selectedTransactionId, this.selectedSplitId);
+    const bulkSel = this.selectedRowKeys.has(registerRowCompositeKey(item));
+    return renderRegisterTransactionRow(
+      item,
+      absIdx % 2 === 1,
+      sel,
+      bulkSel,
+      this.showSelectionColumn,
+      ccy,
+      this.smallestFraction,
+      this.accountType,
+      this.activeReconcileStatementDate,
+      this.tagsById,
+      this.rowCallbacks,
     );
-    this.applyExactScrollTop(centeredTop);
   }
 
   protected render() {
     const totalRows = this.rows.length;
     const visibleCount = Math.ceil(this.viewportHeight / ROW_HEIGHT_PX) + OVERSCAN_ROWS * 2;
-    const maxStartIdx = Math.max(0, totalRows - visibleCount);
-    const startIdx = Math.min(this.windowStartIdx, maxStartIdx);
+    const startIdx = Math.min(this.windowStartIdx, Math.max(0, totalRows - visibleCount));
     const endIdx = Math.min(totalRows, startIdx + visibleCount);
-
     const topSpacerPx = startIdx * ROW_HEIGHT_PX;
     const bottomSpacerPx = Math.max(0, (totalRows - endIdx) * ROW_HEIGHT_PX);
     const slice = this.rows.slice(startIdx, endIdx);
     const ccyTarget = this.currencySpec ?? this.currencyId;
-    const colSpan = this.isNarrow ? 7 : 9;
+    const colSpan = (this.isNarrow ? 7 : 9) + (this.showSelectionColumn ? 1 : 0);
     const colLabels = registerColumnLabelsForAccount(this.accountType);
+    const { allSelected, someSelected } = this.cachedSelectionStats;
 
     return html`
       <div
@@ -435,6 +490,22 @@ export class TeVirtualLedger extends LitElement {
         <table>
           <thead>
             <tr>
+              ${
+                this.showSelectionColumn
+                  ? html`<th scope="col" class="col-sel">
+                      <input
+                        type="checkbox"
+                        class="sel-checkbox"
+                        data-testid="ledger-select-all-checkbox"
+                        aria-label="Select all visible rows"
+                        ?disabled=${this.cachedDataRowKeys.length === 0}
+                        .checked=${live(allSelected)}
+                        .indeterminate=${live(someSelected && !allSelected)}
+                        @click=${(e: MouseEvent) => this.handleToggleSelectAll(e)}
+                      />
+                    </th>`
+                  : nothing
+              }
               <th scope="col" class="col-date">Date</th>
               <th scope="col" class="col-num">No.</th>
               <th scope="col" class="col-payee">Payee</th>
@@ -459,88 +530,11 @@ export class TeVirtualLedger extends LitElement {
                     <td colspan=${colSpan}>No matching transactions in this register.</td>
                   </tr>`
                 : html`
-                    ${
-                      topSpacerPx > 0
-                        ? html`<tr aria-hidden="true">
-                            <td
-                              colspan=${colSpan}
-                              class="spacer-cell"
-                              style="height:${topSpacerPx}px"
-                            ></td>
-                          </tr>`
-                        : nothing
-                    }
-                    ${repeat(
-                      slice,
-                      (item) => getDisplayItemAnchorKey(item),
-                      (item, sliceIdx) => {
-                        const rowCallbacks: LedgerRowRenderCallbacks = {
-                          onSelectReconcileDivider: (statementDate) => {
-                            this.dispatchEvent(
-                              new CustomEvent('select-reconcile-divider', {
-                                detail: { statementDate },
-                                bubbles: true,
-                                composed: true,
-                              }),
-                            );
-                          },
-                          onScheduledAction: (eventName, row) =>
-                            this.emitScheduledAction(eventName, row),
-                          onSelectRow: (row) => this.emitSelect(row),
-                          onEditRow: (row) => this.emitEdit(row),
-                          onNavigatePayee: (row) => this.emitNavigatePayee(row),
-                          onNavigateCounterAccount: (txId, accountId, splitId) =>
-                            this.emitNavigateCounterAccount(txId, accountId, splitId),
-                          onToggleReconcile: (row) => this.emitToggleReconcile(row),
-                        };
-
-                        if (isRegisterReconciliationDivider(item)) {
-                          return renderReconciliationDividerRow(
-                            item,
-                            colSpan,
-                            ccyTarget,
-                            this.smallestFraction,
-                            this.accountType,
-                            rowCallbacks,
-                          );
-                        }
-                        if (isRegisterScheduledRow(item)) {
-                          return renderScheduledDueRow(
-                            item,
-                            ccyTarget,
-                            this.smallestFraction,
-                            this.accountType,
-                            rowCallbacks,
-                          );
-                        }
-                        return renderRegisterTransactionRow(
-                          item,
-                          (startIdx + sliceIdx) % 2 === 1,
-                          isRegisterRowSelected(
-                            item,
-                            this.selectedTransactionId,
-                            this.selectedSplitId,
-                          ),
-                          ccyTarget,
-                          this.smallestFraction,
-                          this.accountType,
-                          this.activeReconcileStatementDate,
-                          this.tagsById,
-                          rowCallbacks,
-                        );
-                      },
+                    ${this.renderSpacer(topSpacerPx, colSpan)}
+                    ${repeat(slice, getDisplayItemAnchorKey, (item, i) =>
+                      this.renderDisplayRow(item, startIdx + i, colSpan, ccyTarget),
                     )}
-                    ${
-                      bottomSpacerPx > 0
-                        ? html`<tr aria-hidden="true">
-                            <td
-                              colspan=${colSpan}
-                              class="spacer-cell"
-                              style="height:${bottomSpacerPx}px"
-                            ></td>
-                          </tr>`
-                        : nothing
-                    }
+                    ${this.renderSpacer(bottomSpacerPx, colSpan)}
                   `
             }
           </tbody>

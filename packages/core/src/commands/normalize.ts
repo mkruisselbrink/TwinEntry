@@ -18,6 +18,7 @@ import {
   type Tag,
   type Transaction,
 } from '../entities.js';
+import { normalizeImportMatchCommand } from '../import-matching.js';
 import { buildInvestmentTrade } from '../investments.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
@@ -445,6 +446,17 @@ export function normalizeAndApplyLedgerCommand(
           recordCreatedIds: (ids) => {
             createdIds = { ...createdIds, ...ids };
           },
+        });
+        return;
+      }
+
+      case 'accept-imported-transactions':
+      case 'manual-match-transactions':
+      case 'unmatch-transaction': {
+        normalizeImportMatchCommand(cmd, {
+          getState: () => workingState,
+          pushAndApply,
+          normalizeSubCommand: normalizeOne,
         });
         return;
       }

@@ -81,6 +81,7 @@ export {
   type LedgerState,
   type LoanInterestCalculation,
   type LoanMetadata,
+  type MatchedImportRecord,
   type Payee,
   type PayeeMatchType,
   type PriceEntry,
@@ -539,3 +540,6 @@ export {
   type ConsistencyReport,
   type ConsistencySeverity,
 } from './consistency.js';
+
+export * from './import-matching.js';
+export * from './register-bulk-actions.js';

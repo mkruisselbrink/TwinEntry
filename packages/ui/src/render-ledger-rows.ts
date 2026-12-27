@@ -13,18 +13,21 @@ import {
   isLiabilityAccountType,
   isNegativeRational,
   isPositiveRational,
+  isRegisterDataRow,
   quantizeRational,
   subRational,
   toDisplayAccountBalance,
   type AccountType,
   type CurrencyFormatSpec,
   type IsoDate,
+  type RegisterDisplayItem,
   type RegisterReconciliationDivider,
   type RegisterRow,
   type RegisterScheduledRow,
   type Tag,
 } from '@twinentry/core';
 import { html, nothing, type TemplateResult } from 'lit';
+import { live } from 'lit/directives/live.js';
 
 export interface LedgerRowRenderCallbacks {
   readonly onSelectReconcileDivider: (statementDate: string) => void;
@@ -32,7 +35,8 @@ export interface LedgerRowRenderCallbacks {
     eventName: 'enter-schedule' | 'enter-schedule-edit' | 'skip-schedule',
     row: RegisterScheduledRow,
   ) => void;
-  readonly onSelectRow: (row: RegisterRow) => void;
+  readonly onRowClick: (row: RegisterRow, ev: MouseEvent) => void;
+  readonly onToggleRowSelection: (row: RegisterRow, ev: MouseEvent) => void;
   readonly onEditRow: (row: RegisterRow) => void;
   readonly onNavigatePayee: (row: RegisterRow) => void;
   readonly onNavigateCounterAccount: (
@@ -41,6 +45,77 @@ export interface LedgerRowRenderCallbacks {
     splitId: string,
   ) => void;
   readonly onToggleReconcile: (row: RegisterRow) => void;
+  readonly onAcceptImport: (row: RegisterRow) => void;
+  readonly onUnmatchImport: (row: RegisterRow) => void;
+}
+
+/** Builds the canonical `${transactionId}:${splitId}` key for a register data row. */
+export function registerRowCompositeKey(
+  row: Pick<RegisterRow, 'transactionId' | 'splitId'>,
+): string {
+  return `${row.transactionId}:${row.splitId}`;
+}
+
+/** Extracts composite keys for all data rows in `rows`, skipping dividers and scheduled rows. */
+export function extractDataRowKeys(rows: readonly RegisterDisplayItem[]): string[] {
+  const keys: string[] = [];
+  for (const item of rows) {
+    if (isRegisterDataRow(item)) keys.push(registerRowCompositeKey(item));
+  }
+  return keys;
+}
+
+/** Computes header checkbox state (`allSelected` and `someSelected`) in a single short-circuiting pass. */
+export function computeBulkSelectionStats(
+  dataRowKeys: readonly string[],
+  selectedRowKeys: ReadonlySet<string>,
+): { readonly allSelected: boolean; readonly someSelected: boolean } {
+  if (dataRowKeys.length === 0 || selectedRowKeys.size === 0) {
+    return { allSelected: false, someSelected: false };
+  }
+  let hasSel = false;
+  let hasUnsel = false;
+  for (const key of dataRowKeys) {
+    if (selectedRowKeys.has(key)) hasSel = true;
+    else hasUnsel = true;
+    if (hasSel && hasUnsel) break;
+  }
+  return { allSelected: hasSel && !hasUnsel, someSelected: hasSel };
+}
+
+/** Computes updated `selectedRowKeys` and next anchor for checkbox/Cmd/Ctrl/Shift selection clicks. */
+export function computeBulkSelectionUpdate(params: {
+  readonly dataRowKeys: readonly string[];
+  readonly selectedRowKeys: ReadonlySet<string>;
+  readonly anchorKey: string;
+  readonly clickedKey: string;
+  readonly shiftKey: boolean;
+}): { readonly nextKeys: string[]; readonly nextAnchorKey: string } {
+  const next = new Set(params.selectedRowKeys);
+  if (params.shiftKey && params.anchorKey) {
+    const aIdx = params.dataRowKeys.indexOf(params.anchorKey);
+    const bIdx = params.dataRowKeys.indexOf(params.clickedKey);
+    if (aIdx >= 0 && bIdx >= 0) {
+      const lo = Math.min(aIdx, bIdx);
+      const hi = Math.max(aIdx, bIdx);
+      for (let i = lo; i <= hi; i++) next.add(params.dataRowKeys[i]);
+      return { nextKeys: Array.from(next), nextAnchorKey: params.anchorKey };
+    }
+  }
+  if (next.has(params.clickedKey)) next.delete(params.clickedKey);
+  else next.add(params.clickedKey);
+  return { nextKeys: Array.from(next), nextAnchorKey: params.clickedKey };
+}
+
+function stopClick(fn: () => void) {
+  return (e: Event) => {
+    e.stopPropagation();
+    fn();
+  };
+}
+
+function preventShiftTextSelect(e: MouseEvent): void {
+  if (e.shiftKey) e.preventDefault();
 }
 
 function balanceColorClass(
@@ -120,10 +195,7 @@ export function renderReconciliationDividerRow(
               class="rec-divider-link"
               data-testid="reconcile-divider-report-btn-${item.statementDate}"
               title="Open reconciliation report for ${item.statementDate}"
-              @click=${(e: Event) => {
-                e.stopPropagation();
-                callbacks.onSelectReconcileDivider(item.statementDate);
-              }}
+              @click=${stopClick(() => callbacks.onSelectReconcileDivider(item.statementDate))}
             >
               Report →
             </button>
@@ -139,6 +211,7 @@ export function renderScheduledDueRow(
   ccyTarget: CurrencyFormatSpec | string,
   smallestFraction: number,
   accountType: AccountType | undefined,
+  showSelectionColumn: boolean,
   callbacks: LedgerRowRenderCallbacks,
 ): TemplateResult {
   const decreaseStr = isNegativeRational(item.amount)
@@ -158,6 +231,7 @@ export function renderScheduledDueRow(
       title="Scheduled transaction (${statusLabel}) — double-click to review & post"
       @dblclick=${() => callbacks.onScheduledAction('enter-schedule-edit', item)}
     >
+      ${showSelectionColumn ? html`<td class="col-sel"></td>` : nothing}
       <td class="col-date">${item.adjustedDueDate}</td>
       <td class="col-num">
         <span class="sched-pill ${item.isOverdue ? 'overdue' : 'today'}">
@@ -175,10 +249,7 @@ export function renderScheduledDueRow(
           <button
             type="button"
             class="sched-act-btn primary"
-            @click=${(e: Event) => {
-              e.stopPropagation();
-              callbacks.onScheduledAction('enter-schedule', item);
-            }}
+            @click=${stopClick(() => callbacks.onScheduledAction('enter-schedule', item))}
           >
             ${item.fixed ? 'Post' : 'Review…'}
           </button>
@@ -188,10 +259,7 @@ export function renderScheduledDueRow(
                   type="button"
                   class="sched-act-btn"
                   title="Adjust date, accounts, or amounts before posting"
-                  @click=${(e: Event) => {
-                    e.stopPropagation();
-                    callbacks.onScheduledAction('enter-schedule-edit', item);
-                  }}
+                  @click=${stopClick(() => callbacks.onScheduledAction('enter-schedule-edit', item))}
                 >
                   Adj…
                 </button>`
@@ -200,10 +268,7 @@ export function renderScheduledDueRow(
           <button
             type="button"
             class="sched-act-btn"
-            @click=${(e: Event) => {
-              e.stopPropagation();
-              callbacks.onScheduledAction('skip-schedule', item);
-            }}
+            @click=${stopClick(() => callbacks.onScheduledAction('skip-schedule', item))}
           >
             Skip
           </button>
@@ -220,29 +285,21 @@ export function renderScheduledDueRow(
                 ? 'Post this scheduled transaction immediately'
                 : 'Review and post this variable scheduled transaction'
             }
-            @click=${(e: Event) => {
-              e.stopPropagation();
-              callbacks.onScheduledAction('enter-schedule', item);
-            }}
+            @click=${stopClick(() => callbacks.onScheduledAction('enter-schedule', item))}
           >
             ${item.fixed ? 'Post' : 'Review & Post…'}
           </button>
           ${
             item.fixed
-              ? html`
-                  <button
-                    type="button"
-                    class="sched-act-btn"
-                    data-testid="ledger-inline-adjust-${item.scheduleId}"
-                    title="Adjust date, accounts, or amounts before posting"
-                    @click=${(e: Event) => {
-                      e.stopPropagation();
-                      callbacks.onScheduledAction('enter-schedule-edit', item);
-                    }}
-                  >
-                    Adjust…
-                  </button>
-                `
+              ? html`<button
+                  type="button"
+                  class="sched-act-btn"
+                  data-testid="ledger-inline-adjust-${item.scheduleId}"
+                  title="Adjust date, accounts, or amounts before posting"
+                  @click=${stopClick(() => callbacks.onScheduledAction('enter-schedule-edit', item))}
+                >
+                  Adjust…
+                </button>`
               : nothing
           }
           <button
@@ -250,10 +307,7 @@ export function renderScheduledDueRow(
             class="sched-act-btn"
             data-testid="ledger-inline-skip-${item.scheduleId}"
             title="Skip this occurrence"
-            @click=${(e: Event) => {
-              e.stopPropagation();
-              callbacks.onScheduledAction('skip-schedule', item);
-            }}
+            @click=${stopClick(() => callbacks.onScheduledAction('skip-schedule', item))}
           >
             Skip
           </button>
@@ -275,6 +329,8 @@ export function renderRegisterTransactionRow(
   row: RegisterRow,
   isEven: boolean,
   isSelected: boolean,
+  isBulkSelected: boolean,
+  showSelectionColumn: boolean,
   ccyTarget: CurrencyFormatSpec | string,
   smallestFraction: number,
   accountType: AccountType | undefined,
@@ -304,76 +360,115 @@ export function renderRegisterTransactionRow(
     row.reconcileState === 'cleared' &&
     row.postDate <= activeReconcileStatementDate,
   );
+  const isLocked = row.reconcileState === 'frozen' || row.reconcileState === 'reconciled';
 
   return html`
     <tr
-      class="data-row ${isEven ? 'even' : ''} ${isIncludedInActiveReconcile ? 'reconcile-included' : ''} ${isSelected ? 'selected' : ''}"
+      class="data-row ${isEven ? 'even' : ''} ${isIncludedInActiveReconcile ? 'reconcile-included' : ''} ${isSelected ? 'selected' : ''} ${isBulkSelected ? 'bulk-selected' : ''}"
       data-tx-id=${row.transactionId}
       data-split-id=${row.splitId}
-      aria-selected=${isSelected ? 'true' : 'false'}
-      @click=${() => callbacks.onSelectRow(row)}
+      aria-selected=${isSelected || isBulkSelected ? 'true' : 'false'}
+      @mousedown=${preventShiftTextSelect}
+      @click=${(e: MouseEvent) => callbacks.onRowClick(row, e)}
       @dblclick=${() => callbacks.onEditRow(row)}
     >
+      ${
+        showSelectionColumn
+          ? html`<td class="col-sel">
+              <input
+                type="checkbox"
+                class="sel-checkbox"
+                data-testid="ledger-row-checkbox-${row.transactionId}-${row.splitId}"
+                aria-label="Select ${row.payeeName || row.postDate} (${row.postDate})"
+                .checked=${live(isBulkSelected)}
+                @mousedown=${preventShiftTextSelect}
+                @click=${(e: MouseEvent) => {
+                  e.stopPropagation();
+                  callbacks.onToggleRowSelection(row, e);
+                }}
+              />
+            </td>`
+          : nothing
+      }
       <td class="col-date">${row.postDate}</td>
       <td class="col-num">${row.number}</td>
       <td class="col-payee" title=${row.payeeName}>
-        ${
-          row.payeeId && row.payeeName
-            ? html`<button
-                type="button"
-                class="cell-link"
-                data-testid="ledger-payee-link-${row.transactionId}"
-                title="View payee ${row.payeeName}"
-                @click=${(e: Event) => {
-                  e.stopPropagation();
-                  callbacks.onNavigatePayee(row);
-                }}
-              >
-                ${row.payeeName}
-              </button>`
-            : row.payeeName || '—'
-        }
+        <span class="payee-cell-inner">
+          ${
+            row.payeeId && row.payeeName
+              ? html`<button
+                  type="button"
+                  class="cell-link"
+                  data-testid="ledger-payee-link-${row.transactionId}"
+                  title="View payee ${row.payeeName}"
+                  @click=${stopClick(() => callbacks.onNavigatePayee(row))}
+                >
+                  ${row.payeeName}
+                </button>`
+              : html`<span class="payee-text">${row.payeeName || '—'}</span>`
+          }
+          ${
+            row.isImportPending
+              ? html`<button
+                  type="button"
+                  class="import-pill"
+                  data-testid="ledger-accept-import-${row.transactionId}"
+                  title="Imported transaction awaiting review — click to accept"
+                  aria-label="Accept imported transaction ${row.payeeName || row.postDate}"
+                  @click=${stopClick(() => callbacks.onAcceptImport(row))}
+                >
+                  Imported
+                </button>`
+              : nothing
+          }
+          ${
+            row.isMatchedImport
+              ? html`<span
+                    class="matched-pill"
+                    data-testid="ledger-matched-pill-${row.transactionId}"
+                    title="Matched to an imported bank transaction"
+                  >
+                    Matched </span
+                  >${
+                    !isLocked
+                      ? html`<button
+                          type="button"
+                          class="unmatch-pill"
+                          data-testid="ledger-unmatch-${row.transactionId}"
+                          title="Unmatch imported entry back into its own transaction"
+                          aria-label="Unmatch ${row.payeeName || row.postDate}"
+                          @click=${stopClick(() => callbacks.onUnmatchImport(row))}
+                        >
+                          Unmatch
+                        </button>`
+                      : nothing
+                  }`
+              : nothing
+          }
+        </span>
       </td>
       <td class="col-cat" title=${row.counterAccountLabel}>
         ${
-          counterSplits.length === 1
-            ? html`<button
-                type="button"
-                class="cell-link"
-                data-testid="ledger-counter-link-${row.transactionId}-${counterSplits[0].accountId}"
-                title="Open ${counterSplits[0].label} ledger at this transaction"
-                @click=${(e: Event) => {
-                  e.stopPropagation();
-                  callbacks.onNavigateCounterAccount(
-                    row.transactionId,
-                    counterSplits[0].accountId,
-                    counterSplits[0].splitId,
-                  );
-                }}
-              >
-                ${counterSplits[0].label}
-              </button>`
-            : counterSplits.length > 1
-              ? html`${counterSplits.map(
-                  (cs, csIdx) =>
-                    html`${csIdx > 0 ? html`<span class="split-sep"> · </span>` : nothing}<button
-                        type="button"
-                        class="cell-link"
-                        data-testid="ledger-counter-link-${row.transactionId}-${cs.accountId}"
-                        title="Open ${cs.label} ledger at this transaction"
-                        @click=${(e: Event) => {
-                          e.stopPropagation();
-                          callbacks.onNavigateCounterAccount(
-                            row.transactionId,
-                            cs.accountId,
-                            cs.splitId,
-                          );
-                        }}
-                      >
-                        ${cs.label}
-                      </button>`,
-                )}`
-              : row.counterAccountLabel
+          counterSplits.length > 0
+            ? counterSplits.map(
+                (cs, csIdx) =>
+                  html`${csIdx > 0 ? html`<span class="split-sep"> · </span>` : nothing}<button
+                      type="button"
+                      class="cell-link"
+                      data-testid="ledger-counter-link-${row.transactionId}-${cs.accountId}"
+                      title="Open ${cs.label} ledger at this transaction"
+                      @click=${stopClick(() =>
+                        callbacks.onNavigateCounterAccount(
+                          row.transactionId,
+                          cs.accountId,
+                          cs.splitId,
+                        ),
+                      )}
+                    >
+                      ${cs.label}
+                    </button>`,
+              )
+            : row.counterAccountLabel
         }
       </td>
       <td class="col-memo" title=${row.memo}>
@@ -387,27 +482,24 @@ export function renderRegisterTransactionRow(
         <button
           type="button"
           class="rec-pill ${row.reconcileState}"
-          ?disabled=${row.reconcileState === 'frozen' || row.reconcileState === 'reconciled'}
-          title="${
+          ?disabled=${isLocked}
+          title=${
             row.reconcileState === 'frozen'
               ? 'Frozen split'
               : row.reconcileState === 'reconciled'
                 ? 'Reconciled via statement (open Reconciliations to revert)'
                 : 'Toggle cleared (C) status'
-          }"
-          aria-label="${
+          }
+          aria-label=${
             row.reconcileState === 'frozen'
               ? 'Frozen split'
               : row.reconcileState === 'reconciled'
                 ? 'Reconciled split'
                 : `Toggle cleared status for ${row.payeeName || row.postDate}`
-          }"
-          @click=${(e: Event) => {
-            e.stopPropagation();
-            if (row.reconcileState !== 'frozen' && row.reconcileState !== 'reconciled') {
-              callbacks.onToggleReconcile(row);
-            }
-          }}
+          }
+          @click=${stopClick(() => {
+            if (!isLocked) callbacks.onToggleReconcile(row);
+          })}
         >
           ${recChar}
         </button>

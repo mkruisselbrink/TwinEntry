@@ -21,7 +21,7 @@ import {
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-account-picker';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, html, nothing } from 'lit';
+import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { buildLedgerRegisterPickerOptions } from './ledger-display-slice.js';
 import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
@@ -37,6 +37,7 @@ import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
  * @fires toggle-all-accounts - Emitted with `{ checked }` when the "All accounts" toggle changes.
  * @fires toggle-dividers - Emitted with `{ checked }` when the "Statements" divider toggle changes.
  * @fires toggle-upcoming - Emitted with `{ checked }` when the "Upcoming" schedules toggle changes.
+ * @fires toggle-needs-review - Emitted with `{ checked }` when the "Needs review" filter chip toggles.
  * @fires clear-drilldown - Emitted when the user clears an active report/payee/category drilldown filter.
  * @fires open-loan-details - Emitted when the user opens Loan Details for a loan account.
  * @fires open-statement-import - Emitted when the user opens bank statement import for the account.
@@ -48,7 +49,38 @@ import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
  */
 @customElement('te-ledger-toolbar')
 export class TeLedgerToolbar extends LitElement {
-  static styles = [teTokensCss, teLedgerToolbarCss];
+  static styles = [
+    teTokensCss,
+    teLedgerToolbarCss,
+    css`
+      .review-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 26px;
+        padding: 2px 9px;
+        border-radius: 999px;
+        border: 1px solid color-mix(in srgb, var(--_te-accent) 45%, var(--_te-border-strong));
+        background: var(--_te-bg-selected);
+        color: var(--_te-accent);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        flex-shrink: 0;
+        white-space: nowrap;
+      }
+
+      .review-chip:hover {
+        background: color-mix(in srgb, var(--_te-accent) 18%, var(--_te-bg-surface));
+      }
+
+      .review-chip.active {
+        background: var(--_te-accent-strong);
+        border-color: var(--_te-accent-strong);
+        color: var(--_te-accent-fg);
+      }
+    `,
+  ];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -82,6 +114,12 @@ export class TeLedgerToolbar extends LitElement {
 
   @property({ type: Boolean })
   public canEditSelected = false;
+
+  @property({ type: Boolean })
+  public needsReviewOnly = false;
+
+  @property({ type: Number })
+  public needsReviewCount = 0;
 
   private emit<T>(name: string, detail?: T): void {
     this.dispatchEvent(
@@ -199,6 +237,22 @@ export class TeLedgerToolbar extends LitElement {
                   Upcoming
                 </label>
               `
+            : nothing
+        }
+        ${
+          !isCategoryLedger &&
+          acct.type !== 'stock' &&
+          (this.needsReviewCount > 0 || this.needsReviewOnly)
+            ? html`<button
+                type="button"
+                class="review-chip ${this.needsReviewOnly ? 'active' : ''}"
+                aria-pressed=${this.needsReviewOnly ? 'true' : 'false'}
+                data-testid="ledger-needs-review-chip"
+                title="Show only imported transactions awaiting review"
+                @click=${() => this.emit('toggle-needs-review', { checked: !this.needsReviewOnly })}
+              >
+                Needs review (${this.needsReviewCount})
+              </button>`
             : nothing
         }
         ${

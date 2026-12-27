@@ -299,6 +299,28 @@ export interface Transaction {
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 
+/**
+ * Structured import-match snapshot stored in `Transaction.kmyMeta.kvp['te-matched-import']`
+ * so auto-matched and manually matched imported rows can be persistently unmatched.
+ */
+export interface MatchedImportRecord {
+  readonly version: 1;
+  readonly targetAccountId: string;
+  readonly matchedSplitId: string;
+  readonly postDate: IsoDate;
+  readonly amount: Rational;
+  readonly rawPayee: string;
+  readonly rawMemo: string;
+  readonly number: string;
+  readonly bankId: string;
+  readonly action?: SplitAction;
+  readonly counterAccountId?: string;
+  readonly previousTxMemo?: string;
+  readonly previousSplitNumber?: string;
+  readonly previousSplitMemo?: string;
+  readonly previousSplitPayeeId?: string;
+}
+
 export type ScheduleFrequency =
   | 'once'
   | 'daily'
