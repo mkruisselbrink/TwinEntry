@@ -8,7 +8,10 @@
  */
 
 import {
+  hasReconciledOrFrozenSplit,
   isInvestmentTransaction,
+  isTransactionVoided,
+  isVoidReversalTransaction,
   type Account,
   type IsoDate,
   type LedgerState,
@@ -21,8 +24,11 @@ import '../../shared/te-loan-dialog.js';
 import type { TeLoanDialog } from '../../shared/te-loan-dialog.js';
 import '../../shared/te-reconciliations-dialog.js';
 import type { TeReconciliationsDialog } from '../../shared/te-reconciliations-dialog.js';
+import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import { LastEnteredDateStore } from '../../state/last-entered-date.js';
 import type { InProgressReconciliation } from '../../state/reconciliation-drafts.js';
+import './te-deposit-slip-dialog.js';
+import type { TeDepositSlipDialog } from './te-deposit-slip-dialog.js';
 import './te-reconcile-setup-dialog.js';
 import type {
   ReconcileSetupConfirmedDetail,
@@ -30,6 +36,8 @@ import type {
 } from './te-reconcile-setup-dialog.js';
 import './te-transaction-entry-form.js';
 import type { TeTransactionEntryForm } from './te-transaction-entry-form.js';
+import './te-void-transaction-dialog.js';
+import type { TeVoidTransactionDialog } from './te-void-transaction-dialog.js';
 
 /**
  * Child dialog host (`<te-ledger-dialogs>`) for all register-scoped modals inside `<te-ledger-pane>`.
@@ -96,6 +104,72 @@ export class TeLedgerDialogs extends LitElement {
     this.transactionForm?.openEdit(transactionId);
   }
 
+  /** Opens the batch deposit slip modal for the active account. */
+  public openDepositSlip(): void {
+    if (!this.account) return;
+    const resolvedDate = this.lastEnteredDates.resolveDefaultDate(
+      this.account.id,
+      this.activeReconciliation?.statementDate,
+      this.referenceDate,
+    );
+    this.depositSlipDialog?.openNew(resolvedDate);
+  }
+
+  /** Initiates audit-safe voiding (Path A confirmation or Path B Void Date modal) for `transactionId`. */
+  public requestVoidTransaction(transactionId: string): void {
+    const tx = this.ledgerState?.transactions[transactionId];
+    if (!tx || isInvestmentTransaction(this.ledgerState, tx)) return;
+    if (isTransactionVoided(this.ledgerState, tx) || isVoidReversalTransaction(tx)) return;
+
+    if (hasReconciledOrFrozenSplit(tx)) {
+      this.voidDialog?.openForTransaction(transactionId);
+      return;
+    }
+
+    requestActionConfirmation(this, {
+      title: 'Void Transaction',
+      message:
+        'Void this transaction? Its splits will be zeroed to $0.00 and marked VOID (reversible via Unvoid or Cmd/Ctrl+Z).',
+      confirmLabel: 'Void Transaction',
+      onConfirm: () => {
+        const outcome = emitLedgerCommand(this, {
+          type: 'void-transaction',
+          transactionId,
+        });
+        this.emitFeedback(
+          outcome.ok
+            ? 'Transaction voided (Undo available)'
+            : (outcome.error ?? 'Could not void transaction.'),
+          outcome.ok ? 'info' : 'error',
+        );
+      },
+    });
+  }
+
+  /** Unvoids a voided transaction or void-reversal transaction and reports feedback. */
+  public unvoidTransaction(transactionId: string): void {
+    const outcome = emitLedgerCommand(this, {
+      type: 'unvoid-transaction',
+      transactionId,
+    });
+    this.emitFeedback(
+      outcome.ok
+        ? 'Transaction unvoided (Undo available)'
+        : (outcome.error ?? 'Could not unvoid transaction.'),
+      outcome.ok ? 'info' : 'error',
+    );
+  }
+
+  private emitFeedback(message: string, tone: 'info' | 'error'): void {
+    this.dispatchEvent(
+      new CustomEvent<{ message: string; tone: 'info' | 'error' }>('ledger-feedback', {
+        detail: { message, tone },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   /** Opens the Loan Details modal for `accountId`. */
   public openLoanDetails(accountId: string): void {
     this.renderRoot.querySelector<TeLoanDialog>('te-loan-dialog')?.openEdit(accountId);
@@ -129,6 +203,14 @@ export class TeLedgerDialogs extends LitElement {
     );
   }
 
+  private get depositSlipDialog(): TeDepositSlipDialog | null {
+    return this.renderRoot.querySelector<TeDepositSlipDialog>('te-deposit-slip-dialog');
+  }
+
+  private get voidDialog(): TeVoidTransactionDialog | null {
+    return this.renderRoot.querySelector<TeVoidTransactionDialog>('te-void-transaction-dialog');
+  }
+
   protected override render() {
     if (!this.ledgerState || !this.account) return nothing;
     const acct = this.account;
@@ -144,10 +226,29 @@ export class TeLedgerDialogs extends LitElement {
         .account=${acct}
         .referenceDate=${this.referenceDate}
         .defaultDate=${defaultDate}
+        @request-void-transaction=${(e: CustomEvent<{ transactionId: string }>) => {
+          e.stopPropagation();
+          this.requestVoidTransaction(e.detail.transactionId);
+        }}
         @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
           this.lastEnteredDates.record(acct.id, e.detail.postDate);
         }}
       ></te-transaction-entry-form>
+
+      <te-deposit-slip-dialog
+        .ledgerState=${this.ledgerState}
+        .account=${acct}
+        .referenceDate=${this.referenceDate}
+        .defaultDate=${defaultDate}
+        @transaction-created=${(e: CustomEvent<{ postDate: IsoDate }>) => {
+          this.lastEnteredDates.record(acct.id, e.detail.postDate);
+        }}
+      ></te-deposit-slip-dialog>
+
+      <te-void-transaction-dialog
+        .ledgerState=${this.ledgerState}
+        .referenceDate=${this.referenceDate}
+      ></te-void-transaction-dialog>
 
       <te-investment-transaction-dialog
         .ledgerState=${this.ledgerState}

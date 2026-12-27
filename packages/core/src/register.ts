@@ -34,6 +34,7 @@ import {
   sumRationals,
   type Rational,
 } from './rational.js';
+import { buildVoidStatusLookup, resolveVoidStatusFromLookup } from './voiding.js';
 
 export interface RegisterCounterSplitLink {
   readonly splitId: string;
@@ -62,6 +63,9 @@ export interface RegisterRow {
   readonly runningBalance: Rational;
   readonly isImportPending?: boolean;
   readonly isMatchedImport?: boolean;
+  readonly isVoided?: boolean;
+  readonly isVoidReversal?: boolean;
+  readonly voidLinkedTransactionId?: string;
 }
 
 function buildInvestmentPortfolioRegisterRows(
@@ -69,6 +73,7 @@ function buildInvestmentPortfolioRegisterRows(
   investmentAccountId: string,
 ): RegisterRow[] {
   const index = getLedgerIndex(state);
+  const voidLookup = buildVoidStatusLookup(state);
   const childStockAccounts = Object.values(state.accounts).filter(
     (a) => a.parentId === investmentAccountId && a.type === 'stock',
   );
@@ -169,6 +174,7 @@ function buildInvestmentPortfolioRegisterRows(
       .join(' — ');
 
     runningCostBasis = addRational(runningCostBasis, sp.value);
+    const voidStatus = resolveVoidStatusFromLookup(tx, voidLookup);
 
     rows.push({
       transactionId: tx.id,
@@ -191,6 +197,9 @@ function buildInvestmentPortfolioRegisterRows(
       runningBalance: runningCostBasis,
       isImportPending: isTransactionImportPending(tx),
       isMatchedImport: isSplitMatchedImport(tx, sp.accountId, sp.id),
+      isVoided: voidStatus.isVoided,
+      isVoidReversal: voidStatus.isVoidReversal,
+      voidLinkedTransactionId: voidStatus.linkedTransactionId,
     });
   }
 
@@ -204,6 +213,7 @@ export function computeAccountRegisterRows(state: LedgerState, accountId: string
   }
 
   const entries = getLedgerIndex(state).accountEntries.get(accountId) ?? [];
+  const voidLookup = buildVoidStatusLookup(state);
   const rows: RegisterRow[] = [];
 
   for (const entry of entries) {
@@ -241,6 +251,8 @@ export function computeAccountRegisterRows(state: LedgerState, accountId: string
         ? formatInvestmentActionLabel(sp.action, sp.shares)
         : '';
 
+    const voidStatus = resolveVoidStatusFromLookup(tx, voidLookup);
+
     rows.push({
       transactionId: tx.id,
       splitId: sp.id,
@@ -262,6 +274,9 @@ export function computeAccountRegisterRows(state: LedgerState, accountId: string
       runningBalance: runningShares,
       isImportPending: isTransactionImportPending(tx),
       isMatchedImport: isSplitMatchedImport(tx, sp.accountId, sp.id),
+      isVoided: voidStatus.isVoided,
+      isVoidReversal: voidStatus.isVoidReversal,
+      voidLinkedTransactionId: voidStatus.linkedTransactionId,
     });
   }
 

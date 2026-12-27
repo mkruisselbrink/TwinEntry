@@ -543,3 +543,5 @@ export {
 
 export * from './import-matching.js';
 export * from './register-bulk-actions.js';
+export * from './voiding.js';
+export * from './deposit-slip.js';

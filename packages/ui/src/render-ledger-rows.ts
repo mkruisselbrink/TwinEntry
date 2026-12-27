@@ -364,7 +364,7 @@ export function renderRegisterTransactionRow(
 
   return html`
     <tr
-      class="data-row ${isEven ? 'even' : ''} ${isIncludedInActiveReconcile ? 'reconcile-included' : ''} ${isSelected ? 'selected' : ''} ${isBulkSelected ? 'bulk-selected' : ''}"
+      class="data-row ${isEven ? 'even' : ''} ${isIncludedInActiveReconcile ? 'reconcile-included' : ''} ${isSelected ? 'selected' : ''} ${isBulkSelected ? 'bulk-selected' : ''} ${row.isVoided ? 'voided-row' : ''} ${row.isVoidReversal ? 'void-reversal-row' : ''}"
       data-tx-id=${row.transactionId}
       data-split-id=${row.splitId}
       aria-selected=${isSelected || isBulkSelected ? 'true' : 'false'}
@@ -406,6 +406,23 @@ export function renderRegisterTransactionRow(
                   ${row.payeeName}
                 </button>`
               : html`<span class="payee-text">${row.payeeName || '—'}</span>`
+          }
+          ${
+            row.isVoided
+              ? html`<span
+                  class="void-pill"
+                  data-testid="ledger-void-pill-${row.transactionId}"
+                  title="Voided transaction"
+                  >VOID</span
+                >`
+              : row.isVoidReversal
+                ? html`<span
+                    class="void-reversal-pill"
+                    data-testid="ledger-void-reversal-pill-${row.transactionId}"
+                    title="Void reversal transaction"
+                    >Void Reversal</span
+                  >`
+                : nothing
           }
           ${
             row.isImportPending

@@ -11,6 +11,7 @@ import {
   currencySpecForCommodity,
   formatMoney,
   isCategoryAccountType,
+  isDepositEligibleAccountType,
   isLiabilityAccountType,
   smallestFractionForCommodity,
   toDisplayAccountBalance,
@@ -45,6 +46,9 @@ import { teLedgerToolbarCss } from './te-ledger-toolbar.css.js';
  * @fires open-reconcile-setup - Emitted when the user starts or edits statement reconciliation.
  * @fires export-csv - Emitted when the user requests CSV export of the visible register rows.
  * @fires edit-selected - Emitted when the user clicks Edit for the selected transaction.
+ * @fires void-selected - Emitted when the user clicks Void… for the selected transaction.
+ * @fires unvoid-selected - Emitted when the user clicks Unvoid for the selected voided/reversal transaction.
+ * @fires new-deposit-slip - Emitted when the user clicks + Deposit Slip on a deposit-eligible account.
  * @fires new-transaction - Emitted when the user clicks + New to record a transaction.
  */
 @customElement('te-ledger-toolbar')
@@ -114,6 +118,15 @@ export class TeLedgerToolbar extends LitElement {
 
   @property({ type: Boolean })
   public canEditSelected = false;
+
+  @property({ type: String })
+  public selectedVoidMode: 'none' | 'void' | 'unvoid' = 'none';
+
+  @property({ type: Boolean })
+  public canVoidSelected = false;
+
+  @property({ type: String })
+  public voidDisabledReason = '';
 
   @property({ type: Boolean })
   public needsReviewOnly = false;
@@ -358,6 +371,53 @@ export class TeLedgerToolbar extends LitElement {
         >
           Edit
         </button>
+
+        ${
+          this.selectedVoidMode === 'unvoid'
+            ? html`
+                <button
+                  type="button"
+                  class="te-btn toolbar-btn"
+                  data-testid="unvoid-selected-tx-btn"
+                  title="Unvoid selected transaction"
+                  @click=${() => this.emit('unvoid-selected')}
+                >
+                  Unvoid
+                </button>
+              `
+            : html`
+                <button
+                  type="button"
+                  class="te-btn toolbar-btn"
+                  data-testid="void-selected-tx-btn"
+                  title=${this.voidDisabledReason || 'Void selected transaction'}
+                  ?disabled=${!this.canVoidSelected}
+                  @click=${() => this.emit('void-selected')}
+                >
+                  Void…
+                </button>
+              `
+        }
+        ${
+          isDepositEligibleAccountType(acct.type)
+            ? html`
+                <button
+                  type="button"
+                  class="te-btn toolbar-btn"
+                  data-testid="deposit-slip-btn"
+                  title=${
+                    acct.closed
+                      ? 'Closed account cannot receive deposit slips'
+                      : 'Record a multi-item batch deposit slip'
+                  }
+                  ?disabled=${acct.closed}
+                  @click=${() => this.emit('new-deposit-slip')}
+                >
+                  + Deposit Slip
+                </button>
+              `
+            : nothing
+        }
 
         <button
           type="button"

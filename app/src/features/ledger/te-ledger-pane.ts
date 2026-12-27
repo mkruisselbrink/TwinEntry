@@ -11,6 +11,9 @@
 
 import {
   currencySpecForCommodity,
+  isInvestmentTransaction,
+  isTransactionVoided,
+  isVoidReversalTransaction,
   smallestFractionForCommodity,
   type Account,
   type IsoDate,
@@ -143,6 +146,13 @@ export class TeLedgerPane extends LitElement {
       this.selectedSplitId = '';
       this.selectedRowKeys = new Set();
       this.needsReviewOnly = false;
+    } else if (
+      this.ledgerState &&
+      this.selectedTransactionId &&
+      !this.ledgerState.transactions[this.selectedTransactionId]
+    ) {
+      this.selectedTransactionId = '';
+      this.selectedSplitId = '';
     }
     if (changed.has('externalFilter') && this.externalFilter) {
       this.applyExternalFilter(this.externalFilter);
@@ -308,6 +318,17 @@ export class TeLedgerPane extends LitElement {
       this.externalFilter.endDate ||
       this.externalFilter.reconcileStatementFilter,
     );
+    const selectedTx = this.selectedTransactionId
+      ? this.ledgerState.transactions[this.selectedTransactionId]
+      : undefined;
+    const selectedIsVoidOrReversal = Boolean(
+      selectedTx &&
+      (isTransactionVoided(this.ledgerState, selectedTx) || isVoidReversalTransaction(selectedTx)),
+    );
+    const selectedIsInvestment = Boolean(
+      selectedTx && isInvestmentTransaction(this.ledgerState, selectedTx),
+    );
+    const selectedVoidMode = !selectedTx ? 'none' : selectedIsVoidOrReversal ? 'unvoid' : 'void';
 
     return html`
       <te-ledger-toolbar
@@ -321,7 +342,10 @@ export class TeLedgerPane extends LitElement {
         .showUpcomingSchedules=${this.showUpcomingSchedules}
         .hasActiveDrilldown=${hasActiveDrilldown}
         .isReconciling=${Boolean(this.activeReconciliation)}
-        .canEditSelected=${Boolean(this.selectedTransactionId)}
+        .canEditSelected=${Boolean(selectedTx)}
+        .selectedVoidMode=${selectedVoidMode}
+        .canVoidSelected=${Boolean(selectedTx && !selectedIsInvestment && !selectedIsVoidOrReversal)}
+        .voidDisabledReason=${selectedIsInvestment ? 'Investment transactions cannot be voided' : ''}
         .needsReviewOnly=${this.needsReviewOnly}
         .needsReviewCount=${this.cachedNeedsReviewCount}
         @select-account=${(e: CustomEvent<{ accountId: string }>) =>
@@ -361,6 +385,17 @@ export class TeLedgerPane extends LitElement {
             this.dialogsEl?.openEditTransaction(this.selectedTransactionId);
           }
         }}
+        @void-selected=${() => {
+          if (this.selectedTransactionId) {
+            this.dialogsEl?.requestVoidTransaction(this.selectedTransactionId);
+          }
+        }}
+        @unvoid-selected=${() => {
+          if (this.selectedTransactionId) {
+            this.dialogsEl?.unvoidTransaction(this.selectedTransactionId);
+          }
+        }}
+        @new-deposit-slip=${() => this.dialogsEl?.openDepositSlip()}
         @new-transaction=${() => this.openNewTransactionModal()}
       ></te-ledger-toolbar>
       ${
@@ -462,6 +497,8 @@ export class TeLedgerPane extends LitElement {
         .referenceDate=${this.referenceDate}
         .activeReconciliation=${this.activeReconciliation}
         .lastEnteredDates=${this.lastEnteredDates}
+        @ledger-feedback=${(e: CustomEvent<{ message: string; tone: 'info' | 'error' }>) =>
+          this.showFeedback(e.detail.message, e.detail.tone)}
         @reconcile-setup-confirmed=${(e: CustomEvent<ReconcileSetupConfirmedDetail>) => {
           this.reconciliationDrafts.set(acct.id, {
             ...e.detail,

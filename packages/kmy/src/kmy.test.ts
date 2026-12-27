@@ -5,6 +5,12 @@ import {
   KVP_IMPORT_REVIEW,
   KVP_IMPORT_REVIEW_PENDING,
   KVP_MATCHED_IMPORT,
+  KVP_VOIDED,
+  KVP_VOID_DATE,
+  KVP_VOID_OF,
+  KVP_VOID_ORIG_MEMO,
+  KVP_VOID_ORIG_SPLITS,
+  ZERO_RATIONAL,
   applyLedgerCommand,
   checkLedgerConsistency,
   computeAccountBalances,
@@ -12,7 +18,10 @@ import {
   getUpcomingScheduleOccurrences,
   isTransactionImportPending,
   isTransactionMatchedImport,
+  isTransactionVoided,
+  isVoidReversalTransaction,
   matchPayeeForImportedText,
+  normalizeAndApplyLedgerCommand,
   parseRational,
   readMatchedImportRecords,
 } from '@twinentry/core';
@@ -928,5 +937,141 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(splitOut).toBeDefined();
     expect(splitOut!.postDate).toBe('2026-04-14');
     expect(isTransactionImportPending(splitOut!)).toBe(true);
+  });
+
+  it('round-trips Path A (te-voided, te-void-orig-splits) and Path B (te-void-of, te-void-date) KVPs losslessly and cleans on unvoid', async () => {
+    let s = createHouseholdDemoLedger();
+
+    // Path A: unreconciled check voided in-place
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T910000000000000001',
+        postDate: '2026-04-10',
+        commodity: 'USD',
+        memo: 'Handyman check',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000008',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            number: '311',
+            action: 'check',
+            value: parseRational('-85.75'),
+            shares: parseRational('-85.75'),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000025',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('85.75'),
+            shares: parseRational('85.75'),
+          },
+        ],
+      },
+    });
+    s = applyLedgerCommand(s, {
+      type: 'void-transaction',
+      transactionId: 'T910000000000000001',
+      voidDate: '2026-04-15',
+    });
+
+    // Path B: reconciled check voided via linked reversal
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T910000000000000002',
+        postDate: '2026-03-10',
+        commodity: 'USD',
+        memo: 'Cleared & reconciled check',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000008',
+            tagIds: [],
+            reconcileState: 'reconciled',
+            reconcileDate: '2026-03-31',
+            number: '299',
+            action: 'check',
+            value: parseRational('-140.00'),
+            shares: parseRational('-140.00'),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000025',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('140.00'),
+            shares: parseRational('140.00'),
+          },
+        ],
+      },
+    });
+    const pathBExec = normalizeAndApplyLedgerCommand(s, {
+      type: 'void-transaction',
+      transactionId: 'T910000000000000002',
+      voidDate: '2026-04-16',
+    });
+    const reversalId = pathBExec.createdIds.transactionId!;
+
+    // Round-trip through gzipped .kmy
+    const kmyBytes = await encodeKmyBytes(pathBExec.state, { compress: true });
+    const decoded = await decodeKmyBytes(kmyBytes);
+
+    const pathATx = decoded.state.transactions['T910000000000000001'];
+    const pathBOrig = decoded.state.transactions['T910000000000000002'];
+    const pathBRev = decoded.state.transactions[reversalId];
+
+    expect(isTransactionVoided(decoded.state, pathATx)).toBe(true);
+    expect(pathATx.kmyMeta?.kvp?.[KVP_VOIDED]).toBe('yes');
+    expect(pathATx.kmyMeta?.kvp?.[KVP_VOID_DATE]).toBe('2026-04-15');
+    expect(pathATx.kmyMeta?.kvp?.[KVP_VOID_ORIG_MEMO]).toBe('Handyman check');
+    expect(typeof pathATx.kmyMeta?.kvp?.[KVP_VOID_ORIG_SPLITS]).toBe('string');
+    expect(pathATx.splits[0].value).toEqual(ZERO_RATIONAL);
+
+    expect(isTransactionVoided(decoded.state, pathBOrig)).toBe(true);
+    expect(isVoidReversalTransaction(pathBRev)).toBe(true);
+    expect(pathBRev.kmyMeta?.kvp?.[KVP_VOID_OF]).toBe(pathBOrig.uuid);
+    expect(pathBRev.kmyMeta?.kvp?.[KVP_VOID_DATE]).toBe('2026-04-16');
+
+    // Second-pass XML serialization must produce 0 AST diffs
+    const secondXml = serializeLedgerToKmyXml(decoded.state);
+    expect(
+      diffXmlElements(parseXmlDocument(decoded.xmlText).root, parseXmlDocument(secondXml).root),
+    ).toEqual([]);
+
+    // Unvoid both after reload and verify clean removal of te-void* KVPs & reversal
+    let unvoided = applyLedgerCommand(decoded.state, {
+      type: 'unvoid-transaction',
+      transactionId: 'T910000000000000001',
+    });
+    unvoided = applyLedgerCommand(unvoided, {
+      type: 'unvoid-transaction',
+      transactionId: 'T910000000000000002',
+    });
+
+    const decodedUnvoided = await decodeKmyBytes(
+      await encodeKmyBytes(unvoided, { compress: false }),
+    );
+    const restoredA = decodedUnvoided.state.transactions['T910000000000000001'];
+    expect(isTransactionVoided(decodedUnvoided.state, restoredA)).toBe(false);
+    expect(restoredA.memo).toBe('Handyman check');
+    expect(restoredA.splits[0].value).toEqual(parseRational('-85.75'));
+    expect(restoredA.kmyMeta?.kvp?.[KVP_VOIDED]).toBeUndefined();
+    expect(restoredA.kmyMeta?.kvp?.[KVP_VOID_ORIG_SPLITS]).toBeUndefined();
+    expect(restoredA.kmyMeta?.kvp?.[KVP_VOID_ORIG_MEMO]).toBeUndefined();
+    expect(restoredA.kmyMeta?.kvp?.[KVP_VOID_DATE]).toBeUndefined();
+
+    expect(decodedUnvoided.state.transactions[reversalId]).toBeUndefined();
+    expect(
+      isTransactionVoided(
+        decodedUnvoided.state,
+        decodedUnvoided.state.transactions['T910000000000000002'],
+      ),
+    ).toBe(false);
   });
 });

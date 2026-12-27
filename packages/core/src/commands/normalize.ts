@@ -23,6 +23,7 @@ import { buildInvestmentTrade } from '../investments.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from '../loans.js';
 import { findPayeeByName } from '../lookup.js';
 import { normalizePayeeUpsertFields } from '../payee-matching.js';
+import { normalizeVoidCommand } from '../voiding.js';
 import { applyEntityAtomicCommand } from './entity-reducers.js';
 import { allocateEntityId, normalizeSplits, stripUndefinedProps } from './split-normalization.js';
 import { normalizeCreateAmortizedLoan, normalizeUpdateAmortizedLoan } from './normalize-loans.js';
@@ -454,6 +455,16 @@ export function normalizeAndApplyLedgerCommand(
       case 'manual-match-transactions':
       case 'unmatch-transaction': {
         normalizeImportMatchCommand(cmd, {
+          getState: () => workingState,
+          pushAndApply,
+          normalizeSubCommand: normalizeOne,
+        });
+        return;
+      }
+
+      case 'void-transaction':
+      case 'unvoid-transaction': {
+        normalizeVoidCommand(cmd, {
           getState: () => workingState,
           pushAndApply,
           normalizeSubCommand: normalizeOne,

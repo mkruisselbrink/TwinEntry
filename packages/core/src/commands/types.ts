@@ -222,6 +222,16 @@ export type LedgerCommandInput =
       readonly accountId?: string;
     }
   | {
+      readonly type: 'void-transaction';
+      readonly transactionId: string;
+      readonly voidDate?: IsoDate;
+      readonly memo?: string;
+    }
+  | {
+      readonly type: 'unvoid-transaction';
+      readonly transactionId: string;
+    }
+  | {
       readonly type: 'batch';
       readonly commands: readonly LedgerCommandInput[];
       readonly label?: string;

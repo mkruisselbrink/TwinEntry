@@ -13,7 +13,11 @@ import {
   buildTransactionFromDraft,
   detectReconciledSplitImpact,
   findPayeeByName,
+  hasReconciledOrFrozenSplit,
   hydrateTransactionDraft,
+  isInvestmentTransaction,
+  isTransactionVoided,
+  isVoidReversalTransaction,
   type Account,
   type BuiltRegisterTransaction,
   type IsoDate,
@@ -153,6 +157,78 @@ export class TeTransactionEntryForm extends LitElement {
     queueMicrotask(() => {
       void this.updateComplete.then(() => this.fieldsEl?.focusPrimaryField());
     });
+  }
+
+  private handleVoidEditing(): void {
+    const txId = this.editingTransactionId;
+    const tx = txId ? this.ledgerState?.transactions[txId] : undefined;
+    if (!tx || isInvestmentTransaction(this.ledgerState, tx)) return;
+    if (isTransactionVoided(this.ledgerState, tx) || isVoidReversalTransaction(tx)) return;
+
+    if (hasReconciledOrFrozenSplit(tx)) {
+      this.closeModal();
+      this.dispatchEvent(
+        new CustomEvent<{ transactionId: string }>('request-void-transaction', {
+          detail: { transactionId: tx.id },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+      return;
+    }
+
+    requestActionConfirmation(this, {
+      title: 'Void Transaction',
+      message:
+        'Void this transaction? Its splits will be zeroed to $0.00 and marked VOID (reversible via Unvoid or Cmd/Ctrl+Z).',
+      confirmLabel: 'Void Transaction',
+      onConfirm: () => {
+        const res = emitLedgerCommand(this, {
+          type: 'void-transaction',
+          transactionId: tx.id,
+        });
+        if (res.ok) {
+          this.closeModal();
+          this.dispatchEvent(
+            new CustomEvent('ledger-feedback', {
+              detail: { message: 'Transaction voided (Undo available)', tone: 'info' },
+              bubbles: true,
+              composed: true,
+            }),
+          );
+        } else {
+          this.formError = res.error;
+        }
+      },
+    });
+  }
+
+  private handleUnvoidEditing(): void {
+    const txId = this.editingTransactionId;
+    if (!txId) return;
+    const res = emitLedgerCommand(this, {
+      type: 'unvoid-transaction',
+      transactionId: txId,
+    });
+    if (res.ok) {
+      this.closeModal();
+      this.dispatchEvent(
+        new CustomEvent('ledger-feedback', {
+          detail: { message: 'Transaction unvoided (Undo available)', tone: 'info' },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    } else {
+      this.formError = res.error;
+      this.dispatchEvent(
+        new CustomEvent('ledger-feedback', {
+          detail: { message: res.error, tone: 'error' },
+          bubbles: true,
+          composed: true,
+        }),
+      );
+    }
   }
 
   private handleDeleteEditing(): void {
@@ -300,6 +376,14 @@ export class TeTransactionEntryForm extends LitElement {
     }
 
     const ccy = this.account.currencyId;
+    const editingTx = this.editingTransactionId
+      ? this.ledgerState.transactions[this.editingTransactionId]
+      : undefined;
+    const isVoidOrReversal = Boolean(
+      editingTx &&
+      (isTransactionVoided(this.ledgerState, editingTx) || isVoidReversalTransaction(editingTx)),
+    );
+    const isInvestment = Boolean(editingTx && isInvestmentTransaction(this.ledgerState, editingTx));
     const modalTitle = this.editingTransactionId
       ? `Edit Transaction — ${this.account.name} (${ccy})`
       : `New Transaction — ${this.account.name} (${ccy})`;
@@ -348,6 +432,35 @@ export class TeTransactionEntryForm extends LitElement {
                       >
                         Delete Transaction
                       </button>
+                      ${
+                        isVoidOrReversal
+                          ? html`
+                              <button
+                                type="button"
+                                class="te-btn"
+                                data-testid="entry-unvoid-btn"
+                                @click=${() => this.handleUnvoidEditing()}
+                              >
+                                Unvoid
+                              </button>
+                            `
+                          : html`
+                              <button
+                                type="button"
+                                class="te-btn"
+                                data-testid="entry-void-btn"
+                                ?disabled=${isInvestment}
+                                title=${
+                                  isInvestment
+                                    ? 'Investment transactions cannot be voided'
+                                    : 'Void this transaction'
+                                }
+                                @click=${() => this.handleVoidEditing()}
+                              >
+                                Void…
+                              </button>
+                            `
+                      }
                     `
                   : nothing
               }

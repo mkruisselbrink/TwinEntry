@@ -76,6 +76,27 @@ export const teVirtualLedgerCss = css`
     background: color-mix(in srgb, var(--_te-bg-subtle) 42%, var(--_te-bg-surface));
   }
 
+  tbody tr.data-row.voided-row td {
+    color: var(--_te-text-muted);
+    background: light-dark(
+      color-mix(in srgb, #f1f5f9 75%, #ffffff),
+      color-mix(in srgb, #162033 72%, #0f172a)
+    );
+  }
+
+  tbody tr.data-row.voided-row td.col-payee .cell-link,
+  tbody tr.data-row.voided-row td.col-payee .payee-text,
+  tbody tr.data-row.voided-row td.col-cat,
+  tbody tr.data-row.voided-row td.col-memo,
+  tbody tr.data-row.voided-row td.col-amt {
+    text-decoration: line-through;
+    color: var(--_te-text-muted);
+  }
+
+  tbody tr.data-row.void-reversal-row td {
+    color: var(--_te-text-muted);
+  }
+
   tbody tr.data-row.reconcile-included td {
     background: color-mix(in srgb, var(--_te-positive-bg) 48%, var(--_te-bg-surface));
   }
@@ -261,7 +282,9 @@ export const teVirtualLedgerCss = css`
 
   .import-pill,
   .matched-pill,
-  .unmatch-pill {
+  .unmatch-pill,
+  .void-pill,
+  .void-reversal-pill {
     flex-shrink: 0;
     display: inline-flex;
     align-items: center;
@@ -272,6 +295,21 @@ export const teVirtualLedgerCss = css`
     font-size: 10px;
     font-weight: 600;
     white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .void-pill {
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    border: 1px solid light-dark(#fca5a5, #7f1d1d);
+    background: light-dark(#fee2e2, #450a0a);
+    color: light-dark(#991b1b, #fca5a5);
+  }
+
+  .void-reversal-pill {
+    border: 1px solid light-dark(#fcd34d, #92400e);
+    background: light-dark(#fef3c7, #451a03);
+    color: light-dark(#92400e, #fde68a);
   }
 
   .import-pill {
