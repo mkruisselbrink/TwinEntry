@@ -695,4 +695,83 @@ describe('M3.2 audit-safe transaction voiding & unvoiding', () => {
       'March contractor check',
     );
   });
+
+  it('rejects unvoid-transaction on a Path A voided tx if any split was subsequently reconciled or frozen', () => {
+    let s = createVoidingTestState();
+    s = applyLedgerCommand(s, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000040',
+        postDate: '2026-04-04',
+        commodity: 'USD',
+        memo: 'Cleared check later reconciled',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'cleared',
+            number: '801',
+            action: 'check',
+            value: parseRational('-50.00'),
+            shares: parseRational('-50.00'),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000010',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: parseRational('50.00'),
+            shares: parseRational('50.00'),
+          },
+        ],
+      },
+    });
+
+    const voided = applyLedgerCommand(s, {
+      type: 'void-transaction',
+      transactionId: 'T000000000000000040',
+    });
+
+    // Reconcile the $0.00 voided check on statement 2026-04-30
+    const reconciledVoid = applyLedgerCommand(voided, {
+      type: 'finish-reconciliation',
+      accountId: 'A000001',
+      statementDate: '2026-04-30',
+      endingBalance: ZERO_RATIONAL,
+    });
+    expect(reconciledVoid.transactions['T000000000000000040'].splits[0].reconcileState).toBe(
+      'reconciled',
+    );
+
+    expect(() =>
+      applyLedgerCommand(reconciledVoid, {
+        type: 'unvoid-transaction',
+        transactionId: 'T000000000000000040',
+      }),
+    ).toThrow(/reconciled or frozen/i);
+
+    // Also guard when a counter-split is frozen
+    const voidedTx = voided.transactions['T000000000000000040'];
+    const frozenVoid: LedgerState = {
+      ...voided,
+      transactions: {
+        ...voided.transactions,
+        T000000000000000040: {
+          ...voidedTx,
+          splits: voidedTx.splits.map((sp, idx) =>
+            idx === 1 ? { ...sp, reconcileState: 'frozen' } : sp,
+          ),
+        },
+      },
+    };
+    expect(() =>
+      applyLedgerCommand(frozenVoid, {
+        type: 'unvoid-transaction',
+        transactionId: 'T000000000000000040',
+      }),
+    ).toThrow(/reconciled or frozen/i);
+  });
 });

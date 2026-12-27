@@ -227,6 +227,9 @@ export function buildInPlaceUnvoidTransaction(tx: Transaction): Transaction {
   if (kvp?.[KVP_VOIDED] !== KVP_VOIDED_YES) {
     throw new Error(`Transaction ${tx.id} is not voided in-place.`);
   }
+  if (hasReconciledOrFrozenSplit(tx)) {
+    throw new Error('Cannot unvoid: this voided transaction has reconciled or frozen splits.');
+  }
   const snapshots = parseVoidOrigSplits(kvp[KVP_VOID_ORIG_SPLITS]);
   if (!snapshots) {
     throw new Error(`Transaction ${tx.id} is missing valid void split history.`);
@@ -370,6 +373,9 @@ export function normalizeVoidCommand(
   }
 
   if (tx.kmyMeta?.kvp?.[KVP_VOIDED] === KVP_VOIDED_YES) {
+    if (hasReconciledOrFrozenSplit(tx)) {
+      throw new Error('Cannot unvoid: this voided transaction has reconciled or frozen splits.');
+    }
     const restored = buildInPlaceUnvoidTransaction(tx);
     ctx.pushAndApply({ type: 'upsert-transaction', transaction: restored, isInsert: false });
     return;

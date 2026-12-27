@@ -9,6 +9,8 @@
  */
 
 import {
+  KVP_VOIDED,
+  KVP_VOIDED_YES,
   buildCounterSplitsFromDraftForm,
   buildTransactionFromDraft,
   detectReconciledSplitImpact,
@@ -26,7 +28,7 @@ import {
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-modal';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
@@ -45,7 +47,20 @@ import {
  */
 @customElement('te-transaction-entry-form')
 export class TeTransactionEntryForm extends LitElement {
-  static styles = [teTokensCss, teModalFormCss];
+  static styles = [
+    teTokensCss,
+    teModalFormCss,
+    css`
+      .voided-notice {
+        padding: 8px 10px;
+        border-radius: var(--_te-radius-sm);
+        background: var(--_te-warning-bg);
+        border: 1px solid color-mix(in srgb, var(--_te-warning) 50%, var(--_te-border));
+        font-size: 12px;
+        color: var(--_te-text);
+      }
+    `,
+  ];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -297,6 +312,14 @@ export class TeTransactionEntryForm extends LitElement {
 
   private submitTransaction(keepOpenForAnother: boolean): void {
     this.formError = '';
+    const editingTx = this.editingTransactionId
+      ? this.ledgerState?.transactions[this.editingTransactionId]
+      : undefined;
+    if (editingTx?.kmyMeta?.kvp?.[KVP_VOIDED] === KVP_VOIDED_YES) {
+      this.formError =
+        'This transaction is voided. Click Unvoid to restore original amounts before editing.';
+      return;
+    }
     const draft = this.fieldsEl?.readDraft();
     if (!draft) return;
 
@@ -383,6 +406,7 @@ export class TeTransactionEntryForm extends LitElement {
       editingTx &&
       (isTransactionVoided(this.ledgerState, editingTx) || isVoidReversalTransaction(editingTx)),
     );
+    const isInPlaceVoided = Boolean(editingTx?.kmyMeta?.kvp?.[KVP_VOIDED] === KVP_VOIDED_YES);
     const isInvestment = Boolean(editingTx && isInvestmentTransaction(this.ledgerState, editingTx));
     const modalTitle = this.editingTransactionId
       ? `Edit Transaction — ${this.account.name} (${ccy})`
@@ -413,6 +437,14 @@ export class TeTransactionEntryForm extends LitElement {
             .sessionDraft=${this.sessionDraft}
             @submit-form=${() => this.submitTransaction(false)}
           ></te-transaction-entry-fields>
+          ${
+            isInPlaceVoided
+              ? html`<div class="voided-notice" data-testid="entry-voided-notice">
+                  This transaction is voided ($0.00). Click <strong>Unvoid</strong> below to restore
+                  its original amounts before editing.
+                </div>`
+              : nothing
+          }
           ${
             this.formError
               ? html`<div class="error-msg" role="alert">${this.formError}</div>`
@@ -489,7 +521,17 @@ export class TeTransactionEntryForm extends LitElement {
                     `
                   : nothing
               }
-              <button type="submit" class="te-btn te-btn-primary" data-testid="entry-save-btn">
+              <button
+                type="submit"
+                class="te-btn te-btn-primary"
+                data-testid="entry-save-btn"
+                ?disabled=${isInPlaceVoided}
+                title=${
+                  isInPlaceVoided
+                    ? 'Click Unvoid first to restore original amounts before editing'
+                    : ''
+                }
+              >
                 ${this.editingTransactionId ? 'Save Changes' : 'Enter Transaction'}
               </button>
             </div>
