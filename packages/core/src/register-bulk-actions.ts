@@ -19,9 +19,10 @@ import {
 import {
   canManualMatchTransactions,
   convertCounterSplitAmount,
+  isSplitMatchedImport,
   isTransactionImportPending,
-  isTransactionMatchedImport,
 } from './import-matching.js';
+import { isInvestmentTransaction } from './investments-parse.js';
 
 /** Composite `(transactionId, splitId)` target parsed from register selection keys. */
 export interface BulkSelectionTarget {
@@ -40,6 +41,7 @@ export interface BulkCommandBuildResult {
   readonly command: LedgerCommandInput | null;
   readonly affectedCount: number;
   readonly skippedMultiSplitCount: number;
+  readonly skippedInvestmentCount: number;
   readonly skippedLockedCount: number;
   readonly hasFrozen: boolean;
   readonly hasReconciled: boolean;
@@ -74,6 +76,7 @@ export function summarizeBulkSelection(
 ): BulkSelectionSummary {
   const distinctTxIds: string[] = [];
   const seenTx = new Set<string>();
+  const seenMatchedSplits = new Set<string>();
   let hasFrozen = false;
   let hasReconciled = false;
   let importPendingCount = 0;
@@ -92,11 +95,16 @@ export function summarizeBulkSelection(
     ) {
       hasReconciled = true;
     }
+    if (sp && !seenMatchedSplits.has(`${tx.id}:${sp.id}`)) {
+      seenMatchedSplits.add(`${tx.id}:${sp.id}`);
+      if (isSplitMatchedImport(tx, sp.accountId, sp.id)) {
+        matchedImportCount++;
+      }
+    }
     if (!seenTx.has(tx.id)) {
       seenTx.add(tx.id);
       distinctTxIds.push(tx.id);
       if (isTransactionImportPending(tx)) importPendingCount++;
-      if (isTransactionMatchedImport(tx)) matchedImportCount++;
     }
   }
   return {
@@ -127,6 +135,7 @@ function bulkResult(
           : { type: 'batch', label, commands },
     affectedCount: extra.affectedCount ?? commands.length,
     skippedMultiSplitCount: extra.skippedMultiSplitCount ?? 0,
+    skippedInvestmentCount: extra.skippedInvestmentCount ?? 0,
     skippedLockedCount: extra.skippedLockedCount ?? 0,
     hasFrozen: extra.hasFrozen ?? false,
     hasReconciled: extra.hasReconciled ?? false,
@@ -172,8 +181,13 @@ export function buildBulkSetCategoryCommand(
   }
 
   let skippedMultiSplitCount = 0;
+  let skippedInvestmentCount = 0;
   const commands: LedgerCommandInput[] = [];
   for (const { tx, splitId } of uniqueTxs) {
+    if (isInvestmentTransaction(state, tx)) {
+      skippedInvestmentCount++;
+      continue;
+    }
     if (tx.splits.length !== 2) {
       skippedMultiSplitCount++;
       continue;
@@ -197,6 +211,7 @@ export function buildBulkSetCategoryCommand(
     if (!conv.ok) {
       return bulkResult([], '', {
         skippedMultiSplitCount,
+        skippedInvestmentCount,
         hasReconciled,
         blockedReason: `Missing exchange rate from ${tx.commodity} to ${categoryAcct.currencyId} on ${tx.postDate}.`,
       });
@@ -224,9 +239,17 @@ export function buildBulkSetCategoryCommand(
       },
     });
   }
+  const blockedReason =
+    commands.length === 0 && (skippedInvestmentCount > 0 || skippedMultiSplitCount > 0)
+      ? skippedInvestmentCount > 0
+        ? 'Investment and multi-split transactions cannot be recategorized in bulk.'
+        : 'Multi-split transactions cannot be recategorized in bulk.'
+      : undefined;
   return bulkResult(commands, `Set category on ${commands.length} transaction(s)`, {
     skippedMultiSplitCount,
+    skippedInvestmentCount,
     hasReconciled,
+    blockedReason,
   });
 }
 

@@ -888,4 +888,309 @@ describe('M3.1 import review, manual match, persistent unmatch & bulk edit helpe
     expect(afterDel.transactions['T000000000000000001']).toBeUndefined();
     expect(afterDel.transactions['T000000000000000003']).toBeUndefined();
   });
+
+  it('scopes RegisterRow.isMatchedImport & canUnmatch to the matched split, guards deleted previousSplitPayeeId, skips investment txs, and handles cross-currency FX', () => {
+    let state = createTestState();
+
+    state = applyLedgerCommand(state, {
+      type: 'upsert-currency',
+      currency: {
+        id: 'EUR',
+        name: 'Euro',
+        symbol: '€',
+        smallestAccountFraction: 100,
+        smallestCashFraction: 100,
+        pricePrecision: 4,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-price',
+      price: {
+        fromId: 'USD',
+        toId: 'EUR',
+        date: '2026-04-01',
+        rate: rational(90, 100), // 1 USD = 0.90 EUR
+        source: 'ECB',
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000013',
+        name: 'Euro Travel',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'EUR',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000014',
+        name: 'GBP Expense',
+        type: 'expense',
+        parentId: STANDARD_ACCOUNT_IDS.expense,
+        institutionId: null,
+        currencyId: 'GBP',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-security',
+      security: {
+        id: 'E000001',
+        name: 'Acme Corp',
+        symbol: 'ACME',
+        type: 'stock',
+        tradingCurrency: 'USD',
+        smallestAccountFraction: 10000,
+        pricePrecision: 4,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000030',
+        name: 'Brokerage',
+        type: 'investment',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        brokerageAccountId: 'A000001',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000031',
+        name: 'ACME',
+        type: 'stock',
+        parentId: 'A000030',
+        institutionId: null,
+        currencyId: 'E000001',
+        closed: false,
+        favorite: false,
+      },
+    });
+
+    // (a) Transfer between Checking (A000001) and Savings (A000002), matched ONLY on Checking
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000020',
+        postDate: '2026-04-05',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-100, 1),
+            shares: rational(-100, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(100, 1),
+            shares: rational(100, 1),
+          },
+        ],
+      },
+    });
+    // Imported EUR-categorized entry on A000001 matching -$100
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000000000000000021',
+        postDate: '2026-04-06',
+        commodity: 'USD',
+        kmyMeta: { kvp: { [KVP_IMPORT_REVIEW]: KVP_IMPORT_REVIEW_PENDING } },
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            bankId: 'CHK-MATCH-20',
+            tagIds: [],
+            reconcileState: 'cleared',
+            value: rational(-100, 1),
+            shares: rational(-100, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000013',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(100, 1),
+            shares: rational(90, 1),
+            price: rational(100, 90),
+          },
+        ],
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'manual-match-transactions',
+      accountId: 'A000001',
+      transactionIds: ['T000000000000000020', 'T000000000000000021'],
+    });
+
+    const chkRows = computeAccountRegisterRows(state, 'A000001');
+    const savRows = computeAccountRegisterRows(state, 'A000002');
+    expect(chkRows.find((r) => r.transactionId === 'T000000000000000020')?.isMatchedImport).toBe(
+      true,
+    );
+    expect(savRows.find((r) => r.transactionId === 'T000000000000000020')?.isMatchedImport).toBe(
+      false,
+    );
+    expect(
+      summarizeBulkSelection(state, 'A000001', [
+        { transactionId: 'T000000000000000020', splitId: 'S0001' },
+      ]).canUnmatch,
+    ).toBe(true);
+    expect(
+      summarizeBulkSelection(state, 'A000002', [
+        { transactionId: 'T000000000000000020', splitId: 'S0002' },
+      ]).canUnmatch,
+    ).toBe(false);
+
+    // (b) Delete previousSplitPayeeId (P000001) before unmatch -> restored split must not carry dangling payeeId
+    // (d) Unmatching splits out into EUR counterAccountId (A000013) with FX shares=90 and price=10/9
+    const stateBeforeDeletePayee = state;
+    state = applyLedgerCommand(state, { type: 'delete-payee', payeeId: 'P000001' });
+    // Restore stale previousSplitPayeeId via direct record test (simulating pre-delete snapshot)
+    const staleTx = stateBeforeDeletePayee.transactions['T000000000000000020'];
+    state = {
+      ...state,
+      transactions: {
+        ...state.transactions,
+        ['T000000000000000020']: {
+          ...state.transactions['T000000000000000020'],
+          kmyMeta: staleTx.kmyMeta,
+        },
+      },
+    };
+    const unmatchFx = normalizeAndApplyLedgerCommand(state, {
+      type: 'unmatch-transaction',
+      transactionId: 'T000000000000000020',
+      accountId: 'A000001',
+    });
+    state = unmatchFx.state;
+    const restoredTransfer = state.transactions['T000000000000000020'];
+    expect(restoredTransfer.splits[0].payeeId).toBeUndefined();
+    const splitOutFx = state.transactions[unmatchFx.createdIds.transactionId!]!;
+    expect(splitOutFx.splits[1].accountId).toBe('A000013');
+    expect(eqRational(splitOutFx.splits[1].shares, rational(90, 1))).toBe(true);
+    expect(eqRational(splitOutFx.splits[1].price!, rational(10, 9))).toBe(true);
+    expect(checkLedgerConsistency(state).findings).toEqual([]);
+
+    // (c) 2-split investment trade touching A000001 is skipped by buildBulkSetCategoryCommand
+    state = applyLedgerCommand(state, {
+      type: 'upsert-price',
+      price: {
+        fromId: 'E000001',
+        toId: 'USD',
+        date: '2026-04-08',
+        rate: rational(50, 1),
+        source: 'Test',
+      },
+    });
+    const invExec = normalizeAndApplyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-04-08',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-500, 1),
+            shares: rational(-500, 1),
+          },
+          {
+            accountId: 'A000031',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            action: 'buy-shares',
+            value: rational(500, 1),
+            shares: rational(10, 1),
+            price: rational(50, 1),
+          },
+        ],
+      },
+    });
+    state = invExec.state;
+    const invTxId = invExec.createdIds.transactionId!;
+    const invBankSplitId = state.transactions[invTxId].splits[0].id;
+    const invBulkOnly = buildBulkSetCategoryCommand(
+      state,
+      [{ transactionId: invTxId, splitId: invBankSplitId }],
+      'A000011',
+    );
+    expect(invBulkOnly.command).toBeNull();
+    expect(invBulkOnly.skippedInvestmentCount).toBe(1);
+    expect(invBulkOnly.blockedReason).toMatch(/investment/i);
+
+    // (d) Cross-currency FX in buildBulkSetCategoryCommand (USD -> EUR succeeds, USD -> GBP missing FX blocks)
+    const usdExp = normalizeAndApplyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-04-08',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-50, 1),
+            shares: rational(-50, 1),
+          },
+          {
+            accountId: 'A000010',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(50, 1),
+            shares: rational(50, 1),
+          },
+        ],
+      },
+    });
+    state = usdExp.state;
+    const usdExpId = usdExp.createdIds.transactionId!;
+    const usdExpSplitId = state.transactions[usdExpId].splits[0].id;
+
+    const eurBulk = buildBulkSetCategoryCommand(
+      state,
+      [
+        { transactionId: invTxId, splitId: invBankSplitId },
+        { transactionId: usdExpId, splitId: usdExpSplitId },
+      ],
+      'A000013',
+    );
+    expect(eurBulk.skippedInvestmentCount).toBe(1);
+    expect(eurBulk.affectedCount).toBe(1);
+    const afterEurBulk = applyLedgerCommand(state, eurBulk.command!);
+    const convertedCounter = afterEurBulk.transactions[usdExpId].splits[1];
+    expect(convertedCounter.accountId).toBe('A000013');
+    expect(eqRational(convertedCounter.shares, rational(45, 1))).toBe(true); // 50 * 0.90 = 45 EUR
+    expect(eqRational(convertedCounter.price!, rational(10, 9))).toBe(true);
+    expect(checkLedgerConsistency(afterEurBulk).findings).toEqual([]);
+
+    const missingFxBulk = buildBulkSetCategoryCommand(
+      state,
+      [{ transactionId: usdExpId, splitId: usdExpSplitId }],
+      'A000014',
+    );
+    expect(missingFxBulk.command).toBeNull();
+    expect(missingFxBulk.blockedReason).toMatch(/missing exchange rate/i);
+  });
 });

@@ -70,6 +70,13 @@ export function isTransactionMatchedImport(tx: Transaction): boolean {
   return readMatchedImportRecords(tx).length > 0;
 }
 
+/** Returns `true` when the specific `(accountId, splitId)` split has a `te-matched-import` record. */
+export function isSplitMatchedImport(tx: Transaction, accountId: string, splitId: string): boolean {
+  return readMatchedImportRecords(tx).some(
+    (r) => r.targetAccountId === accountId && r.matchedSplitId === splitId,
+  );
+}
+
 /** Serializes `MatchedImportRecord[]` into JSON with exact `"num/denom"` rationals. */
 export function serializeMatchedImportRecords(records: readonly MatchedImportRecord[]): string {
   return JSON.stringify(
@@ -419,7 +426,10 @@ export function buildUnmatchTransactionPlan(
             bankId: undefined,
             number: rec.previousSplitNumber,
             memo: rec.previousSplitMemo,
-            payeeId: rec.previousSplitPayeeId,
+            payeeId:
+              rec.previousSplitPayeeId && state.payees[rec.previousSplitPayeeId]
+                ? rec.previousSplitPayeeId
+                : undefined,
           }),
     ),
   });

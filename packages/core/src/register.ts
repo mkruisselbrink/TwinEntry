@@ -15,7 +15,7 @@ import {
   type Split,
   type Transaction,
 } from './entities.js';
-import { isTransactionImportPending, isTransactionMatchedImport } from './import-matching.js';
+import { isSplitMatchedImport, isTransactionImportPending } from './import-matching.js';
 import { getLedgerIndex } from './index-cache.js';
 import { formatInvestmentActionLabel } from './investments-parse.js';
 import {
@@ -190,7 +190,7 @@ function buildInvestmentPortfolioRegisterRows(
       valueInTxCurrency: sp.value,
       runningBalance: runningCostBasis,
       isImportPending: isTransactionImportPending(tx),
-      isMatchedImport: isTransactionMatchedImport(tx),
+      isMatchedImport: isSplitMatchedImport(tx, sp.accountId, sp.id),
     });
   }
 
@@ -261,7 +261,7 @@ export function computeAccountRegisterRows(state: LedgerState, accountId: string
       valueInTxCurrency: sp.value,
       runningBalance: runningShares,
       isImportPending: isTransactionImportPending(tx),
-      isMatchedImport: isTransactionMatchedImport(tx),
+      isMatchedImport: isSplitMatchedImport(tx, sp.accountId, sp.id),
     });
   }
 

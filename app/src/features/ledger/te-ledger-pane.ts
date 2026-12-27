@@ -272,6 +272,8 @@ export class TeLedgerPane extends LitElement {
     });
     if (outcome.ok) {
       this.showFeedback('Accepted imported transaction (Undo available)');
+    } else {
+      this.showFeedback(outcome.error ?? 'Could not accept imported transaction.', 'error');
     }
   }
 
@@ -283,6 +285,8 @@ export class TeLedgerPane extends LitElement {
     });
     if (outcome.ok) {
       this.showFeedback('Unmatched imported transaction (Undo available)');
+    } else {
+      this.showFeedback(outcome.error ?? 'Could not unmatch imported transaction.', 'error');
     }
   }
 
