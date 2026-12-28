@@ -21,13 +21,14 @@ The verifier decompresses the `.kmy` archive, validates every double-entry trans
 
 ## 2. Start / Recent Ledgers Picker, Multi-Tab Sessions & Saving `.kmy` Files
 
-On first launch (with no active book), TwinEntry presents the **Start / Recent Ledgers Picker** with three starting options:
+On first launch (with no active book), TwinEntry presents the **Start / Recent Ledgers Picker** with four starting options:
 
 - **Open `.kmy` / `.xml` File…** — Open your existing KMyMoney book directly from disk.
+- **Open from Google Drive…** — Connect via Google OAuth (`drive.file` scope) and open a `.kmy` / `.xml` file stored in your Google Drive.
 - **Create Blank Book** — Start a fresh double-entry book with standard KMyMoney root accounts.
 - **Explore Demo Book** — Load the built-in Household Demo Ledger to explore workflows safely (you can also open `?demo=1` directly).
 
-Once you have two or more local ledgers—or whenever you click the **Active Book Pill** in the top bar (or press `Jump ⌘K` → **Switch Ledger / Recent Ledgers…**)—the picker lists your recent ledgers with a **Reopen Last Ledger** shortcut, account/transaction counts, durability badges, **New Tab** links (`?doc=<uuid>`), and live **`Open in another tab`** presence badges.
+Once you have two or more local ledgers—or whenever you click the **Active Book Pill** in the top bar (or press `Jump ⌘K` → **Switch Ledger / Recent Ledgers…**)—the picker lists your recent ledgers with a **Reopen Last Ledger** shortcut, account/transaction counts, source badges (**`Google Drive`**, **`Disk file`**, or **`Browser draft`**), durability badges, **New Tab** links (`?doc=<uuid>`), and live **`Open in another tab`** presence badges.
 
 <!-- screenshot
 id: welcome-screen
@@ -72,12 +73,16 @@ annotations:
 
 ![Start Picker with Recent Ledgers and Multi-Tab Presence](./images/t01-start-picker-recents.png)
 
-TwinEntry supports two local file workflows depending on your browser:
+TwinEntry supports three file workflows depending on your browser and where you store your `.kmy` book:
 
-| Browser                            | File Workflow                                       | How Saving Works                                                                                                                                                                                                  |
-| :--------------------------------- | :-------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk (**`Saved to disk`** badge) — and warns you first if desktop KMyMoney modified the file while TwinEntry was open.                    |
-| **Safari, Firefox**                | **Import `.kmy` / Export `.kmy`**                   | TwinEntry requests persistent browser storage (`navigator.storage.persist()`), autosaves to `IndexedDB`, and shows **`Local only`** or **`Unexported`** until you click **`Export .kmy`** (**`Exported`** badge). |
+| Workflow / Browser                 | File Workflow                                       | How Saving Works                                                                                                                                                                                                                           |
+| :--------------------------------- | :-------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Google Drive (All Browsers)**    | **`Drive…`** / **Open from Google Drive…**          | Authenticates via Google OAuth (`drive.file`) and tracks the Drive `headRevisionId`. Shows **`Synced`** (green) when clean and **`Unsaved`** (amber) while local edits are queued; pressing `Cmd+S` (`Ctrl+S`) saves back to Google Drive. |
+| **Chrome, Edge, Brave (Chromium)** | **Open Local `.kmy` File** (`FileSystemFileHandle`) | Pressing `Cmd+S` (`Ctrl+S`) writes directly back to your `.kmy` file on disk (**`Saved to disk`** badge) — and warns you first if desktop KMyMoney modified the file while TwinEntry was open.                                             |
+| **Safari, Firefox**                | **Import `.kmy` / Export `.kmy`**                   | TwinEntry requests persistent browser storage (`navigator.storage.persist()`), autosaves to `IndexedDB`, and shows **`Local only`** or **`Unexported`** until you click **`Export .kmy`** (**`Exported`** badge).                          |
+
+> [!NOTE]
+> If you self-host TwinEntry or supply your own Google Cloud OAuth 2.0 Web Client ID, open **`Settings`** in the top bar (`Cloud / Google Drive` tab) to configure your Client ID locally in `localStorage`. On Google Drive-backed ledgers, finishing a statement reconciliation also saves an immutable snapshot to `backups/YYYY-MM-DD-reconciled.kmy` automatically (local/manual ledgers display a 1-click **Download Milestone Backup** prompt in the top bar instead).
 
 ---
 
@@ -119,7 +124,7 @@ annotations:
 ## 4. Best Practices While Using Both Apps
 
 1. **Close or Save Before Switching:** Treat your `.kmy` file as single-writer at a time — save in KMyMoney before opening/reloading in TwinEntry, and press `Cmd/Ctrl+S` (or **Export `.kmy`**) in TwinEntry before reopening in KMyMoney.
-2. **Resolving External Conflicts Safely:** If desktop KMyMoney modifies your `.kmy` file while you have unsaved edits in TwinEntry, pressing `Cmd/Ctrl+S` opens the session conflict dialog instead of silently overwriting your disk file. From there, you can **Merge Local Edits onto Disk File** (replaying your queued commands onto the latest disk file, with partial-merge reporting if any edit conflicts), **Reload from Disk**, or **Overwrite Disk File**.
+2. **Resolving External Conflicts Safely:** If desktop KMyMoney modifies your `.kmy` file on disk—or another device updates your **Google Drive** `.kmy` file—while you have unsaved edits in TwinEntry, pressing `Cmd/Ctrl+S` (or reopening the Drive-backed ledger) opens the session conflict dialog instead of silently overwriting your file. From there, you can **Merge Local Edits onto Disk File** (replaying your queued commands onto the latest disk or Drive revision, with partial-merge reporting if any edit conflicts), **Reload from Disk**, or **Overwrite Disk File**.
 
 <!-- screenshot
 id: t01-external-conflict-dialog

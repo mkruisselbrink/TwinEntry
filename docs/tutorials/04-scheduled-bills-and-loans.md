@@ -33,7 +33,8 @@ annotations:
 
 ## 1. Entering, Editing, and Skipping Schedules
 
-- **Home** (next 30 days) and **Scheduled** (next 60 days) highlight overdue items in red (`Overdue Nd`) and weekend-adjusted due dates (`Move Before` / `Move After`).
+- **Home** (next 30 days by default, customizable from `1–365` days in **Settings → General**) and **Scheduled** (next 60 days) highlight overdue items in red (`Overdue Nd`) and weekend/holiday-adjusted due dates (`Move Before` / `Move After`).
+- **Regional Bank Holiday Calendars:** Open **`Settings`** → **`General`** and choose a **Holiday Weekend-Shift Region** (**`None (weekends only)`**, **`United States (Federal)`**, **`United Kingdom (England & Wales)`**, **`Canada (Federal)`**, or **`Eurozone (ECB TARGET2)`**). Schedules using **`Move After Weekend`** or **`Move Before Weekend`** automatically skip both weekends and recognized bank holidays consistently across **Home**, **Scheduled**, **Ledgers**, and **Cash Flow Forecast**.
 - **Fixed vs. Variable Schedules:**
   - For **fixed** schedules, clicking **`Post Now`** (or **`Post`**) posts the occurrence immediately into the ledger and advances `nextDueDate` (click **`Adjust & Post…`** if you want to tweak a single occurrence's date, accounts, or splits before posting).
   - For **variable** (`fixed = false`) schedules, clicking **`Review & Post…`** opens the confirmation dialog so you can adjust exact bill amounts, change the funding or category accounts, add/remove splits, or (on loan schedules) add a one-time **Extra Principal** payment with a live principal/interest split preview. Whenever you modify the template or post date, contextual checkboxes let you optionally update the recurring schedule template and/or shift future schedule dates in the same undoable step.

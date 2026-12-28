@@ -33,11 +33,12 @@ annotations:
 1. Open **Reports** from the left navigation rail.
 2. Use the collapsible **Reports Catalog** sidebar (or its instant **Search reports…** input) to switch between groups:
    - **★ Favorites** — Reports you have explicitly starred (`★`). Saved custom reports also appear automatically inside their matching category below (persisted in `<REPORTS>` XML).
-   - **Income & Expenses** — **Income & Expenses** (with overview chart + hierarchical **2D Pivot Grid** and adaptive **Timeline Summary**) and **Category Breakdown**.
+   - **Income & Expenses** — **Income & Expenses** (with overview chart + hierarchical **2D Pivot Grid** and adaptive **Timeline Summary**), **Category Breakdown**, and **Cash Flow (Liquidity)** (external inflows/outflows across liquid accounts excluding internal transfers).
    - **Net Worth & Balances** — **Net Worth Over Time** (2D account-by-period Pivot Grid + multi-series or overview chart) and **Account Balances** (point-in-time balance sheet grouped by **Account Type** or **Institution**).
-   - **Transactions & Audits** — **Itemized Transactions**, **Transactions by Payee**, **Transactions by Tag**, and printable **Reconciliations** proofs.
+   - **Transactions & Audits** — **Itemized Transactions**, **Tax Transactions** (splits touching `Tax=Yes` categories/accounts), **Transactions by Payee**, **Transactions by Tag**, and printable **Reconciliations** proofs.
    - **Budgets** — **Budget vs. Actual** with Period/YTD/Full-Year variance and over-budget highlights.
-   - **Investments** — **Investment Performance** and **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term).
+   - **Investments** — **Investment Performance**, **Investment Holdings & IRR** (Annualized XIRR % and money-weighted return metrics), and **Capital Gains** (`FIFO` / `Average Cost`, Short-Term vs. Long-Term).
+   - **Forecast** — **Cash Flow Forecast** (5-tab cash-flow & Net Worth projection workspace; see **[Tutorial 07](07-budgets-and-forecasting.md)**).
 3. Use the top report header chrome on any report to show or hide the **`Chart`** (`chartbydefault` on saved `.kmy` reports), toggle **★ Favorite**, open **Configure…**, **Save As…**, export **CSV**, or **Print / PDF** (which automatically hides the catalog sidebar and controls).
 4. **Adaptive 2D Pivot Grid vs. Timeline Summary:** On **Income & Expenses** and **Net Worth Over Time**, ranges of `<= 24` periods display a full **2D Pivot Grid** with sticky category/account labels and optional row/column totals; wider ranges (`> 24` periods, such as 5 years of monthly buckets) automatically switch to a compact vertical **Timeline Summary**, and you can switch manually anytime via the **`Pivot Grid` | `Timeline`** toggle above the table.
 5. **Click-to-Drilldown:** Click any chart bar, line point, pie/ring slice, 2D pivot cell, or table row to jump straight into **Ledgers** focused on those exact transactions or accounts.
@@ -179,7 +180,7 @@ annotations:
 
 ---
 
-## 5. Specialized Reports: Account Balances, Capital Gains & Budget vs. Actual
+## 5. Specialized Reports: Account Balances, Cash Flow, Tax, Investments & Budgets
 
 ### Point-in-Time Account Balances (`Account Type` / `Institution`)
 
@@ -268,3 +269,114 @@ annotations:
 -->
 
 ![Budget vs. Actual Report](./images/t06-budget-vs-actual.png)
+
+### Cash Flow (Liquidity)
+
+1. Under **Income & Expenses** in the Reports Catalog, open **Cash Flow (Liquidity)**.
+2. Inspect the **Total Inflows**, **Total Outflows**, and **Net Cash Flow** KPI cards summarizing external cash movement across liquid accounts (`checking`, `savings`, `cash`, `money-market`, and `credit-card`).
+3. TwinEntry automatically excludes internal transfers between your own liquid accounts (reporting the excluded transfer count in the toolbar) so moving money between checking and savings never inflates cash flow.
+4. Click any row to jump directly to that transaction in **Ledgers**, or export to **CSV** / **Print / PDF**.
+
+<!-- screenshot
+id: t06-cash-flow-report
+view: reports
+theme: light
+steps:
+  - click: report-tab-cash-flow
+annotations:
+  - badge: 1
+    testid: cash-flow-kpi-net
+    label: Net external liquidity flow
+    placement: top
+    offset: [0, -8]
+    tone: ok
+  - badge: 2
+    testid: cash-flow-excluded-count
+    label: Internal liquid transfers excluded
+    placement: left
+  - badge: 3
+    testid: cash-flow-row
+    nth: 0
+    label: Click row to drill into ledger
+    placement: bottom
+    tone: ok
+-->
+
+![Cash Flow (Liquidity) Report Excluding Internal Transfers](./images/t06-cash-flow-report.png)
+
+### Tax Transactions (`Tax=Yes`)
+
+1. Open **Categories** from the left navigation rail, click **`Edit`** on any tax-relevant income or expense category (for example, `Mortgage Interest` or `Charitable Donations`), check **`Tax-related (Tax=Yes)`**, and click **`Save Changes`** (persisted losslessly in KMyMoney XML).
+2. Under **Transactions & Audits** in the Reports Catalog, open **Tax Transactions**.
+3. Review the **Taxable Income**, **Tax Expenses**, and **Net Tax Total** KPI cards in your base currency, toggle **Group by** between **`Category`** and **`Payee`**, click any row to jump to the underlying split in **Ledgers**, or click **`CSV`** to export your tax-year schedule.
+
+<!-- screenshot
+id: t06-tax-transactions-report
+view: categories
+theme: light
+viewport:
+  width: 1620
+  height: 920
+steps:
+  - click: edit-category-btn-A000023
+  - click: category-tax-related-checkbox
+  - click: category-modal-save-btn
+  - click: nav-reports
+  - click: report-tab-tax-transactions
+annotations:
+  - badge: 1
+    testid: tax-report-group-payee
+    label: Group by Category or Payee
+    placement: right
+    offset: [6, 0]
+  - badge: 2
+    testid: tax-report-kpi-expense
+    label: Tax-flagged total in base currency
+    placement: top
+    offset: [0, -8]
+    tone: warn
+  - badge: 3
+    testid: tax-report-row
+    nth: 3
+    label: Click row to open ledger
+    placement: bottom
+    offset: [0, 44]
+    tone: ok
+-->
+
+![Tax Transactions Report Grouped by Tax-Flagged Category](./images/t06-tax-transactions-report.png)
+
+### Investment Holdings & IRR (`XIRR`)
+
+1. Under **Investments** in the Reports Catalog, open **Investment Holdings & IRR**.
+2. Switch **Group by** between **`Investment Account`** and **`Security Type`**.
+3. Inspect each holding's **Shares**, **Starting Value**, **Net Invested**, **Dividends / Income**, **Ending Value**, **Total Return**, **Return %**, and **Annualized IRR (XIRR) %** alongside group subtotals and **Total Portfolio** totals, or click any row to open that security's ledger.
+
+<!-- screenshot
+id: t06-investment-performance-irr
+view: reports
+theme: light
+steps:
+  - click: report-tab-investment-performance
+  - click: reports-catalog-toggle
+annotations:
+  - badge: 1
+    testid: inv-perf-group-security-type
+    label: Group by Account or Security Type
+    placement: right
+  - badge: 2
+    testid: inv-perf-portfolio-total
+    subbox: [0.74, 0.05, 0.255, 0.90]
+    label: Total Return, Return % & IRR (XIRR)
+    placement: bottom
+    offset: [-28, 0]
+    tone: ok
+  - badge: 3
+    testid: inv-perf-portfolio-total
+    subbox: [0.005, 0.05, 0.72, 0.90]
+    label: Exact Rational portfolio totals
+    placement: bottom
+    tone: ok
+-->
+
+![Investment Holdings & Annualized IRR (XIRR) Report](./images/t06-investment-performance-irr.png)

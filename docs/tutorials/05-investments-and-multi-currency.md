@@ -36,7 +36,8 @@ annotations:
 3. Click **`+ Record Investment Activity`** (or **`Trade…`** on a holding) to open the investment transaction modal, choose **`Buy Shares`**, **`Sell Shares`**, **`Cash Dividend`**, **`Reinvest Dividend`**, **`Interest Income`**, **`Return of Capital`**, **`Yield`**, **`Add/Remove Shares`**, or **`Stock Split`**, enter the share count and price (or cash amount), and click **`Record Activity`**.
    - Paired settlement cash transfers to/from your linked Brokerage Cash account and historical share prices in **Prices / FX** are updated automatically.
    - When creating a new **Investment** account in **Accounts**, keep **Create matching Brokerage account** checked to create and link `<Name> (Brokerage)` automatically.
-4. Click **`Open Tax Lots`** at the top of **Investments** to inspect per-lot acquired date, shares, unit/total cost basis (`FIFO` or `Average Cost`, factoring in commissions, stock splits, and Return of Capital basis reductions), unrealized gain/loss, and Short-Term (`ST`) vs. Long-Term (`LT`) holding periods.
+4. Click **`Open Tax Lots`** at the top of **Investments** to inspect per-lot acquired date, shares, unit/total cost basis (`FIFO` or `Average Cost`, factoring in commissions, stock splits, and Return of Capital basis reductions), unrealized gain/loss, and Short-Term (`ST`) vs. Long-Term (`LT`) holding periods. For time-weighted/money-weighted return analysis, open **Reports → Investments → Investment Holdings & IRR** to inspect **Annualized IRR (XIRR) %** alongside starting value, net invested, dividends, and total return.
+5. **Automated Security Quotes (`Settings → Quotes`):** In **Prices / FX** or **`Settings` → `Quotes`**, configure a personal **Finnhub API Key** or an optional **`https://` Custom Quote Endpoint** (`{symbol}` or `?symbol=`)—stored strictly in browser `localStorage`—to update security prices in one click.
 
 <!-- screenshot
 id: t05-investment-trade

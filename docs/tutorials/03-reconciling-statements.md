@@ -175,6 +175,7 @@ annotations:
    - You can freely switch to other account tabs or workspaces (such as **Scheduled** or **Payees**) to check counterpart entries—your in-progress reconciliation banner and **Hide reconciled** setting remain active when you return to the account's ledger.
    - Direct clicks in the register toggle strictly between **`·`** (Not Reconciled) and **`C`** (Cleared); **`R`** (Reconciled) is locked to completed statements.
 4. Watch the **Difference** badge count down to **`$0.00`**. Once balanced, **`Finish Reconciliation`** turns active — click it to promote all cleared items on or before the statement date to **Reconciled (`R`)** and record the statement in the account's reconciliation history while preserving your register scroll position as historical rows reappear (or click **`Postpone`** to keep your cleared `C` checkmarks and resume later).
+   - **Post-Reconciliation Milestone Backup:** On **Google Drive**-backed ledgers, finishing reconciliation automatically saves an immutable point-in-time snapshot to `backups/YYYY-MM-DD-reconciled.kmy` in Google Drive. On **local or browser-draft** ledgers, a non-blocking **`Download Milestone Backup`** button appears in the top bar so you can download `<bookSlug>-YYYY-MM-DD-reconciled.kmy` in one click.
 
 ---
 
