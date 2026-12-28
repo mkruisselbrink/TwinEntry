@@ -339,7 +339,9 @@ function parseBranch(
     if (group) wildcards += group.wildcards;
     const pieceHeadUnb = group ? group.headUnbounded || isUnbounded : isUnbounded;
     const pieceTailUnb = group ? group.tailUnbounded || isUnbounded : isUnbounded;
-    const hasGroupTailVar = Boolean(group && (isVariable || group.hasAmbiguousChoice));
+    const hasGroupTailVar = Boolean(
+      group && group.allChars !== 0n && (isVariable || group.hasAmbiguousChoice || group.nullable),
+    );
     const pieceHeadVar = group
       ? (group.headVar ?? (hasGroupTailVar ? group.allChars : null))
       : isVariable
@@ -377,6 +379,8 @@ function parseBranch(
         tailVar = null;
         tailUnbounded = false;
         tailProduct = 1;
+      } else if (pieceNullable && pieceFactor > tailProduct) {
+        tailProduct = pieceFactor;
       }
     }
     if (tailVar === null && pieceFactor > 1) {
@@ -463,25 +467,38 @@ function parseGroup(
   }
 
   const nullable = isLookaround || branches.some((b) => b.nullable);
-  const headVar = isLookaround
+  const multiNullable = !isLookaround && branches.filter((b) => b.nullable).length > 1;
+  const reducedHead = isLookaround
     ? null
     : branches.reduce<CharSet | null>(
         (acc, b) => (b.headVar !== null ? (acc !== null ? acc | b.headVar : b.headVar) : acc),
         null,
       );
-  const tailVar = isLookaround
+  const reducedTail = isLookaround
     ? null
     : branches.reduce<CharSet | null>(
         (acc, b) => (b.tailVar !== null ? (acc !== null ? acc | b.tailVar : b.tailVar) : acc),
         null,
       );
+  const headVar =
+    !isLookaround && nullable && seenChars !== 0n
+      ? reducedHead !== null
+        ? reducedHead | seenChars
+        : seenChars
+      : reducedHead;
+  const tailVar =
+    !isLookaround && nullable && seenChars !== 0n
+      ? reducedTail !== null
+        ? reducedTail | seenChars
+        : seenChars
+      : reducedTail;
   const hasAmbiguousChoice =
     !isLookaround && (hasBranchOverlap || branches.some((b) => b.hasAmbiguousChoice));
 
   return {
     nextPos: pos,
     summary: {
-      unsafe: branches.some((b) => b.unsafe),
+      unsafe: multiNullable || branches.some((b) => b.unsafe),
       nullable,
       hasQuant: branches.length > 1 || branches.some((b) => b.hasQuant),
       hasAmbiguousChoice,

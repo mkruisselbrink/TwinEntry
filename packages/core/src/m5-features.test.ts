@@ -274,6 +274,14 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     expect(compileSafePayeeRegex(`${'(?:a){0,2}'.repeat(26)}b`)).toBeNull();
     expect(compileSafePayeeRegex(`${'(?:a|aa)'.repeat(30)}c`)).toBeNull();
     expect(compileSafePayeeRegex(`${'(?:a|aa|aaa)'.repeat(20)}c`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:a|)'.repeat(40)}c`)).toBeNull();
+    expect(
+      compileSafePayeeRegex(
+        `${Array.from({ length: 15 }, (_, i) => `(?:a|${String.fromCharCode(98 + i)}?)`).join('')}A`,
+      ),
+    ).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:^|\\b)'.repeat(40)}c`)).toBeNull();
+    expect(compileSafePayeeRegex('(?:|)c')).toBeNull();
     expect(compileSafePayeeRegex('a+(?:b*a*)z')).toBeNull();
     expect(compileSafePayeeRegex('([a-z]+)\\1b')).toBeNull();
     expect(compileSafePayeeRegex('(?<w>[a-z]+)\\k<w>b')).toBeNull();
