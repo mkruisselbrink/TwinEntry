@@ -17,6 +17,23 @@ test.describe('Credit-Card Balance Owed, Combobox Keyboard Completion, 30m Stick
     const driver = new TwinEntryPageDriver(page);
     await driver.gotoDemo('', 'ledgers', '2026-04-15');
 
+    // Pacific Checking (checking) uses Payment / Deposit / Balance in both register headers and + New modal
+    await expect(page.getByRole('columnheader', { name: 'Payment' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Deposit' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Balance' })).toBeVisible();
+
+    // Cascade Residence Property (pure asset) uses Decrease / Increase / Balance in both register and + New modal
+    await driver.pickAccount('ledger-account-select', 'A000010', 'cascade residence');
+    await expect(page.getByRole('columnheader', { name: 'Decrease' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Increase' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Balance' })).toBeVisible();
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('entry-direction-decrease')).toContainText('Decrease');
+    await expect(page.getByTestId('entry-direction-increase')).toContainText('Increase');
+    await page.keyboard.press('Escape');
+    await driver.waitForUiSettled();
+
     // Switch to Summit Rewards Visa (A000008) and verify Charge / Payment / Balance Owed headers
     await driver.pickAccount('ledger-account-select', 'A000008', 'summit rewards');
     await expect(page.getByRole('columnheader', { name: 'Charge' })).toBeVisible();

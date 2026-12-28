@@ -7,12 +7,8 @@
  */
 
 import type { IsoDate } from './calendar.js';
-import {
-  accountGroupForType,
-  isCategoryAccountType,
-  type Account,
-  type LedgerState,
-} from './entities.js';
+import { isCategoryAccountType, type Account, type LedgerState } from './entities.js';
+import { registerColumnLabelsForAccount } from './liability-display.js';
 import { smallestFractionForCommodity } from './lookup.js';
 import {
   ZERO_RATIONAL,
@@ -51,14 +47,13 @@ export interface AccountDirectionLabels {
   readonly increase: string;
 }
 
+/**
+ * Returns user-facing flow direction labels (`decrease` / `increase`) for `account`,
+ * aligned with `registerColumnLabelsForAccount`.
+ */
 export function directionLabelsForAccount(account: Account): AccountDirectionLabels {
-  if (isCategoryAccountType(account.type)) {
-    return { decrease: 'Credit', increase: 'Debit' };
-  }
-  if (accountGroupForType(account.type) === 'liability') {
-    return { decrease: 'Charge', increase: 'Payment' };
-  }
-  return { decrease: 'Payment', increase: 'Deposit' };
+  const { decreaseLabel, increaseLabel } = registerColumnLabelsForAccount(account.type);
+  return { decrease: decreaseLabel, increase: increaseLabel };
 }
 
 export function inferredDirectionForCounterAccount(

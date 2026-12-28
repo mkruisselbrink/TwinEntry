@@ -39,16 +39,48 @@ describe('liability display & entry sign helpers', () => {
     expect(toDisplayAccountBalance('checking', rational(-75, 1))).toEqual(rational(-75, 1));
     expect(fromDisplayAccountBalance('checking', rational(500, 1))).toEqual(rational(500, 1));
 
-    expect(registerColumnLabelsForAccount('credit-card')).toEqual({
-      decreaseLabel: 'Charge',
-      increaseLabel: 'Payment',
-      balanceLabel: 'Balance Owed',
-    });
-    expect(registerColumnLabelsForAccount('checking')).toEqual({
-      decreaseLabel: 'Decrease',
-      increaseLabel: 'Increase',
-      balanceLabel: 'Balance',
-    });
+    for (const type of ['credit-card', 'loan', 'liability'] as const) {
+      expect(registerColumnLabelsForAccount(type)).toEqual({
+        decreaseLabel: 'Charge',
+        increaseLabel: 'Payment',
+        balanceLabel: 'Balance Owed',
+      });
+    }
+    for (const type of [
+      'checking',
+      'savings',
+      'cash',
+      'certificate-dep',
+      'money-market',
+    ] as const) {
+      expect(registerColumnLabelsForAccount(type)).toEqual({
+        decreaseLabel: 'Payment',
+        increaseLabel: 'Deposit',
+        balanceLabel: 'Balance',
+      });
+    }
+    for (const type of [
+      'asset',
+      'asset-loan',
+      'equity',
+      'investment',
+      'stock',
+      'currency',
+      undefined,
+    ] as const) {
+      expect(registerColumnLabelsForAccount(type)).toEqual({
+        decreaseLabel: 'Decrease',
+        increaseLabel: 'Increase',
+        balanceLabel: 'Balance',
+      });
+    }
+    for (const type of ['income', 'expense'] as const) {
+      expect(registerColumnLabelsForAccount(type)).toEqual({
+        decreaseLabel: 'Credit',
+        increaseLabel: 'Debit',
+        balanceLabel: 'Balance',
+      });
+    }
   });
 });
 

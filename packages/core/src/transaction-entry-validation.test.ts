@@ -22,7 +22,18 @@ function buildFixture() {
   let state = createEmptyLedgerState('USD', '2026-01-01');
   const add = (
     name: string,
-    type: 'checking' | 'savings' | 'credit-card' | 'income' | 'expense',
+    type:
+      | 'checking'
+      | 'savings'
+      | 'cash'
+      | 'asset'
+      | 'asset-loan'
+      | 'equity'
+      | 'credit-card'
+      | 'loan'
+      | 'liability'
+      | 'income'
+      | 'expense',
     parentId: string,
     currencyId = 'USD',
   ) => {
@@ -43,18 +54,57 @@ function buildFixture() {
   };
   const checkingId = add('Checking', 'checking', STANDARD_ACCOUNT_IDS.asset);
   const savingsId = add('Savings', 'savings', STANDARD_ACCOUNT_IDS.asset);
+  const cashId = add('Wallet', 'cash', STANDARD_ACCOUNT_IDS.asset);
+  const assetId = add('Home Equity', 'asset', STANDARD_ACCOUNT_IDS.asset);
+  const assetLoanId = add('Friend Loan', 'asset-loan', STANDARD_ACCOUNT_IDS.asset);
+  const equityId = add('Opening Balances', 'equity', STANDARD_ACCOUNT_IDS.equity);
   const ccId = add('Visa', 'credit-card', STANDARD_ACCOUNT_IDS.liability);
+  const loanId = add('Mortgage', 'loan', STANDARD_ACCOUNT_IDS.liability);
+  const liabilityId = add('Taxes Payable', 'liability', STANDARD_ACCOUNT_IDS.liability);
   const salaryId = add('Salary', 'income', STANDARD_ACCOUNT_IDS.income);
   const groceriesId = add('Groceries', 'expense', STANDARD_ACCOUNT_IDS.expense);
   const utilitiesId = add('Utilities', 'expense', STANDARD_ACCOUNT_IDS.expense);
-  return { state, checkingId, savingsId, ccId, salaryId, groceriesId, utilitiesId };
+  return {
+    state,
+    checkingId,
+    savingsId,
+    cashId,
+    assetId,
+    assetLoanId,
+    equityId,
+    ccId,
+    loanId,
+    liabilityId,
+    salaryId,
+    groceriesId,
+    utilitiesId,
+  };
 }
 
 describe('transaction-entry-helpers', () => {
   it('computes account-aware direction labels and infers direction from income/expense categories', () => {
-    const { state, checkingId, savingsId, ccId, salaryId, groceriesId } = buildFixture();
+    const {
+      state,
+      checkingId,
+      savingsId,
+      cashId,
+      assetId,
+      assetLoanId,
+      equityId,
+      ccId,
+      loanId,
+      liabilityId,
+      salaryId,
+      groceriesId,
+    } = buildFixture();
     const checking = state.accounts[checkingId];
+    const cash = state.accounts[cashId];
+    const asset = state.accounts[assetId];
+    const assetLoan = state.accounts[assetLoanId];
+    const equity = state.accounts[equityId];
     const creditCard = state.accounts[ccId];
+    const loan = state.accounts[loanId];
+    const liability = state.accounts[liabilityId];
     const salaryIncome = state.accounts[salaryId];
     const groceriesExpense = state.accounts[groceriesId];
     const savingsTransfer = state.accounts[savingsId];
@@ -63,11 +113,43 @@ describe('transaction-entry-helpers', () => {
       decrease: 'Payment',
       increase: 'Deposit',
     });
+    expect(directionLabelsForAccount(savingsTransfer)).toEqual({
+      decrease: 'Payment',
+      increase: 'Deposit',
+    });
+    expect(directionLabelsForAccount(cash)).toEqual({
+      decrease: 'Payment',
+      increase: 'Deposit',
+    });
+    expect(directionLabelsForAccount(asset)).toEqual({
+      decrease: 'Decrease',
+      increase: 'Increase',
+    });
+    expect(directionLabelsForAccount(assetLoan)).toEqual({
+      decrease: 'Decrease',
+      increase: 'Increase',
+    });
+    expect(directionLabelsForAccount(equity)).toEqual({
+      decrease: 'Decrease',
+      increase: 'Increase',
+    });
     expect(directionLabelsForAccount(creditCard)).toEqual({
       decrease: 'Charge',
       increase: 'Payment',
     });
+    expect(directionLabelsForAccount(loan)).toEqual({
+      decrease: 'Charge',
+      increase: 'Payment',
+    });
+    expect(directionLabelsForAccount(liability)).toEqual({
+      decrease: 'Charge',
+      increase: 'Payment',
+    });
     expect(directionLabelsForAccount(groceriesExpense)).toEqual({
+      decrease: 'Credit',
+      increase: 'Debit',
+    });
+    expect(directionLabelsForAccount(salaryIncome)).toEqual({
       decrease: 'Credit',
       increase: 'Debit',
     });
