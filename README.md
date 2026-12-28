@@ -6,9 +6,9 @@ Client-only, offline-capable double-entry personal finance web application (`GPL
 
 - **100% Client-Side Privacy:** Financial data stays in your browser (`IndexedDB`) and local `.kmy` files (`FileSystemFileHandle` save-in-place on Chromium, Import/Export fallback everywhere else) with zero required backend server.
 - **Lossless KMyMoney Coexistence:** Exact `BigInt` rational fractions (`num/denom`), unified multi-currency & security splits, dialect-preserving KMyMoney 5.x XML/gzip serialization, and opaque `kmyMeta` passthrough keep unimplemented XML sections and `<KEYVALUEPAIRS>` intact across round-trips.
-- **Welcome Screen & Local File Workflows:** On first launch, choose **Open `.kmy` / `.xml` File…**, **Create Blank Book**, or **Explore Demo Book** (or append `?demo=1` to jump directly into the Household Demo Ledger).
-- **Desktop-First Keyboard Register:** KMyMoney-style **Home Dashboard**, collapsible navigation rail, multi-tab & 2-pane split virtualized ledgers, modal transaction entry with payee autofill & searchable comboboxes, multi-line split editing, statement reconciliation, scheduled transactions, amortized loans, annual/monthly budgets, streamlined investment workflows with optional Finnhub quotes, and drilldown financial reports.
-- **Future Sync Ready:** Pluggable `StorageBackend` (`etag` optimistic locking) + pure command-sourced `LedgerCommand` mutations leave both cloud single-file sync (Google Drive / WebDAV) and custom multi-client sync servers open.
+- **Multi-Tab Sessions, Local Files & Google Drive Sync:** On first launch, choose **Open `.kmy` / `.xml` File…**, **Open from Google Drive…** (My Drive & Shared Drives via least-privilege `drive.file` OAuth with optimistic `headRevisionId` conflict merging and automatic post-reconciliation `backups/` snapshots), **Create Blank Book**, or **Explore Demo Book** (or append `?demo=1` to jump directly into the Household Demo Ledger).
+- **Desktop-First Keyboard Register:** Customizable **Home Dashboard**, collapsible navigation rail, multi-tab & 2-pane split virtualized ledgers with bulk actions, import review/matching, check voiding, batch deposit slips, memorized templates, per-account multi-key sort, balance limits, modal transaction entry with payee autofill & memo link matching, multi-line split editing, statement reconciliation, scheduled transactions with regional holiday shifting, amortized loans, annual/monthly budgets, streamlined investment workflows with Finnhub or custom quote endpoints, unified **Settings**, 5-tab **Cash Flow Forecast**, and drilldown financial reports (including Tax, Liquidity Cash Flow, and Investment Holdings & IRR/XIRR).
+- **Pluggable Storage & Sync Architecture:** `StorageBackend` (`etag` optimistic locking, local disk, manual import/export, and `GoogleDriveStorageBackend`) + pure command-sourced `LedgerCommand` mutations support offline crash recovery, command-log conflict replay, and future backends.
 
 ## Workspace Packages (`@twinentry/*`)
 
@@ -40,7 +40,7 @@ npm run verify:kmy -- /path/to/finances.kmy
 
 ### Static & Subpath Hosting (GitHub Pages)
 
-`npm run build` emits a self-contained static PWA in `app/dist/` using relative `./` asset URLs by default (or an explicit subpath via `TE_BASE_PATH=/TwinEntry/ npm run build`). Pushing `main` to GitHub automatically builds and deploys `app/dist/` via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) once **Settings → Pages → Source** is set to **GitHub Actions**.
+`npm run build` emits a self-contained static PWA in `app/dist/` using relative `./` asset URLs by default (or an explicit subpath via `TE_BASE_PATH=/TwinEntry/ npm run build`). To bake in a default Google Drive OAuth 2.0 Web Client ID for self-hosted deployments, set `VITE_GOOGLE_CLIENT_ID=<id>.apps.googleusercontent.com` at build time (see [08. Syncing Ledgers with Google Drive](docs/tutorials/08-google-drive-sync.md)). Pushing `main` to GitHub automatically builds and deploys `app/dist/` via [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) once **Settings → Pages → Source** is set to **GitHub Actions**.
 
 ## Documentation
 

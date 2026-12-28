@@ -82,7 +82,7 @@ TwinEntry supports three file workflows depending on your browser and where you 
 | **Safari, Firefox**                | **Import `.kmy` / Export `.kmy`**                   | TwinEntry requests persistent browser storage (`navigator.storage.persist()`), autosaves to `IndexedDB`, and shows **`Local only`** or **`Unexported`** until you click **`Export .kmy`** (**`Exported`** badge).                          |
 
 > [!NOTE]
-> If you self-host TwinEntry or supply your own Google Cloud OAuth 2.0 Web Client ID, open **`Settings`** in the top bar (`Cloud / Google Drive` tab) to configure your Client ID locally in `localStorage`. On Google Drive-backed ledgers, finishing a statement reconciliation also saves an immutable snapshot to `backups/YYYY-MM-DD-reconciled.kmy` automatically (local/manual ledgers display a 1-click **Download Milestone Backup** prompt in the top bar instead).
+> To set up Google Drive sync (including one-time Google Cloud OAuth 2.0 Web Client ID configuration in **`Settings → Cloud / Google Drive`** or via `VITE_GOOGLE_CLIENT_ID`), follow **[08. Syncing Ledgers with Google Drive](08-google-drive-sync.md)**. On Google Drive-backed ledgers, finishing a statement reconciliation also saves an immutable snapshot to `backups/YYYY-MM-DD-reconciled.kmy` automatically (local/manual ledgers display a 1-click **Download Milestone Backup** prompt in the top bar instead).
 
 ---
 
