@@ -5,11 +5,11 @@
  * Topbar Google Drive action trigger and anchored popover menu (`<te-drive-menu>`).
  * Opens `Settings -> Cloud / Google Drive` directly when unconfigured, opens Drive Picker
  * directly when no book is open, and presents Open / Save to My Drive / Save to Folder
- * actions when a book is open and Google Drive is configured.
+ * actions with WAI-ARIA Menu Button keyboard navigation when a book is open and configured.
  */
 
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { syncAnchoredPopoverToggle, toggleAnchoredPopover } from 'stagebus/ui/popover';
 
@@ -28,6 +28,8 @@ export class TeDriveMenu extends LitElement {
       :host {
         display: inline-flex;
         flex-shrink: 0;
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
       }
 
       .drive-trigger {
@@ -44,6 +46,8 @@ export class TeDriveMenu extends LitElement {
         min-width: 240px;
         white-space: nowrap;
         font-size: 12.5px;
+        -webkit-app-region: no-drag;
+        app-region: no-drag;
       }
 
       @supports (position-area: block-end) {
@@ -122,6 +126,13 @@ export class TeDriveMenu extends LitElement {
   @property({ type: Boolean })
   public isDriveBacked = false;
 
+  @property({ type: Boolean })
+  public readOnly = false;
+
+  private get showMenu(): boolean {
+    return this.hasActiveBook && this.driveConfigured;
+  }
+
   private emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
@@ -134,16 +145,71 @@ export class TeDriveMenu extends LitElement {
     return this.renderRoot.querySelector<HTMLElement>('.drive-trigger');
   }
 
+  private getMenuItems(): HTMLButtonElement[] {
+    return Array.from(
+      this.renderRoot.querySelectorAll<HTMLButtonElement>('#drive-menu-popover [role="menuitem"]'),
+    );
+  }
+
   private toggleDriveMenu(forceOpen?: boolean): void {
     toggleAnchoredPopover(this.getTriggerEl(), this.getPopoverEl(), forceOpen);
   }
 
+  private openAndFocusItem(position: 'first' | 'last'): void {
+    this.toggleDriveMenu(true);
+    const items = this.getMenuItems();
+    const target = position === 'last' ? items[items.length - 1] : items[0];
+    queueMicrotask(() => target?.focus());
+  }
+
   private handleTriggerClick(): void {
-    if (!this.hasActiveBook || !this.driveConfigured) {
+    if (!this.showMenu) {
       this.emit('open-from-drive');
       return;
     }
-    this.toggleDriveMenu();
+    const popover = this.getPopoverEl();
+    const isOpen = Boolean(popover?.matches?.(':popover-open'));
+    if (isOpen) {
+      this.toggleDriveMenu(false);
+    } else {
+      this.openAndFocusItem('first');
+    }
+  }
+
+  private handleTriggerKeydown(e: KeyboardEvent): void {
+    if (!this.showMenu) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      this.openAndFocusItem('first');
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      this.openAndFocusItem('last');
+    }
+  }
+
+  private handleMenuKeydown(e: KeyboardEvent): void {
+    const items = this.getMenuItems();
+    if (items.length === 0) return;
+    const active = (this.shadowRoot?.activeElement ?? null) as HTMLElement | null;
+    const currentIndex = items.findIndex((item) => item === active);
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      items[(currentIndex + 1) % items.length]?.focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      items[(currentIndex - 1 + items.length) % items.length]?.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      items[0]?.focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      items[items.length - 1]?.focus();
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      this.toggleDriveMenu(false);
+      this.getTriggerEl()?.focus();
+    }
   }
 
   private invokeAndClose(eventName: string, detail?: unknown): void {
@@ -151,21 +217,31 @@ export class TeDriveMenu extends LitElement {
     this.emit(eventName, detail);
   }
 
+  protected override updated(changed: PropertyValues): void {
+    if ((changed.has('hasActiveBook') || changed.has('driveConfigured')) && !this.showMenu) {
+      this.toggleDriveMenu(false);
+    }
+  }
+
   protected override render() {
-    const showMenu = this.hasActiveBook && this.driveConfigured;
-    const savePrefix = this.isDriveBacked ? 'Save Copy' : 'Save Book';
+    const showMenu = this.showMenu;
+    const savePrefix = this.readOnly || this.isDriveBacked ? 'Save Copy' : 'Save Book';
+    const saveRootHint = this.readOnly
+      ? 'Upload a standalone copy to My Drive root'
+      : 'Upload current ledger to My Drive root and sync';
     return html`
       <button
         type="button"
         class="te-btn te-btn-sm drive-trigger"
         data-testid="open-drive-btn"
         data-popover-trigger="drive-menu-popover"
-        aria-haspopup=${showMenu ? 'menu' : 'false'}
-        aria-expanded="false"
-        aria-controls="drive-menu-popover"
+        aria-haspopup=${showMenu ? 'menu' : nothing}
+        aria-expanded=${showMenu ? 'false' : nothing}
+        aria-controls=${showMenu ? 'drive-menu-popover' : nothing}
         title="Google Drive — open or upload a .kmy ledger"
         aria-label="Google Drive"
         @click=${() => this.handleTriggerClick()}
+        @keydown=${(e: KeyboardEvent) => this.handleTriggerKeydown(e)}
       >
         ${showMenu ? 'Drive ▾' : 'Drive…'}
       </button>
@@ -178,8 +254,9 @@ export class TeDriveMenu extends LitElement {
         aria-label="Google Drive actions"
         data-testid="drive-menu-popover"
         @toggle=${(e: Event) => syncAnchoredPopoverToggle(e, this.renderRoot)}
+        @keydown=${(e: KeyboardEvent) => this.handleMenuKeydown(e)}
       >
-        <div class="menu-list">
+        <div class="menu-list" role="none">
           <button
             type="button"
             class="menu-item"
@@ -199,7 +276,7 @@ export class TeDriveMenu extends LitElement {
             @click=${() => this.invokeAndClose('save-to-drive', { chooseFolder: false })}
           >
             <span class="menu-title">${savePrefix} to My Drive</span>
-            <span class="menu-hint">Upload current ledger to My Drive root and sync</span>
+            <span class="menu-hint">${saveRootHint}</span>
           </button>
 
           <button

@@ -102,8 +102,22 @@ export class DriveSyncController {
 
   /** Persists `binding` to IndexedDB and updates synchronous lookup maps. */
   public async putBinding(binding: PersistedDriveBinding): Promise<void> {
+    const prev = this.bindingsByDocId.get(binding.docId);
     await this.bindings.put(binding);
     this.bindingsByDocId.set(binding.docId, binding);
+    if (
+      prev &&
+      prev.fileId !== binding.fileId &&
+      this.bindingsByFileId.get(prev.fileId)?.docId === binding.docId
+    ) {
+      this.bindingsByFileId.delete(prev.fileId);
+      for (const candidate of this.bindingsByDocId.values()) {
+        if (candidate.fileId === prev.fileId) {
+          this.bindingsByFileId.set(prev.fileId, candidate);
+          break;
+        }
+      }
+    }
     this.bindingsByFileId.set(binding.fileId, binding);
   }
 
@@ -325,7 +339,9 @@ export class DriveSyncController {
         folderLabel = folder.folderName;
       }
 
-      await deps.sessionManager.flushNow();
+      if (!snap.readOnly) {
+        await deps.sessionManager.flushNow();
+      }
       const bytes = await deps.codec.serialize(deps.sessionStore.state);
       const rawName = (deps.sessionStore.bookName || 'Ledger.kmy').trim();
       const fileName = /\.(kmy|xml)$/i.test(rawName) ? rawName : `${rawName}.kmy`;
@@ -337,6 +353,15 @@ export class DriveSyncController {
         getAccessToken: () => requestGoogleDriveAccessToken(),
         fetchImpl: getGoogleDriveFetchImpl(),
       });
+
+      if (snap.readOnly) {
+        deps.host.onToast(
+          folderLabel
+            ? `Saved a copy of ${created.fileRef.fileName} to Google Drive (${folderLabel})`
+            : `Saved a copy of ${created.fileRef.fileName} to Google Drive`,
+        );
+        return;
+      }
 
       this.clearConflict();
       await this.putBinding({

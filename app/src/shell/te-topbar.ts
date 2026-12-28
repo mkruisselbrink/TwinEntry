@@ -216,6 +216,7 @@ export class TeTopbar extends LitElement {
           .hasActiveBook=${this.hasActiveBook}
           .driveConfigured=${this.driveConfigured}
           .isDriveBacked=${this.isDriveBacked}
+          .readOnly=${this.readOnly}
         ></te-drive-menu>
 
         <button

@@ -43,7 +43,8 @@ export const teTopbarCss = css`
   }
 
   header.topbar button,
-  header.topbar input {
+  header.topbar input,
+  header.topbar te-drive-menu {
     -webkit-app-region: no-drag;
     app-region: no-drag;
     flex-shrink: 0;

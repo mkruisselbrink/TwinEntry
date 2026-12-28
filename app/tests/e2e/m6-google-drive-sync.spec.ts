@@ -535,7 +535,7 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
       const w = window as Window & {
         __teUploadState?: {
           createdFiles: Array<{ id: string; name: string; parents?: string[] }>;
-          patchCount: number;
+          patchedUrls: string[];
           folderPickCalls: number;
           lastBytesSize: number;
         };
@@ -561,7 +561,7 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
 
       const state = {
         createdFiles: [] as Array<{ id: string; name: string; parents?: string[] }>,
-        patchCount: 0,
+        patchedUrls: [] as string[],
         folderPickCalls: 0,
         lastBytesSize: 0,
       };
@@ -620,12 +620,12 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
           }
 
           if (method === 'PATCH' && input.includes('/upload/drive/v3/files/')) {
-            state.patchCount += 1;
+            state.patchedUrls.push(input);
             const latest = state.createdFiles[state.createdFiles.length - 1];
             return makeJson({
               id: latest?.id ?? 'created-drive-1',
               name: latest?.name ?? 'Maple Household.kmy',
-              headRevisionId: `rev-patch-${state.patchCount}`,
+              headRevisionId: `rev-patch-${state.patchedUrls.length}`,
               modifiedTime: '2026-04-15T12:05:00.000Z',
             });
           }
@@ -682,7 +682,7 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
           window as Window & {
             __teUploadState?: {
               createdFiles: Array<{ id: string; name: string; parents?: string[] }>;
-              patchCount: number;
+              patchedUrls: string[];
               folderPickCalls: number;
               lastBytesSize: number;
             };
@@ -693,7 +693,8 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
     expect(uploadState?.createdFiles).toHaveLength(2);
     expect(uploadState?.createdFiles[0].parents).toEqual(['folder-finances-1']);
     expect(uploadState?.createdFiles[1].parents).toBeUndefined();
-    expect(uploadState?.patchCount).toBe(1);
+    expect(uploadState?.patchedUrls).toHaveLength(1);
+    expect(uploadState?.patchedUrls[0]).toContain('/upload/drive/v3/files/created-drive-2?');
     expect(uploadState?.lastBytesSize ?? 0).toBeGreaterThan(100);
   });
 });
