@@ -19,8 +19,8 @@ test.describe('Multi-Tab Offline Document Sessions & Start Picker', () => {
     await driver1.waitForUiSettled();
 
     // URL now carries ?doc=<uuid>
-    const docAUrl = new URL(page.url());
-    const docAId = docAUrl.searchParams.get('doc');
+    await expect.poll(() => new URL(page.url()).searchParams.get('doc')).toBeTruthy();
+    const docAId = new URL(page.url()).searchParams.get('doc');
     expect(docAId).toBeTruthy();
 
     // Make an edit in Ledger A and wait past 400ms IDB autosave
@@ -40,6 +40,12 @@ test.describe('Multi-Tab Offline Document Sessions & Start Picker', () => {
     // Create a second ledger (Demo Book copy stored as a real local draft)
     await page.getByTestId('welcome-load-demo-btn').click();
     await driver1.waitForUiSettled();
+    await expect
+      .poll(() => {
+        const id = new URL(page.url()).searchParams.get('doc');
+        return id && id !== docAId ? id : null;
+      })
+      .toBeTruthy();
     const docBId = new URL(page.url()).searchParams.get('doc');
     expect(docBId).toBeTruthy();
     expect(docBId).not.toBe(docAId);
@@ -64,7 +70,7 @@ test.describe('Multi-Tab Offline Document Sessions & Start Picker', () => {
     );
     await ledgerACard.getByTestId('recent-open-btn').click();
     await driver2.waitForUiSettled();
-    expect(new URL(page2.url()).searchParams.get('doc')).toBe(docAId);
+    await expect.poll(() => new URL(page2.url()).searchParams.get('doc')).toBe(docAId);
 
     await driver2.navigate('payees');
     await expect(page2.getByText('Alpha Tab Payee')).toBeVisible();
@@ -109,6 +115,7 @@ test.describe('Multi-Tab Offline Document Sessions & Start Picker', () => {
     await driver1.waitForUiSettled();
     await page.getByTestId('welcome-new-book-btn').click();
     await driver1.waitForUiSettled();
+    await expect.poll(() => new URL(page.url()).searchParams.get('doc')).toBeTruthy();
     const docUrl = page.url();
     expect(new URL(docUrl).searchParams.get('doc')).toBeTruthy();
 
