@@ -128,6 +128,7 @@ export class TeReportsHeader extends LitElement {
           <button
             type="button"
             class="te-btn te-btn-sm catalog-toggle-btn"
+            data-testid="reports-catalog-toggle"
             title=${this.catalogCollapsed ? 'Show reports catalog' : 'Hide reports catalog'}
             aria-label="Toggle reports catalog"
             @click=${() => this.emit('toggle-catalog')}

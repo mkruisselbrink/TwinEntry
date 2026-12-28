@@ -73,14 +73,18 @@ export class TeTaxTransactionsReport extends LitElement {
   }
 
   private openRowLedger(row: TaxTransactionRow): void {
+    const targetAccountId = row.counterAccountId || row.accountId;
+    const tx = this.ledgerState.transactions[row.transactionId];
+    const targetSplitId =
+      tx?.splits.find((s) => s.accountId === targetAccountId)?.id ?? row.splitId;
     this.dispatchEvent(
       new CustomEvent<{ accountId: string; transactionId: string; splitId: string }>(
         'open-account-ledger',
         {
           detail: {
-            accountId: row.counterAccountId || row.accountId,
+            accountId: targetAccountId,
             transactionId: row.transactionId,
-            splitId: row.splitId,
+            splitId: targetSplitId,
           },
           bubbles: true,
           composed: true,

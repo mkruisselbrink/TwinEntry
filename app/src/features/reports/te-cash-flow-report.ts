@@ -51,14 +51,18 @@ export class TeCashFlowReport extends LitElement {
   public filter?: TransactionFilterSpec;
 
   private openRowLedger(row: CashFlowRow): void {
+    const targetAccountId = row.liquidAccountId;
+    const tx = this.ledgerState.transactions[row.transactionId];
+    const targetSplitId =
+      tx?.splits.find((s) => s.accountId === targetAccountId)?.id ?? row.splitId;
     this.dispatchEvent(
       new CustomEvent<{ accountId: string; transactionId: string; splitId: string }>(
         'open-account-ledger',
         {
           detail: {
-            accountId: row.liquidAccountId,
+            accountId: targetAccountId,
             transactionId: row.transactionId,
-            splitId: row.splitId,
+            splitId: targetSplitId,
           },
           bubbles: true,
           composed: true,

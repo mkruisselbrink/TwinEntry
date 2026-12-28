@@ -337,14 +337,22 @@ describe('M4.2 Catalog Reports UI', () => {
       taxPanel.renderRoot.querySelector(`[data-testid="tax-report-group-${fix.payeeId}"]`),
     ).not.toBeNull();
 
-    const drillEvents: Array<{ accountId: string }> = [];
+    const drillEvents: Array<{ accountId: string; transactionId?: string; splitId?: string }> = [];
     view.addEventListener('open-account-ledger', (e) => {
-      drillEvents.push((e as CustomEvent<{ accountId: string }>).detail);
+      drillEvents.push(
+        (e as CustomEvent<{ accountId: string; transactionId?: string; splitId?: string }>).detail,
+      );
     });
     taxPanel.renderRoot
       .querySelector<HTMLTableRowElement>('[data-testid="tax-report-row"]')!
       .click();
     expect(drillEvents.length).toBe(1);
+    const taxDrill = drillEvents[0]!;
+    expect(taxDrill.accountId).toBe(fix.checkingId);
+    const taxSplit = fix.state.transactions[taxDrill.transactionId!]?.splits.find(
+      (s) => s.id === taxDrill.splitId,
+    );
+    expect(taxSplit?.accountId).toBe(taxDrill.accountId);
 
     // 2. Cash Flow (Liquidity)
     catalog.renderRoot
@@ -367,6 +375,12 @@ describe('M4.2 Catalog Reports UI', () => {
     ).toContain('1');
     cfPanel.renderRoot.querySelector<HTMLTableRowElement>('[data-testid="cash-flow-row"]')!.click();
     expect(drillEvents.length).toBe(2);
+    const cfDrill = drillEvents[1]!;
+    expect(cfDrill.accountId).toBe(fix.checkingId);
+    const cfSplit = fix.state.transactions[cfDrill.transactionId!]?.splits.find(
+      (s) => s.id === cfDrill.splitId,
+    );
+    expect(cfSplit?.accountId).toBe(cfDrill.accountId);
 
     // 3. Investment Holdings & IRR
     catalog.renderRoot

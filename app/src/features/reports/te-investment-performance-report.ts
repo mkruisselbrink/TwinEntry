@@ -21,7 +21,7 @@ import {
   type TransactionFilterSpec,
 } from '@twinentry/core';
 import { teTokensCss } from '@twinentry/ui';
-import { LitElement, html, nothing, type TemplateResult } from 'lit';
+import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { teQueryReportCss } from './te-query-report.css.js';
 
@@ -44,7 +44,26 @@ function formatPctCell(val: Rational | null): string {
  */
 @customElement('te-investment-performance-report')
 export class TeInvestmentPerformanceReport extends LitElement {
-  static styles = [teTokensCss, ...teQueryReportCss];
+  static styles = [
+    teTokensCss,
+    ...teQueryReportCss,
+    css`
+      thead th {
+        line-height: 1.25;
+        vertical-align: bottom;
+      }
+
+      .th-sub {
+        font-weight: 500;
+        color: var(--_te-text-muted);
+      }
+
+      th,
+      td {
+        padding: 7px 9px;
+      }
+    `,
+  ];
 
   @property({ attribute: false })
   public ledgerState!: LedgerState;
@@ -169,13 +188,25 @@ export class TeInvestmentPerformanceReport extends LitElement {
                       <tr>
                         <th scope="col">Security</th>
                         <th scope="col" class="te-num">Shares</th>
-                        <th scope="col" class="te-num">Starting Value (${baseCcy})</th>
-                        <th scope="col" class="te-num">Net Invested (${baseCcy})</th>
-                        <th scope="col" class="te-num">Dividends / Income (${baseCcy})</th>
-                        <th scope="col" class="te-num">Ending Value (${baseCcy})</th>
-                        <th scope="col" class="te-num">Total Return (${baseCcy})</th>
+                        <th scope="col" class="te-num">
+                          Starting Value<br /><span class="th-sub">(${baseCcy})</span>
+                        </th>
+                        <th scope="col" class="te-num">
+                          Net Invested<br /><span class="th-sub">(${baseCcy})</span>
+                        </th>
+                        <th scope="col" class="te-num">
+                          Dividends / Income<br /><span class="th-sub">(${baseCcy})</span>
+                        </th>
+                        <th scope="col" class="te-num">
+                          Ending Value<br /><span class="th-sub">(${baseCcy})</span>
+                        </th>
+                        <th scope="col" class="te-num">
+                          Total Return<br /><span class="th-sub">(${baseCcy})</span>
+                        </th>
                         <th scope="col" class="te-num">Return %</th>
-                        <th scope="col" class="te-num">Annualized IRR (XIRR) %</th>
+                        <th scope="col" class="te-num">
+                          Annualized IRR<br /><span class="th-sub">(XIRR) %</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
