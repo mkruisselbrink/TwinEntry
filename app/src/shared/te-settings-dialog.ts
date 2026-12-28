@@ -30,13 +30,16 @@ import { teModalFormCss } from './styles/modal-form.css.js';
 import { teSettingsDialogCss } from './te-settings-dialog.css.js';
 import './te-settings-sort-editor.js';
 
+/** Tab identifiers supported by `<te-settings-dialog>`. */
 export type SettingsTabId = 'general' | 'quotes' | 'cloud';
 
+/** Optional presentation flags when opening `<te-settings-dialog>`. */
 export interface SettingsModalOptions {
   readonly showFetchQuotesAction?: boolean;
   readonly showOpenDriveAction?: boolean;
 }
 
+/** Detail payload emitted with the `settings-saved` event from `<te-settings-dialog>`. */
 export interface SettingsSavedDetail {
   readonly settings: AppSettings;
   readonly fetchQuotesNow: boolean;
@@ -54,7 +57,7 @@ const SETTINGS_TAB_IDS = SETTINGS_TABS.map((t) => t.id);
  * Unified Settings modal (`<te-settings-dialog>`) managing register defaults, schedule
  * preview & holiday calendar region, Finnhub/custom quote endpoints, and Google Drive Client ID.
  *
- * @fires settings-saved - Emitted with `{ settings, fetchQuotesNow }` on save.
+ * @fires settings-saved - Emitted with `{ settings, fetchQuotesNow, openGoogleDriveNow }` on save.
  * @fires finnhub-key-saved - Emitted with `{ apiKey, fetchNow }` when Quotes credentials are saved or cleared.
  */
 @customElement('te-settings-dialog')

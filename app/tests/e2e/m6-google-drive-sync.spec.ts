@@ -493,15 +493,38 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
     await driver.waitForUiSettled();
     await expect(page.getByTestId('settings-panel-cloud')).toBeVisible();
 
-    // Entering a Client ID enables Save & Open Drive… and persists via Save Only
+    // Entering a Client ID enables Save & Open Drive… and triggers Google Picker after saving
     await page
       .getByTestId('settings-gdrive-client-id-input')
       .fill('123456-demo.apps.googleusercontent.com');
     await expect(saveOpenDriveBtn).toBeEnabled();
-    await page.getByTestId('settings-save-btn').click();
+
+    await page.evaluate(() => {
+      const w = window as Window & {
+        __teDrivePickCalls?: number;
+        __teGoogleDriveMock?: {
+          getAccessToken?: () => string;
+          pickFile?: () => null;
+        };
+      };
+      w.__teDrivePickCalls = 0;
+      w.__teGoogleDriveMock = {
+        getAccessToken: () => 'mock-after-save-token',
+        pickFile: () => {
+          w.__teDrivePickCalls = (w.__teDrivePickCalls ?? 0) + 1;
+          return null;
+        },
+      };
+    });
+
+    await saveOpenDriveBtn.click();
     await driver.waitForUiSettled();
 
     const stored = await page.evaluate(() => localStorage.getItem('twin-entry:settings:v1'));
     expect(stored).toContain('123456-demo.apps.googleusercontent.com');
+    const pickCalls = await page.evaluate(
+      () => (window as Window & { __teDrivePickCalls?: number }).__teDrivePickCalls ?? 0,
+    );
+    expect(pickCalls).toBe(1);
   });
 });
