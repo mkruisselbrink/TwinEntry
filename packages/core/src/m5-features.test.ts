@@ -245,9 +245,13 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     expect(sanitizeHttpsUrl('')).toBeNull();
   });
 
-  it('compileSafePayeeRegex rejects invalid regexes, empty matches, overly long patterns, and nested quantifiers', () => {
+  it('compileSafePayeeRegex rejects invalid regexes, empty matches, overly long patterns, and nested or polynomial ReDoS quantifiers', () => {
     expect(compileSafePayeeRegex('INV-(\\d+)')).toBeInstanceOf(RegExp);
+    expect(compileSafePayeeRegex('ORD-[A-Z0-9]+')).toBeInstanceOf(RegExp);
+    expect(compileSafePayeeRegex('PO-(\\d+)-(\\d+)')).toBeInstanceOf(RegExp);
+    expect(compileSafePayeeRegex('#(\\d{4,10})')).toBeInstanceOf(RegExp);
     expect(compileSafePayeeRegex('(?:INV|PO)-([A-Z0-9]+)')).toBeInstanceOf(RegExp);
+    expect(compileSafePayeeRegex('(?:INV|REF)-(\\d+)')).toBeInstanceOf(RegExp);
 
     expect(compileSafePayeeRegex('')).toBeNull();
     expect(compileSafePayeeRegex('[unclosed')).toBeNull();
@@ -255,6 +259,12 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     expect(compileSafePayeeRegex('a*')).toBeNull();
     expect(compileSafePayeeRegex('(a+)+')).toBeNull();
     expect(compileSafePayeeRegex('(a|aa)+')).toBeNull();
+    expect(compileSafePayeeRegex('.*.*.*.*.*=c')).toBeNull();
+    expect(compileSafePayeeRegex('.*-.*-.*-.*=c')).toBeNull();
+    expect(compileSafePayeeRegex('[\\s\\S]*a[\\s\\S]*b')).toBeNull();
+    expect(compileSafePayeeRegex('[a-z]*[a-z]*[a-z]*[a-z]*z')).toBeNull();
+    expect(compileSafePayeeRegex('\\d+\\d+')).toBeNull();
+    expect(compileSafePayeeRegex('(?:a)+b?a+')).toBeNull();
     expect(compileSafePayeeRegex('a'.repeat(300))).toBeNull();
   });
 
@@ -341,6 +351,36 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     };
     expect(extractMemoLinkSegments('aaaa', badRegexPayee)).toEqual([
       { kind: 'text', text: 'aaaa' },
+    ]);
+
+    const polyRedosPayee: Payee = {
+      ...validPayee,
+      linkRule: {
+        pattern: '.*-.*-.*-.*=c',
+        urlTemplate: 'https://billing.example.com/{0}',
+      },
+    };
+    const longInput = 'a-'.repeat(60);
+    expect(extractMemoLinkSegments(longInput, polyRedosPayee)).toEqual([
+      { kind: 'text', text: longInput },
+    ]);
+
+    // Legitimate multi-group invoice pattern compiles, matches, and expands both groups
+    const poPayee: Payee = {
+      ...validPayee,
+      linkRule: {
+        pattern: 'PO-(\\d+)-(\\d+)',
+        urlTemplate: 'https://billing.example.com/po/{1}/line/{2}',
+      },
+    };
+    expect(extractMemoLinkSegments('Paid PO-2026-0042 today', poPayee)).toEqual([
+      { kind: 'text', text: 'Paid ' },
+      {
+        kind: 'link',
+        text: 'PO-2026-0042',
+        href: 'https://billing.example.com/po/2026/line/0042',
+      },
+      { kind: 'text', text: ' today' },
     ]);
 
     // Missing payee / no linkRule / empty memo
