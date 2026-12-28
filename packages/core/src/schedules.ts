@@ -16,6 +16,7 @@ import {
   type ScheduleType,
   type ScheduledTransaction,
 } from './entities.js';
+import type { HolidayCalendarRegion } from './holiday-calendars.js';
 import { getLedgerIndex } from './index-cache.js';
 import { buildLoanPaymentSplits, isKmyAutoCalcSentinel } from './loans.js';
 import { ZERO_RATIONAL, absRational, addRational, negRational, type Rational } from './rational.js';
@@ -148,11 +149,12 @@ export function getUpcomingScheduleOccurrences(
   state: LedgerState,
   referenceDate: IsoDate,
   horizonDays: number = 30,
+  holidayRegion: HolidayCalendarRegion = 'none',
 ): UpcomingScheduleOccurrence[] {
   const cutoffDate = addDaysIso(referenceDate, Math.max(0, Math.trunc(horizonDays)));
-  // Extend raw due-date scan by 3 days so weekend `move-before` occurrences whose raw date
-  // falls on Saturday/Sunday just past `cutoffDate` (adjusting back to Friday <= cutoffDate) are included.
-  const rawScanLimit = addDaysIso(cutoffDate, 3);
+  // Extend raw due-date scan so weekend/holiday `move-before` occurrences whose raw date
+  // falls just past `cutoffDate` (adjusting back to <= cutoffDate) are included.
+  const rawScanLimit = addDaysIso(cutoffDate, holidayRegion !== 'none' ? 7 : 3);
   const occurrences: UpcomingScheduleOccurrence[] = [];
 
   for (const sch of Object.values(state.schedules)) {
@@ -172,7 +174,7 @@ export function getUpcomingScheduleOccurrences(
         break;
       }
       if (!sch.recordedDates.includes(cursor)) {
-        const adjusted = adjustForWeekend(cursor, sch.weekendOption);
+        const adjusted = adjustForWeekend(cursor, sch.weekendOption, holidayRegion);
         const daysFromReference = daysBetweenIso(referenceDate, adjusted);
 
         if (daysFromReference < 0) {
@@ -261,9 +263,10 @@ export function getScheduleOccurrencesInRange(
   startDate: IsoDate,
   endDate: IsoDate,
   referenceDate?: IsoDate,
+  holidayRegion: HolidayCalendarRegion = 'none',
 ): ScheduledCalendarOccurrence[] {
   const ref = referenceDate ?? startDate;
-  const rawScanLimit = addDaysIso(endDate, 3);
+  const rawScanLimit = addDaysIso(endDate, holidayRegion !== 'none' ? 7 : 3);
   const out: ScheduledCalendarOccurrence[] = [];
 
   for (const sch of Object.values(state.schedules)) {
@@ -280,7 +283,7 @@ export function getScheduleOccurrencesInRange(
       if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) break;
 
       if (!sch.recordedDates.includes(cursor)) {
-        const adjusted = adjustForWeekend(cursor, sch.weekendOption);
+        const adjusted = adjustForWeekend(cursor, sch.weekendOption, holidayRegion);
         if (compareIsoDates(adjusted, startDate) >= 0 && compareIsoDates(adjusted, endDate) <= 0) {
           out.push({
             scheduleId: sch.id,
@@ -322,8 +325,9 @@ export function getOverdueAutoEnterOccurrences(
   state: LedgerState,
   referenceDate: IsoDate,
   maxPerSchedule: number = 120,
+  holidayRegion: HolidayCalendarRegion = 'none',
 ): ScheduledCalendarOccurrence[] {
-  const rawScanLimit = addDaysIso(referenceDate, 3);
+  const rawScanLimit = addDaysIso(referenceDate, holidayRegion !== 'none' ? 7 : 3);
   const out: ScheduledCalendarOccurrence[] = [];
 
   for (const sch of Object.values(state.schedules)) {
@@ -346,7 +350,7 @@ export function getOverdueAutoEnterOccurrences(
       if (sch.endDate && compareIsoDates(cursor, sch.endDate) > 0) break;
 
       if (!sch.recordedDates.includes(cursor)) {
-        const adjusted = adjustForWeekend(cursor, sch.weekendOption);
+        const adjusted = adjustForWeekend(cursor, sch.weekendOption, holidayRegion);
         if (compareIsoDates(adjusted, referenceDate) <= 0) {
           out.push({
             scheduleId: sch.id,
@@ -391,10 +395,11 @@ export function appendDueScheduledRowsToRegister(
   account: Account,
   items: readonly RegisterDisplayItem[],
   referenceDate: IsoDate,
+  holidayRegion: HolidayCalendarRegion = 'none',
 ): RegisterDisplayItem[] {
   if (!referenceDate) return [...items];
 
-  const dueOccurrences = getUpcomingScheduleOccurrences(state, referenceDate, 0);
+  const dueOccurrences = getUpcomingScheduleOccurrences(state, referenceDate, 0, holidayRegion);
   const matching: Array<{
     readonly occ: UpcomingScheduleOccurrence;
     readonly sch: ScheduledTransaction;

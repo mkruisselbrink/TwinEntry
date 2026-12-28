@@ -26,6 +26,7 @@ import type {
   EnterScheduleDialogTarget,
   TeEnterScheduleDialog,
 } from '../features/schedules/te-enter-schedule-dialog.js';
+import type { SettingsTabId, TeSettingsDialog } from '../shared/te-settings-dialog.js';
 import { LazyViewController } from '../routing/lazy-view-controller.js';
 import type { AppDialogId } from '../routing/routes.js';
 import type { ConfirmActionRequest } from '../state/command-event.js';
@@ -151,6 +152,20 @@ export class TeGlobalDialogs extends LitElement {
     this.confirmRequest = request;
   }
 
+  /** Lazily loads `<te-settings-dialog>` and opens it on `initialTab`. */
+  public async openSettings(initialTab: SettingsTabId = 'general'): Promise<void> {
+    try {
+      await this.lazyDialogs.ensureDialogLoaded('settings');
+    } catch (err) {
+      if (!this.isConnected) return;
+      this.emitDialogLoadError(err);
+      return;
+    }
+    await this.updateComplete;
+    if (!this.isConnected) return;
+    this.renderRoot.querySelector<TeSettingsDialog>('te-settings-dialog')?.openModal(initialTab);
+  }
+
   /** Lazily loads `<te-enter-schedule-dialog>` and opens it for the given occurrence. */
   public async openEnterScheduleOccurrence(target: EnterScheduleDialogTarget): Promise<void> {
     try {
@@ -229,6 +244,11 @@ export class TeGlobalDialogs extends LitElement {
                   e.stopPropagation();
                   this.quickSwitchOpen = false;
                   this.openStatementImport();
+                }}
+                @open-settings=${(e: Event) => {
+                  e.stopPropagation();
+                  this.quickSwitchOpen = false;
+                  void this.openSettings();
                 }}
                 @quick-select-account=${(e: CustomEvent<{ account: Account }>) => {
                   e.stopPropagation();
@@ -363,6 +383,16 @@ export class TeGlobalDialogs extends LitElement {
           ? html`<te-enter-schedule-dialog
               .ledgerState=${this.ledgerState}
             ></te-enter-schedule-dialog>`
+          : nothing
+      }
+      ${
+        this.lazyDialogs.isDialogLoaded('settings')
+          ? html`<te-settings-dialog
+              @settings-saved=${(e: CustomEvent) => {
+                e.stopPropagation();
+                this.emit('settings-saved', e.detail);
+              }}
+            ></te-settings-dialog>`
           : nothing
       }
 

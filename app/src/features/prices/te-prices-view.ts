@@ -30,7 +30,8 @@ import type {
   FinnhubKeySavedDetail,
   TeFinnhubSettingsDialog,
 } from '../../shared/te-finnhub-settings-dialog.js';
-import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../../state/quote-provider.js';
+import { loadAppSettings } from '../../state/app-settings.js';
+import { fetchFinnhubSecurityQuotes } from '../../state/quote-provider.js';
 
 /** Security and FX Prices workspace view (`<te-prices-view>`) with manual entry, CSV import, and Finnhub quote updates. */
 @customElement('te-prices-view')
@@ -195,8 +196,10 @@ export class TePricesView extends LitElement {
   }
 
   private async handleFetchSecurityQuotes(explicitKey?: string): Promise<void> {
-    const apiKey = explicitKey ?? loadFinnhubApiKey();
-    if (!apiKey) {
+    const settings = loadAppSettings();
+    const apiKey = explicitKey ?? settings.finnhubApiKey;
+    const customQuoteEndpoint = settings.customQuoteEndpoint;
+    if (!apiKey && !customQuoteEndpoint) {
       await this.openFinnhubDialog();
       return;
     }
@@ -207,6 +210,7 @@ export class TePricesView extends LitElement {
       const outcome = await fetchFinnhubSecurityQuotes({
         ledgerState: this.ledgerState,
         apiKey,
+        customQuoteEndpoint,
         fallbackDate: this.referenceDate,
       });
       if (!outcome.ok) {
@@ -224,11 +228,11 @@ export class TePricesView extends LitElement {
           : '';
       this.statusMsg =
         outcome.prices.length > 0
-          ? `Fetched ${outcome.prices.length} Finnhub quote(s): ${outcome.updatedSymbols.join(', ')}${skippedNote}.`
+          ? `Fetched ${outcome.prices.length} quote(s): ${outcome.updatedSymbols.join(', ')}${skippedNote}.`
           : `No active security quotes returned${skippedNote}.`;
     } catch (err) {
       this.statusTone = 'warn';
-      this.statusMsg = `Finnhub quote fetch failed (${err instanceof Error ? err.message : String(err)}).`;
+      this.statusMsg = `Quote fetch failed (${err instanceof Error ? err.message : String(err)}).`;
     } finally {
       this.fetchingQuotes = false;
     }

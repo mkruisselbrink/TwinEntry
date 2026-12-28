@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Browser-direct Finnhub security quote client (`fetchFinnhubSecurityQuotes`) and
- * `localStorage` API-key persistence (`'twin-entry:finnhub-api-key'`).
+ * Browser-direct Finnhub & custom `https://` security quote client
+ * (`fetchFinnhubSecurityQuotes`) and `localStorage` API-key persistence
+ * (`'twin-entry:finnhub-api-key'`).
  *
  * CORS invariant:
  * - Finnhub's `/api/v1/quote` endpoint returns `Access-Control-Allow-Origin: *`, while
@@ -14,15 +15,17 @@
 
 import {
   isValidIsoDate,
+  sanitizeHttpsUrl,
   tryParseRational,
   type IsoDate,
   type LedgerState,
   type PriceEntry,
   type SecurityDef,
 } from '@twinentry/core';
-import type { StorageLike } from 'stagebus/state';
+import { readStorageJson, writeStorageJson, type StorageLike } from 'stagebus/state';
 
 export const FINNHUB_API_KEY_STORAGE_KEY = 'twin-entry:finnhub-api-key';
+const SETTINGS_STORAGE_KEY = 'twin-entry:settings:v1';
 
 function defaultStorage(): Partial<StorageLike> | null {
   try {
@@ -44,7 +47,7 @@ export function loadFinnhubApiKey(storage?: Pick<StorageLike, 'getItem'> | null)
 
 export function saveFinnhubApiKey(
   apiKey: string,
-  storage?: Partial<Pick<StorageLike, 'setItem' | 'removeItem'>> | null,
+  storage?: Partial<Pick<StorageLike, 'getItem' | 'setItem' | 'removeItem'>> | null,
 ): void {
   const target = storage === undefined ? defaultStorage() : storage;
   if (!target) return;
@@ -57,9 +60,55 @@ export function saveFinnhubApiKey(
     } else {
       target.setItem?.(FINNHUB_API_KEY_STORAGE_KEY, '');
     }
+    if (target.getItem && target.setItem) {
+      const existingSettings = readStorageJson<Record<string, unknown>>(
+        SETTINGS_STORAGE_KEY,
+        target as Pick<StorageLike, 'getItem'>,
+      );
+      if (existingSettings && typeof existingSettings === 'object') {
+        writeStorageJson(
+          SETTINGS_STORAGE_KEY,
+          { ...existingSettings, finnhubApiKey: trimmed },
+          target as Pick<StorageLike, 'setItem'>,
+        );
+      }
+    }
   } catch {
     // Ignore storage quota / private-mode errors
   }
+}
+
+function readStoredCustomQuoteEndpoint(storage?: Pick<StorageLike, 'getItem'> | null): string {
+  const target = storage === undefined ? defaultStorage() : storage;
+  if (!target?.getItem) return '';
+  const stored = readStorageJson<{ readonly customQuoteEndpoint?: unknown }>(
+    SETTINGS_STORAGE_KEY,
+    target as Pick<StorageLike, 'getItem'>,
+  );
+  return typeof stored?.customQuoteEndpoint === 'string' ? stored.customQuoteEndpoint.trim() : '';
+}
+
+/**
+ * Resolves a symbol request URL from a user-configured `https://` custom quote endpoint.
+ * Replaces `{symbol}` placeholders when present, or appends `?symbol=...` otherwise.
+ * Returns `null` if the template or resulting URL is not strictly `https://` without credentials.
+ */
+export function buildCustomQuoteRequestUrl(
+  endpointTemplate: string,
+  symbol: string,
+): string | null {
+  const trimmed = endpointTemplate.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const encodedSym = encodeURIComponent(symbol);
+  if (/\{symbol\}/i.test(trimmed)) {
+    const substituted = trimmed.replace(/\{symbol\}/gi, encodedSym);
+    return sanitizeHttpsUrl(substituted);
+  }
+  const safeBase = sanitizeHttpsUrl(trimmed);
+  if (!safeBase) return null;
+  const parsed = new URL(safeBase);
+  parsed.searchParams.set('symbol', symbol);
+  return sanitizeHttpsUrl(parsed.href);
 }
 
 /**
@@ -115,8 +164,20 @@ export type FinnhubQuoteBatchOutcome =
 interface FinnhubQuotePayload {
   readonly c?: number;
   readonly pc?: number;
+  readonly price?: number;
+  readonly last?: number;
+  readonly close?: number;
   readonly t?: number;
+  readonly date?: string;
   readonly error?: string;
+}
+
+function extractNumericQuotePrice(payload: FinnhubQuotePayload): number {
+  const candidates = [payload.c, payload.price, payload.last, payload.close, payload.pc];
+  for (const val of candidates) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+  }
+  return 0;
 }
 
 function unixSecondsToIsoDate(unixSec: number | undefined, fallback: IsoDate): IsoDate {
@@ -129,18 +190,32 @@ function unixSecondsToIsoDate(unixSec: number | undefined, fallback: IsoDate): I
 }
 
 /**
- * Fetches latest share prices from Finnhub (`/api/v1/quote`) for all active securities in
- * `ledgerState`, converting quotes into exact `Rational` `PriceEntry` records.
+ * Fetches latest share prices from either a configured `https://` custom quote endpoint
+ * or Finnhub (`/api/v1/quote`) for all active securities in `ledgerState`, converting
+ * quotes into exact `Rational` `PriceEntry` records.
  */
 export async function fetchFinnhubSecurityQuotes(params: {
   readonly ledgerState: LedgerState;
   readonly apiKey: string;
   readonly fallbackDate: IsoDate;
+  readonly customQuoteEndpoint?: string;
   readonly fetchImpl?: FetchLike;
 }): Promise<FinnhubQuoteBatchOutcome> {
+  const rawEndpoint =
+    params.customQuoteEndpoint !== undefined
+      ? params.customQuoteEndpoint.trim()
+      : readStoredCustomQuoteEndpoint();
+  const usingCustomEndpoint = rawEndpoint.length > 0;
+  if (usingCustomEndpoint && !buildCustomQuoteRequestUrl(rawEndpoint, 'AAPL')) {
+    return {
+      ok: false,
+      error: 'Custom quote endpoint must be a valid https:// URL without embedded credentials.',
+    };
+  }
+
   const trimmedKey = params.apiKey.trim();
-  if (!trimmedKey) {
-    return { ok: false, error: 'Enter a Finnhub API key first.' };
+  if (!usingCustomEndpoint && !trimmedKey) {
+    return { ok: false, error: 'Enter a Finnhub API key or custom https:// quote endpoint first.' };
   }
 
   const securities = selectQuoteableSecurities(params.ledgerState);
@@ -164,7 +239,12 @@ export async function fetchFinnhubSecurityQuotes(params: {
     const results = await Promise.all(
       chunk.map(async (sec) => {
         const symbol = sec.symbol.trim();
-        const url = `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(trimmedKey)}`;
+        const url = usingCustomEndpoint
+          ? buildCustomQuoteRequestUrl(rawEndpoint, symbol)
+          : `https://finnhub.io/api/v1/quote?symbol=${encodeURIComponent(symbol)}&token=${encodeURIComponent(trimmedKey)}`;
+        if (!url) {
+          return { kind: 'skip' as const, symbol };
+        }
         // Intentionally pass NO second `init` / `headers` argument so CORS stays a simple GET
         const res = await fetchFn(url);
         if (res.status === 401 || res.status === 403) {
@@ -180,12 +260,7 @@ export async function fetchFinnhubSecurityQuotes(params: {
         if (payload?.error) {
           return { kind: 'api-error' as const, error: payload.error };
         }
-        const numPrice =
-          typeof payload.c === 'number' && payload.c > 0
-            ? payload.c
-            : typeof payload.pc === 'number' && payload.pc > 0
-              ? payload.pc
-              : 0;
+        const numPrice = extractNumericQuotePrice(payload);
         if (!(numPrice > 0)) {
           return { kind: 'skip' as const, symbol };
         }
@@ -196,7 +271,10 @@ export async function fetchFinnhubSecurityQuotes(params: {
           return { kind: 'skip' as const, symbol };
         }
 
-        const quoteDate = unixSecondsToIsoDate(payload.t, params.fallbackDate);
+        const quoteDate =
+          typeof payload.date === 'string' && isValidIsoDate(payload.date)
+            ? payload.date
+            : unixSecondsToIsoDate(payload.t, params.fallbackDate);
         const toId = sec.tradingCurrency || params.ledgerState.fileMeta.baseCurrencyId;
 
         return {
@@ -207,7 +285,7 @@ export async function fetchFinnhubSecurityQuotes(params: {
             toId,
             date: quoteDate,
             rate,
-            source: 'Finnhub',
+            source: usingCustomEndpoint ? 'Custom Quote' : 'Finnhub',
           } satisfies PriceEntry,
         };
       }),
@@ -217,18 +295,24 @@ export async function fetchFinnhubSecurityQuotes(params: {
       if (item.kind === 'auth-error') {
         return {
           ok: false,
-          error: `Finnhub rejected the API key (HTTP ${item.status}). Check your key and try again.`,
+          error: usingCustomEndpoint
+            ? `Custom quote endpoint rejected the request (HTTP ${item.status}).`
+            : `Finnhub rejected the API key (HTTP ${item.status}). Check your key and try again.`,
         };
       }
       if (item.kind === 'rate-limit') {
         return {
           ok: false,
-          error:
-            'Finnhub rate limit reached (60 requests/min on free tier). Wait a minute and retry.',
+          error: usingCustomEndpoint
+            ? 'Custom quote endpoint rate limit reached (HTTP 429). Wait and retry.'
+            : 'Finnhub rate limit reached (60 requests/min on free tier). Wait a minute and retry.',
         };
       }
       if (item.kind === 'api-error') {
-        return { ok: false, error: `Finnhub error: ${item.error}` };
+        return {
+          ok: false,
+          error: `${usingCustomEndpoint ? 'Quote endpoint' : 'Finnhub'} error: ${item.error}`,
+        };
       }
       if (item.kind === 'skip') {
         skippedSymbols.push(item.symbol);

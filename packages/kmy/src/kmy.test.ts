@@ -1326,4 +1326,68 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(hydratedPerf.kind).toBe('investment-performance');
     expect(hydratedPerf.investmentGroupBy).toBe('account');
   });
+
+  it('losslessly round-trips Payee.linkRule (te-link-pattern / te-link-url) and omits cleanly when cleared', async () => {
+    const withPayeeLink = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">',
+    ).replace(
+      `<PAYEE id="P000001" name="Corner &amp; Bakery" reference="" email="" matchingenabled="1" matchkey="CORNER BAKERY">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+  </PAYEE>`,
+      `<PAYEE id="P000001" name="Corner &amp; Bakery" reference="" email="" matchingenabled="1" matchkey="CORNER BAKERY">
+   <ADDRESS street="" city="" state="" zip="" telephone=""/>
+   <KEYVALUEPAIRS>
+    <PAIR key="te-link-pattern" value="INV-(\\d+)"/>
+    <PAIR key="te-link-url" value="https://bakery.example.com/invoices/{1}"/>
+   </KEYVALUEPAIRS>
+  </PAYEE>`,
+    );
+
+    const parsed = parseKmyXmlString(withPayeeLink);
+    const payee = parsed.payees['P000001'];
+    expect(payee.linkRule).toEqual({
+      pattern: 'INV-(\\d+)',
+      urlTemplate: 'https://bakery.example.com/invoices/{1}',
+    });
+    // Stripped from kmyMeta.kvp on parse
+    expect(payee.kmyMeta?.kvp?.['te-link-pattern']).toBeUndefined();
+    expect(payee.kmyMeta?.kvp?.['te-link-url']).toBeUndefined();
+
+    // Byte-for-byte / 0 AST diff round-trip
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(parseXmlDocument(withPayeeLink).root, parseXmlDocument(reserialized).root),
+    ).toEqual([]);
+
+    // Updating via upsert-payee and round-tripping through gzipped .kmy
+    const updated = applyLedgerCommand(parsed, {
+      type: 'upsert-payee',
+      payee: {
+        ...payee,
+        linkRule: {
+          pattern: 'ORD-([A-Z0-9]+)',
+          urlTemplate: 'https://bakery.example.com/orders/{1}',
+        },
+      },
+    });
+    const decodedUpdated = await decodeKmyBytes(await encodeKmyBytes(updated, { compress: true }));
+    expect(decodedUpdated.state.payees['P000001']?.linkRule).toEqual({
+      pattern: 'ORD-([A-Z0-9]+)',
+      urlTemplate: 'https://bakery.example.com/orders/{1}',
+    });
+
+    // Clearing linkRule cleanly omits te-link-pattern and te-link-url from XML
+    const cleared = applyLedgerCommand(decodedUpdated.state, {
+      type: 'upsert-payee',
+      payee: {
+        ...decodedUpdated.state.payees['P000001'],
+        linkRule: undefined,
+      },
+    });
+    const clearedXml = serializeLedgerToKmyXml(cleared);
+    expect(clearedXml).not.toContain('te-link-pattern');
+    expect(clearedXml).not.toContain('te-link-url');
+    expect(parseKmyXmlString(clearedXml).payees['P000001']?.linkRule).toBeUndefined();
+  });
 });

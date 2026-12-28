@@ -18,6 +18,7 @@ import {
   type AccountType,
   type CurrencyFormatSpec,
   type IsoDate,
+  type Payee,
   type RegisterDisplayItem,
   type RegisterRow,
   type Tag,
@@ -82,6 +83,9 @@ export class TeVirtualLedger extends LitElement {
 
   @property({ attribute: false })
   public tagsById: Readonly<Record<string, Tag>> = {};
+
+  @property({ attribute: false })
+  public payeesById: Readonly<Record<string, Payee>> = {};
 
   @property({ attribute: false })
   public selectedRowKeys: ReadonlySet<string> = new Set();
@@ -461,6 +465,7 @@ export class TeVirtualLedger extends LitElement {
       this.accountType,
       this.activeReconcileStatementDate,
       this.tagsById,
+      this.payeesById,
       this.rowCallbacks,
     );
   }

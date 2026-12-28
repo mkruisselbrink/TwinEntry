@@ -49,6 +49,8 @@ import type { AppRouteId } from './routes.js';
  * @fires open-payee - Emitted with `{ payeeId }` to jump to a payee in the Payees view.
  * @fires open-statement-import - Emitted with `{ accountId }` to open statement import for an account.
  * @fires open-budget-vs-actual - Emitted with `{ budgetId }` to open the Budget vs Actual report.
+ * @fires open-forecast-report - Emitted when Home Forecast Summary opens `Reports -> Forecast`.
+ * @fires open-saved-report - Emitted with `{ reportId }` when Home Favorite Reports opens a saved report.
  */
 @customElement('te-workspace-outlet')
 export class TeWorkspaceOutlet extends LitElement {
@@ -244,6 +246,14 @@ export class TeWorkspaceOutlet extends LitElement {
             @navigate-view=${(e: CustomEvent<{ view: NavSection }>) => {
               e.stopPropagation();
               this.emit('navigate-view', e.detail);
+            }}
+            @open-forecast-report=${(e: Event) => {
+              e.stopPropagation();
+              this.emit('open-forecast-report');
+            }}
+            @open-saved-report=${(e: CustomEvent<{ reportId: string }>) => {
+              e.stopPropagation();
+              this.emit('open-saved-report', e.detail);
             }}
           ></te-home-view>
         `;

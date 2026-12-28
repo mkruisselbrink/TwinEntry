@@ -23,6 +23,19 @@ export const teHomeViewCss = css`
     margin: 0 auto;
   }
 
+  .dash-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .dash-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
   .kpi-strip {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));

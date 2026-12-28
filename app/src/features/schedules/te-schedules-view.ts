@@ -21,6 +21,7 @@ import {
   isScheduleFinished,
   resolveLoanInterestRate,
   smallestFractionForCommodity,
+  type HolidayCalendarRegion,
   type IsoDate,
   type LedgerState,
   type ScheduleType,
@@ -30,6 +31,7 @@ import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import '../../shared/te-upcoming-occurrences.js';
+import { loadAppSettings, subscribeAppSettings } from '../../state/app-settings.js';
 import { emitLedgerCommand, requestActionConfirmation } from '../../state/command-event.js';
 import '../../shared/te-loan-dialog.js';
 import type { TeLoanDialog } from '../../shared/te-loan-dialog.js';
@@ -102,25 +104,6 @@ export class TeSchedulesView extends LitElement {
         font-weight: 700;
       }
 
-      .form-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 8px;
-        padding: 12px 14px;
-        background: var(--_te-bg-subtle);
-        border-bottom: 1px solid var(--_te-border);
-        align-items: end;
-      }
-
-      .field-label {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        font-size: 11px;
-        font-weight: 600;
-        color: var(--_te-text-muted);
-      }
-
       table {
         width: 100%;
         border-collapse: collapse;
@@ -185,6 +168,25 @@ export class TeSchedulesView extends LitElement {
   @state()
   private showFinishedSchedules = false;
 
+  @state()
+  private holidayRegion: HolidayCalendarRegion = loadAppSettings().holidayRegion;
+
+  private unsubSettings?: () => void;
+
+  public override connectedCallback(): void {
+    super.connectedCallback();
+    this.holidayRegion = loadAppSettings().holidayRegion;
+    this.unsubSettings = subscribeAppSettings((next) => {
+      this.holidayRegion = next.holidayRegion;
+    });
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.unsubSettings?.();
+    this.unsubSettings = undefined;
+  }
+
   protected render() {
     if (!this.ledgerState) return nothing;
 
@@ -192,6 +194,7 @@ export class TeSchedulesView extends LitElement {
       this.ledgerState,
       this.referenceDate,
       60,
+      this.holidayRegion,
     ).filter((u) => this.typeFilter === 'all' || u.type === this.typeFilter);
 
     const matchingTypeSchedules = Object.values(this.ledgerState.schedules).filter(

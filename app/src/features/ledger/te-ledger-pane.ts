@@ -28,6 +28,7 @@ import '@twinentry/ui/define/te-virtual-ledger';
 import { teTokensCss, type TeVirtualLedger } from '@twinentry/ui';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { loadAppSettings } from '../../state/app-settings.js';
 import { LastEnteredDateStore } from '../../state/last-entered-date.js';
 import {
   ReconciliationDraftStore,
@@ -282,6 +283,7 @@ export class TeLedgerPane extends LitElement {
           .selectedSplitId=${vc.selectedSplitId}
           .selectedRowKeys=${vc.selectedRowKeys}
           .tagsById=${this.ledgerState.tags}
+          .payeesById=${this.ledgerState.payees}
           ariaLabel="${acct.name} register"
           @select-row=${(e: CustomEvent<RegisterRow>) =>
             vc.setSelectedRow(e.detail.transactionId, e.detail.splitId)}
@@ -328,8 +330,12 @@ export class TeLedgerPane extends LitElement {
           vc.showFeedback(e.detail.message, e.detail.tone)}
         @reconcile-setup-confirmed=${(e: CustomEvent<ReconcileSetupConfirmedDetail>) => {
           this.reconciliationDrafts.set(acct.id, {
-            ...e.detail,
-            hideReconciled: vc.activeReconciliation?.hideReconciled ?? true,
+            statementDate: e.detail.statementDate,
+            endingBalance: e.detail.endingBalance,
+            hideReconciled:
+              vc.activeReconciliation?.hideReconciled ??
+              e.detail.hideReconciled ??
+              loadAppSettings().defaultHideReconciled,
           });
         }}
       ></te-ledger-dialogs>

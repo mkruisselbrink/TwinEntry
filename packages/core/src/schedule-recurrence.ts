@@ -19,17 +19,38 @@ import {
   type IsoDate,
 } from './calendar.js';
 import type { ScheduleFrequency, WeekendOption } from './entities.js';
+import { isBankHoliday, type HolidayCalendarRegion } from './holiday-calendars.js';
 
-export function adjustForWeekend(iso: IsoDate, weekendOption: WeekendOption): IsoDate {
+const MAX_HOLIDAY_SHIFT_STEPS = 14;
+
+export function adjustForWeekend(
+  iso: IsoDate,
+  weekendOption: WeekendOption,
+  holidayRegion: HolidayCalendarRegion = 'none',
+): IsoDate {
   if (weekendOption === 'move-nothing') return iso;
-  const dow = dayOfWeekIso(iso);
-  if (dow === 6) {
-    return addDaysIso(iso, weekendOption === 'move-before' ? -1 : 2);
+
+  if (holidayRegion === 'none') {
+    const dow = dayOfWeekIso(iso);
+    if (dow === 6) {
+      return addDaysIso(iso, weekendOption === 'move-before' ? -1 : 2);
+    }
+    if (dow === 0) {
+      return addDaysIso(iso, weekendOption === 'move-before' ? -2 : 1);
+    }
+    return iso;
   }
-  if (dow === 0) {
-    return addDaysIso(iso, weekendOption === 'move-before' ? -2 : 1);
+
+  const delta = weekendOption === 'move-before' ? -1 : 1;
+  let cursor = iso;
+  for (let step = 0; step < MAX_HOLIDAY_SHIFT_STEPS; step++) {
+    const dow = dayOfWeekIso(cursor);
+    if (dow !== 6 && dow !== 0 && !isBankHoliday(cursor, holidayRegion)) {
+      return cursor;
+    }
+    cursor = addDaysIso(cursor, delta);
   }
-  return iso;
+  return cursor;
 }
 
 function stepSingleHalfMonth(

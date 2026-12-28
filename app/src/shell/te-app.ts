@@ -15,6 +15,7 @@ import {
   getOverdueAutoEnterOccurrences,
   type Account,
   type ConsistencyNavigationTarget,
+  type HolidayCalendarRegion,
   type LedgerState,
   type ScheduledCalendarOccurrence,
   type TransactionFilterSpec,
@@ -40,6 +41,7 @@ import type { SessionConflictResolveDetail } from 'stagebus/ui/session-conflict-
 import '../routing/te-workspace-outlet.js';
 import type { TeWorkspaceOutlet } from '../routing/te-workspace-outlet.js';
 import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
+import { loadAppSettings, subscribeAppSettings } from '../state/app-settings.js';
 import type { ReconciliationDraftMap } from '../state/reconciliation-drafts.js';
 import type { LedgerFilterSpec, NavSection } from '../state/workspace-state.js';
 import { AppCommandController } from './app-command-controller.js';
@@ -89,6 +91,8 @@ export class TeApp extends LitElement {
   @state() private canRedo = false;
   @state() private reconciliationDraftsSnapshot: ReconciliationDraftMap;
   @state() private autoEnterBannerDismissedForBook = '';
+  @state() private holidayRegion: HolidayCalendarRegion = loadAppSettings().holidayRegion;
+  private unsubSettings?: () => void;
 
   constructor() {
     super();
@@ -146,11 +150,17 @@ export class TeApp extends LitElement {
         baseUrl: env.BASE_URL,
       });
     }
+    this.holidayRegion = loadAppSettings().holidayRegion;
+    this.unsubSettings = subscribeAppSettings((next) => {
+      this.holidayRegion = next.holidayRegion;
+    });
     void this.persistence.connect();
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.unsubSettings?.();
+    this.unsubSettings = undefined;
     this.persistence.disconnect();
   }
 
@@ -181,7 +191,12 @@ export class TeApp extends LitElement {
 
   protected render() {
     const { prefs, activeView, referenceDate } = this.router;
-    const overdueAuto = getOverdueAutoEnterOccurrences(this.ledgerState, referenceDate);
+    const overdueAuto = getOverdueAutoEnterOccurrences(
+      this.ledgerState,
+      referenceDate,
+      120,
+      this.holidayRegion,
+    );
     const showAutoBanner =
       this.isHydrated &&
       this.hasActiveBook &&
@@ -227,6 +242,7 @@ export class TeApp extends LitElement {
         @open-find-transactions=${() => this.globalDialogs?.openFindTransactions()}
         @open-consistency-check=${() => this.globalDialogs?.openConsistencyCheck()}
         @open-quick-switch=${() => this.globalDialogs?.openQuickSwitcher()}
+        @open-settings=${() => void this.globalDialogs?.openSettings()}
         @undo=${() => this.persistence.undo()}
         @redo=${() => this.persistence.redo()}
         @cycle-theme=${() => this.theme.cycle()}
@@ -329,6 +345,8 @@ export class TeApp extends LitElement {
             .reconciliationReportTarget=${this.router.reconciliationReportTarget}
             .budgetReportTarget=${this.router.budgetReportTarget}
             .pendingReportFilter=${this.router.pendingReportFilter}
+            .forecastReportTarget=${this.router.forecastReportTarget}
+            .savedReportTarget=${this.router.savedReportTarget}
             @open-kmy=${() => void this.persistence.openLocalKmyFile()}
             @open-from-drive=${() => void this.persistence.openFromGoogleDrive()}
             @create-new-book=${() => void this.persistence.createNewBlankBook()}
@@ -367,6 +385,9 @@ export class TeApp extends LitElement {
               this.globalDialogs?.openStatementImport(e.detail?.accountId)}
             @open-budget-vs-actual=${(e: CustomEvent<{ budgetId: string }>) =>
               this.router.openBudgetVsActual(e.detail.budgetId)}
+            @open-forecast-report=${() => this.router.openForecastReport()}
+            @open-saved-report=${(e: CustomEvent<{ reportId: string }>) =>
+              this.router.openSavedReport(e.detail.reportId)}
           ></te-workspace-outlet>
         </main>
       </div>
@@ -406,6 +427,7 @@ export class TeApp extends LitElement {
         @session-conflict-resolve=${(e: CustomEvent<SessionConflictResolveDetail>) =>
           void this.persistence.handleConflictResolve(e.detail.action)}
         @merge-conflict=${() => void this.persistence.replayLocalOntoDiskFile()}
+        @settings-saved=${() => this.showToast('Saved settings')}
       ></te-global-dialogs>
     `;
   }

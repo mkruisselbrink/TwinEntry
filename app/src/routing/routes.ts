@@ -34,7 +34,8 @@ export type AppDialogId =
   | 'conflict'
   | 'confirm'
   | 'enter-schedule'
-  | 'finnhub-settings';
+  | 'finnhub-settings'
+  | 'settings';
 
 /** Ordered list of all 12 navigation workspace sections used for idle prefetching. */
 export const ALL_NAV_SECTIONS: readonly NavSection[] = [
@@ -131,6 +132,7 @@ const DIALOG_LOADERS: Readonly<Record<AppDialogId, () => Promise<unknown>>> = {
   confirm: () => import('stagebus/define/sbus-confirm-dialog'),
   'enter-schedule': () => import('../features/schedules/te-enter-schedule-dialog.js'),
   'finnhub-settings': () => import('../shared/te-finnhub-settings-dialog.js'),
+  settings: () => import('../shared/te-settings-dialog.js'),
 };
 
 const routeRegistry = createLazyModuleRegistry(ROUTE_LOADERS, { namespace: 'route' });

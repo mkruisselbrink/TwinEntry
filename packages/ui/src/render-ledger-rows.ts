@@ -20,6 +20,7 @@ import {
   type AccountType,
   type CurrencyFormatSpec,
   type IsoDate,
+  type Payee,
   type RegisterDisplayItem,
   type RegisterReconciliationDivider,
   type RegisterRow,
@@ -28,6 +29,7 @@ import {
 } from '@twinentry/core';
 import { html, nothing, type TemplateResult } from 'lit';
 import { live } from 'lit/directives/live.js';
+import { renderMemoWithPayeeLinks } from './render-memo-links.js';
 
 export interface LedgerRowRenderCallbacks {
   readonly onSelectReconcileDivider: (statementDate: string) => void;
@@ -336,17 +338,13 @@ export function renderRegisterTransactionRow(
   accountType: AccountType | undefined,
   activeReconcileStatementDate: IsoDate,
   tagsById: Readonly<Record<string, Tag>>,
+  payeesById: Readonly<Record<string, Payee>>,
   callbacks: LedgerRowRenderCallbacks,
 ): TemplateResult {
   const counterSplits = row.counterSplits ?? [];
-  const recChar =
-    row.reconcileState === 'frozen'
-      ? 'F'
-      : row.reconcileState === 'reconciled'
-        ? 'R'
-        : row.reconcileState === 'cleared'
-          ? 'C'
-          : '·';
+  const recChar = { frozen: 'F', reconciled: 'R', cleared: 'C', 'not-reconciled': '·' }[
+    row.reconcileState
+  ];
   const decreaseStr = isNegativeRational(row.amount)
     ? formatMoney(absRational(row.amount), ccyTarget, smallestFraction)
     : '';
@@ -489,7 +487,9 @@ export function renderRegisterTransactionRow(
         }
       </td>
       <td class="col-memo" title=${row.memo}>
-        ${row.memo}
+        <span class="memo-text"
+          >${renderMemoWithPayeeLinks(row.memo, payeesById[row.payeeId])}</span
+        >
         ${row.tagIds.map((tid) => {
           const tag = tagsById[tid];
           return tag ? html`<span class="tag-chip">${tag.name}</span>` : nothing;

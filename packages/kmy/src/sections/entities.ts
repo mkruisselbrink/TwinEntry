@@ -12,6 +12,7 @@ import {
   type Institution,
   type KmyXmlDialect,
   type Payee,
+  type PayeeLinkRule,
   type PayeeMatchType,
   type RawXmlChild,
   type RawXmlElement,
@@ -194,6 +195,9 @@ function parseRawPayeeMatchFields(rawAttrs: ReadonlyArray<readonly [string, stri
   };
 }
 
+const KVP_PAYEE_LINK_PATTERN = 'te-link-pattern';
+const KVP_PAYEE_LINK_URL = 'te-link-url';
+
 export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
   readonly payees: Record<string, Payee>;
   readonly maxPayee: number;
@@ -208,6 +212,22 @@ export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
     maxPayee = Math.max(maxPayee, parseNumericIdSuffix(id));
     const { kvp: pKvp, kmyMeta } = parseEntityMeta(pEl);
     const matchFields = parseRawPayeeMatchFields(pEl.attrs);
+
+    const rawPattern = pKvp[KVP_PAYEE_LINK_PATTERN];
+    const rawUrl = pKvp[KVP_PAYEE_LINK_URL];
+    const linkRule: PayeeLinkRule | undefined =
+      rawPattern && rawUrl && rawPattern.trim().length > 0 && rawUrl.trim().length > 0
+        ? { pattern: rawPattern, urlTemplate: rawUrl }
+        : undefined;
+
+    const cleanKvp: Record<string, string> = { ...pKvp };
+    delete cleanKvp[KVP_PAYEE_LINK_PATTERN];
+    delete cleanKvp[KVP_PAYEE_LINK_URL];
+    const nextKmyMeta = {
+      ...kmyMeta,
+      kvp: Object.keys(cleanKvp).length > 0 ? cleanKvp : undefined,
+    };
+
     payees[id] = {
       id,
       uuid: deriveUuid(id, pKvp),
@@ -217,7 +237,8 @@ export function parsePayeesSection(payeesEl: RawXmlElement | undefined): {
       notes: getAttr(pEl, 'notes') || undefined,
       defaultAccountId: getAttr(pEl, 'defaultaccountid') || undefined,
       ...matchFields,
-      kmyMeta,
+      ...(linkRule ? { linkRule } : {}),
+      kmyMeta: nextKmyMeta,
     };
   }
   return { payees, maxPayee };
@@ -234,6 +255,16 @@ export function serializePayeesSection(
     payeeIds.map((id) => {
       const p = payees[id];
       const pKvp = syncUuidIntoKvp(p.id, p.uuid, p.kmyMeta?.kvp);
+      delete pKvp[KVP_PAYEE_LINK_PATTERN];
+      delete pKvp[KVP_PAYEE_LINK_URL];
+      if (
+        p.linkRule &&
+        p.linkRule.pattern.trim().length > 0 &&
+        p.linkRule.urlTemplate.trim().length > 0
+      ) {
+        pKvp[KVP_PAYEE_LINK_PATTERN] = p.linkRule.pattern;
+        pKvp[KVP_PAYEE_LINK_URL] = p.linkRule.urlTemplate;
+      }
       const children: RawXmlChild[] = [...(p.kmyMeta?.extraChildren ?? [])];
       if (!children.some((c) => c.kind === 'element' && c.tag.toUpperCase() === 'ADDRESS')) {
         children.unshift({

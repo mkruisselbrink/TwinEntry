@@ -13,6 +13,7 @@ import {
 import {
   ALL_NAV_SECTIONS,
   createLazyModuleRegistry,
+  isDialogLoaded,
   isRouteLoaded,
   loadRoute,
   type AppDialogId,
@@ -51,6 +52,8 @@ describe('lazy route & dialog module registry', () => {
     expect(ALL_NAV_SECTIONS).toHaveLength(12);
     expect(new Set(ALL_NAV_SECTIONS)).toEqual(VALID_NAV_SECTIONS);
     expect(isRouteLoaded('welcome')).toBe(false);
+    expect(isDialogLoaded('settings')).toBe(false);
+    expect(isDialogLoaded('finnhub-settings')).toBe(false);
     expect(typeof loadRoute).toBe('function');
   });
 

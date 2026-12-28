@@ -21,13 +21,16 @@ import {
 import { isEditableShortcutTarget, isOpenModalDialogTarget } from 'stagebus/ui/keyboard';
 import type { PropertyValues, ReactiveController, ReactiveControllerHost } from 'lit';
 import { emitLedgerCommand } from '../../state/command-event.js';
+import {
+  resolveDefaultedAccountRegisterSort,
+  subscribeAppSettings,
+} from '../../state/app-settings.js';
 import type {
   InProgressReconciliation,
   ReconciliationDraftMap,
   ReconciliationDraftStore,
 } from '../../state/reconciliation-drafts.js';
 import {
-  loadAccountRegisterSort,
   resolveActiveWorkspaceDocId,
   saveAccountRegisterSort,
   type LedgerFilterSpec,
@@ -72,6 +75,7 @@ export class LedgerViewController implements ReactiveController {
 
   private sliceDirty = true;
   private unsubDrafts?: () => void;
+  private unsubSettings?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
   private loadedSortAccountKey = '';
 
@@ -88,6 +92,15 @@ export class LedgerViewController implements ReactiveController {
 
   public hostConnected(): void {
     this.bindDraftStore();
+    this.unsubSettings = subscribeAppSettings(() => {
+      const nextSort = resolveDefaultedAccountRegisterSort(
+        this.host.accountId,
+        resolveActiveWorkspaceDocId(),
+      );
+      this.sortCriteria = nextSort;
+      this.sliceDirty = true;
+      this.host.requestUpdate();
+    });
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.handleWindowKeyDown);
     }
@@ -96,6 +109,8 @@ export class LedgerViewController implements ReactiveController {
   public hostDisconnected(): void {
     this.unsubDrafts?.();
     this.unsubDrafts = undefined;
+    this.unsubSettings?.();
+    this.unsubSettings = undefined;
     this.observedDraftStore = undefined;
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.handleWindowKeyDown);
@@ -127,7 +142,7 @@ export class LedgerViewController implements ReactiveController {
     const sortAccountKey = `${docId ?? ''}:${this.host.accountId}`;
     if (changed.has('accountId') || this.loadedSortAccountKey !== sortAccountKey) {
       this.loadedSortAccountKey = sortAccountKey;
-      this.sortCriteria = loadAccountRegisterSort(this.host.accountId, docId);
+      this.sortCriteria = resolveDefaultedAccountRegisterSort(this.host.accountId, docId);
       if (changed.has('accountId')) {
         this.selectedTransactionId = '';
         this.selectedSplitId = '';

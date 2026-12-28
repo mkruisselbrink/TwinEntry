@@ -213,6 +213,16 @@ export class TePayeesView extends LitElement {
                                     ${badgeText}
                                   </span>`;
                                 })()}
+                                ${
+                                  p.linkRule
+                                    ? html`<span
+                                        class="te-badge match-badge"
+                                        title="Memo link rule active"
+                                      >
+                                        Link
+                                      </span>`
+                                    : nothing
+                                }
                               </td>
                               <td class="muted-right">
                                 ${

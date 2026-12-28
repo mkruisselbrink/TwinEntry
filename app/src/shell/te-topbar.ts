@@ -354,6 +354,16 @@ export class TeTopbar extends LitElement {
         <button
           type="button"
           class="te-btn te-btn-sm"
+          title="Settings & Preferences"
+          data-testid="open-settings-btn"
+          @click=${() => this.emit('open-settings')}
+        >
+          Settings
+        </button>
+
+        <button
+          type="button"
+          class="te-btn te-btn-sm"
           title="Cycle theme (System / Light / Dark)"
           data-testid="theme-toggle-btn"
           @click=${() => this.emit('cycle-theme')}

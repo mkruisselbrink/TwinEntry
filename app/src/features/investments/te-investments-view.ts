@@ -37,7 +37,8 @@ import type {
   TeFinnhubSettingsDialog,
 } from '../../shared/te-finnhub-settings-dialog.js';
 import { emitLedgerCommand } from '../../state/command-event.js';
-import { fetchFinnhubSecurityQuotes, loadFinnhubApiKey } from '../../state/quote-provider.js';
+import { loadAppSettings } from '../../state/app-settings.js';
+import { fetchFinnhubSecurityQuotes } from '../../state/quote-provider.js';
 import './te-investment-holdings-table.js';
 import './te-investment-lots-panel.js';
 import '../../shared/te-investment-transaction-dialog.js';
@@ -103,8 +104,10 @@ export class TeInvestmentsView extends LitElement {
   }
 
   private async handleUpdateQuotes(explicitKey?: string): Promise<void> {
-    const apiKey = explicitKey ?? loadFinnhubApiKey();
-    if (!apiKey) {
+    const settings = loadAppSettings();
+    const apiKey = explicitKey ?? settings.finnhubApiKey;
+    const customQuoteEndpoint = settings.customQuoteEndpoint;
+    if (!apiKey && !customQuoteEndpoint) {
       await this.openFinnhubDialog();
       return;
     }
@@ -115,6 +118,7 @@ export class TeInvestmentsView extends LitElement {
       const outcome = await fetchFinnhubSecurityQuotes({
         ledgerState: this.ledgerState,
         apiKey,
+        customQuoteEndpoint,
         fallbackDate: this.referenceDate,
       });
       if (!outcome.ok) {
@@ -128,7 +132,7 @@ export class TeInvestmentsView extends LitElement {
       this.quoteStatusTone = outcome.prices.length > 0 ? 'ok' : 'warn';
       this.quoteStatusMsg =
         outcome.prices.length > 0
-          ? `Updated ${outcome.prices.length} Finnhub quote(s) (${outcome.updatedSymbols.join(', ')}).`
+          ? `Updated ${outcome.prices.length} quote(s) (${outcome.updatedSymbols.join(', ')}).`
           : 'No matching security quotes returned.';
     } catch (err) {
       this.quoteStatusTone = 'warn';

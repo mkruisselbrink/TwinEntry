@@ -433,3 +433,16 @@ export * from './forecast.js';
 export * from './tax-report.js';
 export * from './cash-flow-report.js';
 export * from './investment-performance.js';
+
+export {
+  HOLIDAY_CALENDAR_REGIONS,
+  isBankHoliday,
+  type HolidayCalendarRegion,
+} from './holiday-calendars.js';
+
+export {
+  compileSafePayeeRegex,
+  extractMemoLinkSegments,
+  sanitizeHttpsUrl,
+  type MemoLinkSegment,
+} from './payee-links.js';

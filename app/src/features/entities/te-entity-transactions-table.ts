@@ -14,7 +14,7 @@ import {
   type LedgerState,
   type Transaction,
 } from '@twinentry/core';
-import { teTokensCss } from '@twinentry/ui';
+import { renderMemoWithPayeeLinks, teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { emitOpenAccountLedger, teEntitiesSharedCss } from './entities-shared.css.js';
@@ -37,6 +37,22 @@ export class TeEntityTransactionsTable extends LitElement {
         position: sticky;
         inset-block-start: 0;
         z-index: 1;
+      }
+
+      .memo-link {
+        color: var(--te-accent, light-dark(#1d4ed8, #60a5fa));
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .memo-link:hover {
+        color: var(--te-accent-strong, light-dark(#1e40af, #93c5fd));
+      }
+
+      .memo-link:focus-visible {
+        outline: 2px solid var(--_te-accent);
+        outline-offset: 1px;
+        border-radius: 2px;
       }
     `,
   ];
@@ -76,6 +92,16 @@ export class TeEntityTransactionsTable extends LitElement {
                     tx,
                     this.filter,
                   );
+                  const payeeId =
+                    this.filter?.payeeId ||
+                    tx.splits.find(
+                      (sp) =>
+                        sp.payeeId &&
+                        (!this.filter?.tagId || sp.tagIds.includes(this.filter.tagId)),
+                    )?.payeeId ||
+                    tx.splits.find((sp) => Boolean(sp.payeeId))?.payeeId ||
+                    '';
+                  const payee = payeeId ? this.ledgerState.payees[payeeId] : undefined;
                   const defaultTarget =
                     summary.accountLinks[0] ?? summary.categoryOrTransferLinks[0];
 
@@ -160,7 +186,7 @@ export class TeEntityTransactionsTable extends LitElement {
                             : '—'
                         }
                       </td>
-                      <td>${summary.memo || '—'}</td>
+                      <td>${summary.memo ? renderMemoWithPayeeLinks(summary.memo, payee) : '—'}</td>
                       <td
                         class="te-num nowrap ${isNegativeRational(summary.amount) ? 'te-neg' : ''}"
                       >

@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * KMyMoney-inspired Home Dashboard (`<te-home-view>`):
- * 1. Assets & Liabilities + Net Worth summary in base currency (with parent own balances,
- *    `Total <Parent>` subtotals, and positive Liability Balance Owed presentation),
- * 2. Preferred Accounts (`★`) quick-access table,
- * 3. Upcoming & Overdue Scheduled Payments (`<te-upcoming-occurrences>`).
+ * KMyMoney-inspired Home Dashboard (`<te-home-view>`) rendering KPI metrics,
+ * customizable/reorderable dashboard widgets (`net-worth-summary`, `preferred-accounts`,
+ * `upcoming-schedules`, `favorite-reports`, `budget-overruns`, `cash-flow-summary`,
+ * `net-worth-forecast`), and an inline widget customizer.
  */
 
 import {
@@ -14,31 +13,51 @@ import {
   buildHomeAccountSummaryRows,
   computeAccountBalances,
   computeAllAccountReconciliationStatuses,
-  currencySpecForCommodity,
-  formatMoney,
+  formatCommodityMoney,
   getUpcomingScheduleOccurrences,
   isLiabilityAccountType,
   isNegativeRational,
   isStandardRootAccountId,
-  smallestFractionForCommodity,
   toDisplayAccountBalance,
   type Account,
   type AccountReconciliationStatus,
   type HomeAccountSummaryRow,
   type IsoDate,
   type LedgerState,
+  type NetWorthSummary,
+  type Rational,
+  type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
 import { teDataTableCss, teSurfaceCss, teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import {
   renderReconciliationStatusBadge,
   renderReconciliationStatusDot,
 } from '../../shared/reconciliation-status-badge.js';
 import '../../shared/te-upcoming-occurrences.js';
+import {
+  loadAppSettings,
+  subscribeAppSettings,
+  type AppSettings,
+} from '../../state/app-settings.js';
+import {
+  loadHomeWidgets,
+  saveHomeWidgets,
+  type HomeWidgetConfig,
+} from '../../state/home-widgets.js';
 import { teHomeViewCss } from './te-home-view.css.js';
+import './te-home-widget-cards.js';
+import './te-home-widget-customizer.js';
 
-/** Home Dashboard workspace view (`<te-home-view>`) with Net Worth summary, Preferred Accounts, and Upcoming Schedules. */
+/**
+ * Home Dashboard workspace view (`<te-home-view>`) with customizable widgets, Net Worth, Preferred Accounts, and Upcoming Schedules.
+ *
+ * @fires open-account-ledger - Emitted with `{ accountId }` when selecting an account row.
+ * @fires navigate-view - Emitted or bubbled with `{ view }` when opening a section shortcut.
+ * @fires open-forecast-report - Bubbled from `<te-home-widget-card>` to open `Reports -> Forecast`.
+ * @fires open-saved-report - Bubbled from `<te-home-widget-card>` with `{ reportId }` to open a favorite saved report.
+ */
 @customElement('te-home-view')
 export class TeHomeView extends LitElement {
   static styles = [teTokensCss, teSurfaceCss, teDataTableCss, teHomeViewCss];
@@ -51,6 +70,26 @@ export class TeHomeView extends LitElement {
 
   @property({ attribute: false })
   public inProgressReconciliationAccountIds: ReadonlySet<string> = new Set();
+
+  @state() private widgets: readonly HomeWidgetConfig[] = loadHomeWidgets();
+  @state() private customizeOpen = false;
+  @state() private appSettings: AppSettings = loadAppSettings();
+  private unsubSettings?: () => void;
+
+  public override connectedCallback(): void {
+    super.connectedCallback();
+    this.widgets = loadHomeWidgets();
+    this.appSettings = loadAppSettings();
+    this.unsubSettings = subscribeAppSettings((next) => {
+      this.appSettings = next;
+    });
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.unsubSettings?.();
+    this.unsubSettings = undefined;
+  }
 
   private activateAccount(acct: Account): void {
     if (acct.type === 'investment') {
@@ -76,26 +115,28 @@ export class TeHomeView extends LitElement {
     );
   }
 
+  private balanceClass(isLiability: boolean, amount: Rational | null): string {
+    if (amount === null) return '';
+    if (isLiability) return amount.num < 0n ? 'te-pos' : '';
+    return isNegativeRational(amount) ? 'te-neg' : '';
+  }
+
   private renderSummaryRow(
     row: HomeAccountSummaryRow,
     baseCcy: string,
-    baseSpec: ReturnType<typeof currencySpecForCommodity>,
-    baseSf: number,
     reconcileStatus?: AccountReconciliationStatus,
   ): TemplateResult {
     const indentPx = 12 + row.depth * 16;
+    const isLiability = isLiabilityAccountType(row.account.type);
 
     if (row.kind === 'subtotal') {
       const amt = row.displayAmount!;
-      const ccySpec = currencySpecForCommodity(this.ledgerState, row.currencyId);
-      const ccySf = smallestFractionForCommodity(this.ledgerState, row.currencyId);
-      const isLiability = isLiabilityAccountType(row.account.type);
       const negCls = !isLiability && isNegativeRational(amt) ? 'te-neg' : '';
       return html`
         <tr class="subtotal-row" data-testid="home-subtotal-row-${row.account.id}">
           <td style="padding-inline-start:${indentPx}px">${row.label}</td>
           <td class="te-num ${negCls}">
-            ${formatMoney(amt, ccySpec, ccySf)}
+            ${formatCommodityMoney(this.ledgerState, row.currencyId, amt)}
             ${row.unpriced ? html`<span class="muted-note"> (unpriced)</span>` : nothing}
           </td>
         </tr>
@@ -103,20 +144,7 @@ export class TeHomeView extends LitElement {
     }
 
     const acct = row.account;
-    const isLiability = isLiabilityAccountType(acct.type);
-    const ccySpec = currencySpecForCommodity(this.ledgerState, row.currencyId);
-    const ccySf = smallestFractionForCommodity(this.ledgerState, row.currencyId);
-    const amtCls =
-      row.displayAmount === null
-        ? ''
-        : isLiability
-          ? row.displayAmount.num < 0n
-            ? 'te-pos'
-            : ''
-          : isNegativeRational(row.displayAmount)
-            ? 'te-neg'
-            : '';
-
+    const amtCls = this.balanceClass(isLiability, row.displayAmount);
     return html`
       <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
         <td style="padding-inline-start:${indentPx}px">
@@ -137,26 +165,201 @@ export class TeHomeView extends LitElement {
           ${
             row.displayAmount === null
               ? html`<span class="muted-cell">—</span>`
-              : html`
-                  ${formatMoney(row.displayAmount, ccySpec, ccySf)}
-                  ${
-                    row.currencyId !== baseCcy
-                      ? html`<span class="muted-note">
-                          (${
-                            row.unpriced
-                              ? 'unpriced'
-                              : formatMoney(row.displayBaseEquivalent, baseSpec, baseSf)
-                          })
-                        </span>`
-                      : row.unpriced
-                        ? html`<span class="muted-note"> (unpriced) </span>`
-                        : nothing
-                  }
-                `
+              : html`${formatCommodityMoney(this.ledgerState, row.currencyId, row.displayAmount)}${
+                  row.currencyId !== baseCcy
+                    ? html`<span class="muted-note">
+                        (${row.unpriced ? 'unpriced' : formatCommodityMoney(this.ledgerState, baseCcy, row.displayBaseEquivalent)})</span
+                      >`
+                    : row.unpriced
+                      ? html`<span class="muted-note"> (unpriced)</span>`
+                      : nothing
+                }`
           }
         </td>
       </tr>
     `;
+  }
+
+  private renderWidgetSection(
+    docRegion: string,
+    widgetId: string,
+    title: string,
+    actionLabel: string,
+    actionView: string,
+    body: TemplateResult,
+  ): TemplateResult {
+    return html`
+      <section class="card" data-doc-region=${docRegion} data-testid="home-widget-${widgetId}">
+        <div class="card-head">
+          <h2 class="card-title">${title}</h2>
+          <button
+            type="button"
+            class="te-btn te-btn-sm"
+            @click=${() => this.emitNavigate(actionView)}
+          >
+            ${actionLabel}
+          </button>
+        </div>
+        ${body}
+      </section>
+    `;
+  }
+
+  private renderNetWorthWidget(
+    summary: NetWorthSummary,
+    assetSummaryRows: readonly HomeAccountSummaryRow[],
+    liabilitySummaryRows: readonly HomeAccountSummaryRow[],
+    reconcileStatuses: Readonly<Record<string, AccountReconciliationStatus>>,
+  ): TemplateResult {
+    const baseCcy = summary.baseCurrencyId;
+    const displayTotalLiabilities = toDisplayAccountBalance('liability', summary.totalLiabilities);
+    const renderNwCol = (title: string, rows: readonly HomeAccountSummaryRow[]) => html`
+      <div class="nw-col">
+        <div class="nw-col-head">${title}</div>
+        <table>
+          <tbody>
+            ${rows.map((row) =>
+              this.renderSummaryRow(
+                row,
+                baseCcy,
+                row.kind === 'subtotal' ? undefined : reconcileStatuses[row.account.id],
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+    `;
+    return this.renderWidgetSection(
+      'home-net-worth',
+      'net-worth-summary',
+      'Assets & Liabilities Summary',
+      'Net Worth Report',
+      'reports',
+      html`
+        <div class="nw-columns">
+          ${renderNwCol(`Assets (${formatCommodityMoney(this.ledgerState, baseCcy, summary.totalAssets)})`, assetSummaryRows)}
+          ${renderNwCol(`Liabilities Owed (${formatCommodityMoney(this.ledgerState, baseCcy, displayTotalLiabilities)})`, liabilitySummaryRows)}
+        </div>
+        <div class="nw-footer">
+          <span>Total Net Worth (${baseCcy})</span>
+          <span class="te-num ${isNegativeRational(summary.netWorth) ? 'te-neg' : 'te-pos'}">
+            ${formatCommodityMoney(this.ledgerState, baseCcy, summary.netWorth)}
+          </span>
+        </div>
+      `,
+    );
+  }
+
+  private renderPreferredRow(
+    acct: Account,
+    summary: NetWorthSummary,
+    reconcileStatus: AccountReconciliationStatus | undefined,
+  ): TemplateResult {
+    const bal = summary.byAccount[acct.id];
+    const isLiability = isLiabilityAccountType(acct.type);
+    const displayCleared = toDisplayAccountBalance(acct.type, bal.nativeCleared);
+    const displayVal =
+      acct.type === 'investment'
+        ? bal.rollupBaseTotal
+        : toDisplayAccountBalance(acct.type, bal.nativeTotal);
+    const dispCcy = acct.type === 'investment' ? summary.baseCurrencyId : acct.currencyId;
+    const instName = acct.institutionId
+      ? (this.ledgerState.institutions[acct.institutionId]?.name ?? '')
+      : '';
+    return html`
+      <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
+        <td>
+          <button
+            type="button"
+            class="acct-link"
+            @click=${(e: Event) => {
+              e.stopPropagation();
+              this.activateAccount(acct);
+            }}
+          >
+            ★ ${acct.name}
+          </button>
+          ${isLiability ? html`<span class="te-badge owed-badge">owed</span>` : nothing}
+          ${bal.unpriced ? html`<span class="te-badge te-badge-warn">Unpriced</span>` : nothing}
+        </td>
+        <td class="muted-cell">${instName || '—'}</td>
+        <td class="muted-cell nowrap">
+          <span class="reconcile-cell">
+            <span>${acct.lastReconciledDate || 'Never'}</span>
+            ${renderReconciliationStatusBadge(reconcileStatus, `home-preferred-reconcile-badge-${acct.id}`)}
+          </span>
+        </td>
+        <td class="te-num">
+          ${acct.type === 'investment' ? '—' : formatCommodityMoney(this.ledgerState, acct.currencyId, displayCleared)}
+        </td>
+        <td class="te-num ${this.balanceClass(isLiability, displayVal)} bal-strong">
+          ${formatCommodityMoney(this.ledgerState, dispCcy, displayVal)}
+        </td>
+      </tr>
+    `;
+  }
+
+  private renderPreferredAccountsWidget(
+    summary: NetWorthSummary,
+    preferredAccounts: readonly Account[],
+    reconcileStatuses: Readonly<Record<string, AccountReconciliationStatus>>,
+  ): TemplateResult {
+    return this.renderWidgetSection(
+      'home-accounts',
+      'preferred-accounts',
+      'Preferred Accounts',
+      'All Accounts',
+      'accounts',
+      html`
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Account</th>
+              <th scope="col">Institution</th>
+              <th scope="col">Last Reconciled</th>
+              <th scope="col" class="te-num">Cleared</th>
+              <th scope="col" class="te-num">Current Balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${
+              preferredAccounts.length === 0
+                ? html`<tr>
+                    <td colspan="5" class="muted-cell">
+                      No preferred accounts starred yet. Star (★) accounts in All Accounts to pin
+                      them here.
+                    </td>
+                  </tr>`
+                : preferredAccounts.map((acct) =>
+                    this.renderPreferredRow(acct, summary, reconcileStatuses[acct.id]),
+                  )
+            }
+          </tbody>
+        </table>
+      `,
+    );
+  }
+
+  private renderUpcomingSchedulesWidget(
+    upcoming: readonly UpcomingScheduleOccurrence[],
+    previewDays: number,
+  ): TemplateResult {
+    return this.renderWidgetSection(
+      'home-schedules',
+      'upcoming-schedules',
+      'Upcoming & Overdue Scheduled Payments',
+      'Manage Schedules',
+      'scheduled',
+      html`
+        <te-upcoming-occurrences
+          .ledgerState=${this.ledgerState}
+          .occurrences=${upcoming}
+          enterButtonLabel="Enter"
+          enterTestIdPrefix="home-enter-schedule-"
+          emptyMessage=${`No scheduled transactions due in the next ${previewDays} days.`}
+        ></te-upcoming-occurrences>
+      `,
+    );
   }
 
   protected render() {
@@ -169,18 +372,20 @@ export class TeHomeView extends LitElement {
       { inProgressAccountIds: this.inProgressReconciliationAccountIds },
     );
     const baseCcy = summary.baseCurrencyId;
-    const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
-    const baseSf = smallestFractionForCommodity(this.ledgerState, baseCcy);
 
-    const upcoming = getUpcomingScheduleOccurrences(this.ledgerState, this.referenceDate, 30);
+    const previewDays = this.appSettings.schedulePreviewDays;
+    const upcoming = getUpcomingScheduleOccurrences(
+      this.ledgerState,
+      this.referenceDate,
+      previewDays,
+      this.appSettings.holidayRegion,
+    );
     const overdueCount = upcoming.filter((u) => u.isOverdue).length;
 
-    const allAccounts = Object.values(this.ledgerState.accounts).filter(
-      (a) => !isStandardRootAccountId(a.id) && !a.closed,
-    );
-
-    const preferredAccounts: Account[] = allAccounts
-      .filter((a) => a.type !== 'stock' && a.favorite)
+    const preferredAccounts = Object.values(this.ledgerState.accounts)
+      .filter(
+        (a) => !isStandardRootAccountId(a.id) && !a.closed && a.type !== 'stock' && a.favorite,
+      )
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
 
     const assetSummaryRows = buildHomeAccountSummaryRows(this.ledgerState, summary, {
@@ -196,237 +401,108 @@ export class TeHomeView extends LitElement {
 
     return html`
       <div class="dash-grid" data-doc-region="home-dashboard">
+        <div class="dash-head">
+          <h1 class="dash-title">Home Dashboard</h1>
+          <button
+            type="button"
+            class="te-btn te-btn-sm ${this.customizeOpen ? 'te-btn-primary' : ''}"
+            data-testid="home-customize-widgets-btn"
+            aria-expanded=${this.customizeOpen ? 'true' : 'false'}
+            @click=${() => {
+              this.customizeOpen = !this.customizeOpen;
+            }}
+          >
+            ${this.customizeOpen ? 'Hide Customizer' : 'Customize Widgets'}
+          </button>
+        </div>
+
+        ${
+          this.customizeOpen
+            ? html`<te-home-widget-customizer
+                .widgets=${this.widgets}
+                @widgets-change=${(e: CustomEvent<{ widgets: readonly HomeWidgetConfig[] }>) => {
+                  this.widgets = saveHomeWidgets(e.detail.widgets);
+                }}
+                @close-customizer=${() => {
+                  this.customizeOpen = false;
+                }}
+              ></te-home-widget-customizer>`
+            : nothing
+        }
+
         <div class="kpi-strip" data-doc-region="home-kpis">
           <div class="kpi-card">
             <div class="kpi-label">Net Worth (${baseCcy})</div>
             <div class="kpi-value ${isNegativeRational(summary.netWorth) ? 'te-neg' : 'te-pos'}">
-              ${formatMoney(summary.netWorth, baseSpec, baseSf)}
+              ${formatCommodityMoney(this.ledgerState, baseCcy, summary.netWorth)}
             </div>
             <div class="kpi-sub">
-              As of ${this.referenceDate}
-              ${
+              As of
+              ${this.referenceDate}${
                 summary.unpricedAccountIds.length > 0
                   ? html` ·
-                      <span class="te-badge te-badge-warn">
-                        ${summary.unpricedAccountIds.length} unpriced
-                      </span>`
+                      <span class="te-badge te-badge-warn"
+                        >${summary.unpricedAccountIds.length} unpriced</span
+                      >`
                   : nothing
               }
             </div>
           </div>
-
           <div class="kpi-card">
             <div class="kpi-label">Total Assets</div>
             <div class="kpi-value te-pos">
-              ${formatMoney(summary.totalAssets, baseSpec, baseSf)}
+              ${formatCommodityMoney(this.ledgerState, baseCcy, summary.totalAssets)}
             </div>
             <div class="kpi-sub">${assetAccountCount} active asset accounts</div>
           </div>
-
           <div class="kpi-card">
             <div class="kpi-label">Total Liabilities Owed</div>
-            <div class="kpi-value">${formatMoney(displayTotalLiabilities, baseSpec, baseSf)}</div>
+            <div class="kpi-value">
+              ${formatCommodityMoney(this.ledgerState, baseCcy, displayTotalLiabilities)}
+            </div>
             <div class="kpi-sub">${liabilityAccountCount} active credit & loan accounts</div>
           </div>
-
           <div class="kpi-card">
-            <div class="kpi-label">Scheduled (Next 30d)</div>
+            <div class="kpi-label">Scheduled (Next ${previewDays}d)</div>
             <div class="kpi-value">
               ${upcoming.length}
-              ${
-                overdueCount > 0
-                  ? html`<span class="te-badge te-badge-danger kpi-badge">
-                      ${overdueCount} overdue
-                    </span>`
-                  : html`<span class="te-badge te-badge-ok kpi-badge"> On track </span>`
-              }
+              <span
+                class="te-badge ${overdueCount > 0 ? 'te-badge-danger' : 'te-badge-ok'} kpi-badge"
+              >
+                ${overdueCount > 0 ? `${overdueCount} overdue` : 'On track'}
+              </span>
             </div>
             <div class="kpi-sub">Bills, deposits & loan payments</div>
           </div>
         </div>
 
-        <section class="card" data-doc-region="home-net-worth">
-          <div class="card-head">
-            <h2 class="card-title">Assets & Liabilities Summary</h2>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.emitNavigate('reports')}
-            >
-              Net Worth Report
-            </button>
-          </div>
-          <div class="nw-columns">
-            <div class="nw-col">
-              <div class="nw-col-head">
-                Assets (${formatMoney(summary.totalAssets, baseSpec, baseSf)})
-              </div>
-              <table>
-                <tbody>
-                  ${assetSummaryRows.map((row) =>
-                    this.renderSummaryRow(
-                      row,
-                      baseCcy,
-                      baseSpec,
-                      baseSf,
-                      row.kind === 'subtotal' ? undefined : reconcileStatuses[row.account.id],
-                    ),
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div class="nw-col">
-              <div class="nw-col-head">
-                Liabilities Owed (${formatMoney(displayTotalLiabilities, baseSpec, baseSf)})
-              </div>
-              <table>
-                <tbody>
-                  ${liabilitySummaryRows.map((row) =>
-                    this.renderSummaryRow(
-                      row,
-                      baseCcy,
-                      baseSpec,
-                      baseSf,
-                      row.kind === 'subtotal' ? undefined : reconcileStatuses[row.account.id],
-                    ),
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-          <div class="nw-footer">
-            <span>Total Net Worth (${baseCcy})</span>
-            <span class="te-num ${isNegativeRational(summary.netWorth) ? 'te-neg' : 'te-pos'}">
-              ${formatMoney(summary.netWorth, baseSpec, baseSf)}
-            </span>
-          </div>
-        </section>
-
-        <section class="card" data-doc-region="home-accounts">
-          <div class="card-head">
-            <h2 class="card-title">Preferred Accounts</h2>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.emitNavigate('accounts')}
-            >
-              All Accounts
-            </button>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Account</th>
-                <th scope="col">Institution</th>
-                <th scope="col">Last Reconciled</th>
-                <th scope="col" class="te-num">Cleared</th>
-                <th scope="col" class="te-num">Current Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${
-                preferredAccounts.length === 0
-                  ? html`<tr>
-                      <td colspan="5" class="muted-cell">
-                        No preferred accounts starred yet. Star (★) accounts in All Accounts to pin
-                        them here.
-                      </td>
-                    </tr>`
-                  : preferredAccounts.map((acct) => {
-                      const bal = summary.byAccount[acct.id];
-                      const acctSpec = currencySpecForCommodity(this.ledgerState, acct.currencyId);
-                      const sf = smallestFractionForCommodity(this.ledgerState, acct.currencyId);
-                      const isLiability = isLiabilityAccountType(acct.type);
-                      const displayCleared = toDisplayAccountBalance(acct.type, bal.nativeCleared);
-                      const displayVal =
-                        acct.type === 'investment'
-                          ? bal.rollupBaseTotal
-                          : toDisplayAccountBalance(acct.type, bal.nativeTotal);
-                      const displaySpec = acct.type === 'investment' ? baseSpec : acctSpec;
-                      const displaySf = acct.type === 'investment' ? baseSf : sf;
-                      const instName = acct.institutionId
-                        ? (this.ledgerState.institutions[acct.institutionId]?.name ?? '')
-                        : '';
-                      const curBalCls = isLiability
-                        ? displayVal.num < 0n
-                          ? 'te-pos'
-                          : ''
-                        : isNegativeRational(displayVal)
-                          ? 'te-neg'
-                          : '';
-
-                      return html`
-                        <tr class="clickable-row" @click=${() => this.activateAccount(acct)}>
-                          <td>
-                            <button
-                              type="button"
-                              class="acct-link"
-                              @click=${(e: Event) => {
-                                e.stopPropagation();
-                                this.activateAccount(acct);
-                              }}
-                            >
-                              ★ ${acct.name}
-                            </button>
-                            ${
-                              isLiability
-                                ? html`<span class="te-badge owed-badge"> owed </span>`
-                                : nothing
-                            }
-                            ${
-                              bal.unpriced
-                                ? html`<span class="te-badge te-badge-warn">Unpriced</span>`
-                                : nothing
-                            }
-                          </td>
-                          <td class="muted-cell">${instName || '—'}</td>
-                          <td class="muted-cell nowrap">
-                            <span class="reconcile-cell">
-                              <span>${acct.lastReconciledDate || 'Never'}</span>
-                              ${renderReconciliationStatusBadge(
-                                reconcileStatuses[acct.id],
-                                `home-preferred-reconcile-badge-${acct.id}`,
-                              )}
-                            </span>
-                          </td>
-                          <td class="te-num">
-                            ${
-                              acct.type === 'investment'
-                                ? '—'
-                                : formatMoney(displayCleared, acctSpec, sf)
-                            }
-                          </td>
-                          <td class="te-num ${curBalCls} bal-strong">
-                            ${formatMoney(displayVal, displaySpec, displaySf)}
-                          </td>
-                        </tr>
-                      `;
-                    })
-              }
-            </tbody>
-          </table>
-        </section>
-
-        <section class="card" data-doc-region="home-schedules">
-          <div class="card-head">
-            <h2 class="card-title">Upcoming & Overdue Scheduled Payments</h2>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              @click=${() => this.emitNavigate('scheduled')}
-            >
-              Manage Schedules
-            </button>
-          </div>
-          <te-upcoming-occurrences
-            .ledgerState=${this.ledgerState}
-            .occurrences=${upcoming}
-            enterButtonLabel="Enter"
-            enterTestIdPrefix="home-enter-schedule-"
-            emptyMessage="No scheduled transactions due in the next 30 days."
-          ></te-upcoming-occurrences>
-        </section>
+        ${this.widgets
+          .filter((w) => w.enabled)
+          .map((w) => {
+            if (w.id === 'net-worth-summary') {
+              return this.renderNetWorthWidget(
+                summary,
+                assetSummaryRows,
+                liabilitySummaryRows,
+                reconcileStatuses,
+              );
+            }
+            if (w.id === 'preferred-accounts') {
+              return this.renderPreferredAccountsWidget(
+                summary,
+                preferredAccounts,
+                reconcileStatuses,
+              );
+            }
+            if (w.id === 'upcoming-schedules') {
+              return this.renderUpcomingSchedulesWidget(upcoming, previewDays);
+            }
+            return html`<te-home-widget-card
+              .widgetId=${w.id}
+              .ledgerState=${this.ledgerState}
+              .referenceDate=${this.referenceDate}
+            ></te-home-widget-card>`;
+          })}
       </div>
     `;
   }

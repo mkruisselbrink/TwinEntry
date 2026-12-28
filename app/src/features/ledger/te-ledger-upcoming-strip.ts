@@ -19,7 +19,12 @@ import {
 import '@twinentry/ui/define/te-schedule-occurrence-actions';
 import { teTokensCss } from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
+import {
+  loadAppSettings,
+  subscribeAppSettings,
+  type AppSettings,
+} from '../../state/app-settings.js';
 
 /** Inline upcoming-schedules preview strip (`<te-ledger-upcoming-strip>`) inside `<te-ledger-pane>`. */
 @customElement('te-ledger-upcoming-strip')
@@ -101,28 +106,49 @@ export class TeLedgerUpcomingStrip extends LitElement {
   @property({ type: String })
   public referenceDate: IsoDate = '';
 
+  @state()
+  private appSettings: AppSettings = loadAppSettings();
+
+  private unsubSettings?: () => void;
+
+  public override connectedCallback(): void {
+    super.connectedCallback();
+    this.appSettings = loadAppSettings();
+    this.unsubSettings = subscribeAppSettings((next) => {
+      this.appSettings = next;
+    });
+  }
+
+  public override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.unsubSettings?.();
+    this.unsubSettings = undefined;
+  }
+
   protected render() {
     if (!this.ledgerState || !this.account) return nothing;
     const ref = this.referenceDate || todayIsoDate();
+    const previewDays = this.appSettings.schedulePreviewDays;
     const acctUpcoming = getScheduleOccurrencesInRange(
       this.ledgerState,
       addDaysIso(ref, -365),
-      addDaysIso(ref, 30),
+      addDaysIso(ref, previewDays),
       ref,
+      this.appSettings.holidayRegion,
     ).filter((o) => o.touchedAccountIds.includes(this.account.id));
 
     return html`
       <div class="upcoming-strip" data-testid="ledger-upcoming-strip">
         <div class="upcoming-strip-head">
           <span>
-            Upcoming Scheduled Transactions for ${this.account.name} (Through +30d ·
+            Upcoming Scheduled Transactions for ${this.account.name} (Through +${previewDays}d ·
             ${acctUpcoming.length})
           </span>
         </div>
         ${
           acctUpcoming.length === 0
             ? html`<div class="upcoming-strip-row upcoming-strip-empty">
-                No upcoming scheduled occurrences in the next 30 days.
+                No upcoming scheduled occurrences in the next ${previewDays} days.
               </div>`
             : acctUpcoming.map((occ) => {
                 return html`

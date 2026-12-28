@@ -232,6 +232,11 @@ export interface Account {
 
 export type PayeeMatchType = 'disabled' | 'name' | 'name-exact' | 'keys';
 
+export interface PayeeLinkRule {
+  readonly pattern: string;
+  readonly urlTemplate: string;
+}
+
 export interface Payee {
   readonly id: string;
   readonly uuid: string;
@@ -245,6 +250,7 @@ export interface Payee {
   readonly matchIgnoreCase?: boolean;
   readonly matchKeys?: readonly string[];
   readonly matchType?: PayeeMatchType;
+  readonly linkRule?: PayeeLinkRule;
   readonly kmyMeta?: KmyPassthroughMeta;
 }
 

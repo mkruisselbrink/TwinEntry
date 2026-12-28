@@ -60,6 +60,7 @@ export { TeSplitTotalBar } from './te-split-total-bar.js';
 export { TeSplitsEditor, type EditableSplitRow } from './te-splits-editor.js';
 export { TeTransactionFilterPanel } from './te-transaction-filter-panel.js';
 export { TeToast } from './te-toast.js';
+export { renderMemoWithPayeeLinks } from './render-memo-links.js';
 export { TeVirtualLedger } from './te-virtual-ledger.js';
 export {
   captureVirtualScrollAnchor,

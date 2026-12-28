@@ -164,6 +164,19 @@ export const teVirtualLedgerCss = css`
     width: 18%;
     color: var(--_te-text-muted);
   }
+  .memo-link {
+    color: light-dark(#1d4ed8, #60a5fa);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .memo-link:hover {
+    color: light-dark(#1e40af, #93c5fd);
+  }
+  .memo-link:focus-visible {
+    outline: 2px solid var(--_te-accent);
+    outline-offset: 1px;
+    border-radius: 2px;
+  }
   .col-rec {
     width: 44px;
     text-align: center;

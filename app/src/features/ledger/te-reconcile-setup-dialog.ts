@@ -42,6 +42,7 @@ import {
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { teModalFormCss } from '../../shared/styles/modal-form.css.js';
+import { loadAppSettings } from '../../state/app-settings.js';
 import {
   computeReconcileSetupPreview,
   dispatchReconcileAdjustments,
@@ -54,6 +55,7 @@ import {
 export interface ReconcileSetupConfirmedDetail {
   readonly statementDate: IsoDate;
   readonly endingBalance: Rational;
+  readonly hideReconciled?: boolean;
 }
 
 /** Statement reconciliation setup modal (`<te-reconcile-setup-dialog>`) with balance preview and optional interest/fee adjustments. */
@@ -138,6 +140,9 @@ export class TeReconcileSetupDialog extends TeDialogBase {
   @state()
   private chargeCategoryId = '';
 
+  @state()
+  private hideReconciled = true;
+
   private formatAccountDisplayDecimal(internalAmount: Rational): string {
     const sf = smallestFractionForCommodity(this.ledgerState, this.account.currencyId);
     const decimals = decimalsForSmallestFraction(sf);
@@ -162,9 +167,11 @@ export class TeReconcileSetupDialog extends TeDialogBase {
     if (existing) {
       this.endingBalanceInput = this.formatAccountDisplayDecimal(existing.endingBalance);
       this.endingTouchedByUser = true;
+      this.hideReconciled = existing.hideReconciled ?? loadAppSettings().defaultHideReconciled;
     } else {
       this.endingTouchedByUser = false;
       this.prefillEndingForDate(initDate);
+      this.hideReconciled = loadAppSettings().defaultHideReconciled;
     }
 
     this.adjustmentPayeeName = resolveDefaultReconcileAdjustmentPayeeName(
@@ -260,18 +267,39 @@ export class TeReconcileSetupDialog extends TeDialogBase {
     this.closeModal();
     this.dispatchEvent(
       new CustomEvent<ReconcileSetupConfirmedDetail>('reconcile-setup-confirmed', {
-        detail: { statementDate: this.statementDate, endingBalance: qEnding },
+        detail: {
+          statementDate: this.statementDate,
+          endingBalance: qEnding,
+          hideReconciled: this.hideReconciled,
+        },
         bubbles: true,
         composed: true,
       }),
     );
   }
 
-  private renderInterestRow(ccy: string, isLiability: boolean): TemplateResult {
-    const label = isLiability
-      ? `Statement Credit / Rewards (${ccy})`
-      : `Bank Interest Earned (${ccy})`;
-    const catLabel = isLiability ? 'Credit / Income Category' : 'Interest Category';
+  private renderAdjustmentRow(
+    kind: 'interest' | 'charge',
+    ccy: string,
+    isLiability: boolean,
+  ): TemplateResult {
+    const isInt = kind === 'interest';
+    const label = isInt
+      ? isLiability
+        ? `Statement Credit / Rewards (${ccy})`
+        : `Bank Interest Earned (${ccy})`
+      : isLiability
+        ? `Interest / Finance Charge (${ccy})`
+        : `Bank Charges / Service Fee (${ccy})`;
+    const catLabel = isInt
+      ? isLiability
+        ? 'Credit / Income Category'
+        : 'Interest Category'
+      : isLiability
+        ? 'Interest / Fee Category'
+        : 'Charges Category';
+    const amtVal = isInt ? this.interestAmountInput : this.chargeAmountInput;
+    const catVal = isInt ? this.interestCategoryId : this.chargeCategoryId;
     return html`
       <div class="grid-2">
         <label class="field">
@@ -280,10 +308,12 @@ export class TeReconcileSetupDialog extends TeDialogBase {
             type="text"
             class="te-input te-num"
             placeholder="0.00"
-            data-testid="reconcile-interest-amount-input"
-            .value=${this.interestAmountInput}
+            data-testid=${isInt ? 'reconcile-interest-amount-input' : 'reconcile-charge-amount-input'}
+            .value=${amtVal}
             @input=${(e: Event) => {
-              this.interestAmountInput = (e.currentTarget as HTMLInputElement).value;
+              const v = (e.currentTarget as HTMLInputElement).value;
+              if (isInt) this.interestAmountInput = v;
+              else this.chargeAmountInput = v;
               this.formError = '';
             }}
           />
@@ -292,56 +322,16 @@ export class TeReconcileSetupDialog extends TeDialogBase {
           <span class="field-label">${catLabel}</span>
           <te-account-picker
             .options=${buildAccountPickerOptions(this.ledgerState, {
-              mode: 'income-categories',
-              selectedAccountId: this.interestCategoryId,
+              mode: isInt ? 'income-categories' : 'expense-categories',
+              selectedAccountId: catVal,
             })}
-            .value=${this.interestCategoryId}
+            .value=${catVal}
             ariaLabel=${catLabel}
-            inputTestId="reconcile-interest-category-select"
-            placeholder="Type to search income category…"
+            inputTestId=${isInt ? 'reconcile-interest-category-select' : 'reconcile-charge-category-select'}
+            placeholder=${isInt ? 'Type to search income category…' : 'Type to search expense category…'}
             @account-pick=${(e: CustomEvent<{ value: string }>) => {
-              this.interestCategoryId = e.detail.value;
-            }}
-          ></te-account-picker>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderChargeRow(ccy: string, isLiability: boolean): TemplateResult {
-    const label = isLiability
-      ? `Interest / Finance Charge (${ccy})`
-      : `Bank Charges / Service Fee (${ccy})`;
-    const catLabel = isLiability ? 'Interest / Fee Category' : 'Charges Category';
-    return html`
-      <div class="grid-2">
-        <label class="field">
-          <span class="field-label">${label}</span>
-          <input
-            type="text"
-            class="te-input te-num"
-            placeholder="0.00"
-            data-testid="reconcile-charge-amount-input"
-            .value=${this.chargeAmountInput}
-            @input=${(e: Event) => {
-              this.chargeAmountInput = (e.currentTarget as HTMLInputElement).value;
-              this.formError = '';
-            }}
-          />
-        </label>
-        <div class="field">
-          <span class="field-label">${catLabel}</span>
-          <te-account-picker
-            .options=${buildAccountPickerOptions(this.ledgerState, {
-              mode: 'expense-categories',
-              selectedAccountId: this.chargeCategoryId,
-            })}
-            .value=${this.chargeCategoryId}
-            ariaLabel=${catLabel}
-            inputTestId="reconcile-charge-category-select"
-            placeholder="Type to search expense category…"
-            @account-pick=${(e: CustomEvent<{ value: string }>) => {
-              this.chargeCategoryId = e.detail.value;
+              if (isInt) this.interestCategoryId = e.detail.value;
+              else this.chargeCategoryId = e.detail.value;
             }}
           ></te-account-picker>
         </div>
@@ -491,10 +481,24 @@ export class TeReconcileSetupDialog extends TeDialogBase {
 
             ${
               isLiability
-                ? html`${this.renderChargeRow(ccy, true)}${this.renderInterestRow(ccy, true)}`
-                : html`${this.renderInterestRow(ccy, false)}${this.renderChargeRow(ccy, false)}`
+                ? html`${this.renderAdjustmentRow('charge', ccy, true)}${this.renderAdjustmentRow('interest', ccy, true)}`
+                : html`${this.renderAdjustmentRow('interest', ccy, false)}${this.renderAdjustmentRow('charge', ccy, false)}`
             }
           </fieldset>
+
+          <div class="checks-row checks-row-spaced">
+            <label>
+              <input
+                type="checkbox"
+                data-testid="reconcile-setup-hide-reconciled"
+                .checked=${this.hideReconciled}
+                @change=${(e: Event) => {
+                  this.hideReconciled = (e.currentTarget as HTMLInputElement).checked;
+                }}
+              />
+              <span>Hide reconciled transactions</span>
+            </label>
+          </div>
 
           <div class="checks-row checks-row-spaced">
             <span>
