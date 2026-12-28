@@ -110,6 +110,14 @@ export function getGoogleDriveClientId(storage?: Pick<StorageLike, 'getItem'> | 
   return readEnvGoogleClientId();
 }
 
+/**
+ * Returns `true` when Google Drive can be opened immediately (either an OAuth Client ID is
+ * configured via Settings / `VITE_GOOGLE_CLIENT_ID`, or a test mock picker is installed).
+ */
+export function isGoogleDriveConfigured(storage?: Pick<StorageLike, 'getItem'> | null): boolean {
+  return Boolean(getGoogleDriveClientId(storage) || getGoogleDriveMock()?.pickFile);
+}
+
 /** Clears the cached in-memory Google Drive OAuth2 access token. */
 export function clearCachedGoogleDriveToken(): void {
   cachedTokenState = null;

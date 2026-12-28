@@ -9,10 +9,8 @@
 import {
   DEFAULT_REGISTER_SORT,
   HOLIDAY_CALENDAR_REGIONS,
-  isDefaultRegisterSort,
   type HolidayCalendarRegion,
   type RegisterSortCriterion,
-  type RegisterSortKey,
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-modal';
 import { TeDialogBase, teTokensCss } from '@twinentry/ui';
@@ -22,8 +20,6 @@ import { handleTablistKeydown } from 'stagebus/ui/keyboard';
 import {
   MAX_SCHEDULE_PREVIEW_DAYS,
   MIN_SCHEDULE_PREVIEW_DAYS,
-  REGISTER_SORT_KEY_OPTIONS,
-  appendDefaultSortCriterion,
   clampSchedulePreviewDays,
   loadAppSettings,
   saveAppSettings,
@@ -32,12 +28,19 @@ import {
 } from '../state/app-settings.js';
 import { teModalFormCss } from './styles/modal-form.css.js';
 import { teSettingsDialogCss } from './te-settings-dialog.css.js';
+import './te-settings-sort-editor.js';
 
 export type SettingsTabId = 'general' | 'quotes' | 'cloud';
+
+export interface SettingsModalOptions {
+  readonly showFetchQuotesAction?: boolean;
+  readonly showOpenDriveAction?: boolean;
+}
 
 export interface SettingsSavedDetail {
   readonly settings: AppSettings;
   readonly fetchQuotesNow: boolean;
+  readonly openGoogleDriveNow?: boolean;
 }
 
 const SETTINGS_TABS: ReadonlyArray<{ readonly id: SettingsTabId; readonly label: string }> = [
@@ -66,6 +69,7 @@ export class TeSettingsDialog extends TeDialogBase {
 
   @state() private activeTab: SettingsTabId = 'general';
   @state() private showFetchQuotesAction = false;
+  @state() private showOpenDriveAction = false;
 
   @state() private defaultRegisterSort: readonly RegisterSortCriterion[] = DEFAULT_REGISTER_SORT;
   @state() private defaultHideReconciled = true;
@@ -78,13 +82,11 @@ export class TeSettingsDialog extends TeDialogBase {
   @state() private googleDriveClientId = '';
 
   /** Opens the unified Settings modal, optionally focusing `'general'`, `'quotes'`, or `'cloud'`. */
-  public openModal(
-    initialTab: SettingsTabId = 'general',
-    options?: { readonly showFetchQuotesAction?: boolean },
-  ): void {
+  public openModal(initialTab: SettingsTabId = 'general', options?: SettingsModalOptions): void {
     const current = loadAppSettings();
     this.activeTab = initialTab;
     this.showFetchQuotesAction = Boolean(options?.showFetchQuotesAction);
+    this.showOpenDriveAction = Boolean(options?.showOpenDriveAction);
     this.defaultRegisterSort = [...current.defaultRegisterSort];
     this.defaultHideReconciled = current.defaultHideReconciled;
     this.schedulePreviewDays = current.schedulePreviewDays;
@@ -115,7 +117,7 @@ export class TeSettingsDialog extends TeDialogBase {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
 
-  private saveAndEmit(fetchQuotesNow: boolean): void {
+  private saveAndEmit(fetchQuotesNow: boolean, openGoogleDriveNow = false): void {
     this.formError = '';
     const endpointRes = validateCustomQuoteEndpoint(this.customQuoteEndpoint);
     if (!endpointRes.ok) {
@@ -134,68 +136,14 @@ export class TeSettingsDialog extends TeDialogBase {
       finnhubApiKey: this.finnhubApiKey.trim(),
     });
     const fetchNow = Boolean(fetchQuotesNow && (saved.finnhubApiKey || saved.customQuoteEndpoint));
+    const openDriveNow = Boolean(openGoogleDriveNow && saved.googleDriveClientId);
     this.closeModal();
     this.emitEvent('settings-saved', {
       settings: saved,
       fetchQuotesNow: fetchNow,
+      openGoogleDriveNow: openDriveNow,
     } satisfies SettingsSavedDetail);
     this.emitEvent('finnhub-key-saved', { apiKey: saved.finnhubApiKey, fetchNow });
-  }
-
-  private renderSortCriterionRow(crit: RegisterSortCriterion, idx: number) {
-    return html`
-      <div class="criterion-row" data-testid="settings-sort-row-${idx}">
-        <span class="criterion-idx">${idx === 0 ? 'By' : 'Then'}</span>
-        <select
-          class="te-select"
-          aria-label="Default sort field ${idx + 1}"
-          data-testid="settings-sort-key-${idx}"
-          .value=${crit.key}
-          @change=${(e: Event) => {
-            const key = (e.currentTarget as HTMLSelectElement).value as RegisterSortKey;
-            this.defaultRegisterSort = this.defaultRegisterSort.map((c, i) =>
-              i === idx ? { ...c, key } : c,
-            );
-          }}
-        >
-          ${REGISTER_SORT_KEY_OPTIONS.map(
-            (opt) =>
-              html`<option value=${opt.key} ?selected=${opt.key === crit.key}>
-                ${opt.label}
-              </option>`,
-          )}
-        </select>
-        <select
-          class="te-select"
-          aria-label="Default sort direction ${idx + 1}"
-          data-testid="settings-sort-dir-${idx}"
-          .value=${crit.direction}
-          @change=${(e: Event) => {
-            const direction = (e.currentTarget as HTMLSelectElement).value as 'asc' | 'desc';
-            this.defaultRegisterSort = this.defaultRegisterSort.map((c, i) =>
-              i === idx ? { ...c, direction } : c,
-            );
-          }}
-        >
-          <option value="asc" ?selected=${crit.direction === 'asc'}>Ascending</option>
-          <option value="desc" ?selected=${crit.direction === 'desc'}>Descending</option>
-        </select>
-        <button
-          type="button"
-          class="te-btn te-btn-sm"
-          aria-label="Remove default sort criterion ${idx + 1}"
-          data-testid="settings-sort-remove-${idx}"
-          ?disabled=${this.defaultRegisterSort.length <= 1}
-          @click=${() => {
-            if (this.defaultRegisterSort.length > 1) {
-              this.defaultRegisterSort = this.defaultRegisterSort.filter((_, i) => i !== idx);
-            }
-          }}
-        >
-          ×
-        </button>
-      </div>
-    `;
   }
 
   private renderTabPanel(tab: SettingsTabId, content: unknown) {
@@ -212,43 +160,15 @@ export class TeSettingsDialog extends TeDialogBase {
   }
 
   private renderGeneralPanel() {
-    const isDefaultSort = isDefaultRegisterSort(this.defaultRegisterSort);
     return this.renderTabPanel(
       'general',
       html`
-        <div class="section-box">
-          <div class="section-head">
-            <span class="section-title">Default Register Sort</span>
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              data-testid="settings-sort-reset-btn"
-              ?disabled=${isDefaultSort}
-              @click=${() => {
-                this.defaultRegisterSort = [...DEFAULT_REGISTER_SORT];
-              }}
-            >
-              Reset
-            </button>
-          </div>
-          <div class="criteria-list">
-            ${this.defaultRegisterSort.map((crit, idx) => this.renderSortCriterionRow(crit, idx))}
-          </div>
-          <div class="sort-actions">
-            <button
-              type="button"
-              class="te-btn te-btn-sm"
-              data-testid="settings-sort-add-btn"
-              ?disabled=${this.defaultRegisterSort.length >= REGISTER_SORT_KEY_OPTIONS.length}
-              @click=${() => {
-                this.defaultRegisterSort = appendDefaultSortCriterion(this.defaultRegisterSort);
-              }}
-            >
-              + Add Sort Key
-            </button>
-            <span class="field-hint">Used when an account has no custom per-account sort.</span>
-          </div>
-        </div>
+        <te-settings-sort-editor
+          .criteria=${this.defaultRegisterSort}
+          @sort-change=${(e: CustomEvent<{ criteria: readonly RegisterSortCriterion[] }>) => {
+            this.defaultRegisterSort = e.detail.criteria;
+          }}
+        ></te-settings-sort-editor>
         <div class="checks-row">
           <label>
             <input
@@ -417,7 +337,10 @@ export class TeSettingsDialog extends TeDialogBase {
                 class="dlg-form"
                 @submit=${(e: Event) => {
                   e.preventDefault();
-                  this.saveAndEmit(this.showFetchQuotesAction);
+                  this.saveAndEmit(
+                    this.showFetchQuotesAction,
+                    this.showOpenDriveAction && this.activeTab === 'cloud',
+                  );
                 }}
               >
                 <div
@@ -513,13 +436,30 @@ export class TeSettingsDialog extends TeDialogBase {
                             >
                               Save &amp; Fetch Quotes
                             </button>`
-                        : html`<button
-                            type="submit"
-                            class="te-btn te-btn-primary"
-                            data-testid="settings-save-btn"
-                          >
-                            Save Settings
-                          </button>`
+                        : this.showOpenDriveAction && this.activeTab === 'cloud'
+                          ? html`<button
+                                type="button"
+                                class="te-btn"
+                                data-testid="settings-save-btn"
+                                @click=${() => this.saveAndEmit(false, false)}
+                              >
+                                Save Only
+                              </button>
+                              <button
+                                type="submit"
+                                class="te-btn te-btn-primary"
+                                data-testid="settings-save-open-drive-btn"
+                                ?disabled=${!this.googleDriveClientId.trim()}
+                              >
+                                Save &amp; Open Drive…
+                              </button>`
+                          : html`<button
+                              type="submit"
+                              class="te-btn te-btn-primary"
+                              data-testid="settings-save-btn"
+                            >
+                              Save Settings
+                            </button>`
                     }
                   </div>
                 </div>

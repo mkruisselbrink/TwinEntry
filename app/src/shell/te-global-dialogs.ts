@@ -26,7 +26,11 @@ import type {
   EnterScheduleDialogTarget,
   TeEnterScheduleDialog,
 } from '../features/schedules/te-enter-schedule-dialog.js';
-import type { SettingsTabId, TeSettingsDialog } from '../shared/te-settings-dialog.js';
+import type {
+  SettingsModalOptions,
+  SettingsTabId,
+  TeSettingsDialog,
+} from '../shared/te-settings-dialog.js';
 import { LazyViewController } from '../routing/lazy-view-controller.js';
 import type { AppDialogId } from '../routing/routes.js';
 import type { ConfirmActionRequest } from '../state/command-event.js';
@@ -153,7 +157,10 @@ export class TeGlobalDialogs extends LitElement {
   }
 
   /** Lazily loads `<te-settings-dialog>` and opens it on `initialTab`. */
-  public async openSettings(initialTab: SettingsTabId = 'general'): Promise<void> {
+  public async openSettings(
+    initialTab: SettingsTabId = 'general',
+    options?: SettingsModalOptions,
+  ): Promise<void> {
     try {
       await this.lazyDialogs.ensureDialogLoaded('settings');
     } catch (err) {
@@ -163,7 +170,9 @@ export class TeGlobalDialogs extends LitElement {
     }
     await this.updateComplete;
     if (!this.isConnected) return;
-    this.renderRoot.querySelector<TeSettingsDialog>('te-settings-dialog')?.openModal(initialTab);
+    this.renderRoot
+      .querySelector<TeSettingsDialog>('te-settings-dialog')
+      ?.openModal(initialTab, options);
   }
 
   /** Lazily loads `<te-enter-schedule-dialog>` and opens it for the given occurrence. */

@@ -467,4 +467,41 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
     expect(download.suggestedFilename()).toMatch(/-2026-04-30-reconciled\.kmy$/);
     await expect(downloadBtn).toHaveCount(0);
   });
+
+  test('opens Settings -> Cloud / Google Drive instead of erroring when Drive Client ID is not configured', async ({
+    page,
+  }) => {
+    const driver = new TwinEntryPageDriver(page);
+    await page.goto('/');
+    await driver.waitForUiSettled();
+
+    // Clicking Open from Google Drive on the Start Picker opens Settings -> Cloud / Google Drive
+    await page.getByTestId('welcome-open-drive-btn').click();
+    await driver.waitForUiSettled();
+
+    await expect(page.getByTestId('settings-panel-cloud')).toBeVisible();
+    await expect(page.getByTestId('settings-gdrive-client-id-input')).toBeVisible();
+    const saveOpenDriveBtn = page.getByTestId('settings-save-open-drive-btn');
+    await expect(saveOpenDriveBtn).toBeVisible();
+    await expect(saveOpenDriveBtn).toBeDisabled();
+    await expect(page.locator('te-global-dialogs sbus-toast')).toHaveText('');
+
+    // Cancel and verify the topbar Drive… button also opens Settings -> Cloud / Google Drive
+    await page.getByTestId('settings-cancel-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('open-drive-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('settings-panel-cloud')).toBeVisible();
+
+    // Entering a Client ID enables Save & Open Drive… and persists via Save Only
+    await page
+      .getByTestId('settings-gdrive-client-id-input')
+      .fill('123456-demo.apps.googleusercontent.com');
+    await expect(saveOpenDriveBtn).toBeEnabled();
+    await page.getByTestId('settings-save-btn').click();
+    await driver.waitForUiSettled();
+
+    const stored = await page.evaluate(() => localStorage.getItem('twin-entry:settings:v1'));
+    expect(stored).toContain('123456-demo.apps.googleusercontent.com');
+  });
 });

@@ -41,7 +41,9 @@ import type { SessionConflictResolveDetail } from 'stagebus/ui/session-conflict-
 import '../routing/te-workspace-outlet.js';
 import type { TeWorkspaceOutlet } from '../routing/te-workspace-outlet.js';
 import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
+import type { SettingsSavedDetail } from '../shared/te-settings-dialog.js';
 import { loadAppSettings, subscribeAppSettings } from '../state/app-settings.js';
+import { isGoogleDriveConfigured } from '../state/google-drive-auth.js';
 import type { ReconciliationDraftMap } from '../state/reconciliation-drafts.js';
 import type { LedgerFilterSpec, NavSection } from '../state/workspace-state.js';
 import { AppCommandController } from './app-command-controller.js';
@@ -229,7 +231,7 @@ export class TeApp extends LitElement {
         @toggle-nav=${() => this.router.updatePrefs({ navCollapsed: !prefs.navCollapsed })}
         @open-start-picker=${() => void this.persistence.returnToStartPicker()}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
-        @open-from-drive=${() => void this.persistence.openFromGoogleDrive()}
+        @open-from-drive=${() => this.handleOpenFromGoogleDrive()}
         @import-kmy-file=${(e: CustomEvent<{ file: File }>) =>
           void this.persistence.importFallbackFile(e.detail.file)}
         @save-kmy=${() => void this.persistence.saveOrExportBook()}
@@ -348,7 +350,7 @@ export class TeApp extends LitElement {
             .forecastReportTarget=${this.router.forecastReportTarget}
             .savedReportTarget=${this.router.savedReportTarget}
             @open-kmy=${() => void this.persistence.openLocalKmyFile()}
-            @open-from-drive=${() => void this.persistence.openFromGoogleDrive()}
+            @open-from-drive=${() => this.handleOpenFromGoogleDrive()}
             @create-new-book=${() => void this.persistence.createNewBlankBook()}
             @load-demo-book=${() => void this.persistence.loadDemoBook()}
             @open-draft=${(e: CustomEvent<{ docId: string }>) =>
@@ -427,9 +429,24 @@ export class TeApp extends LitElement {
         @session-conflict-resolve=${(e: CustomEvent<SessionConflictResolveDetail>) =>
           void this.persistence.handleConflictResolve(e.detail.action)}
         @merge-conflict=${() => void this.persistence.replayLocalOntoDiskFile()}
-        @settings-saved=${() => this.showToast('Saved settings')}
+        @settings-saved=${(e: CustomEvent<SettingsSavedDetail>) => this.handleSettingsSaved(e.detail)}
       ></te-global-dialogs>
     `;
+  }
+
+  private handleOpenFromGoogleDrive(): void {
+    if (!isGoogleDriveConfigured()) {
+      void this.globalDialogs?.openSettings('cloud', { showOpenDriveAction: true });
+      return;
+    }
+    void this.persistence.openFromGoogleDrive();
+  }
+
+  private handleSettingsSaved(detail: SettingsSavedDetail): void {
+    this.showToast('Saved settings');
+    if (detail.openGoogleDriveNow) {
+      void this.persistence.openFromGoogleDrive();
+    }
   }
 }
 
