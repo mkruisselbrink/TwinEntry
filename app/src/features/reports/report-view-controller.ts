@@ -9,15 +9,12 @@
 
 import {
   buildPeriodBuckets,
-  exportSummaryReportCsv as buildSummaryReportCsv,
-  fiscalYearStartForDate,
   getLedgerDateBounds,
   isEmptyTransactionFilter,
   parseIsoDateParts,
   resolveAutoReportInterval,
   resolveEffectivePivotLayout,
   resolveFiscalOrCalendarYearRange,
-  resolveKmyDateLock,
   resolveReportRangePreset,
   type IsoDate,
   type LedgerDateBounds,
@@ -36,7 +33,10 @@ import { emitLedgerCommand } from '../../state/command-event.js';
 import {
   PRESET_TO_DATELOCK,
   buildReportConfigDraft,
+  buildReportExportFilename,
+  buildReportSummaryCsvText,
   buildUpsertReportCommand,
+  computeSteppedFiscalYear,
   defaultGroupingForKind,
   defaultPresentationForKind,
   groupingFromDraft,
@@ -46,11 +46,11 @@ import {
   presentationFromDraft,
   presentationFromSavedReport,
   readInitialFiscalMonth,
+  resolveSavedReportDateRange,
   type ReportGroupingOptions,
   type ReportPresentationOptions,
 } from './report-config-drafts.js';
 import type { ReportConfigDraft } from './te-report-config-dialog.js';
-import { BUILTIN_REPORT_LABELS } from './te-reports-catalog.js';
 
 /** Target payload for opening the Reconciliation Statement Report from a ledger or history dialog. */
 export interface ReconciliationReportTarget {
@@ -71,6 +71,17 @@ export interface PendingReportFilterTarget {
   readonly seq: number;
 }
 
+/** Target payload for deep-linking directly to the built-in Cash Flow Forecast report. */
+export interface ForecastReportTarget {
+  readonly seq: number;
+}
+
+/** Target payload for deep-linking directly to a specific saved report (e.g. from Home Favorites). */
+export interface SavedReportTarget {
+  readonly reportId: string;
+  readonly seq: number;
+}
+
 /** Host property snapshot passed from `<te-reports-view>` during `willUpdate`. */
 export interface ReportViewInputs {
   readonly ledgerState: LedgerState;
@@ -78,6 +89,8 @@ export interface ReportViewInputs {
   readonly reconciliationTarget?: ReconciliationReportTarget;
   readonly budgetTarget?: BudgetReportTarget;
   readonly pendingFilterTarget?: PendingReportFilterTarget;
+  readonly forecastTarget?: ForecastReportTarget;
+  readonly savedReportTarget?: SavedReportTarget;
 }
 
 /**
@@ -111,6 +124,8 @@ export class ReportViewController implements ReactiveController {
   public configDialogDraft?: ReportConfigDraft;
 
   private lastPendingFilterSeq = 0;
+  private lastForecastSeq = 0;
+  private lastSavedReportSeq = 0;
 
   constructor(host: ReactiveControllerHost & HTMLElement) {
     this.host = host;
@@ -133,6 +148,25 @@ export class ReportViewController implements ReactiveController {
     if (changed.has('budgetTarget') && inputs.budgetTarget) {
       this.activeSavedReportId = null;
       this.reportKind = 'budget-vs-actual';
+    }
+    if (
+      changed.has('forecastTarget') &&
+      inputs.forecastTarget &&
+      inputs.forecastTarget.seq !== this.lastForecastSeq
+    ) {
+      this.lastForecastSeq = inputs.forecastTarget.seq;
+      this.selectBuiltinReport('forecast', false);
+    }
+    if (
+      changed.has('savedReportTarget') &&
+      inputs.savedReportTarget &&
+      inputs.savedReportTarget.seq !== this.lastSavedReportSeq
+    ) {
+      this.lastSavedReportSeq = inputs.savedReportTarget.seq;
+      const targetRep = this.ledgerState?.reports?.[inputs.savedReportTarget.reportId];
+      if (targetRep) {
+        this.selectSavedReport(targetRep, false, false);
+      }
     }
     if (
       changed.has('pendingFilterTarget') &&
@@ -232,12 +266,21 @@ export class ReportViewController implements ReactiveController {
     return resolveAutoReportInterval(
       startDate,
       endDate,
-      this.reportKind === 'net-worth' ? 'net-worth' : 'income-expense',
+      this.reportKind === 'net-worth' || this.reportKind === 'forecast'
+        ? 'net-worth'
+        : 'income-expense',
     );
   }
 
   /** Resolves whether pivot reports display as 2D Pivot Grid or vertical Timeline Summary. */
   public effectiveTableLayout(): 'pivot' | 'timeline' {
+    if (
+      this.reportKind === 'forecast' &&
+      !this.activeSavedReportId &&
+      this.grouping.tableLayoutChoice === 'auto'
+    ) {
+      return 'timeline';
+    }
     const { startDate, endDate } = this.safeDateRange();
     const colCount = buildPeriodBuckets(
       startDate,
@@ -283,6 +326,7 @@ export class ReportViewController implements ReactiveController {
     this.selectedYearStart = range.selectedYearStart;
     this.openEndedStart = false;
     this.openEndedEnd = false;
+    this.rangeInitialized = true;
     if (requestUpdate) this.host.requestUpdate();
   }
 
@@ -307,18 +351,15 @@ export class ReportViewController implements ReactiveController {
 
   /** Steps the selected year forward or backward within available bounds. */
   public stepYearRange(delta: -1 | 1, availableYears: readonly number[]): void {
-    if (availableYears.length === 0) return;
-    const currentRefStart =
-      this.selectedYearStart ??
-      parseIsoDateParts(
-        fiscalYearStartForDate(this.endDate || this.referenceDate, this.fiscalStartMonth),
-      )?.year ??
-      availableYears[0];
-    const clamped = Math.min(
-      availableYears[0],
-      Math.max(availableYears[availableYears.length - 1], currentRefStart + delta),
-    );
-    this.selectYearRange(clamped);
+    const nextYear = computeSteppedFiscalYear({
+      delta,
+      availableYears,
+      selectedYearStart: this.selectedYearStart,
+      endDate: this.endDate,
+      referenceDate: this.referenceDate,
+      fiscalStartMonth: this.fiscalStartMonth,
+    });
+    if (nextYear !== null) this.selectYearRange(nextYear);
   }
 
   /** Applies user-entered custom start/end dates. */
@@ -352,7 +393,7 @@ export class ReportViewController implements ReactiveController {
   }
 
   /** Switches to a built-in report kind and resets view options to defaults. */
-  public selectBuiltinReport(kind: ReportKind): void {
+  public selectBuiltinReport(kind: ReportKind, requestUpdate = true): void {
     this.activeSavedReportId = null;
     this.activeDateLock =
       this.activePreset !== 'custom' ? PRESET_TO_DATELOCK[this.activePreset] : 'userdefined';
@@ -362,7 +403,7 @@ export class ReportViewController implements ReactiveController {
     this.presentation = defaultPresentationForKind(kind);
     this.openEndedStart = false;
     this.openEndedEnd = false;
-    this.host.requestUpdate();
+    if (requestUpdate) this.host.requestUpdate();
   }
 
   /** Loads a saved report configuration into the view. */
@@ -382,33 +423,15 @@ export class ReportViewController implements ReactiveController {
     this.presentation = presentationFromSavedReport(hydrated);
     this.activeFilter = normalizeSavedReportFilter(this.ledgerState, hydrated);
 
-    const bounds = this.dateBounds();
-    const from = hydrated.filter?.dateFrom ?? hydrated.startDate;
-    const to = hydrated.filter?.dateTo ?? hydrated.endDate;
-    if (from || to) {
-      this.applyRange(
-        {
-          startDate: from ?? bounds.earliestDate,
-          endDate: to ?? bounds.latestDate,
-          preset: 'custom',
-          selectedYearStart: null,
-        },
-        hydrated.dateLock ?? 'userdefined',
-        false,
-      );
-      this.openEndedStart = !from;
-      this.openEndedEnd = !to;
-    } else {
-      const locked = hydrated.dateLock
-        ? resolveKmyDateLock(hydrated.dateLock, this.referenceDate, this.fiscalStartMonth, bounds)
-        : null;
-      this.applyRange(
-        locked ??
-          resolveReportRangePreset('ytd', this.referenceDate, this.fiscalStartMonth, bounds),
-        hydrated.dateLock,
-        false,
-      );
-    }
+    const resolved = resolveSavedReportDateRange({
+      hydrated,
+      referenceDate: this.referenceDate,
+      fiscalStartMonth: this.fiscalStartMonth,
+      bounds: this.dateBounds(),
+    });
+    this.applyRange(resolved.range, resolved.dateLock, false);
+    this.openEndedStart = resolved.openEndedStart;
+    this.openEndedEnd = resolved.openEndedEnd;
     if (requestUpdate) this.host.requestUpdate();
   }
 
@@ -531,39 +554,38 @@ export class ReportViewController implements ReactiveController {
     this.host.requestUpdate();
   }
 
-  /** Downloads CSV for the active report using either `transactionCsv` or summary CSV builder. */
-  public exportCsv(transactionCsv: string | null): void {
-    const slug = (this.activeSavedReport?.name ?? BUILTIN_REPORT_LABELS[this.reportKind])
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/(^-|-$)/g, '');
-    const filename = `${slug || 'report'}-${this.endDate || 'export'}.csv`;
+  /** Downloads CSV for the active report using either `customCsv` or summary CSV builder. */
+  public exportCsv(customCsv: string | null): void {
+    const filename = buildReportExportFilename(
+      this.activeSavedReport?.name,
+      this.reportKind,
+      this.endDate,
+    );
 
-    if (this.reportKind === 'transactions') {
-      if (transactionCsv !== null) {
-        downloadTextFile(transactionCsv, filename, 'text/csv;charset=utf-8');
+    const tableLayout = this.effectiveTableLayout();
+    if (
+      this.reportKind === 'transactions' ||
+      (this.reportKind === 'forecast' && tableLayout !== 'pivot')
+    ) {
+      if (customCsv !== null) {
+        downloadTextFile(customCsv, filename, 'text/csv;charset=utf-8');
       }
       return;
     }
 
     const { startDate, endDate } = this.safeDateRange();
-    const csv = buildSummaryReportCsv({
+    const csv = buildReportSummaryCsvText({
       state: this.ledgerState,
       kind: this.reportKind,
       startDate,
       endDate,
+      referenceDate: this.referenceDate,
       interval: this.effectiveInterval(),
       fiscalStartMonth: this.fiscalStartMonth,
       filter: this.hasActiveNonDateFilter() ? this.activeFilter : undefined,
-      tableLayout: this.effectiveTableLayout(),
-      detailLevel: this.grouping.detailLevel,
-      showRowTotals: this.presentation.showRowTotals,
-      showColumnTotals: this.presentation.showColumnTotals,
-      includeUnused: this.presentation.includeUnused,
-      negateExpenses: this.presentation.negateExpenses,
-      convertCurrency: this.presentation.convertCurrency,
-      accountBalanceGroupBy: this.grouping.accountBalanceGroupBy,
-      skipZero: this.presentation.skipZero,
+      tableLayout,
+      grouping: this.grouping,
+      presentation: this.presentation,
     });
     if (csv) downloadTextFile(csv, filename, 'text/csv;charset=utf-8');
   }

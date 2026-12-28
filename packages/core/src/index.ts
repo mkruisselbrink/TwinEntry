@@ -309,6 +309,7 @@ export {
   escapeCsvCell,
   exportBudgetVsActualCsv,
   exportCapitalGainsCsv,
+  exportForecastReportCsv,
   exportPivotReportCsv,
   exportSummaryReportCsv,
 } from './report-csv.js';
@@ -428,3 +429,4 @@ export * from './register-bulk-actions.js';
 export * from './register-sort.js';
 export * from './voiding.js';
 export * from './deposit-slip.js';
+export * from './forecast.js';

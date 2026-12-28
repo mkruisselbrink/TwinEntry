@@ -404,7 +404,8 @@ export type ReportKind =
   | 'investment-worth'
   | 'capital-gains'
   | 'budget-vs-actual'
-  | 'reconciliation';
+  | 'reconciliation'
+  | 'forecast';
 
 export type ReportInterval = 'none' | 'day' | 'week' | 'month' | 'bimonth' | 'quarter' | 'year';
 
@@ -470,6 +471,11 @@ export interface SavedReportConfig {
   readonly includeUnused?: boolean;
   readonly skipZero?: boolean;
   readonly negateExpenses?: boolean;
+  readonly includeForecast?: boolean;
+  readonly includeSchedules?: boolean;
+  readonly includeActuals?: boolean;
+  readonly includeMovingAverage?: boolean;
+  readonly forecastHistoryDays?: number;
   readonly accountIds?: readonly string[];
   readonly categoryIds?: readonly string[];
   readonly filter?: TransactionFilterSpec;

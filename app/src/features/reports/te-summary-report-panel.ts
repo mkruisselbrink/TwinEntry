@@ -63,8 +63,10 @@ function cartesianStyleFor(chartType?: ReportChartType): CartesianChartStyle {
 export class TeSummaryReportPanel extends LitElement {
   static styles = [teTokensCss, ...teSummaryReportPanelCss];
 
-  @property({ type: String }) public reportKind: 'income-expense' | 'net-worth' = 'income-expense';
+  @property({ type: String }) public reportKind: 'income-expense' | 'net-worth' | 'forecast' =
+    'income-expense';
   @property({ attribute: false }) public ledgerState!: LedgerState;
+  @property({ type: String }) public referenceDate: IsoDate = '';
   @property({ type: Boolean }) public isSavedReport = false;
   @property({ type: String }) public activeTitle = '';
   @property({ type: String }) public startDate: IsoDate = '';
@@ -79,6 +81,11 @@ export class TeSummaryReportPanel extends LitElement {
   @property({ type: Boolean }) public includeUnused = false;
   @property({ type: Boolean }) public skipZero = false;
   @property({ type: Boolean }) public negateExpenses = false;
+  @property({ type: Boolean }) public includeForecast = false;
+  @property({ type: Boolean }) public includeSchedules = false;
+  @property({ type: Boolean }) public includeActuals = true;
+  @property({ type: Boolean }) public includeMovingAverage = false;
+  @property({ type: Number }) public forecastHistoryDays = 90;
   @property({ type: String }) public tableLayoutChoice: PivotTableLayoutMode = 'auto';
   @property({ type: String }) public effectiveTableLayout: 'pivot' | 'timeline' = 'pivot';
   @property({ type: String }) public chartType: ReportChartType = 'bar';
@@ -172,20 +179,16 @@ export class TeSummaryReportPanel extends LitElement {
     const isPivot = this.effectiveTableLayout === 'pivot';
     const autoSwitchedToTimeline =
       this.tableLayoutChoice === 'auto' && !isPivot && columnCount > PIVOT_AUTO_MAX_COLUMNS;
-    const detailLabel =
-      this.detailLevel === 'top-level'
-        ? 'Top-level'
-        : this.detailLevel === 'groups'
-          ? 'Group totals'
-          : this.detailLevel === 'total'
-            ? 'Grand total'
-            : 'All rows & subtotals';
+    const detailLabels: Record<ReportDetailLevel, string> = {
+      all: 'All rows & subtotals',
+      'top-level': 'Top-level',
+      groups: 'Group totals',
+      total: 'Grand total',
+    };
     const unit = columnCount === 1 ? 'period' : 'periods';
     const hint = isPivot
-      ? `${detailLabel} · ${columnCount} ${unit}`
-      : autoSwitchedToTimeline
-        ? `Timeline Summary (${columnCount} periods > ${PIVOT_AUTO_MAX_COLUMNS})`
-        : `Timeline Summary (${columnCount} ${unit})`;
+      ? `${detailLabels[this.detailLevel]} · ${columnCount} ${unit}`
+      : `Timeline Summary (${columnCount} ${unit}${autoSwitchedToTimeline ? ` > ${PIVOT_AUTO_MAX_COLUMNS}` : ''})`;
 
     return html`
       <div class="pivot-mode-bar" data-testid="report-table-mode-bar">
@@ -233,6 +236,17 @@ export class TeSummaryReportPanel extends LitElement {
     `;
   }
 
+  private forecastPivotOptions() {
+    return {
+      forecastStartDate: this.referenceDate || undefined,
+      includeForecast: this.includeForecast,
+      includeSchedules: this.includeSchedules,
+      includeActuals: this.includeActuals,
+      includeMovingAverage: this.includeMovingAverage,
+      forecastHistoryDays: this.forecastHistoryDays,
+    };
+  }
+
   private renderIncomeExpense(baseCcy: string, baseSpec: CurrencyFormatSpec): TemplateResult {
     const grid = computeIncomeExpensePivot(this.ledgerState, this.startDate, this.endDate, {
       interval: this.interval,
@@ -244,6 +258,7 @@ export class TeSummaryReportPanel extends LitElement {
       negateExpenses: this.negateExpenses,
       convertCurrency: this.convertCurrency,
       filter: this.filter,
+      ...this.forecastPivotOptions(),
     });
     const rows = computeIncomeExpenseByPeriod(
       this.ledgerState,
@@ -257,8 +272,13 @@ export class TeSummaryReportPanel extends LitElement {
     const hasExpense = rows.some((r) => r.expense.num !== 0n);
     const expenseOnly = !hasIncome && hasExpense;
     const incomeOnly = hasIncome && !hasExpense;
+    const forecastActive =
+      this.includeForecast || this.includeSchedules || this.includeMovingAverage;
     const useMultiSeries =
-      (this.isSavedReport || this.chartType === 'line' || this.chartType === 'stacked-bar') &&
+      (this.isSavedReport ||
+        forecastActive ||
+        this.chartType === 'line' ||
+        this.chartType === 'stacked-bar') &&
       (this.detailLevel === 'all' || this.detailLevel === 'top-level');
     const multiSeries = useMultiSeries ? extractPivotChartSeries(this.ledgerState, grid) : null;
     const chartData: ChartDatum[] = rows.map((r) => ({
@@ -284,12 +304,13 @@ export class TeSummaryReportPanel extends LitElement {
         : incomeOnly
           ? `Income (${baseCcy})`
           : `Income vs. Expenses (${baseCcy})`;
+    const onChartDrill = (key: string) => {
+      const [s, end] = key.split('..');
+      if (!useMultiSeries || (s && end)) this.emitDrilldown({ startDate: s, endDate: end });
+    };
 
     return html`
-      ${this.renderChart(chartTitle, 'income-expense', chartData, multiSeries, grid, (key) => {
-        const [s, end] = key.split('..');
-        if (!useMultiSeries || (s && end)) this.emitDrilldown({ startDate: s, endDate: end });
-      })}
+      ${this.renderChart(chartTitle, 'income-expense', chartData, multiSeries, grid, onChartDrill)}
       <div class="card">
         ${this.renderTableModeBar(grid.columns.length)}
         ${
@@ -323,26 +344,12 @@ export class TeSummaryReportPanel extends LitElement {
                             <strong>${r.label}</strong>
                             <span class="period-range-hint"> (${r.startDate} → ${r.endDate}) </span>
                           </td>
-                          ${
-                            !expenseOnly
-                              ? html`<td class="te-num te-pos">
-                                  ${formatMoney(r.income, baseSpec)}
-                                </td>`
-                              : nothing
-                          }
-                          ${
-                            !incomeOnly
-                              ? html`<td class="te-num te-neg">
-                                  ${formatMoney(r.expense, baseSpec)}
-                                </td>`
-                              : nothing
-                          }
+                          ${!expenseOnly ? html`<td class="te-num te-pos">${formatMoney(r.income, baseSpec)}</td>` : nothing}
+                          ${!incomeOnly ? html`<td class="te-num te-neg">${formatMoney(r.expense, baseSpec)}</td>` : nothing}
                           ${
                             !expenseOnly && !incomeOnly
                               ? html`<td
-                                  class="te-num summary-num-strong ${
-                                    isNegativeRational(r.netSavings) ? 'te-neg' : 'te-pos'
-                                  }"
+                                  class="te-num summary-num-strong ${isNegativeRational(r.netSavings) ? 'te-neg' : 'te-pos'}"
                                 >
                                   ${formatMoney(r.netSavings, baseSpec)}
                                 </td>`
@@ -398,6 +405,7 @@ export class TeSummaryReportPanel extends LitElement {
       includeUnused: this.includeUnused,
       convertCurrency: this.convertCurrency,
       filter: this.filter,
+      ...this.forecastPivotOptions(),
     });
     const points = computeNetWorthTimeline(
       this.ledgerState,
@@ -408,9 +416,17 @@ export class TeSummaryReportPanel extends LitElement {
       this.filter,
     );
     const isPieOrRing = this.chartType === 'pie' || this.chartType === 'ring';
+    const forecastActive =
+      this.reportKind === 'forecast' ||
+      this.includeForecast ||
+      this.includeSchedules ||
+      this.includeMovingAverage;
     const useMultiSeries =
       !isPieOrRing &&
-      (this.isSavedReport || this.chartType === 'line' || this.chartType === 'stacked-bar') &&
+      (this.isSavedReport ||
+        forecastActive ||
+        this.chartType === 'line' ||
+        this.chartType === 'stacked-bar') &&
       (this.detailLevel === 'all' || this.detailLevel === 'top-level');
     const multiSeries = useMultiSeries ? extractPivotChartSeries(this.ledgerState, grid) : null;
     const chartData: ChartDatum[] = isPieOrRing
@@ -488,7 +504,7 @@ export class TeSummaryReportPanel extends LitElement {
     if (!this.ledgerState) return nothing;
     const baseCcy = this.ledgerState.fileMeta.baseCurrencyId;
     const baseSpec = currencySpecForCommodity(this.ledgerState, baseCcy);
-    return this.reportKind === 'net-worth'
+    return this.reportKind === 'net-worth' || this.reportKind === 'forecast'
       ? this.renderNetWorth(baseCcy, baseSpec)
       : this.renderIncomeExpense(baseCcy, baseSpec);
   }

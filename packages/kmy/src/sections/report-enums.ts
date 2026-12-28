@@ -107,6 +107,7 @@ export function parseReportKind(
   columnTypeAttr: string,
   investmentsOnly: boolean,
   chartByDefaultAttr?: string,
+  includesForecastAttr?: string,
 ): ReportKind {
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
@@ -114,6 +115,7 @@ export function parseReportKind(
   const ch = chartTypeAttr.toLowerCase();
   const col = columnTypeAttr.toLowerCase();
   const chartOff = chartByDefaultAttr === '0' || chartByDefaultAttr === 'false';
+  const includesForecast = includesForecastAttr === '1' || includesForecastAttr === 'true';
 
   if (t.startsWith('querytable')) {
     if (r === 'performancetopaccount' || r === 'performancetype') return 'investment-worth';
@@ -124,6 +126,16 @@ export function parseReportKind(
   }
   if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
   if (investmentsOnly || g.includes('investment')) return 'investment-worth';
+  if (
+    g.includes('forecast') ||
+    (includesForecast &&
+      !g.includes('net worth') &&
+      !g.includes('income') &&
+      !g.includes('expense') &&
+      (r === 'assetliability' || r === ''))
+  ) {
+    return 'forecast';
+  }
   if (r === 'assetliability' || g.includes('net worth')) return 'net-worth';
   if (r === 'payee' || g.includes('payee')) return 'payee-summary';
   if (r === 'tag' || g.includes('tag')) return 'tag-summary';
@@ -169,6 +181,7 @@ export function defaultXmlIdentityForReportKind(
   readonly columntype?: string;
   readonly columnsaredays?: string;
   readonly investments?: string;
+  readonly includesforecast?: string;
 } {
   const colFields = {
     columntype: formatReportInterval(interval),
@@ -205,6 +218,13 @@ export function defaultXmlIdentityForReportKind(
         rowtype: 'assetliability',
         ...colFields,
       };
+    case 'forecast':
+      return {
+        type: 'pivottable 1.16',
+        rowtype: 'assetliability',
+        ...colFields,
+        includesforecast: '1',
+      };
     case 'category-breakdown':
       return {
         type: 'pivottable 1.16',
@@ -237,6 +257,8 @@ export function defaultGroupForReportKind(kind: ReportKind): string {
     case 'net-worth':
     case 'account-balances':
       return 'Net Worth';
+    case 'forecast':
+      return 'Forecast';
     case 'income-expense':
     case 'category-breakdown':
       return 'Income and Expenses';

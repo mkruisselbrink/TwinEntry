@@ -27,6 +27,8 @@ import './te-account-balances-report.js';
 import './te-budget-vs-actual-report.js';
 import './te-capital-gains-report.js';
 import './te-entity-report-panel.js';
+import './te-forecast-report-panel.js';
+import type { TeForecastReportPanel } from './te-forecast-report-panel.js';
 import './te-reconciliation-report.js';
 import './te-summary-report-panel.js';
 import './te-transaction-report.js';
@@ -68,6 +70,11 @@ export class TeReportCanvas extends LitElement {
   @property({ type: Boolean }) public showRowTotals = true;
   @property({ type: Boolean }) public showColumnTotals = true;
   @property({ type: Boolean }) public negateExpenses = false;
+  @property({ type: Boolean }) public includeForecast = false;
+  @property({ type: Boolean }) public includeSchedules = false;
+  @property({ type: Boolean }) public includeActuals = true;
+  @property({ type: Boolean }) public includeMovingAverage = false;
+  @property({ type: Number }) public forecastHistoryDays = 90;
   @property({ type: String }) public interval: ReportInterval = 'month';
   @property({ type: String }) public tableLayoutChoice: PivotTableLayoutMode = 'auto';
   @property({ type: String }) public effectiveTableLayout: 'pivot' | 'timeline' = 'pivot';
@@ -83,6 +90,12 @@ export class TeReportCanvas extends LitElement {
   /** Builds CSV text from the mounted `<te-transaction-report>` element, if active. */
   public buildTransactionCsv(): string | null {
     const el = this.renderRoot.querySelector<TeTransactionReport>('te-transaction-report');
+    return el ? el.buildCsv() : null;
+  }
+
+  /** Builds CSV text from the mounted `<te-forecast-report-panel>` element, if active. */
+  public buildForecastCsv(): string | null {
+    const el = this.renderRoot.querySelector<TeForecastReportPanel>('te-forecast-report-panel');
     return el ? el.buildCsv() : null;
   }
 
@@ -144,12 +157,26 @@ export class TeReportCanvas extends LitElement {
           ></te-capital-gains-report>
         `;
 
+      case 'forecast':
       case 'income-expense':
       case 'net-worth':
+        if (this.reportKind === 'forecast' && this.effectiveTableLayout !== 'pivot') {
+          return html`
+            <te-forecast-report-panel
+              .ledgerState=${this.ledgerState}
+              .referenceDate=${this.referenceDate}
+              .filter=${this.nonDateFilter}
+              .includeUnused=${this.includeUnused}
+              .savedBudgetId=${this.savedBudgetId}
+              .activeTitle=${this.activeTitle}
+            ></te-forecast-report-panel>
+          `;
+        }
         return html`
           <te-summary-report-panel
             .reportKind=${this.reportKind}
             .ledgerState=${this.ledgerState}
+            .referenceDate=${this.referenceDate}
             .isSavedReport=${this.isSavedReport}
             .activeTitle=${this.activeTitle}
             .startDate=${this.startDate}
@@ -164,6 +191,11 @@ export class TeReportCanvas extends LitElement {
             .includeUnused=${this.includeUnused}
             .skipZero=${this.skipZero}
             .negateExpenses=${this.negateExpenses}
+            .includeForecast=${this.includeForecast}
+            .includeSchedules=${this.includeSchedules}
+            .includeActuals=${this.includeActuals}
+            .includeMovingAverage=${this.includeMovingAverage}
+            .forecastHistoryDays=${this.forecastHistoryDays}
             .tableLayoutChoice=${this.tableLayoutChoice}
             .effectiveTableLayout=${this.effectiveTableLayout}
             .chartType=${this.chartType}

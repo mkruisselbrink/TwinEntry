@@ -20,6 +20,7 @@ import type {
   TransactionReportGroupBy,
 } from '@twinentry/core';
 import { html, nothing, type TemplateResult } from 'lit';
+import { renderReportConfigForecastFields } from './report-config-forecast-fields.js';
 
 export interface ReportConfigDraft {
   readonly id?: string;
@@ -43,6 +44,11 @@ export interface ReportConfigDraft {
   readonly includeUnused: boolean;
   readonly skipZero: boolean;
   readonly negateExpenses: boolean;
+  readonly includeForecast?: boolean;
+  readonly includeSchedules?: boolean;
+  readonly includeActuals?: boolean;
+  readonly includeMovingAverage?: boolean;
+  readonly forecastHistoryDays?: number;
   readonly filter: TransactionFilterSpec;
   readonly kmyMeta?: SavedReportConfig['kmyMeta'];
 }
@@ -53,7 +59,8 @@ export function renderReportConfigLayoutTab(params: {
   readonly patchDraft: (patch: Partial<ReportConfigDraft>) => void;
 }): TemplateResult {
   const { draft, ledgerState, patchDraft } = params;
-  const isPivotKind = draft.kind === 'income-expense' || draft.kind === 'net-worth';
+  const isPivotKind =
+    draft.kind === 'income-expense' || draft.kind === 'net-worth' || draft.kind === 'forecast';
 
   return html`
     <div class="grid-2 row-gap">
@@ -89,6 +96,15 @@ export function renderReportConfigLayoutTab(params: {
                 ? {
                     group: undefined,
                     showRowTotals: nextKind === 'income-expense',
+                    ...(nextKind === 'forecast'
+                      ? {
+                          includeForecast: true,
+                          includeSchedules: true,
+                          includeActuals: true,
+                          includeMovingAverage: false,
+                          chartType: nextChart === 'none' ? 'line' : nextChart,
+                        }
+                      : {}),
                   }
                 : {}),
             });
@@ -97,6 +113,7 @@ export function renderReportConfigLayoutTab(params: {
           <option value="transactions">Itemized Transactions</option>
           <option value="income-expense">Income vs. Expenses</option>
           <option value="net-worth">Net Worth Over Time</option>
+          <option value="forecast">Cash Flow Forecast</option>
           <option value="account-balances">Account Balances</option>
           <option value="category-breakdown">Category Breakdown</option>
           <option value="payee-summary">Payee Summary</option>
@@ -399,6 +416,7 @@ export function renderReportConfigLayoutTab(params: {
               `
             : nothing
         }
+        ${renderReportConfigForecastFields({ draft, patchDraft })}
       </div>
     </div>
   `;

@@ -6,16 +6,22 @@
  * `computeNetWorthPivot`) aligned with `KDE/kmymoney` (`pivottable.cpp`).
  */
 
-import { computeAccountBalances } from './balances.js';
-import type { IsoDate } from './calendar.js';
+import { compareIsoDates, type IsoDate } from './calendar.js';
 import {
   accountGroupForType,
   isCategoryAccountType,
   isStandardRootAccountId,
   type AccountType,
   type LedgerState,
+  type Transaction,
   type TransactionFilterSpec,
 } from './entities.js';
+import {
+  applyMovingAverageToPivotBuckets,
+  computeNetWorthPivotCells,
+  resolvePivotForecastConfig,
+  resolveProjectedScheduleTransactions,
+} from './forecast-projection.js';
 import { getLedgerIndex, sliceTransactionsByDateRange } from './index-cache.js';
 import { formatAccountPath } from './lookup.js';
 import {
@@ -123,28 +129,37 @@ export function computeIncomeExpensePivot(
     filter?.payeeIds && filter.payeeIds.length > 0 ? new Set(filter.payeeIds) : null;
   const tagFilter = filter?.tagIds && filter.tagIds.length > 0 ? new Set(filter.tagIds) : null;
 
+  const fcConfig = resolvePivotForecastConfig(state, startDate, endDate, options);
+  const {
+    includeActuals,
+    forecastEnabled,
+    useMovingAverage,
+    useSchedules,
+    historyDays,
+    forecastCutoff,
+  } = fcConfig;
+
   const directByAccount = new Map<string, Rational[]>();
   const transferByAccount = new Map<string, Rational[]>();
   const unpricedIds = new Set<string>();
-  const ensureRow = (map: Map<string, Rational[]>, id: string): Rational[] => {
+  const ensureRow = (map: Map<string, Rational[]>, id: string, len = colCount): Rational[] => {
     let row = map.get(id);
     if (!row) {
-      row = Array.from({ length: colCount }, () => ZERO_RATIONAL);
+      row = Array.from({ length: len }, () => ZERO_RATIONAL);
       map.set(id, row);
     }
     return row;
   };
 
-  const slice = sliceTransactionsByDateRange(
-    getLedgerIndex(state).sortedTransactions,
-    startDate,
-    endDate,
-  );
-  for (const tx of slice) {
-    if (normalizedTxFilter && !matchesTransactionFilter(state, tx, normalizedTxFilter)) continue;
-    const colIdx = findBucketIndex(buckets, tx.postDate);
-    if (colIdx < 0) continue;
-
+  const accumulateTxInto = (
+    tx: Transaction,
+    colIdx: number,
+    dMap: Map<string, Rational[]>,
+    tMap: Map<string, Rational[]>,
+    len = colCount,
+  ) => {
+    if (colIdx < 0) return;
+    if (normalizedTxFilter && !matchesTransactionFilter(state, tx, normalizedTxFilter)) return;
     const txHasSplitPayees = Boolean(
       payeeFilter && tx.splits.some((s) => s.payeeId && payeeFilter.has(s.payeeId)),
     );
@@ -181,7 +196,7 @@ export function computeIncomeExpensePivot(
             : negateExpenses
               ? negRational(conv.value)
               : conv.value;
-        const row = ensureRow(directByAccount, acct.id);
+        const row = ensureRow(dMap, acct.id, len);
         row[colIdx] = addRational(row[colIdx], signed);
       } else if (includeTransfers && (grp === 'asset' || grp === 'liability')) {
         const hasCatSplit = tx.splits.some((s) => {
@@ -195,10 +210,53 @@ export function computeIncomeExpensePivot(
           : { value: split.shares, unpriced: false };
         if (conv.unpriced) unpricedIds.add(acct.id);
         const signed = acctIds ? negRational(conv.value) : conv.value;
-        const row = ensureRow(transferByAccount, acct.id);
+        const row = ensureRow(tMap, acct.id, len);
         row[colIdx] = addRational(row[colIdx], signed);
       }
     }
+  };
+
+  if (includeActuals) {
+    const actualEnd =
+      forecastEnabled && useMovingAverage && compareIsoDates(forecastCutoff, endDate) < 0
+        ? forecastCutoff
+        : endDate;
+    if (compareIsoDates(startDate, actualEnd) <= 0) {
+      for (const tx of sliceTransactionsByDateRange(
+        getLedgerIndex(state).sortedTransactions,
+        startDate,
+        actualEnd,
+      )) {
+        accumulateTxInto(
+          tx,
+          findBucketIndex(buckets, tx.postDate),
+          directByAccount,
+          transferByAccount,
+        );
+      }
+    }
+  }
+
+  if (useSchedules) {
+    const projStart = compareIsoDates(startDate, forecastCutoff) > 0 ? startDate : forecastCutoff;
+    for (const ev of resolveProjectedScheduleTransactions(state, projStart, endDate)) {
+      accumulateTxInto(
+        ev.transaction,
+        findBucketIndex(buckets, ev.postDate),
+        directByAccount,
+        transferByAccount,
+      );
+    }
+  } else if (useMovingAverage) {
+    applyMovingAverageToPivotBuckets({
+      state,
+      forecastCutoff,
+      historyDays,
+      buckets,
+      directByAccount,
+      transferByAccount,
+      accumulateTxInto,
+    });
   }
 
   const eligibleCatIds = new Set<string>();
@@ -375,43 +433,16 @@ export function computeNetWorthPivot(
     }
   }
 
-  const directByAccount = new Map<string, Rational[]>();
-  const unpricedIds = new Set<string>();
-  for (let colIdx = 0; colIdx < colCount; colIdx++) {
-    const asOf = columns[colIdx].endDate;
-    const snap = computeAccountBalances(state, asOf);
-    for (const id of eligibleIds) {
-      const bal = snap.byAccount[id];
-      if (!bal) continue;
-      const acct = state.accounts[id]!;
-      const grp = accountGroupForType(acct.type);
-      let raw: Rational;
-      if (convertCurrency) {
-        raw = bal.baseTotal;
-        if (bal.unpriced) unpricedIds.add(id);
-      } else if (acct.type === 'stock') {
-        const targetCcy = directCommodities.get(id) ?? baseId;
-        const conv = convertCommodityAmountWithStatus(
-          state,
-          bal.nativeTotal,
-          acct.currencyId,
-          targetCcy,
-          asOf,
-        );
-        raw = conv.value;
-        if (conv.unpriced) unpricedIds.add(id);
-      } else {
-        raw = bal.nativeTotal;
-      }
-      const signed = grp === 'liability' ? negRational(raw) : raw;
-      let row = directByAccount.get(id);
-      if (!row) {
-        row = Array.from({ length: colCount }, () => ZERO_RATIONAL);
-        directByAccount.set(id, row);
-      }
-      row[colIdx] = signed;
-    }
-  }
+  const fcConfig = resolvePivotForecastConfig(state, startDate, endDate, options);
+  const { directByAccount, unpricedIds } = computeNetWorthPivotCells({
+    state,
+    endDate,
+    columns,
+    eligibleIds,
+    directCommodities,
+    convertCurrency,
+    config: fcConfig,
+  });
 
   const sections: PivotSection[] = [];
   const assetSection = buildPivotGroupSection({

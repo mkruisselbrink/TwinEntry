@@ -7,11 +7,18 @@
  */
 
 import {
+  exportSummaryReportCsv,
+  fiscalYearStartForDate,
   isCategoryAccountType,
   isEmptyTransactionFilter,
+  parseIsoDateParts,
+  resolveKmyDateLock,
+  resolveReportRangePreset,
   type AccountBalanceGroupBy,
   type AccountType,
+  type IsoDate,
   type LedgerCommandInput,
+  type LedgerDateBounds,
   type LedgerState,
   type PivotTableLayoutMode,
   type ReportChartType,
@@ -19,6 +26,7 @@ import {
   type ReportInterval,
   type ReportKind,
   type ReportRangePresetId,
+  type ResolvedReportDateRange,
   type SavedReportConfig,
   type TransactionFilterSpec,
   type TransactionReportGroupBy,
@@ -48,6 +56,11 @@ export interface ReportPresentationOptions {
   readonly includeUnused: boolean;
   readonly skipZero: boolean;
   readonly negateExpenses: boolean;
+  readonly includeForecast: boolean;
+  readonly includeSchedules: boolean;
+  readonly includeActuals: boolean;
+  readonly includeMovingAverage: boolean;
+  readonly forecastHistoryDays: number;
 }
 
 export function readInitialFiscalMonth(state?: LedgerState): number {
@@ -79,7 +92,8 @@ export function isChartCapableReportKind(kind: ReportKind): boolean {
     kind === 'income-expense' ||
     kind === 'net-worth' ||
     kind === 'category-breakdown' ||
-    kind === 'investment-worth'
+    kind === 'investment-worth' ||
+    kind === 'forecast'
   );
 }
 
@@ -91,7 +105,8 @@ export function canExportReportCsv(kind: ReportKind): boolean {
     kind === 'account-balances' ||
     kind === 'category-breakdown' ||
     kind === 'payee-summary' ||
-    kind === 'tag-summary'
+    kind === 'tag-summary' ||
+    kind === 'forecast'
   );
 }
 
@@ -109,8 +124,10 @@ export function defaultGroupingForKind(
 }
 
 export function defaultPresentationForKind(kind: ReportKind): ReportPresentationOptions {
+  const isForecast = kind === 'forecast';
   return {
-    chartType: kind === 'transactions' || kind === 'account-balances' ? 'none' : 'bar',
+    chartType:
+      kind === 'transactions' || kind === 'account-balances' ? 'none' : isForecast ? 'line' : 'bar',
     showChart: isChartCapableReportKind(kind),
     convertCurrency: true,
     showRowTotals: defaultShowRowTotalsForKind(kind),
@@ -118,6 +135,11 @@ export function defaultPresentationForKind(kind: ReportKind): ReportPresentation
     includeUnused: false,
     skipZero: false,
     negateExpenses: false,
+    includeForecast: isForecast,
+    includeSchedules: isForecast,
+    includeActuals: true,
+    includeMovingAverage: false,
+    forecastHistoryDays: 90,
   };
 }
 
@@ -137,8 +159,11 @@ export function groupingFromSavedReport(
 }
 
 export function presentationFromSavedReport(rep: SavedReportConfig): ReportPresentationOptions {
+  const isForecast = rep.kind === 'forecast';
   return {
-    chartType: rep.chartType ?? (isChartCapableReportKind(rep.kind) ? 'bar' : 'none'),
+    chartType:
+      rep.chartType ??
+      (isChartCapableReportKind(rep.kind) ? (isForecast ? 'line' : 'bar') : 'none'),
     showChart: rep.showChart ?? isChartCapableReportKind(rep.kind),
     convertCurrency: rep.convertCurrency ?? true,
     showRowTotals: rep.showRowTotals ?? defaultShowRowTotalsForKind(rep.kind),
@@ -146,6 +171,11 @@ export function presentationFromSavedReport(rep: SavedReportConfig): ReportPrese
     includeUnused: rep.includeUnused ?? false,
     skipZero: rep.skipZero ?? false,
     negateExpenses: rep.negateExpenses ?? false,
+    includeForecast: rep.includeForecast ?? isForecast,
+    includeSchedules: rep.includeSchedules ?? (isForecast && !rep.includeMovingAverage),
+    includeActuals: rep.includeActuals ?? true,
+    includeMovingAverage: rep.includeMovingAverage ?? false,
+    forecastHistoryDays: rep.forecastHistoryDays ?? 90,
   };
 }
 
@@ -173,6 +203,11 @@ export function presentationFromDraft(draft: ReportConfigDraft): ReportPresentat
     includeUnused: draft.includeUnused,
     skipZero: draft.skipZero,
     negateExpenses: draft.negateExpenses,
+    includeForecast: Boolean(draft.includeForecast),
+    includeSchedules: Boolean(draft.includeSchedules),
+    includeActuals: draft.includeActuals !== false,
+    includeMovingAverage: Boolean(draft.includeMovingAverage),
+    forecastHistoryDays: draft.forecastHistoryDays ?? 90,
   };
 }
 
@@ -301,6 +336,11 @@ export function buildReportConfigDraft(input: BuildReportConfigDraftInput): Repo
     includeUnused: overrides?.includeUnused ?? presentation.includeUnused,
     skipZero: overrides?.skipZero ?? presentation.skipZero,
     negateExpenses: overrides?.negateExpenses ?? presentation.negateExpenses,
+    includeForecast: overrides?.includeForecast ?? presentation.includeForecast,
+    includeSchedules: overrides?.includeSchedules ?? presentation.includeSchedules,
+    includeActuals: overrides?.includeActuals ?? presentation.includeActuals,
+    includeMovingAverage: overrides?.includeMovingAverage ?? presentation.includeMovingAverage,
+    forecastHistoryDays: overrides?.forecastHistoryDays ?? presentation.forecastHistoryDays,
     filter: initialFilter,
     kmyMeta: saved?.kmyMeta,
   };
@@ -312,7 +352,8 @@ export function buildUpsertReportCommand(
 ): LedgerCommandInput {
   const id = saveAsNew ? undefined : draft.id;
   const hasExplicitDates = Boolean(draft.filter.dateFrom || draft.filter.dateTo);
-  const isPivotKind = draft.kind === 'income-expense' || draft.kind === 'net-worth';
+  const isPivotKind =
+    draft.kind === 'income-expense' || draft.kind === 'net-worth' || draft.kind === 'forecast';
   return {
     type: 'upsert-report',
     report: {
@@ -342,6 +383,14 @@ export function buildUpsertReportCommand(
         isPivotKind || draft.kind === 'account-balances' ? draft.includeUnused : undefined,
       skipZero: draft.skipZero,
       negateExpenses: draft.kind === 'income-expense' ? draft.negateExpenses : undefined,
+      includeForecast: isPivotKind ? Boolean(draft.includeForecast) : undefined,
+      includeSchedules: isPivotKind ? Boolean(draft.includeSchedules) : undefined,
+      includeActuals: isPivotKind ? draft.includeActuals !== false : undefined,
+      includeMovingAverage: isPivotKind ? Boolean(draft.includeMovingAverage) : undefined,
+      forecastHistoryDays:
+        isPivotKind && (draft.includeMovingAverage || (draft.forecastHistoryDays ?? 90) !== 90)
+          ? (draft.forecastHistoryDays ?? 90)
+          : undefined,
       filter: isEmptyTransactionFilter(draft.filter) ? undefined : draft.filter,
       ...(id && draft.kmyMeta
         ? {
@@ -353,4 +402,114 @@ export function buildUpsertReportCommand(
         : {}),
     },
   };
+}
+
+export function resolveSavedReportDateRange(params: {
+  readonly hydrated: SavedReportConfig;
+  readonly referenceDate: IsoDate;
+  readonly fiscalStartMonth: number;
+  readonly bounds: LedgerDateBounds;
+}): {
+  readonly range: ResolvedReportDateRange;
+  readonly dateLock: string | undefined;
+  readonly openEndedStart: boolean;
+  readonly openEndedEnd: boolean;
+} {
+  const { hydrated, referenceDate, fiscalStartMonth, bounds } = params;
+  const from = hydrated.filter?.dateFrom ?? hydrated.startDate;
+  const to = hydrated.filter?.dateTo ?? hydrated.endDate;
+  if (from || to) {
+    return {
+      range: {
+        startDate: from ?? bounds.earliestDate,
+        endDate: to ?? bounds.latestDate,
+        preset: 'custom',
+        selectedYearStart: null,
+      },
+      dateLock: hydrated.dateLock ?? 'userdefined',
+      openEndedStart: !from,
+      openEndedEnd: !to,
+    };
+  }
+  const locked = hydrated.dateLock
+    ? resolveKmyDateLock(hydrated.dateLock, referenceDate, fiscalStartMonth, bounds)
+    : null;
+  return {
+    range: locked ?? resolveReportRangePreset('ytd', referenceDate, fiscalStartMonth, bounds),
+    dateLock: hydrated.dateLock,
+    openEndedStart: false,
+    openEndedEnd: false,
+  };
+}
+
+export function buildReportExportFilename(
+  savedName: string | undefined,
+  kind: ReportKind,
+  endDate: IsoDate,
+): string {
+  const slug = (savedName ?? BUILTIN_REPORT_LABELS[kind])
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return `${slug || 'report'}-${endDate || 'export'}.csv`;
+}
+
+export function buildReportSummaryCsvText(params: {
+  readonly state: LedgerState;
+  readonly kind: ReportKind;
+  readonly startDate: IsoDate;
+  readonly endDate: IsoDate;
+  readonly referenceDate: IsoDate;
+  readonly interval: ReportInterval;
+  readonly fiscalStartMonth: number;
+  readonly filter?: TransactionFilterSpec;
+  readonly tableLayout: 'pivot' | 'timeline';
+  readonly grouping: ReportGroupingOptions;
+  readonly presentation: ReportPresentationOptions;
+}): string | null {
+  return exportSummaryReportCsv({
+    state: params.state,
+    kind: params.kind,
+    startDate: params.startDate,
+    endDate: params.endDate,
+    interval: params.interval,
+    fiscalStartMonth: params.fiscalStartMonth,
+    filter: params.filter,
+    tableLayout: params.tableLayout,
+    detailLevel: params.grouping.detailLevel,
+    showRowTotals: params.presentation.showRowTotals,
+    showColumnTotals: params.presentation.showColumnTotals,
+    includeUnused: params.presentation.includeUnused,
+    negateExpenses: params.presentation.negateExpenses,
+    convertCurrency: params.presentation.convertCurrency,
+    accountBalanceGroupBy: params.grouping.accountBalanceGroupBy,
+    skipZero: params.presentation.skipZero,
+    forecastStartDate: params.referenceDate || undefined,
+    includeForecast: params.presentation.includeForecast,
+    includeSchedules: params.presentation.includeSchedules,
+    includeActuals: params.presentation.includeActuals,
+    includeMovingAverage: params.presentation.includeMovingAverage,
+    forecastHistoryDays: params.presentation.forecastHistoryDays,
+  });
+}
+
+export function computeSteppedFiscalYear(params: {
+  readonly delta: -1 | 1;
+  readonly availableYears: readonly number[];
+  readonly selectedYearStart: number | null;
+  readonly endDate: IsoDate;
+  readonly referenceDate: IsoDate;
+  readonly fiscalStartMonth: number;
+}): number | null {
+  const { delta, availableYears, selectedYearStart, endDate, referenceDate, fiscalStartMonth } =
+    params;
+  if (availableYears.length === 0) return null;
+  const currentRefStart =
+    selectedYearStart ??
+    parseIsoDateParts(fiscalYearStartForDate(endDate || referenceDate, fiscalStartMonth))?.year ??
+    availableYears[0];
+  return Math.min(
+    availableYears[0],
+    Math.max(availableYears[availableYears.length - 1], currentRefStart + delta),
+  );
 }

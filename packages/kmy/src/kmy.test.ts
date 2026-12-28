@@ -515,7 +515,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(reloaded.xmlText).toContain('encoding="utf-8"');
   });
 
-  it('round-trips all 11 ReportKind variants and preserves interval, budgetId, and includeTransfers', () => {
+  it('round-trips all 12 ReportKind variants and preserves interval, budgetId, includeTransfers, and forecast flags', () => {
     const base = parseKmyXmlString(SAMPLE_KMY_51_XML);
     const kinds = [
       'net-worth',
@@ -529,6 +529,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       'capital-gains',
       'budget-vs-actual',
       'reconciliation',
+      'forecast',
     ] as const;
 
     const reports: Record<string, (typeof base.reports)[string]> = {};
@@ -543,6 +544,14 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
         budgetId: kind === 'budget-vs-actual' ? 'B000001' : undefined,
         groupBy: kind === 'transactions' ? 'payee' : undefined,
         filter: kind === 'transactions' ? { includeTransfers: false } : undefined,
+        ...(kind === 'forecast'
+          ? {
+              includeForecast: true,
+              includeSchedules: true,
+              includeActuals: false,
+              includeMovingAverage: false,
+            }
+          : {}),
       };
     });
 
@@ -557,7 +566,55 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
         expect(got?.groupBy).toBe('payee');
         expect(got?.filter?.includeTransfers).toBe(false);
       }
+      if (orig.kind === 'forecast') {
+        expect(got?.group).toBe('Forecast');
+        expect(got?.includeForecast).toBe(true);
+        expect(got?.includeSchedules).toBe(true);
+        expect(got?.includeActuals).toBe(false);
+        expect(got?.includeMovingAverage).toBe(false);
+      }
     }
+  });
+
+  it('losslessly round-trips Forecast <REPORT> with includesforecast/includeschedules/includesactuals/includesmovingaverage and 0 AST diffs', () => {
+    const forecastXml = SAMPLE_KMY_51_XML.replace(
+      '<ACCOUNTS count="6">',
+      '<ACCOUNTS count="7">',
+    ).replace(
+      '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
+      `<REPORT id="R000001" name="90-Day Forecast" group="Forecast" type="pivottable 1.16" rowtype="assetliability" columntype="months" datelock="next3months" includesforecast="1" includeschedules="1" includesactuals="0" includesmovingaverage="0" comment="Forecast"/>`,
+    );
+
+    const parsed = parseKmyXmlString(forecastXml);
+    const rep = parsed.reports['R000001'];
+    expect(rep.kind).toBe('forecast');
+    expect(rep.group).toBe('Forecast');
+    expect(rep.includeForecast).toBe(true);
+    expect(rep.includeSchedules).toBe(true);
+    expect(rep.includeActuals).toBe(false);
+    expect(rep.includeMovingAverage).toBe(false);
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(parseXmlDocument(forecastXml).root, parseXmlDocument(reserialized).root),
+    ).toEqual([]);
+
+    // Hydrates legacy cached report with forecast attributes
+    const staleForecast = {
+      ...rep,
+      kind: 'net-worth' as const,
+      includeForecast: undefined,
+      includeSchedules: undefined,
+      includeActuals: undefined,
+      includeMovingAverage: undefined,
+      kmyMeta: { rawAttrs: rep.kmyMeta?.rawAttrs },
+    };
+    const hydrated = hydrateSavedReportConfig(staleForecast);
+    expect(hydrated.kind).toBe('forecast');
+    expect(hydrated.includeForecast).toBe(true);
+    expect(hydrated.includeSchedules).toBe(true);
+    expect(hydrated.includeActuals).toBe(false);
+    expect(hydrated.includeMovingAverage).toBe(false);
   });
 
   it('persists ReportKind edits on reports with an existing group and interval edits when columntype was omitted', () => {

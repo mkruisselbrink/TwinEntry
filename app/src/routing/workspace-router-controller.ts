@@ -19,8 +19,10 @@ import type { ReactiveController, ReactiveControllerHost } from 'lit';
 import { syncBrowserQueryString } from 'stagebus/state';
 import type {
   BudgetReportTarget,
+  ForecastReportTarget,
   PendingReportFilterTarget,
   ReconciliationReportTarget,
+  SavedReportTarget,
 } from '../features/reports/te-reports-view.js';
 import {
   loadWorkspacePrefs,
@@ -50,10 +52,14 @@ export class WorkspaceRouterController implements ReactiveController {
   public budgetReportTarget?: BudgetReportTarget;
   public reconciliationReportTarget?: ReconciliationReportTarget;
   public pendingReportFilter?: PendingReportFilterTarget;
+  public forecastReportTarget?: ForecastReportTarget;
+  public savedReportTarget?: SavedReportTarget;
 
   private reportFilterSeq = 0;
   private budgetReportSeq = 0;
   private recReportSeq = 0;
+  private forecastReportSeq = 0;
+  private savedReportSeq = 0;
 
   constructor(host: ReactiveControllerHost, initialSearch?: string) {
     this.host = host;
@@ -125,6 +131,8 @@ export class WorkspaceRouterController implements ReactiveController {
       this.reconciliationReportTarget = undefined;
       this.budgetReportTarget = undefined;
       this.pendingReportFilter = undefined;
+      this.forecastReportTarget = undefined;
+      this.savedReportTarget = undefined;
     }
     this.activeView = parsed.view;
     this.activeDocId = parsed.docId ?? null;
@@ -142,6 +150,8 @@ export class WorkspaceRouterController implements ReactiveController {
       this.pendingReportFilter = undefined;
       this.budgetReportTarget = undefined;
       this.reconciliationReportTarget = undefined;
+      this.forecastReportTarget = undefined;
+      this.savedReportTarget = undefined;
     }
     if (clearDrilldown) {
       this.drilldownFilter = {};
@@ -200,6 +210,8 @@ export class WorkspaceRouterController implements ReactiveController {
   public openReconciliationReport(accountId: string, statementDate: IsoDate): void {
     this.budgetReportTarget = undefined;
     this.pendingReportFilter = undefined;
+    this.forecastReportTarget = undefined;
+    this.savedReportTarget = undefined;
     this.reconciliationReportTarget = {
       accountId,
       statementDate,
@@ -212,6 +224,8 @@ export class WorkspaceRouterController implements ReactiveController {
   public openBudgetVsActual(budgetId: string): void {
     this.reconciliationReportTarget = undefined;
     this.pendingReportFilter = undefined;
+    this.forecastReportTarget = undefined;
+    this.savedReportTarget = undefined;
     this.budgetReportTarget = {
       budgetId,
       seq: ++this.budgetReportSeq,
@@ -223,7 +237,29 @@ export class WorkspaceRouterController implements ReactiveController {
   public saveFilterAsReport(filter: TransactionFilterSpec): void {
     this.reconciliationReportTarget = undefined;
     this.budgetReportTarget = undefined;
+    this.forecastReportTarget = undefined;
+    this.savedReportTarget = undefined;
     this.pendingReportFilter = { filter, seq: ++this.reportFilterSeq };
+    this.navigateTo('reports');
+  }
+
+  /** Opens the 5-tab Cash Flow Forecast report (`Reports -> Forecast`). */
+  public openForecastReport(): void {
+    this.reconciliationReportTarget = undefined;
+    this.budgetReportTarget = undefined;
+    this.pendingReportFilter = undefined;
+    this.savedReportTarget = undefined;
+    this.forecastReportTarget = { seq: ++this.forecastReportSeq };
+    this.navigateTo('reports');
+  }
+
+  /** Opens a specific saved report in the Reports Hub (e.g. from Home Favorites). */
+  public openSavedReport(reportId: string): void {
+    this.reconciliationReportTarget = undefined;
+    this.budgetReportTarget = undefined;
+    this.pendingReportFilter = undefined;
+    this.forecastReportTarget = undefined;
+    this.savedReportTarget = { reportId, seq: ++this.savedReportSeq };
     this.navigateTo('reports');
   }
 

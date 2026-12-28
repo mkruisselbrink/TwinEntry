@@ -17,8 +17,10 @@ import { customElement, property } from 'lit/decorators.js';
 import type { TeLedgerPane } from '../features/ledger/te-ledger-pane.js';
 import type {
   BudgetReportTarget,
+  ForecastReportTarget,
   PendingReportFilterTarget,
   ReconciliationReportTarget,
+  SavedReportTarget,
 } from '../features/reports/te-reports-view.js';
 import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import {
@@ -132,6 +134,12 @@ export class TeWorkspaceOutlet extends LitElement {
 
   @property({ attribute: false })
   public pendingReportFilter?: PendingReportFilterTarget;
+
+  @property({ attribute: false })
+  public forecastReportTarget?: ForecastReportTarget;
+
+  @property({ attribute: false })
+  public savedReportTarget?: SavedReportTarget;
 
   /** Prefetches a workspace route chunk in the background without changing active state. */
   public prefetchView(route: AppRouteId): void {
@@ -345,6 +353,8 @@ export class TeWorkspaceOutlet extends LitElement {
             .reconciliationTarget=${this.reconciliationReportTarget}
             .budgetTarget=${this.budgetReportTarget}
             .pendingFilterTarget=${this.pendingReportFilter}
+            .forecastTarget=${this.forecastReportTarget}
+            .savedReportTarget=${this.savedReportTarget}
             @report-drilldown=${(e: CustomEvent<LedgerFilterSpec>) => {
               e.stopPropagation();
               this.emit('apply-drilldown', {

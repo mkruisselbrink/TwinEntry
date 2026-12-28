@@ -49,6 +49,7 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
   const columnsAreDaysAttr = getAttr(rEl, 'columnsaredays');
   const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
   const investmentsOnly = getAttr(rEl, 'investments') === '1';
+  const includesForecastAttr = getAttr(rEl, 'includesforecast');
 
   const kind = parseReportKind(
     groupAttr,
@@ -58,6 +59,7 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     columnTypeAttr,
     investmentsOnly,
     chartByDefaultAttr,
+    includesForecastAttr,
   );
   const filter = parseReportFilter(rEl);
   const favAttr = parseOptionalBool(getAttr(rEl, 'favorite'));
@@ -71,6 +73,13 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
   const includeUnused = parseOptionalBool(getAttr(rEl, 'includeunused'));
   const skipZero = parseOptionalBool(getAttr(rEl, 'skipZero') ?? getAttr(rEl, 'skipzero'));
   const negateExpenses = parseOptionalBool(getAttr(rEl, 'negexpenses'));
+  const includeForecast = parseOptionalBool(includesForecastAttr);
+  const includeSchedules = parseOptionalBool(getAttr(rEl, 'includeschedules'));
+  const includeActuals = parseOptionalBool(getAttr(rEl, 'includesactuals'));
+  const includeMovingAverage = parseOptionalBool(getAttr(rEl, 'includesmovingaverage'));
+  const rawHistDays = getAttr(rEl, 'te-forecast-history-days');
+  const forecastHistoryDays =
+    rawHistDays && /^\d+$/.test(rawHistDays) ? Number(rawHistDays) : undefined;
   const parsedDetail = parseReportDetailLevel(getAttr(rEl, 'detail'));
 
   const accountBalanceGroupBy: AccountBalanceGroupBy | undefined =
@@ -138,6 +147,11 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     ...(includeUnused !== undefined ? { includeUnused } : {}),
     ...(skipZero !== undefined ? { skipZero } : {}),
     ...(negateExpenses !== undefined ? { negateExpenses } : {}),
+    ...(includeForecast !== undefined ? { includeForecast } : {}),
+    ...(includeSchedules !== undefined ? { includeSchedules } : {}),
+    ...(includeActuals !== undefined ? { includeActuals } : {}),
+    ...(includeMovingAverage !== undefined ? { includeMovingAverage } : {}),
+    ...(forecastHistoryDays !== undefined ? { forecastHistoryDays } : {}),
     ...(filter ? { filter } : {}),
     kmyMeta: {
       rawAttrs: rEl.attrs,
@@ -175,6 +189,7 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
   const colTypeAttr = findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '';
   const colsAreDaysAttr = findRawAttrValue(raw, 'columnsaredays');
   const chartByDefaultAttr = findRawAttrValue(raw, 'chartbydefault');
+  const includesForecastAttr = findRawAttrValue(raw, 'includesforecast');
   const rawKind = parseReportKind(
     findRawAttrValue(raw, 'group') ?? '',
     findRawAttrValue(raw, 'type') ?? '',
@@ -183,6 +198,7 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
     colTypeAttr,
     findRawAttrValue(raw, 'investments') === '1',
     chartByDefaultAttr,
+    includesForecastAttr,
   );
   const rawInterval = parseReportInterval(colTypeAttr, colsAreDaysAttr);
 
@@ -191,7 +207,9 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
       ? 'account-balances'
       : rawKind === 'income-expense' && rep.kind === 'category-breakdown'
         ? 'income-expense'
-        : rep.kind;
+        : rawKind === 'forecast' && rep.kind === 'net-worth'
+          ? 'forecast'
+          : rep.kind;
   const interval = rep.interval === 'month' && rawInterval !== 'month' ? rawInterval : rep.interval;
   const accountBalanceGroupBy: AccountBalanceGroupBy | undefined =
     kind === 'account-balances'
@@ -220,6 +238,13 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
     parseOptionalBool(findRawAttrValue(raw, 'skipZero') ?? findRawAttrValue(raw, 'skipzero'));
   const negateExpenses =
     rep.negateExpenses ?? parseOptionalBool(findRawAttrValue(raw, 'negexpenses'));
+  const includeForecast = rep.includeForecast ?? parseOptionalBool(includesForecastAttr);
+  const includeSchedules =
+    rep.includeSchedules ?? parseOptionalBool(findRawAttrValue(raw, 'includeschedules'));
+  const includeActuals =
+    rep.includeActuals ?? parseOptionalBool(findRawAttrValue(raw, 'includesactuals'));
+  const includeMovingAverage =
+    rep.includeMovingAverage ?? parseOptionalBool(findRawAttrValue(raw, 'includesmovingaverage'));
 
   return {
     ...rep,
@@ -233,6 +258,10 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
     ...(includeUnused !== undefined ? { includeUnused } : {}),
     ...(skipZero !== undefined ? { skipZero } : {}),
     ...(negateExpenses !== undefined ? { negateExpenses } : {}),
+    ...(includeForecast !== undefined ? { includeForecast } : {}),
+    ...(includeSchedules !== undefined ? { includeSchedules } : {}),
+    ...(includeActuals !== undefined ? { includeActuals } : {}),
+    ...(includeMovingAverage !== undefined ? { includeMovingAverage } : {}),
     kmyMeta: {
       ...rep.kmyMeta,
       kvp: {
@@ -269,6 +298,33 @@ const REPORT_REMOVABLE_ATTRS = new Set([
   'investments',
 ]);
 
+const REPORT_BOOL_ATTR_MAP: ReadonlyArray<readonly [keyof SavedReportConfig, string]> = [
+  ['showChart', 'chartbydefault'],
+  ['convertCurrency', 'convertcurrency'],
+  ['hideTransactions', 'hidetransactions'],
+  ['showRowTotals', 'showrowtotals'],
+  ['showColumnTotals', 'showcolumntotals'],
+  ['includeUnused', 'includeunused'],
+  ['negateExpenses', 'negexpenses'],
+  ['includeForecast', 'includesforecast'],
+  ['includeSchedules', 'includeschedules'],
+  ['includeActuals', 'includesactuals'],
+  ['includeMovingAverage', 'includesmovingaverage'],
+];
+
+function appendCommonReportFlags(
+  rep: SavedReportConfig,
+  push: (key: string, val: string) => void,
+): void {
+  for (const [prop, attr] of REPORT_BOOL_ATTR_MAP) {
+    const val = rep[prop];
+    if (typeof val === 'boolean') push(attr, val ? '1' : '0');
+  }
+  if (rep.forecastHistoryDays !== undefined) {
+    push('te-forecast-history-days', String(rep.forecastHistoryDays));
+  }
+}
+
 export function serializeReportsSection(
   reports: Readonly<Record<string, SavedReportConfig>>,
   dialect: KmyXmlDialect,
@@ -295,6 +351,7 @@ export function serializeReportsSection(
           findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns') ?? '',
           findRawAttrValue(raw, 'investments') === '1',
           findRawAttrValue(raw, 'chartbydefault'),
+          findRawAttrValue(raw, 'includesforecast'),
         );
         const updates: [string, string | undefined][] = [
           ['id', rep.id],
@@ -349,7 +406,8 @@ export function serializeReportsSection(
             rep.kind === 'income-expense' ||
             rep.kind === 'net-worth' ||
             rep.kind === 'investment-worth' ||
-            rep.kind === 'budget-vs-actual';
+            rep.kind === 'budget-vs-actual' ||
+            rep.kind === 'forecast';
           if (
             isTimeSeriesKind &&
             parseReportInterval(origColType, origColsAreDays) !== rep.interval
@@ -374,30 +432,13 @@ export function serializeReportsSection(
           'charttype',
           rep.chartType ? formatReportChartType(rep.chartType) : undefined,
         ]);
-        if (rep.showChart !== undefined) {
-          updates.push(['chartbydefault', rep.showChart ? '1' : '0']);
-        }
-        if (rep.convertCurrency !== undefined) {
-          updates.push(['convertcurrency', rep.convertCurrency ? '1' : '0']);
-        }
-        if (rep.hideTransactions !== undefined) {
-          updates.push(['hidetransactions', rep.hideTransactions ? '1' : '0']);
-        }
-        if (rep.showRowTotals !== undefined) {
-          updates.push(['showrowtotals', rep.showRowTotals ? '1' : '0']);
-        }
-        if (rep.showColumnTotals !== undefined) {
-          updates.push(['showcolumntotals', rep.showColumnTotals ? '1' : '0']);
-        }
-        if (rep.includeUnused !== undefined) {
-          updates.push(['includeunused', rep.includeUnused ? '1' : '0']);
-        }
         if (rep.skipZero !== undefined) {
           const rawSkipAttr = raw.some(([k]) => k === 'skipzero') ? 'skipzero' : 'skipZero';
           updates.push([rawSkipAttr, rep.skipZero ? '1' : '0']);
         }
-        if (rep.negateExpenses !== undefined) {
-          updates.push(['negexpenses', rep.negateExpenses ? '1' : '0']);
+        appendCommonReportFlags(rep, (k, v) => updates.push([k, v]));
+        if (rep.includeForecast === undefined && origKind !== rep.kind && rep.kind === 'forecast') {
+          updates.push(['includesforecast', '1']);
         }
         return {
           kind: 'element',
@@ -433,29 +474,12 @@ export function serializeReportsSection(
       }
       if (rep.detailLevel) attrs.push(['detail', formatReportDetailLevel(rep.detailLevel)]);
       if (rep.chartType) attrs.push(['charttype', formatReportChartType(rep.chartType)]);
-      if (rep.showChart !== undefined) {
-        attrs.push(['chartbydefault', rep.showChart ? '1' : '0']);
-      }
-      if (rep.convertCurrency !== undefined) {
-        attrs.push(['convertcurrency', rep.convertCurrency ? '1' : '0']);
-      }
-      if (rep.hideTransactions !== undefined) {
-        attrs.push(['hidetransactions', rep.hideTransactions ? '1' : '0']);
-      }
-      if (rep.showRowTotals !== undefined) {
-        attrs.push(['showrowtotals', rep.showRowTotals ? '1' : '0']);
-      }
-      if (rep.showColumnTotals !== undefined) {
-        attrs.push(['showcolumntotals', rep.showColumnTotals ? '1' : '0']);
-      }
-      if (rep.includeUnused !== undefined) {
-        attrs.push(['includeunused', rep.includeUnused ? '1' : '0']);
-      }
       if (rep.skipZero !== undefined) {
         attrs.push(['skipZero', rep.skipZero ? '1' : '0']);
       }
-      if (rep.negateExpenses !== undefined) {
-        attrs.push(['negexpenses', rep.negateExpenses ? '1' : '0']);
+      appendCommonReportFlags(rep, (k, v) => attrs.push([k, v]));
+      if (rep.includeForecast === undefined && identity.includesforecast === '1') {
+        attrs.push(['includesforecast', '1']);
       }
 
       return {

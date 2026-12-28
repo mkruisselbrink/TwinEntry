@@ -29,8 +29,10 @@ import {
 import {
   ReportViewController,
   type BudgetReportTarget,
+  type ForecastReportTarget,
   type PendingReportFilterTarget,
   type ReconciliationReportTarget,
+  type SavedReportTarget,
 } from './report-view-controller.js';
 import './te-report-canvas.js';
 import type { TeReportCanvas } from './te-report-canvas.js';
@@ -44,8 +46,10 @@ import { teReportsViewCss } from './te-reports-view.css.js';
 
 export type {
   BudgetReportTarget,
+  ForecastReportTarget,
   PendingReportFilterTarget,
   ReconciliationReportTarget,
+  SavedReportTarget,
 } from './report-view-controller.js';
 
 /**
@@ -65,6 +69,8 @@ export class TeReportsView extends LitElement {
   @property({ attribute: false }) public reconciliationTarget?: ReconciliationReportTarget;
   @property({ attribute: false }) public budgetTarget?: BudgetReportTarget;
   @property({ attribute: false }) public pendingFilterTarget?: PendingReportFilterTarget;
+  @property({ attribute: false }) public forecastTarget?: ForecastReportTarget;
+  @property({ attribute: false }) public savedReportTarget?: SavedReportTarget;
 
   private readonly ctrl = new ReportViewController(this);
 
@@ -76,19 +82,22 @@ export class TeReportsView extends LitElement {
         reconciliationTarget: this.reconciliationTarget,
         budgetTarget: this.budgetTarget,
         pendingFilterTarget: this.pendingFilterTarget,
+        forecastTarget: this.forecastTarget,
+        savedReportTarget: this.savedReportTarget,
       },
       changed,
     );
   }
 
   private handleExportCsv(): void {
-    const txCsv =
+    const canvas = this.renderRoot.querySelector<TeReportCanvas>('te-report-canvas');
+    const customCsv =
       this.ctrl.reportKind === 'transactions'
-        ? (this.renderRoot
-            .querySelector<TeReportCanvas>('te-report-canvas')
-            ?.buildTransactionCsv() ?? null)
-        : null;
-    this.ctrl.exportCsv(txCsv);
+        ? (canvas?.buildTransactionCsv() ?? null)
+        : this.ctrl.reportKind === 'forecast' && this.ctrl.effectiveTableLayout() !== 'pivot'
+          ? (canvas?.buildForecastCsv() ?? null)
+          : null;
+    this.ctrl.exportCsv(customCsv);
   }
 
   protected render() {
@@ -99,8 +108,11 @@ export class TeReportsView extends LitElement {
     const availableYears = getAvailableFiscalYearStarts(bounds, this.ctrl.fiscalStartMonth);
     const safeRange = this.ctrl.safeDateRange();
     const resolvedInterval = this.ctrl.effectiveInterval();
+    const effectiveLayout = this.ctrl.effectiveTableLayout();
     const showPeriodBar =
-      this.ctrl.reportKind !== 'reconciliation' && this.ctrl.reportKind !== 'budget-vs-actual';
+      this.ctrl.reportKind !== 'reconciliation' &&
+      this.ctrl.reportKind !== 'budget-vs-actual' &&
+      (this.ctrl.reportKind !== 'forecast' || (Boolean(saved) && effectiveLayout === 'pivot'));
     const { grouping, presentation } = this.ctrl;
 
     return html`
@@ -129,7 +141,10 @@ export class TeReportsView extends LitElement {
                 this.ctrl.reportKind,
                 this.ctrl.activeFilter,
               )}
-              .chartCapable=${isChartCapableReportKind(this.ctrl.reportKind)}
+              .chartCapable=${
+                isChartCapableReportKind(this.ctrl.reportKind) &&
+                (this.ctrl.reportKind !== 'forecast' || effectiveLayout === 'pivot')
+              }
               .isChartShown=${presentation.showChart && presentation.chartType !== 'none'}
               .canExportCsv=${canExportReportCsv(this.ctrl.reportKind)}
               @toggle-catalog=${() => this.ctrl.toggleCatalog()}
@@ -155,7 +170,8 @@ export class TeReportsView extends LitElement {
                       .referenceDate=${this.referenceDate}
                       .showsInterval=${
                         this.ctrl.reportKind === 'income-expense' ||
-                        this.ctrl.reportKind === 'net-worth'
+                        this.ctrl.reportKind === 'net-worth' ||
+                        this.ctrl.reportKind === 'forecast'
                       }
                       .intervalChoice=${grouping.intervalChoice}
                       .resolvedInterval=${resolvedInterval}
@@ -198,9 +214,14 @@ export class TeReportsView extends LitElement {
               .showRowTotals=${presentation.showRowTotals}
               .showColumnTotals=${presentation.showColumnTotals}
               .negateExpenses=${presentation.negateExpenses}
+              .includeForecast=${presentation.includeForecast}
+              .includeSchedules=${presentation.includeSchedules}
+              .includeActuals=${presentation.includeActuals}
+              .includeMovingAverage=${presentation.includeMovingAverage}
+              .forecastHistoryDays=${presentation.forecastHistoryDays}
               .interval=${resolvedInterval}
               .tableLayoutChoice=${grouping.tableLayoutChoice}
-              .effectiveTableLayout=${this.ctrl.effectiveTableLayout()}
+              .effectiveTableLayout=${effectiveLayout}
               .chartType=${presentation.chartType}
               .showChart=${presentation.showChart}
               .isSavedReport=${Boolean(this.ctrl.activeSavedReportId)}

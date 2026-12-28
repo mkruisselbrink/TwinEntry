@@ -221,7 +221,7 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     ).toBeUndefined();
   });
 
-  it('round-trips all 10 SavedReportConfig kinds, <BUDGET> unreduced fractions, and KMyMoney 5.2 count-less sections', () => {
+  it('round-trips all 12 SavedReportConfig kinds, <BUDGET> unreduced fractions, and KMyMoney 5.2 count-less sections', () => {
     const allKinds: readonly ReportKind[] = [
       'income-expense',
       'net-worth',
@@ -234,6 +234,7 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
       'capital-gains',
       'budget-vs-actual',
       'reconciliation',
+      'forecast',
     ];
 
     let state = createHouseholdDemoLedger();
@@ -251,6 +252,14 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
           startDate: '2026-01-01',
           endDate: '2026-04-15',
           comment: `Round-trip check for ${kind}`,
+          ...(kind === 'forecast'
+            ? {
+                includeForecast: true,
+                includeSchedules: false,
+                includeActuals: true,
+                includeMovingAverage: true,
+              }
+            : {}),
         },
       });
     }
@@ -262,7 +271,17 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
       expect(found, `Missing round-tripped report for kind "${kind}"`).toBeDefined();
       expect(found?.kind).toBe(kind);
       expect(found?.comment).toBe(`Round-trip check for ${kind}`);
+      if (kind === 'forecast') {
+        expect(found?.includeForecast).toBe(true);
+        expect(found?.includeMovingAverage).toBe(true);
+        expect(found?.includeSchedules).toBe(false);
+        expect(found?.includeActuals).toBe(true);
+      }
     }
+    const xmlFixedPoint = serializeLedgerToKmyXml(reparsed);
+    expect(
+      diffXmlElements(parseXmlDocument(xml).root, parseXmlDocument(xmlFixedPoint).root),
+    ).toEqual([]);
 
     // KMyMoney 5.2 lowercase count-less sections + <budget> with unreduced fraction (25000/100)
     const kmy52Xml = `<?xml version="1.0" encoding="utf-8"?>

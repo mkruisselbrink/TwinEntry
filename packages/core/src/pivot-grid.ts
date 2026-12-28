@@ -76,6 +76,12 @@ export interface PivotReportOptions {
   readonly negateExpenses?: boolean;
   readonly convertCurrency?: boolean;
   readonly filter?: TransactionFilterSpec;
+  readonly forecastStartDate?: IsoDate;
+  readonly includeForecast?: boolean;
+  readonly includeSchedules?: boolean;
+  readonly includeActuals?: boolean;
+  readonly includeMovingAverage?: boolean;
+  readonly forecastHistoryDays?: number;
 }
 
 export interface PivotReportGrid {
@@ -188,23 +194,9 @@ export function buildPivotGroupSection(params: {
   readonly showRowTotals: boolean;
   readonly includeUnused: boolean;
 }): PivotSection | null {
-  const {
-    state,
-    group,
-    key,
-    title,
-    totalLabel,
-    invertedInGrandTotal,
-    colCount,
-    directByAccount,
-    directCommodities,
-    eligibleIds,
-    unpricedIds,
-    convertCurrency,
-    detailLevel,
-    showRowTotals,
-    includeUnused,
-  } = params;
+  const { state, group, key, title, totalLabel, invertedInGrandTotal, colCount } = params;
+  const { directByAccount, directCommodities, eligibleIds, unpricedIds } = params;
+  const { convertCurrency, detailLevel, showRowTotals, includeUnused } = params;
   const baseId = state.fileMeta.baseCurrencyId;
   const zeroRow = (): Rational[] => Array.from({ length: colCount }, () => ZERO_RATIONAL);
 
@@ -317,67 +309,84 @@ export function buildPivotGroupSection(params: {
       });
 
   const rows: PivotRow[] = [];
+  const pushRow = (
+    kind: PivotRowKind,
+    id: string,
+    node: EvaluatedTreeNode,
+    label: string,
+    depth: number,
+    commodityId: string,
+    cells: ReadonlyArray<Rational | null>,
+    unpriced: boolean,
+  ): void => {
+    rows.push({
+      kind,
+      id,
+      accountId: node.account.id,
+      label,
+      fullPath: node.fullPath,
+      depth,
+      commodityId,
+      cells,
+      rowTotal: showRowTotals ? sumNullableRationals(cells) : null,
+      ...(unpriced ? { unpriced: true } : {}),
+    });
+  };
   if (detailLevel === 'all') {
     const emitAll = (node: EvaluatedTreeNode, depth: number): void => {
       if (node.visibleChildren.length === 0) {
-        rows.push({
-          kind: 'item',
-          id: node.account.id,
-          accountId: node.account.id,
-          label: node.account.name,
-          fullPath: node.fullPath,
+        pushRow(
+          'item',
+          node.account.id,
+          node,
+          node.account.name,
           depth,
-          commodityId: node.directCommodity,
-          cells: node.directCells,
-          rowTotal: showRowTotals ? sumNullableRationals(node.directCells) : null,
-          ...(node.directUnpriced ? { unpriced: true } : {}),
-        });
+          node.directCommodity,
+          node.directCells,
+          node.directUnpriced,
+        );
         return;
       }
-      rows.push({
-        kind: 'group-header',
-        id: node.account.id,
-        accountId: node.account.id,
-        label: node.account.name,
-        fullPath: node.fullPath,
+      const hdrCells = node.selfHasActivity
+        ? node.directCells
+        : Array.from({ length: colCount }, () => null);
+      pushRow(
+        'group-header',
+        node.account.id,
+        node,
+        node.account.name,
         depth,
-        commodityId: node.directCommodity,
-        cells: node.selfHasActivity
-          ? node.directCells
-          : Array.from({ length: colCount }, () => null),
-        rowTotal:
-          showRowTotals && node.selfHasActivity ? sumNullableRationals(node.directCells) : null,
-        ...(node.directUnpriced ? { unpriced: true } : {}),
-      });
+        node.directCommodity,
+        hdrCells,
+        node.directUnpriced,
+      );
       for (const ch of node.visibleChildren) emitAll(ch, depth + 1);
-      rows.push({
-        kind: 'subtotal',
-        id: `${node.account.id}:subtotal`,
-        accountId: node.account.id,
-        label: `Total ${node.account.name}`,
-        fullPath: node.fullPath,
+      const subCcy = node.subtreeCommodity === '__mixed__' ? baseId : node.subtreeCommodity;
+      pushRow(
+        'subtotal',
+        `${node.account.id}:subtotal`,
+        node,
+        `Total ${node.account.name}`,
         depth,
-        commodityId: node.subtreeCommodity === '__mixed__' ? baseId : node.subtreeCommodity,
-        cells: node.subtreeCells,
-        rowTotal: showRowTotals ? sumNullableRationals(node.subtreeCells) : null,
-        ...(node.subtreeUnpriced ? { unpriced: true } : {}),
-      });
+        subCcy,
+        node.subtreeCells,
+        node.subtreeUnpriced,
+      );
     };
     for (const top of visibleTop) emitAll(top, 0);
   } else if (detailLevel === 'top-level') {
     for (const top of visibleTop) {
-      rows.push({
-        kind: 'item',
-        id: top.account.id,
-        accountId: top.account.id,
-        label: top.account.name,
-        fullPath: top.fullPath,
-        depth: 0,
-        commodityId: top.subtreeCommodity === '__mixed__' ? baseId : top.subtreeCommodity,
-        cells: top.subtreeCells,
-        rowTotal: showRowTotals ? sumNullableRationals(top.subtreeCells) : null,
-        ...(top.subtreeUnpriced ? { unpriced: true } : {}),
-      });
+      const topCcy = top.subtreeCommodity === '__mixed__' ? baseId : top.subtreeCommodity;
+      pushRow(
+        'item',
+        top.account.id,
+        top,
+        top.account.name,
+        0,
+        topCcy,
+        top.subtreeCells,
+        top.subtreeUnpriced,
+      );
     }
   }
 
@@ -443,33 +452,33 @@ export function extractPivotChartSeries(
   const colCount = grid.columns.length;
   if (colCount === 0) return [];
 
-  if (grid.detailLevel === 'total') {
-    return [
-      {
-        key: '__grand_total__',
-        label: grid.grandTotalLabel,
-        commodityId: grandCcy,
-        values: grid.grandTotals.map((c) => rationalToApproxNumber(c ?? ZERO_RATIONAL)),
-        formattedValues: grid.grandTotals.map((c) =>
-          c ? formatCommodityMoney(state, grandCcy, c) : '—',
-        ),
-      },
-    ];
-  }
+  const makeSeries = (
+    key: string,
+    label: string,
+    commodityId: string,
+    cells: ReadonlyArray<Rational | null>,
+    accountId?: string,
+  ): ExtractedPivotSeries => ({
+    key,
+    label,
+    ...(accountId ? { accountId } : {}),
+    commodityId,
+    values: cells.map((c) => rationalToApproxNumber(c ?? ZERO_RATIONAL)),
+    formattedValues: cells.map((c) => (c ? formatCommodityMoney(state, commodityId, c) : '—')),
+  });
 
+  if (grid.detailLevel === 'total') {
+    return [makeSeries('__grand_total__', grid.grandTotalLabel, grandCcy, grid.grandTotals)];
+  }
   if (grid.detailLevel === 'groups') {
-    return grid.sections.map((sec) => {
-      const ccy = sec.commodityId === '__mixed__' ? baseCcy : sec.commodityId;
-      return {
-        key: sec.key,
-        label: sec.title,
-        commodityId: ccy,
-        values: sec.sectionTotals.map((c) => rationalToApproxNumber(c ?? ZERO_RATIONAL)),
-        formattedValues: sec.sectionTotals.map((c) =>
-          c ? formatCommodityMoney(state, ccy, c) : '—',
-        ),
-      };
-    });
+    return grid.sections.map((sec) =>
+      makeSeries(
+        sec.key,
+        sec.title,
+        sec.commodityId === '__mixed__' ? baseCcy : sec.commodityId,
+        sec.sectionTotals,
+      ),
+    );
   }
 
   const candidates = grid.sections.flatMap((sec) =>
@@ -483,14 +492,8 @@ export function extractPivotChartSeries(
   );
   if (candidates.length === 0) return [];
 
-  const toSeries = (r: PivotRow): ExtractedPivotSeries => ({
-    key: r.accountId ?? r.id,
-    label: r.fullPath || r.label,
-    accountId: r.accountId,
-    commodityId: r.commodityId,
-    values: r.cells.map((c) => rationalToApproxNumber(c ?? ZERO_RATIONAL)),
-    formattedValues: r.cells.map((c) => (c ? formatCommodityMoney(state, r.commodityId, c) : '—')),
-  });
+  const toSeries = (r: PivotRow): ExtractedPivotSeries =>
+    makeSeries(r.accountId ?? r.id, r.fullPath || r.label, r.commodityId, r.cells, r.accountId);
 
   if (candidates.length <= maxSeries) {
     return candidates.map((c) => toSeries(c.row));

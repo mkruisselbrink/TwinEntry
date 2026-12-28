@@ -21,6 +21,11 @@ import type {
   ReportKind,
   TransactionFilterSpec,
 } from './entities.js';
+import {
+  computeCashFlowForecast,
+  type CashFlowForecastResult,
+  type ForecastMethod,
+} from './forecast.js';
 import type { InvestmentLotsReport } from './investment-lots.js';
 import { decimalsForCommodity } from './lookup.js';
 import {
@@ -108,6 +113,39 @@ export function exportPivotReportCsv(state: LedgerState, grid: PivotReportGrid):
   return `${lines.join('\n')}\n`;
 }
 
+export function exportForecastReportCsv(
+  state: LedgerState,
+  forecast: CashFlowForecastResult,
+): string {
+  const headers = [
+    'Account',
+    'Currency',
+    'Starting Balance',
+    ...forecast.cycles.map((c) => `${c.label} (${c.endDate})`),
+    'Ending Balance',
+    'Net Change',
+    'Alerts',
+  ];
+  const lines: string[] = [headers.map(escapeCsvCell).join(',')];
+  for (const row of forecast.summaryRows) {
+    const rowDec = decimalsForCommodity(state, row.commodityId);
+    const fmt = (r: Rational) => formatDecimal(r, rowDec, { groupThousands: false });
+    const alertsText = row.alerts.map((a) => `${a.date} ${a.limitKind}`).join('; ');
+    lines.push(
+      [
+        escapeCsvCell(row.accountPath),
+        escapeCsvCell(row.commodityId),
+        fmt(row.displayStartingBalance),
+        ...row.displayCycleEndBalances.map(fmt),
+        fmt(row.displayEndingBalance),
+        fmt(row.netChange),
+        escapeCsvCell(alertsText),
+      ].join(','),
+    );
+  }
+  return `${lines.join('\n')}\n`;
+}
+
 export function exportSummaryReportCsv(params: {
   readonly state: LedgerState;
   readonly kind: ReportKind;
@@ -125,6 +163,15 @@ export function exportSummaryReportCsv(params: {
   readonly convertCurrency?: boolean;
   readonly accountBalanceGroupBy?: AccountBalanceGroupBy;
   readonly skipZero?: boolean;
+  readonly forecastMethod?: ForecastMethod;
+  readonly forecastCycleDays?: number;
+  readonly forecastHistoryDays?: number;
+  readonly forecastStartDate?: IsoDate;
+  readonly includeForecast?: boolean;
+  readonly includeSchedules?: boolean;
+  readonly includeActuals?: boolean;
+  readonly includeMovingAverage?: boolean;
+  readonly budgetId?: string;
 }): string | null {
   const { state, kind, startDate, endDate, interval, fiscalStartMonth, filter } = params;
   if (kind === 'account-balances') {
@@ -137,6 +184,39 @@ export function exportSummaryReportCsv(params: {
       filter,
     });
     return exportAccountBalancesReportCsv(state, rep);
+  }
+  if (kind === 'forecast') {
+    if (params.tableLayout === 'pivot') {
+      const grid = computeNetWorthPivot(state, startDate, endDate, {
+        interval,
+        fiscalStartMonth,
+        detailLevel: params.detailLevel,
+        showRowTotals: params.showRowTotals,
+        showColumnTotals: params.showColumnTotals,
+        includeUnused: params.includeUnused,
+        convertCurrency: params.convertCurrency,
+        filter,
+        forecastStartDate: params.forecastStartDate,
+        includeForecast: params.includeForecast ?? true,
+        includeSchedules: params.includeSchedules,
+        includeActuals: params.includeActuals,
+        includeMovingAverage: params.includeMovingAverage,
+        forecastHistoryDays: params.forecastHistoryDays,
+      });
+      return exportPivotReportCsv(state, grid);
+    }
+    const fc = computeCashFlowForecast(state, {
+      startDate,
+      endDate,
+      cycleDays: params.forecastCycleDays,
+      method:
+        params.forecastMethod ?? (params.includeMovingAverage ? 'moving-average' : 'scheduled'),
+      historyDays: params.forecastHistoryDays,
+      accountIds: filter?.accountIds,
+      includeUnused: params.includeUnused,
+      budgetId: params.budgetId,
+    });
+    return exportForecastReportCsv(state, fc);
   }
   if (params.tableLayout === 'pivot' && kind === 'income-expense') {
     const grid = computeIncomeExpensePivot(state, startDate, endDate, {

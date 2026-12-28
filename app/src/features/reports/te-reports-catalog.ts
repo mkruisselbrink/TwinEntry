@@ -12,7 +12,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 
 export type CatalogGroupId =
-  'income-expense' | 'net-worth' | 'transactions' | 'budgets' | 'investments';
+  'income-expense' | 'net-worth' | 'transactions' | 'budgets' | 'investments' | 'forecast';
 
 interface BuiltinReportItem {
   readonly id: ReportKind;
@@ -31,6 +31,7 @@ export const BUILTIN_REPORT_LABELS: Readonly<Record<ReportKind, string>> = {
   'capital-gains': 'Capital Gains',
   'budget-vs-actual': 'Budget vs. Actual',
   reconciliation: 'Reconciliations',
+  forecast: 'Cash Flow Forecast',
 };
 
 const CATALOG_GROUPS: ReadonlyArray<{
@@ -77,11 +78,17 @@ const CATALOG_GROUPS: ReadonlyArray<{
       { id: 'capital-gains', label: 'Capital Gains' },
     ],
   },
+  {
+    id: 'forecast',
+    title: 'Forecast',
+    items: [{ id: 'forecast', label: 'Cash Flow Forecast' }],
+  },
 ];
 
 export function catalogGroupForSavedReport(rep: SavedReportConfig): CatalogGroupId {
   const g = (rep.group ?? '').toLowerCase();
   if (g) {
+    if (g.includes('forecast')) return 'forecast';
     if (g.includes('budget')) return 'budgets';
     if (g.includes('investment') || g.includes('capital')) return 'investments';
     if (g.includes('net worth') || g.includes('balance') || g.includes('account')) {
@@ -107,6 +114,8 @@ export function catalogGroupForSavedReport(rep: SavedReportConfig): CatalogGroup
       return 'net-worth';
     case 'budget-vs-actual':
       return 'budgets';
+    case 'forecast':
+      return 'forecast';
     case 'investment-worth':
     case 'capital-gains':
       return 'investments';
