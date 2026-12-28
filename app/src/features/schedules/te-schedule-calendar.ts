@@ -22,6 +22,7 @@ import {
   startOfMonthIso,
   sumRationals,
   todayIsoDate,
+  type HolidayCalendarRegion,
   type IsoDate,
   type LedgerState,
   type ScheduleType,
@@ -220,6 +221,9 @@ export class TeScheduleCalendar extends LitElement {
   @property({ type: String })
   public typeFilter: 'all' | ScheduleType = 'all';
 
+  @property({ type: String })
+  public holidayRegion: HolidayCalendarRegion = 'none';
+
   @state()
   private monthAnchor: IsoDate = '';
 
@@ -255,6 +259,7 @@ export class TeScheduleCalendar extends LitElement {
       monthStart,
       monthEnd,
       refDate,
+      this.holidayRegion,
     ).filter((o) => this.typeFilter === 'all' || o.type === this.typeFilter);
 
     const byDate = new Map<IsoDate, ScheduledCalendarOccurrence[]>();

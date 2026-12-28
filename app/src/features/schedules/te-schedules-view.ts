@@ -11,10 +11,9 @@ import {
   computeAccountBalances,
   computeLoanAmortizationBreakdown,
   computeLoanPeriodicPayment,
-  currencySpecForCommodity,
   extractSchedulePrimaryDisplay,
+  formatCommodityMoney,
   formatDecimal,
-  formatMoney,
   getUpcomingScheduleOccurrences,
   isKmyAutoCalcSentinel,
   isNegativeRational,
@@ -173,6 +172,14 @@ export class TeSchedulesView extends LitElement {
 
   private unsubSettings?: () => void;
 
+  private get loanDialog(): TeLoanDialog | null {
+    return this.renderRoot.querySelector<TeLoanDialog>('te-loan-dialog');
+  }
+
+  private get scheduleEditorDialog(): TeScheduleEditorDialog | null {
+    return this.renderRoot.querySelector<TeScheduleEditorDialog>('te-schedule-editor-dialog');
+  }
+
   public override connectedCallback(): void {
     super.connectedCallback();
     this.holidayRegion = loadAppSettings().holidayRegion;
@@ -215,26 +222,20 @@ export class TeSchedulesView extends LitElement {
         <div class="head-row">
           <h1 class="head-title">Scheduled Transactions & Amortized Loans</h1>
           <div class="filter-pills">
-            <button
-              type="button"
-              class="te-btn te-btn-sm ${this.viewMode === 'list' ? 'te-btn-primary' : ''}"
-              data-testid="sched-view-list-btn"
-              @click=${() => {
-                this.viewMode = 'list';
-              }}
-            >
-              List
-            </button>
-            <button
-              type="button"
-              class="te-btn te-btn-sm ${this.viewMode === 'calendar' ? 'te-btn-primary' : ''}"
-              data-testid="sched-view-calendar-btn"
-              @click=${() => {
-                this.viewMode = 'calendar';
-              }}
-            >
-              Calendar
-            </button>
+            ${(['list', 'calendar'] as const).map(
+              (mode) => html`
+                <button
+                  type="button"
+                  class="te-btn te-btn-sm ${this.viewMode === mode ? 'te-btn-primary' : ''}"
+                  data-testid="sched-view-${mode}-btn"
+                  @click=${() => {
+                    this.viewMode = mode;
+                  }}
+                >
+                  ${mode === 'list' ? 'List' : 'Calendar'}
+                </button>
+              `,
+            )}
             ${(['all', 'bill', 'deposit', 'transfer', 'loan-payment'] as const).map(
               (f) => html`
                 <button
@@ -258,11 +259,7 @@ export class TeSchedulesView extends LitElement {
               type="button"
               class="te-btn te-btn-primary te-btn-sm"
               data-testid="open-schedule-editor-btn"
-              @click=${() => {
-                this.renderRoot
-                  .querySelector<TeScheduleEditorDialog>('te-schedule-editor-dialog')
-                  ?.openCreate();
-              }}
+              @click=${() => this.scheduleEditorDialog?.openCreate()}
             >
               + New Schedule
             </button>
@@ -270,9 +267,7 @@ export class TeSchedulesView extends LitElement {
               type="button"
               class="te-btn te-btn-sm"
               data-testid="open-loan-wizard-btn"
-              @click=${() => {
-                this.renderRoot.querySelector<TeLoanDialog>('te-loan-dialog')?.openCreate();
-              }}
+              @click=${() => this.loanDialog?.openCreate()}
             >
               + New Loan
             </button>
@@ -286,6 +281,7 @@ export class TeSchedulesView extends LitElement {
                   .ledgerState=${this.ledgerState}
                   .referenceDate=${this.referenceDate}
                   .typeFilter=${this.typeFilter}
+                  .holidayRegion=${this.holidayRegion}
                 ></te-schedule-calendar>
               `
             : html`
@@ -333,7 +329,6 @@ export class TeSchedulesView extends LitElement {
                     </thead>
                     <tbody>
                       ${loanAccounts.map((la) => {
-                        const ccySpec = currencySpecForCommodity(this.ledgerState, la.currencyId);
                         const sf = smallestFractionForCommodity(this.ledgerState, la.currencyId);
                         const bal = summary.byAccount[la.id]?.nativeTotal ?? ZERO_RATIONAL;
                         const rate = la.loan
@@ -371,25 +366,32 @@ export class TeSchedulesView extends LitElement {
                               }
                             </td>
                             <td class="te-num ${isNegativeRational(bal) ? 'te-neg' : 'te-pos'}">
-                              ${formatMoney(bal, ccySpec, sf)}
+                              ${formatCommodityMoney(this.ledgerState, la.currencyId, bal)}
                             </td>
                             <td class="te-num">${formatDecimal(rate, 2)}%</td>
-                            <td class="te-num">${formatMoney(pmt, ccySpec, sf)}</td>
+                            <td class="te-num">
+                              ${formatCommodityMoney(this.ledgerState, la.currencyId, pmt)}
+                            </td>
                             <td class="te-num te-pos">
-                              ${formatMoney(split.principalPortion, ccySpec, sf)}
+                              ${formatCommodityMoney(
+                                this.ledgerState,
+                                la.currencyId,
+                                split.principalPortion,
+                              )}
                             </td>
                             <td class="te-num te-neg">
-                              ${formatMoney(split.interestPortion, ccySpec, sf)}
+                              ${formatCommodityMoney(
+                                this.ledgerState,
+                                la.currencyId,
+                                split.interestPortion,
+                              )}
                             </td>
                             <td class="te-num actions-cell">
                               <button
                                 type="button"
                                 class="te-btn te-btn-sm"
                                 data-testid="edit-loan-btn-${la.id}"
-                                @click=${() =>
-                                  this.renderRoot
-                                    .querySelector<TeLoanDialog>('te-loan-dialog')
-                                    ?.openEdit(la.id, 'details')}
+                                @click=${() => this.loanDialog?.openEdit(la.id, 'details')}
                               >
                                 Edit Loan
                               </button>
@@ -397,10 +399,7 @@ export class TeSchedulesView extends LitElement {
                                 type="button"
                                 class="te-btn te-btn-sm"
                                 data-testid="amortization-loan-btn-${la.id}"
-                                @click=${() =>
-                                  this.renderRoot
-                                    .querySelector<TeLoanDialog>('te-loan-dialog')
-                                    ?.openEdit(la.id, 'amortization')}
+                                @click=${() => this.loanDialog?.openEdit(la.id, 'amortization')}
                               >
                                 Amortization
                               </button>
@@ -449,8 +448,6 @@ export class TeSchedulesView extends LitElement {
             <tbody>
               ${allSchedules.map((sch) => {
                 const disp = extractSchedulePrimaryDisplay(this.ledgerState, sch);
-                const ccySpec = currencySpecForCommodity(this.ledgerState, disp.currencyId);
-                const sf = smallestFractionForCommodity(this.ledgerState, disp.currencyId);
                 return html`
                   <tr>
                     <td>
@@ -483,18 +480,14 @@ export class TeSchedulesView extends LitElement {
                       }
                     </td>
                     <td class="te-num ${isNegativeRational(disp.amount) ? 'te-neg' : 'te-pos'}">
-                      ${formatMoney(disp.amount, ccySpec, sf)}
+                      ${formatCommodityMoney(this.ledgerState, disp.currencyId, disp.amount)}
                     </td>
                     <td class="te-num actions-cell">
                       <button
                         type="button"
                         class="te-btn te-btn-sm"
                         data-testid="edit-schedule-btn-${sch.id}"
-                        @click=${() => {
-                          this.renderRoot
-                            .querySelector<TeScheduleEditorDialog>('te-schedule-editor-dialog')
-                            ?.openEdit(sch.id);
-                        }}
+                        @click=${() => this.scheduleEditorDialog?.openEdit(sch.id)}
                       >
                         Edit
                       </button>

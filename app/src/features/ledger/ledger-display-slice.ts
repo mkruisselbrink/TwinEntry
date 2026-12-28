@@ -22,6 +22,7 @@ import {
   isDefaultRegisterSort,
   sortRegisterRows,
   type Account,
+  type HolidayCalendarRegion,
   type IsoDate,
   type LedgerState,
   type Rational,
@@ -51,6 +52,7 @@ export interface LedgerDisplaySliceParams {
   readonly showReconciliationDividers: boolean;
   readonly needsReviewOnly?: boolean;
   readonly sortCriteria?: readonly RegisterSortCriterion[];
+  readonly holidayRegion?: HolidayCalendarRegion;
 }
 
 export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
@@ -125,7 +127,13 @@ export function computeLedgerDisplaySlice(p: LedgerDisplaySliceParams): {
 
   const displayItems =
     canShowDueSchedules && acct
-      ? appendDueScheduledRowsToRegister(p.state, acct, withDividers, p.referenceDate)
+      ? appendDueScheduledRowsToRegister(
+          p.state,
+          acct,
+          withDividers,
+          p.referenceDate,
+          p.holidayRegion ?? 'none',
+        )
       : withDividers;
 
   return { rows, displayItems };

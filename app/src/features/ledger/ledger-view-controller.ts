@@ -10,6 +10,7 @@
 import {
   DEFAULT_REGISTER_SORT,
   buildDuplicateTransactionCommand,
+  type HolidayCalendarRegion,
   type IsoDate,
   type LedgerState,
   type ReconcileState,
@@ -22,6 +23,7 @@ import { isEditableShortcutTarget, isOpenModalDialogTarget } from 'stagebus/ui/k
 import type { PropertyValues, ReactiveController, ReactiveControllerHost } from 'lit';
 import { emitLedgerCommand } from '../../state/command-event.js';
 import {
+  loadAppSettings,
   resolveDefaultedAccountRegisterSort,
   subscribeAppSettings,
 } from '../../state/app-settings.js';
@@ -74,6 +76,7 @@ export class LedgerViewController implements ReactiveController {
   public cachedNeedsReviewCount = 0;
 
   private sliceDirty = true;
+  private holidayRegion: HolidayCalendarRegion = loadAppSettings().holidayRegion;
   private unsubDrafts?: () => void;
   private unsubSettings?: () => void;
   private observedDraftStore?: ReconciliationDraftStore;
@@ -92,12 +95,14 @@ export class LedgerViewController implements ReactiveController {
 
   public hostConnected(): void {
     this.bindDraftStore();
-    this.unsubSettings = subscribeAppSettings(() => {
+    this.holidayRegion = loadAppSettings().holidayRegion;
+    this.unsubSettings = subscribeAppSettings((next) => {
       const nextSort = resolveDefaultedAccountRegisterSort(
         this.host.accountId,
         resolveActiveWorkspaceDocId(),
       );
       this.sortCriteria = nextSort;
+      this.holidayRegion = next.holidayRegion;
       this.sliceDirty = true;
       this.host.requestUpdate();
     });
@@ -195,6 +200,7 @@ export class LedgerViewController implements ReactiveController {
       showReconciliationDividers: this.host.showReconciliationDividers,
       needsReviewOnly: this.needsReviewOnly,
       sortCriteria: this.sortCriteria,
+      holidayRegion: this.holidayRegion,
     });
     this.cachedRows = slice.rows;
     this.displayItems = slice.displayItems;
