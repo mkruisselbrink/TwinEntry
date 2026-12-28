@@ -125,10 +125,13 @@ export function parseAccountsSection(
     const parentRaw = getAttr(aEl, 'parentaccount');
     const instRaw = getAttr(aEl, 'institution');
     const balanceLimits = parseAccountBalanceLimits(aKvp);
+    const taxRaw = (aKvp['Tax'] ?? '').trim().toLowerCase();
+    const taxRelated = taxRaw === 'yes' || taxRaw === '1' || taxRaw === 'true';
     const cleanKvp: Record<string, string> = { ...aKvp };
     for (const limitKey of BALANCE_LIMIT_KVP_KEYS) {
       delete cleanKvp[limitKey];
     }
+    delete cleanKvp['Tax'];
 
     accounts[id] = {
       id,
@@ -143,6 +146,7 @@ export function parseAccountsSection(
       description: getAttr(aEl, 'description') || undefined,
       closed: (aKvp['mm-closed'] ?? '').toLowerCase() === 'yes',
       favorite: (aKvp['PreferredAccount'] ?? '').toLowerCase() === 'yes',
+      ...(taxRelated ? { taxRelated: true } : {}),
       brokerageAccountId: aKvp['kmm-brokerage-account'] || undefined,
       lastReconciledDate: extractIsoDatePrefix(getAttr(aEl, 'lastreconciled')),
       reconciliationHistory: parseReconciliationHistoryKvp(aKvp['reconciliationHistory']),
@@ -183,6 +187,11 @@ export function serializeAccountsSection(
         kvp['PreferredAccount'] = kvp['PreferredAccount'] ?? 'Yes';
       } else {
         delete kvp['PreferredAccount'];
+      }
+      if (acct.taxRelated === true) {
+        kvp['Tax'] = 'Yes';
+      } else {
+        delete kvp['Tax'];
       }
       if (acct.brokerageAccountId) {
         kvp['kmm-brokerage-account'] = acct.brokerageAccountId;

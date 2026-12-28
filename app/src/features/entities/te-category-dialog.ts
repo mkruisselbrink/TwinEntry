@@ -62,6 +62,9 @@ export class TeCategoryDialog extends TeDialogBase {
   @state()
   private closed = false;
 
+  @state()
+  private taxRelated = false;
+
   protected willUpdate(changed: PropertyValues): void {
     if (!this.currencyId && this.ledgerState && changed.has('ledgerState')) {
       this.currencyId = this.ledgerState.fileMeta.baseCurrencyId;
@@ -77,6 +80,7 @@ export class TeCategoryDialog extends TeDialogBase {
     this.currencyId = this.ledgerState?.fileMeta.baseCurrencyId ?? 'USD';
     this.description = '';
     this.closed = false;
+    this.taxRelated = false;
     this.formError = '';
     this.open = true;
     this.focusNameInput();
@@ -94,6 +98,7 @@ export class TeCategoryDialog extends TeDialogBase {
     this.currencyId = cat.currencyId;
     this.description = cat.description ?? '';
     this.closed = cat.closed;
+    this.taxRelated = Boolean(cat.taxRelated);
     this.formError = '';
     this.open = true;
     this.focusNameInput();
@@ -132,6 +137,7 @@ export class TeCategoryDialog extends TeDialogBase {
       description: this.description,
       favorite: false,
       closed: this.closed,
+      taxRelated: this.taxRelated,
     });
     if (err) {
       this.formError = err;
@@ -274,10 +280,21 @@ export class TeCategoryDialog extends TeDialogBase {
             />
           </label>
 
-          ${
-            existing
-              ? html`
-                  <div class="checks-row">
+          <div class="checks-row">
+            <label>
+              <input
+                type="checkbox"
+                data-testid="category-tax-related-checkbox"
+                .checked=${this.taxRelated}
+                @change=${(e: Event) => {
+                  this.taxRelated = (e.currentTarget as HTMLInputElement).checked;
+                }}
+              />
+              Tax-related (Tax=Yes)
+            </label>
+            ${
+              existing
+                ? html`
                     <label>
                       <input
                         type="checkbox"
@@ -288,10 +305,10 @@ export class TeCategoryDialog extends TeDialogBase {
                       />
                       Category is closed
                     </label>
-                  </div>
-                `
-              : nothing
-          }
+                  `
+                : nothing
+            }
+          </div>
           ${
             this.formError
               ? html`<div class="error-msg" role="alert">${this.formError}</div>`

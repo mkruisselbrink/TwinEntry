@@ -221,16 +221,19 @@ describe('@twinentry/kmy surgical preservation, enum fidelity, determinism & err
     ).toBeUndefined();
   });
 
-  it('round-trips all 12 SavedReportConfig kinds, <BUDGET> unreduced fractions, and KMyMoney 5.2 count-less sections', () => {
+  it('round-trips all 15 SavedReportConfig kinds, <BUDGET> unreduced fractions, and KMyMoney 5.2 count-less sections', () => {
     const allKinds: readonly ReportKind[] = [
       'income-expense',
       'net-worth',
       'account-balances',
       'category-breakdown',
       'transactions',
+      'tax-transactions',
+      'cash-flow',
       'payee-summary',
       'tag-summary',
       'investment-worth',
+      'investment-performance',
       'capital-gains',
       'budget-vs-actual',
       'reconciliation',

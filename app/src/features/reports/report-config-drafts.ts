@@ -8,17 +8,13 @@
 
 import {
   exportSummaryReportCsv,
-  fiscalYearStartForDate,
   isCategoryAccountType,
   isEmptyTransactionFilter,
-  parseIsoDateParts,
-  resolveKmyDateLock,
-  resolveReportRangePreset,
   type AccountBalanceGroupBy,
   type AccountType,
+  type InvestmentPerformanceGroupBy,
   type IsoDate,
   type LedgerCommandInput,
-  type LedgerDateBounds,
   type LedgerState,
   type PivotTableLayoutMode,
   type ReportChartType,
@@ -26,15 +22,21 @@ import {
   type ReportInterval,
   type ReportKind,
   type ReportRangePresetId,
-  type ResolvedReportDateRange,
   type SavedReportConfig,
   type TransactionFilterSpec,
   type TransactionReportGroupBy,
 } from '@twinentry/core';
+import { PRESET_TO_DATELOCK } from './report-date-range.js';
 import type { ReportConfigDraft } from './te-report-config-dialog.js';
 import { BUILTIN_REPORT_LABELS } from './te-reports-catalog.js';
 
-const FISCAL_MONTH_STORAGE_KEY = 'te:fiscal-start-month';
+export {
+  PRESET_TO_DATELOCK,
+  computeSteppedFiscalYear,
+  persistFiscalMonth,
+  readInitialFiscalMonth,
+  resolveSavedReportDateRange,
+} from './report-date-range.js';
 
 /** Active report grouping, interval, and detail-level options. */
 export interface ReportGroupingOptions {
@@ -42,6 +44,7 @@ export interface ReportGroupingOptions {
   readonly tableLayoutChoice: PivotTableLayoutMode;
   readonly groupBy: TransactionReportGroupBy;
   readonly accountBalanceGroupBy: AccountBalanceGroupBy;
+  readonly investmentGroupBy: InvestmentPerformanceGroupBy;
   readonly hideTransactions: boolean;
   readonly detailLevel: ReportDetailLevel;
 }
@@ -63,26 +66,6 @@ export interface ReportPresentationOptions {
   readonly forecastHistoryDays: number;
 }
 
-export function readInitialFiscalMonth(state?: LedgerState): number {
-  const kvpMonth = Number(state?.fileMeta?.kmyMeta?.kvp?.['kmm-fiscal-year-month'] ?? '');
-  if (Number.isInteger(kvpMonth) && kvpMonth >= 1 && kvpMonth <= 12) return kvpMonth;
-  try {
-    const saved = Number(localStorage.getItem(FISCAL_MONTH_STORAGE_KEY) ?? '');
-    if (Number.isInteger(saved) && saved >= 1 && saved <= 12) return saved;
-  } catch {
-    // Ignore storage access errors
-  }
-  return 1;
-}
-
-export function persistFiscalMonth(month: number): void {
-  try {
-    localStorage.setItem(FISCAL_MONTH_STORAGE_KEY, String(month));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
 export function defaultShowRowTotalsForKind(kind: ReportKind): boolean {
   return kind === 'income-expense';
 }
@@ -100,24 +83,34 @@ export function isChartCapableReportKind(kind: ReportKind): boolean {
 export function canExportReportCsv(kind: ReportKind): boolean {
   return (
     kind === 'transactions' ||
+    kind === 'tax-transactions' ||
+    kind === 'cash-flow' ||
     kind === 'income-expense' ||
     kind === 'net-worth' ||
     kind === 'account-balances' ||
     kind === 'category-breakdown' ||
     kind === 'payee-summary' ||
     kind === 'tag-summary' ||
+    kind === 'investment-performance' ||
     kind === 'forecast'
   );
 }
 
 export function defaultGroupingForKind(
   currentGroupBy: TransactionReportGroupBy = 'account',
+  kind?: ReportKind,
 ): ReportGroupingOptions {
   return {
     intervalChoice: 'auto',
     tableLayoutChoice: 'auto',
-    groupBy: currentGroupBy,
+    groupBy:
+      kind === 'tax-transactions'
+        ? currentGroupBy === 'payee'
+          ? 'payee'
+          : 'category'
+        : currentGroupBy,
     accountBalanceGroupBy: 'type',
+    investmentGroupBy: 'account',
     hideTransactions: false,
     detailLevel: 'all',
   };
@@ -151,8 +144,9 @@ export function groupingFromSavedReport(
   return {
     intervalChoice: rep.interval ?? 'auto',
     tableLayoutChoice: preserveLayoutChoice ? prevTableLayout : 'auto',
-    groupBy: rep.groupBy ?? 'account',
+    groupBy: rep.groupBy ?? (rep.kind === 'tax-transactions' ? 'category' : 'account'),
     accountBalanceGroupBy: rep.accountBalanceGroupBy ?? 'type',
+    investmentGroupBy: rep.investmentGroupBy ?? 'account',
     hideTransactions: Boolean(rep.hideTransactions),
     detailLevel: rep.detailLevel ?? (rep.hideTransactions ? 'groups' : 'all'),
   };
@@ -188,6 +182,7 @@ export function groupingFromDraft(
     tableLayoutChoice,
     groupBy: draft.groupBy,
     accountBalanceGroupBy: draft.accountBalanceGroupBy,
+    investmentGroupBy: draft.investmentGroupBy ?? 'account',
     hideTransactions: draft.hideTransactions,
     detailLevel: draft.detailLevel,
   };
@@ -271,7 +266,10 @@ export function hasMeaningfulNonDateFilter(
   if (!isDefaultAccountGroupSetForKind(kind, accountGroups)) return true;
   if (
     includeTransfers === false &&
-    (kind === 'transactions' || kind === 'payee-summary' || kind === 'tag-summary')
+    (kind === 'transactions' ||
+      kind === 'tax-transactions' ||
+      kind === 'payee-summary' ||
+      kind === 'tag-summary')
   ) {
     return true;
   }
@@ -293,14 +291,6 @@ export interface BuildReportConfigDraftInput {
   readonly effectiveTransactionFilter: TransactionFilterSpec;
   readonly overrides?: Partial<ReportConfigDraft>;
 }
-
-export const PRESET_TO_DATELOCK: Partial<Record<ReportRangePresetId, string>> = {
-  ytd: 'yeartodate',
-  'this-month': 'monthtodate',
-  'this-quarter': 'currentquarter',
-  'last-12m': 'last12months',
-  'all-time': 'alldates',
-};
 
 export function buildReportConfigDraft(input: BuildReportConfigDraftInput): ReportConfigDraft {
   const { saved, overrides, grouping, presentation } = input;
@@ -326,6 +316,7 @@ export function buildReportConfigDraft(input: BuildReportConfigDraftInput): Repo
     interval: overrides?.interval ?? input.effectiveInterval,
     groupBy: overrides?.groupBy ?? grouping.groupBy,
     accountBalanceGroupBy: overrides?.accountBalanceGroupBy ?? grouping.accountBalanceGroupBy,
+    investmentGroupBy: overrides?.investmentGroupBy ?? grouping.investmentGroupBy,
     hideTransactions: overrides?.hideTransactions ?? grouping.hideTransactions,
     detailLevel: overrides?.detailLevel ?? grouping.detailLevel,
     chartType: overrides?.chartType ?? presentation.chartType,
@@ -368,9 +359,20 @@ export function buildUpsertReportCommand(
       startDate: draft.filter.dateFrom,
       endDate: draft.filter.dateTo,
       comment: draft.comment,
-      groupBy: draft.kind === 'transactions' ? draft.groupBy : undefined,
+      groupBy:
+        draft.kind === 'transactions'
+          ? draft.groupBy
+          : draft.kind === 'tax-transactions'
+            ? draft.groupBy === 'payee'
+              ? 'payee'
+              : 'category'
+            : undefined,
       accountBalanceGroupBy:
         draft.kind === 'account-balances' ? draft.accountBalanceGroupBy : undefined,
+      investmentGroupBy:
+        draft.kind === 'investment-performance'
+          ? (draft.investmentGroupBy ?? 'account')
+          : undefined,
       hideTransactions: draft.kind === 'transactions' ? draft.hideTransactions : undefined,
       detailLevel: draft.detailLevel,
       chartType: draft.chartType,
@@ -401,44 +403,6 @@ export function buildUpsertReportCommand(
           }
         : {}),
     },
-  };
-}
-
-export function resolveSavedReportDateRange(params: {
-  readonly hydrated: SavedReportConfig;
-  readonly referenceDate: IsoDate;
-  readonly fiscalStartMonth: number;
-  readonly bounds: LedgerDateBounds;
-}): {
-  readonly range: ResolvedReportDateRange;
-  readonly dateLock: string | undefined;
-  readonly openEndedStart: boolean;
-  readonly openEndedEnd: boolean;
-} {
-  const { hydrated, referenceDate, fiscalStartMonth, bounds } = params;
-  const from = hydrated.filter?.dateFrom ?? hydrated.startDate;
-  const to = hydrated.filter?.dateTo ?? hydrated.endDate;
-  if (from || to) {
-    return {
-      range: {
-        startDate: from ?? bounds.earliestDate,
-        endDate: to ?? bounds.latestDate,
-        preset: 'custom',
-        selectedYearStart: null,
-      },
-      dateLock: hydrated.dateLock ?? 'userdefined',
-      openEndedStart: !from,
-      openEndedEnd: !to,
-    };
-  }
-  const locked = hydrated.dateLock
-    ? resolveKmyDateLock(hydrated.dateLock, referenceDate, fiscalStartMonth, bounds)
-    : null;
-  return {
-    range: locked ?? resolveReportRangePreset('ytd', referenceDate, fiscalStartMonth, bounds),
-    dateLock: hydrated.dateLock,
-    openEndedStart: false,
-    openEndedEnd: false,
   };
 }
 
@@ -482,7 +446,9 @@ export function buildReportSummaryCsvText(params: {
     includeUnused: params.presentation.includeUnused,
     negateExpenses: params.presentation.negateExpenses,
     convertCurrency: params.presentation.convertCurrency,
+    groupBy: params.grouping.groupBy,
     accountBalanceGroupBy: params.grouping.accountBalanceGroupBy,
+    investmentGroupBy: params.grouping.investmentGroupBy,
     skipZero: params.presentation.skipZero,
     forecastStartDate: params.referenceDate || undefined,
     includeForecast: params.presentation.includeForecast,
@@ -491,25 +457,4 @@ export function buildReportSummaryCsvText(params: {
     includeMovingAverage: params.presentation.includeMovingAverage,
     forecastHistoryDays: params.presentation.forecastHistoryDays,
   });
-}
-
-export function computeSteppedFiscalYear(params: {
-  readonly delta: -1 | 1;
-  readonly availableYears: readonly number[];
-  readonly selectedYearStart: number | null;
-  readonly endDate: IsoDate;
-  readonly referenceDate: IsoDate;
-  readonly fiscalStartMonth: number;
-}): number | null {
-  const { delta, availableYears, selectedYearStart, endDate, referenceDate, fiscalStartMonth } =
-    params;
-  if (availableYears.length === 0) return null;
-  const currentRefStart =
-    selectedYearStart ??
-    parseIsoDateParts(fiscalYearStartForDate(endDate || referenceDate, fiscalStartMonth))?.year ??
-    availableYears[0];
-  return Math.min(
-    availableYears[0],
-    Math.max(availableYears[availableYears.length - 1], currentRefStart + delta),
-  );
 }

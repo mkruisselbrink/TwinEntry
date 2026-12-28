@@ -13,13 +13,16 @@ import {
 } from './account-balances-report.js';
 import type { BudgetVsActualReport, BudgetVsActualRow } from './budgets.js';
 import type { IsoDate } from './calendar.js';
+import { computeLiquidityCashFlowReport, exportCashFlowReportCsv } from './cash-flow-report.js';
 import type {
   AccountBalanceGroupBy,
+  InvestmentPerformanceGroupBy,
   LedgerState,
   ReportDetailLevel,
   ReportInterval,
   ReportKind,
   TransactionFilterSpec,
+  TransactionReportGroupBy,
 } from './entities.js';
 import {
   computeCashFlowForecast,
@@ -27,6 +30,10 @@ import {
   type ForecastMethod,
 } from './forecast.js';
 import type { InvestmentLotsReport } from './investment-lots.js';
+import {
+  computeInvestmentPerformanceReport,
+  exportInvestmentPerformanceReportCsv,
+} from './investment-performance.js';
 import { decimalsForCommodity } from './lookup.js';
 import {
   computeIncomeExpensePivot,
@@ -46,6 +53,13 @@ import {
   computeTagSummary,
 } from './reports-entity-summary.js';
 import { computeIncomeExpenseByPeriod, computeNetWorthTimeline } from './reports-timeline.js';
+import { computeTaxTransactionsReport, exportTaxTransactionsReportCsv } from './tax-report.js';
+
+export {
+  exportCashFlowReportCsv,
+  exportInvestmentPerformanceReportCsv,
+  exportTaxTransactionsReportCsv,
+};
 
 export function escapeCsvCell(raw: string): string {
   const safe = /^[=+\-@\t\r]/.test(raw) && !/^[+-]?\d+(?:\.\d+)?%?$/.test(raw) ? `'${raw}` : raw;
@@ -161,7 +175,9 @@ export function exportSummaryReportCsv(params: {
   readonly includeUnused?: boolean;
   readonly negateExpenses?: boolean;
   readonly convertCurrency?: boolean;
+  readonly groupBy?: TransactionReportGroupBy;
   readonly accountBalanceGroupBy?: AccountBalanceGroupBy;
+  readonly investmentGroupBy?: InvestmentPerformanceGroupBy;
   readonly skipZero?: boolean;
   readonly forecastMethod?: ForecastMethod;
   readonly forecastCycleDays?: number;
@@ -184,6 +200,24 @@ export function exportSummaryReportCsv(params: {
       filter,
     });
     return exportAccountBalancesReportCsv(state, rep);
+  }
+  if (kind === 'tax-transactions') {
+    const rep = computeTaxTransactionsReport(state, startDate, endDate, {
+      groupBy: params.groupBy === 'payee' ? 'payee' : 'category',
+      filter,
+    });
+    return exportTaxTransactionsReportCsv(state, rep);
+  }
+  if (kind === 'cash-flow') {
+    const rep = computeLiquidityCashFlowReport(state, startDate, endDate, filter);
+    return exportCashFlowReportCsv(state, rep);
+  }
+  if (kind === 'investment-performance') {
+    const rep = computeInvestmentPerformanceReport(state, startDate, endDate, {
+      groupBy: params.investmentGroupBy ?? 'account',
+      filter,
+    });
+    return exportInvestmentPerformanceReportCsv(state, rep);
   }
   if (kind === 'forecast') {
     if (params.tableLayout === 'pivot') {
@@ -229,6 +263,12 @@ export function exportSummaryReportCsv(params: {
       negateExpenses: params.negateExpenses,
       convertCurrency: params.convertCurrency,
       filter,
+      forecastStartDate: params.forecastStartDate,
+      includeForecast: params.includeForecast,
+      includeSchedules: params.includeSchedules,
+      includeActuals: params.includeActuals,
+      includeMovingAverage: params.includeMovingAverage,
+      forecastHistoryDays: params.forecastHistoryDays,
     });
     return exportPivotReportCsv(state, grid);
   }
@@ -242,6 +282,12 @@ export function exportSummaryReportCsv(params: {
       includeUnused: params.includeUnused,
       convertCurrency: params.convertCurrency,
       filter,
+      forecastStartDate: params.forecastStartDate,
+      includeForecast: params.includeForecast,
+      includeSchedules: params.includeSchedules,
+      includeActuals: params.includeActuals,
+      includeMovingAverage: params.includeMovingAverage,
+      forecastHistoryDays: params.forecastHistoryDays,
     });
     return exportPivotReportCsv(state, grid);
   }

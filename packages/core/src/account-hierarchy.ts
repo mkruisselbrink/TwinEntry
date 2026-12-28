@@ -32,6 +32,7 @@ export interface AccountDialogDraft {
   readonly description: string;
   readonly favorite: boolean;
   readonly closed: boolean;
+  readonly taxRelated?: boolean;
   readonly minBalanceEarlyInput?: string;
   readonly minBalanceAbsoluteInput?: string;
   readonly maxCreditEarlyInput?: string;

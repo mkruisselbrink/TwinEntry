@@ -10,6 +10,7 @@
 import {
   getAvailableFiscalYearStarts,
   type AccountBalanceGroupBy,
+  type InvestmentPerformanceGroupBy,
   type IsoDate,
   type LedgerState,
   type ReportInterval,
@@ -206,6 +207,7 @@ export class TeReportsView extends LitElement {
               }
               .groupBy=${grouping.groupBy}
               .accountBalanceGroupBy=${grouping.accountBalanceGroupBy}
+              .investmentGroupBy=${grouping.investmentGroupBy}
               .detailLevel=${grouping.detailLevel}
               .hideTransactions=${grouping.hideTransactions}
               .convertCurrency=${presentation.convertCurrency}
@@ -235,6 +237,9 @@ export class TeReportsView extends LitElement {
               @account-balance-group-change=${(
                 e: CustomEvent<{ groupBy: AccountBalanceGroupBy }>,
               ) => this.ctrl.updateGrouping({ accountBalanceGroupBy: e.detail.groupBy })}
+              @investment-group-change=${(
+                e: CustomEvent<{ groupBy: InvestmentPerformanceGroupBy }>,
+              ) => this.ctrl.updateGrouping({ investmentGroupBy: e.detail.groupBy })}
               @table-layout-change=${(e: CustomEvent<{ mode: 'pivot' | 'timeline' }>) =>
                 this.ctrl.updateGrouping({ tableLayoutChoice: e.detail.mode })}
             ></te-report-canvas>

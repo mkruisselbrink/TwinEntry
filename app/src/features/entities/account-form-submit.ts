@@ -112,6 +112,7 @@ export function submitAccountDialogDraft(
     brokerageAccountId: draft.accountType === 'investment' ? resolvedBrokerageId : undefined,
     favorite: draft.categoryMode ? false : draft.favorite,
     closed: draft.closed,
+    taxRelated: draft.categoryMode ? (draft.taxRelated ? true : undefined) : existing?.taxRelated,
     balanceLimits:
       draft.categoryMode || draft.accountType === 'stock' ? existing?.balanceLimits : balanceLimits,
   };

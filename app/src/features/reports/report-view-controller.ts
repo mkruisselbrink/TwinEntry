@@ -399,7 +399,7 @@ export class ReportViewController implements ReactiveController {
       this.activePreset !== 'custom' ? PRESET_TO_DATELOCK[this.activePreset] : 'userdefined';
     this.reportKind = kind;
     this.activeFilter = {};
-    this.grouping = defaultGroupingForKind(this.grouping.groupBy);
+    this.grouping = defaultGroupingForKind(this.grouping.groupBy, kind);
     this.presentation = defaultPresentationForKind(kind);
     this.openEndedStart = false;
     this.openEndedEnd = false;

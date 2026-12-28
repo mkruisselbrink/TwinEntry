@@ -515,7 +515,7 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(reloaded.xmlText).toContain('encoding="utf-8"');
   });
 
-  it('round-trips all 12 ReportKind variants and preserves interval, budgetId, includeTransfers, and forecast flags', () => {
+  it('round-trips all 15 ReportKind variants and preserves interval, budgetId, includeTransfers, tax, and forecast flags', () => {
     const base = parseKmyXmlString(SAMPLE_KMY_51_XML);
     const kinds = [
       'net-worth',
@@ -525,7 +525,10 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       'payee-summary',
       'tag-summary',
       'transactions',
+      'tax-transactions',
+      'cash-flow',
       'investment-worth',
+      'investment-performance',
       'capital-gains',
       'budget-vs-actual',
       'reconciliation',
@@ -542,7 +545,9 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
         kind,
         interval: kind === 'income-expense' ? 'quarter' : 'month',
         budgetId: kind === 'budget-vs-actual' ? 'B000001' : undefined,
-        groupBy: kind === 'transactions' ? 'payee' : undefined,
+        groupBy:
+          kind === 'transactions' ? 'payee' : kind === 'tax-transactions' ? 'payee' : undefined,
+        investmentGroupBy: kind === 'investment-performance' ? 'security-type' : undefined,
         filter: kind === 'transactions' ? { includeTransfers: false } : undefined,
         ...(kind === 'forecast'
           ? {
@@ -565,6 +570,12 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
       if (orig.kind === 'transactions') {
         expect(got?.groupBy).toBe('payee');
         expect(got?.filter?.includeTransfers).toBe(false);
+      }
+      if (orig.kind === 'tax-transactions') {
+        expect(got?.groupBy).toBe('payee');
+      }
+      if (orig.kind === 'investment-performance') {
+        expect(got?.investmentGroupBy).toBe('security-type');
       }
       if (orig.kind === 'forecast') {
         expect(got?.group).toBe('Forecast');
@@ -615,6 +626,30 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(hydrated.includeSchedules).toBe(true);
     expect(hydrated.includeActuals).toBe(false);
     expect(hydrated.includeMovingAverage).toBe(false);
+
+    // Round-trips te-forecast-history-days and cleanly removes it when reset to undefined
+    const withHistoryDays = {
+      ...parsed,
+      reports: {
+        ...parsed.reports,
+        R000001: { ...rep, forecastHistoryDays: 60 },
+      },
+    };
+    const xmlWithHist = serializeLedgerToKmyXml(withHistoryDays);
+    expect(xmlWithHist).toContain('te-forecast-history-days="60"');
+    const reparsedWithHist = parseKmyXmlString(xmlWithHist);
+    expect(reparsedWithHist.reports['R000001']?.forecastHistoryDays).toBe(60);
+
+    const clearedHistoryDays = {
+      ...reparsedWithHist,
+      reports: {
+        ...reparsedWithHist.reports,
+        R000001: { ...reparsedWithHist.reports['R000001'], forecastHistoryDays: undefined },
+      },
+    };
+    const xmlCleared = serializeLedgerToKmyXml(clearedHistoryDays);
+    expect(xmlCleared).not.toContain('te-forecast-history-days');
+    expect(parseKmyXmlString(xmlCleared).reports['R000001']?.forecastHistoryDays).toBeUndefined();
   });
 
   it('persists ReportKind edits on reports with an existing group and interval edits when columntype was omitted', () => {
@@ -1222,5 +1257,73 @@ describe('@twinentry/kmy lossless XML & gzip .kmy round-trip codec', () => {
     expect(clearedXml).not.toContain('minBalanceEarly');
     expect(clearedXml).not.toContain('maxCreditAbsolute');
     expect(clearedXml).not.toContain('te-tx-templates');
+  });
+
+  it('round-trips Account.taxRelated (Tax="Yes" / case-insensitive) and M4.2 <REPORT> variants with 0 AST diffs', () => {
+    const m4Xml = SAMPLE_KMY_51_XML.replace('<ACCOUNTS count="6">', '<ACCOUNTS count="7">')
+      .replace(
+        '<ACCOUNT parentaccount="AStd::Expense" lastreconciled="" lastmodified="" institution="" number="" opened="2020-05-01" currency="USD" type="13" id="A000002" name="Dining" description=""/>',
+        `<ACCOUNT parentaccount="AStd::Expense" lastreconciled="" lastmodified="" institution="" number="" opened="2020-05-01" currency="USD" type="13" id="A000002" name="Dining" description="">
+   <KEYVALUEPAIRS>
+    <PAIR key="Tax" value="Yes"/>
+   </KEYVALUEPAIRS>
+  </ACCOUNT>`,
+      )
+      .replace(
+        '<REPORT id="R000001" name="Custom Net Worth" group="Net Worth" comment="Custom" rowtype="assetliability" charttype="line"/>',
+        `<REPORT id="R000001" name="Tax Summary" group="Transactions" type="querytable 1.15" rowtype="category" tax="1" comment="Tax"/>`,
+      )
+      .replace(
+        '</REPORTS>',
+        `  <REPORT id="R000002" name="Cash Flow" group="Income and Expenses" type="querytable 1.15" rowtype="cashflow" comment="CF"/>
+  <REPORT id="R000003" name="Investment Performance" group="Investments" type="querytable 1.15" rowtype="performancetopaccount" investments="1" comment="Perf"/>
+  <REPORT id="R000004" name="Investment Worth Pivot" group="Investments" type="pivottable 1.16" rowtype="assetliability" investments="1" columntype="months" comment="Worth"/>
+ </REPORTS>`,
+      )
+      .replace('<REPORTS count="1">', '<REPORTS count="4">');
+
+    const parsed = parseKmyXmlString(m4Xml);
+    expect(parsed.accounts['A000002']?.taxRelated).toBe(true);
+    expect(parsed.accounts['A000002']?.kmyMeta?.kvp?.['Tax']).toBeUndefined();
+    expect(parsed.accounts['A000001']?.taxRelated).toBeUndefined();
+
+    expect(parsed.reports['R000001']?.kind).toBe('tax-transactions');
+    expect(parsed.reports['R000001']?.groupBy).toBe('category');
+    expect(parsed.reports['R000002']?.kind).toBe('cash-flow');
+    expect(parsed.reports['R000003']?.kind).toBe('investment-performance');
+    expect(parsed.reports['R000003']?.investmentGroupBy).toBe('account');
+    expect(parsed.reports['R000004']?.kind).toBe('investment-worth');
+
+    const reserialized = serializeLedgerToKmyXml(parsed);
+    expect(
+      diffXmlElements(parseXmlDocument(m4Xml).root, parseXmlDocument(reserialized).root),
+    ).toEqual([]);
+
+    // Case-insensitive 'true' / '1' values also hydrate taxRelated = true, and clearing omits Tax KVP cleanly
+    const trueXml = m4Xml.replace(
+      '<PAIR key="Tax" value="Yes"/>',
+      '<PAIR key="Tax" value="true"/>',
+    );
+    const parsedTrue = parseKmyXmlString(trueXml);
+    expect(parsedTrue.accounts['A000002']?.taxRelated).toBe(true);
+
+    const clearedTax = applyLedgerCommand(parsed, {
+      type: 'upsert-account',
+      account: { ...parsed.accounts['A000002'], taxRelated: false },
+    });
+    const clearedXml = serializeLedgerToKmyXml(clearedTax);
+    expect(clearedXml).not.toContain('key="Tax"');
+    expect(parseKmyXmlString(clearedXml).accounts['A000002']?.taxRelated).toBeUndefined();
+
+    // Legacy cached report hydration upgrades old R000001/R000002/R000003 cleanly
+    const stalePerf = {
+      ...parsed.reports['R000003'],
+      kind: 'investment-worth' as const,
+      investmentGroupBy: undefined,
+      kmyMeta: { rawAttrs: parsed.reports['R000003'].kmyMeta?.rawAttrs },
+    };
+    const hydratedPerf = hydrateSavedReportConfig(stalePerf);
+    expect(hydratedPerf.kind).toBe('investment-performance');
+    expect(hydratedPerf.investmentGroupBy).toBe('account');
   });
 });

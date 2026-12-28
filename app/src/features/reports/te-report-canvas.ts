@@ -10,6 +10,7 @@
 
 import type {
   AccountBalanceGroupBy,
+  InvestmentPerformanceGroupBy,
   IsoDate,
   LedgerState,
   PivotTableLayoutMode,
@@ -26,19 +27,23 @@ import type { BudgetReportTarget, ReconciliationReportTarget } from './report-vi
 import './te-account-balances-report.js';
 import './te-budget-vs-actual-report.js';
 import './te-capital-gains-report.js';
+import './te-cash-flow-report.js';
 import './te-entity-report-panel.js';
 import './te-forecast-report-panel.js';
 import type { TeForecastReportPanel } from './te-forecast-report-panel.js';
+import './te-investment-performance-report.js';
 import './te-reconciliation-report.js';
 import './te-summary-report-panel.js';
+import './te-tax-transactions-report.js';
 import './te-transaction-report.js';
 import type { TeTransactionReport } from './te-transaction-report.js';
 
 /**
  * Report canvas body switcher (`<te-report-canvas>`) dispatching the active `ReportKind` to its panel element.
  *
- * @fires group-by-change - Bubbled from `<te-transaction-report>` when grouping dimension changes.
+ * @fires group-by-change - Bubbled from `<te-transaction-report>` or `<te-tax-transactions-report>` when grouping dimension changes.
  * @fires account-balance-group-change - Bubbled from `<te-account-balances-report>` when balance grouping changes.
+ * @fires investment-group-change - Bubbled from `<te-investment-performance-report>` when holding grouping changes.
  * @fires table-layout-change - Bubbled from `<te-summary-report-panel>` when switching between Pivot Grid and Timeline.
  * @fires jump-to-transaction - Bubbled from `<te-transaction-report>` when jumping to a transaction in its account ledger.
  * @fires open-account-ledger - Bubbled from child report panels when opening an account ledger.
@@ -62,6 +67,7 @@ export class TeReportCanvas extends LitElement {
   @property({ attribute: false }) public nonDateFilter?: TransactionFilterSpec;
   @property({ type: String }) public groupBy: TransactionReportGroupBy = 'account';
   @property({ type: String }) public accountBalanceGroupBy: AccountBalanceGroupBy = 'type';
+  @property({ type: String }) public investmentGroupBy: InvestmentPerformanceGroupBy = 'account';
   @property({ type: String }) public detailLevel: ReportDetailLevel = 'all';
   @property({ type: Boolean }) public hideTransactions = false;
   @property({ type: Boolean }) public convertCurrency = true;
@@ -112,6 +118,38 @@ export class TeReportCanvas extends LitElement {
             .detailLevel=${this.detailLevel}
             .hideTransactions=${this.hideTransactions}
           ></te-transaction-report>
+        `;
+
+      case 'tax-transactions':
+        return html`
+          <te-tax-transactions-report
+            .ledgerState=${this.ledgerState}
+            startDate=${this.startDate}
+            endDate=${this.endDate}
+            .groupBy=${this.groupBy}
+            .filter=${this.nonDateFilter}
+          ></te-tax-transactions-report>
+        `;
+
+      case 'cash-flow':
+        return html`
+          <te-cash-flow-report
+            .ledgerState=${this.ledgerState}
+            startDate=${this.startDate}
+            endDate=${this.endDate}
+            .filter=${this.nonDateFilter}
+          ></te-cash-flow-report>
+        `;
+
+      case 'investment-performance':
+        return html`
+          <te-investment-performance-report
+            .ledgerState=${this.ledgerState}
+            startDate=${this.startDate}
+            endDate=${this.endDate}
+            .groupBy=${this.investmentGroupBy}
+            .filter=${this.nonDateFilter}
+          ></te-investment-performance-report>
         `;
 
       case 'account-balances':

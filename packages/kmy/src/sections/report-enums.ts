@@ -9,6 +9,7 @@
 import type {
   AccountBalanceGroupBy,
   AccountType,
+  InvestmentPerformanceGroupBy,
   ReconcileState,
   ReportChartType,
   ReportDetailLevel,
@@ -108,6 +109,8 @@ export function parseReportKind(
   investmentsOnly: boolean,
   chartByDefaultAttr?: string,
   includesForecastAttr?: string,
+  taxAttr?: string,
+  subtypeAttr?: string,
 ): ReportKind {
   const g = groupAttr.toLowerCase();
   const t = typeAttr.toLowerCase();
@@ -116,13 +119,24 @@ export function parseReportKind(
   const col = columnTypeAttr.toLowerCase();
   const chartOff = chartByDefaultAttr === '0' || chartByDefaultAttr === 'false';
   const includesForecast = includesForecastAttr === '1' || includesForecastAttr === 'true';
+  const taxOnly = taxAttr === '1' || (taxAttr ?? '').toLowerCase() === 'true';
+  const subtype = (subtypeAttr ?? '').toLowerCase();
 
   if (t.startsWith('querytable')) {
-    if (r === 'performancetopaccount' || r === 'performancetype') return 'investment-worth';
+    if (r === 'performancetopaccount' || r === 'performancetype') return 'investment-performance';
     if (r === 'capitaltopaccount' || r === 'capitaltype') return 'capital-gains';
     if (r === 'accountreconcile') return 'reconciliation';
     if (r === 'accounttype' || r === 'institution') return 'account-balances';
+    if (r === 'cashflow' || subtype === 'cash-flow') return 'cash-flow';
+    if (taxOnly || subtype === 'tax-transactions') return 'tax-transactions';
     return 'transactions';
+  }
+  if (subtype === 'cash-flow' || r === 'cashflow') return 'cash-flow';
+  if (
+    subtype === 'tax-transactions' ||
+    (taxOnly && (g.includes('transaction') || g.includes('tax')))
+  ) {
+    return 'tax-transactions';
   }
   if (r === 'budget' || r === 'budgetactual' || g.includes('budget')) return 'budget-vs-actual';
   if (investmentsOnly || g.includes('investment')) return 'investment-worth';
@@ -175,6 +189,7 @@ export function defaultXmlIdentityForReportKind(
   groupBy: TransactionReportGroupBy | undefined,
   interval: ReportInterval,
   accountBalanceGroupBy?: AccountBalanceGroupBy,
+  investmentGroupBy?: InvestmentPerformanceGroupBy,
 ): {
   readonly type: string;
   readonly rowtype: string;
@@ -182,6 +197,7 @@ export function defaultXmlIdentityForReportKind(
   readonly columnsaredays?: string;
   readonly investments?: string;
   readonly includesforecast?: string;
+  readonly tax?: string;
 } {
   const colFields = {
     columntype: formatReportInterval(interval),
@@ -190,10 +206,25 @@ export function defaultXmlIdentityForReportKind(
   switch (kind) {
     case 'transactions':
       return { type: 'querytable 1.15', rowtype: groupBy ?? 'account' };
+    case 'tax-transactions':
+      return {
+        type: 'querytable 1.15',
+        rowtype: groupBy === 'payee' ? 'payee' : 'category',
+        tax: '1',
+      };
+    case 'cash-flow':
+      return { type: 'querytable 1.15', rowtype: 'cashflow' };
     case 'account-balances':
       return {
         type: 'querytable 1.15',
         rowtype: accountBalanceGroupBy === 'institution' ? 'institution' : 'accounttype',
+      };
+    case 'investment-performance':
+      return {
+        type: 'querytable 1.15',
+        rowtype:
+          investmentGroupBy === 'security-type' ? 'performancetype' : 'performancetopaccount',
+        investments: '1',
       };
     case 'capital-gains':
       return { type: 'querytable 1.15', rowtype: 'capitaltopaccount', investments: '1' };
@@ -261,15 +292,18 @@ export function defaultGroupForReportKind(kind: ReportKind): string {
       return 'Forecast';
     case 'income-expense':
     case 'category-breakdown':
+    case 'cash-flow':
       return 'Income and Expenses';
     case 'payee-summary':
     case 'tag-summary':
     case 'transactions':
+    case 'tax-transactions':
     case 'reconciliation':
       return 'Transactions';
     case 'budget-vs-actual':
       return 'Budgeting';
     case 'investment-worth':
+    case 'investment-performance':
     case 'capital-gains':
       return 'Investments';
   }

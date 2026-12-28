@@ -10,6 +10,7 @@
 
 import type {
   AccountBalanceGroupBy,
+  InvestmentPerformanceGroupBy,
   LedgerState,
   ReportChartType,
   ReportDetailLevel,
@@ -34,6 +35,7 @@ export interface ReportConfigDraft {
   readonly interval: ReportInterval;
   readonly groupBy: TransactionReportGroupBy;
   readonly accountBalanceGroupBy: AccountBalanceGroupBy;
+  readonly investmentGroupBy?: InvestmentPerformanceGroupBy;
   readonly hideTransactions: boolean;
   readonly detailLevel: ReportDetailLevel;
   readonly chartType: ReportChartType;
@@ -96,6 +98,12 @@ export function renderReportConfigLayoutTab(params: {
                 ? {
                     group: undefined,
                     showRowTotals: nextKind === 'income-expense',
+                    ...(nextKind === 'tax-transactions'
+                      ? { groupBy: draft.groupBy === 'payee' ? 'payee' : 'category' }
+                      : {}),
+                    ...(nextKind === 'investment-performance'
+                      ? { investmentGroupBy: draft.investmentGroupBy ?? 'account' }
+                      : {}),
                     ...(nextKind === 'forecast'
                       ? {
                           includeForecast: true,
@@ -111,7 +119,9 @@ export function renderReportConfigLayoutTab(params: {
           }}
         >
           <option value="transactions">Itemized Transactions</option>
+          <option value="tax-transactions">Tax Transactions</option>
           <option value="income-expense">Income vs. Expenses</option>
+          <option value="cash-flow">Cash Flow (Liquidity)</option>
           <option value="net-worth">Net Worth Over Time</option>
           <option value="forecast">Cash Flow Forecast</option>
           <option value="account-balances">Account Balances</option>
@@ -122,6 +132,7 @@ export function renderReportConfigLayoutTab(params: {
           <option value="capital-gains">Capital Gains &amp; Lots</option>
           <option value="reconciliation">Reconciliation Summary</option>
           <option value="investment-worth">Investments &amp; Holdings</option>
+          <option value="investment-performance">Investment Holdings &amp; IRR</option>
         </select>
       </div>
     </div>
@@ -166,70 +177,111 @@ export function renderReportConfigLayoutTab(params: {
                 </select>
               </div>
             `
-          : draft.kind === 'account-balances'
+          : draft.kind === 'tax-transactions'
             ? html`
                 <div class="field">
-                  <label for="te-rcfg-acct-groupby">Group Accounts By</label>
+                  <label for="te-rcfg-tax-groupby">Group Tax Transactions By</label>
                   <select
-                    id="te-rcfg-acct-groupby"
+                    id="te-rcfg-tax-groupby"
                     class="te-input"
-                    data-testid="report-cfg-acct-group-by"
-                    .value=${draft.accountBalanceGroupBy}
+                    data-testid="report-cfg-tax-group-by"
+                    .value=${draft.groupBy === 'payee' ? 'payee' : 'category'}
                     @change=${(e: Event) =>
                       patchDraft({
-                        accountBalanceGroupBy: (e.currentTarget as HTMLSelectElement)
-                          .value as AccountBalanceGroupBy,
+                        groupBy: (e.currentTarget as HTMLSelectElement)
+                          .value as TransactionReportGroupBy,
                       })}
                   >
-                    <option value="type">Account Type</option>
-                    <option value="institution">Institution</option>
+                    <option value="category">Category</option>
+                    <option value="payee">Payee</option>
                   </select>
                 </div>
               `
-            : draft.kind === 'budget-vs-actual'
+            : draft.kind === 'investment-performance'
               ? html`
                   <div class="field">
-                    <label for="te-rcfg-budget">Budget</label>
+                    <label for="te-rcfg-inv-groupby">Group Holdings By</label>
                     <select
-                      id="te-rcfg-budget"
+                      id="te-rcfg-inv-groupby"
                       class="te-input"
-                      data-testid="report-cfg-budget"
-                      .value=${draft.budgetId ?? ''}
+                      data-testid="report-cfg-inv-group-by"
+                      .value=${draft.investmentGroupBy ?? 'account'}
                       @change=${(e: Event) =>
                         patchDraft({
-                          budgetId: (e.currentTarget as HTMLSelectElement).value || undefined,
+                          investmentGroupBy: (e.currentTarget as HTMLSelectElement)
+                            .value as InvestmentPerformanceGroupBy,
                         })}
                     >
-                      <option value="">(Active / Latest Budget)</option>
-                      ${Object.values(ledgerState?.budgets ?? {}).map(
-                        (b) => html`<option value=${b.id}>${b.name}</option>`,
-                      )}
+                      <option value="account">Investment Account</option>
+                      <option value="security-type">Security Type</option>
                     </select>
                   </div>
                 `
-              : html`
-                  <div class="field">
-                    <label for="te-rcfg-interval">Time Interval</label>
-                    <select
-                      id="te-rcfg-interval"
-                      class="te-input"
-                      data-testid="report-cfg-interval"
-                      .value=${draft.interval}
-                      @change=${(e: Event) =>
-                        patchDraft({
-                          interval: (e.currentTarget as HTMLSelectElement).value as ReportInterval,
-                        })}
-                    >
-                      <option value="month">Monthly</option>
-                      <option value="bimonth">Bi-Monthly</option>
-                      <option value="quarter">Quarterly</option>
-                      <option value="year">Yearly</option>
-                      <option value="week">Weekly</option>
-                      <option value="day">Daily</option>
-                      <option value="none">None (Single Column)</option>
-                    </select>
-                  </div>
-                `
+              : draft.kind === 'account-balances'
+                ? html`
+                    <div class="field">
+                      <label for="te-rcfg-acct-groupby">Group Accounts By</label>
+                      <select
+                        id="te-rcfg-acct-groupby"
+                        class="te-input"
+                        data-testid="report-cfg-acct-group-by"
+                        .value=${draft.accountBalanceGroupBy}
+                        @change=${(e: Event) =>
+                          patchDraft({
+                            accountBalanceGroupBy: (e.currentTarget as HTMLSelectElement)
+                              .value as AccountBalanceGroupBy,
+                          })}
+                      >
+                        <option value="type">Account Type</option>
+                        <option value="institution">Institution</option>
+                      </select>
+                    </div>
+                  `
+                : draft.kind === 'budget-vs-actual'
+                  ? html`
+                      <div class="field">
+                        <label for="te-rcfg-budget">Budget</label>
+                        <select
+                          id="te-rcfg-budget"
+                          class="te-input"
+                          data-testid="report-cfg-budget"
+                          .value=${draft.budgetId ?? ''}
+                          @change=${(e: Event) =>
+                            patchDraft({
+                              budgetId: (e.currentTarget as HTMLSelectElement).value || undefined,
+                            })}
+                        >
+                          <option value="">(Active / Latest Budget)</option>
+                          ${Object.values(ledgerState?.budgets ?? {}).map(
+                            (b) => html`<option value=${b.id}>${b.name}</option>`,
+                          )}
+                        </select>
+                      </div>
+                    `
+                  : html`
+                      <div class="field">
+                        <label for="te-rcfg-interval">Time Interval</label>
+                        <select
+                          id="te-rcfg-interval"
+                          class="te-input"
+                          data-testid="report-cfg-interval"
+                          .value=${draft.interval}
+                          @change=${(e: Event) =>
+                            patchDraft({
+                              interval: (e.currentTarget as HTMLSelectElement)
+                                .value as ReportInterval,
+                            })}
+                        >
+                          <option value="month">Monthly</option>
+                          <option value="bimonth">Bi-Monthly</option>
+                          <option value="quarter">Quarterly</option>
+                          <option value="year">Yearly</option>
+                          <option value="week">Weekly</option>
+                          <option value="day">Daily</option>
+                          <option value="none">None (Single Column)</option>
+                        </select>
+                      </div>
+                    `
       }
 
       <div class="field">

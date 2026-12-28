@@ -238,14 +238,15 @@ export function computeIncomeExpensePivot(
   }
 
   if (useSchedules) {
-    const projStart = compareIsoDates(startDate, forecastCutoff) > 0 ? startDate : forecastCutoff;
-    for (const ev of resolveProjectedScheduleTransactions(state, projStart, endDate)) {
-      accumulateTxInto(
-        ev.transaction,
-        findBucketIndex(buckets, ev.postDate),
-        directByAccount,
-        transferByAccount,
-      );
+    if (compareIsoDates(forecastCutoff, endDate) <= 0) {
+      for (const ev of resolveProjectedScheduleTransactions(state, forecastCutoff, endDate)) {
+        accumulateTxInto(
+          ev.transaction,
+          findBucketIndex(buckets, ev.postDate),
+          directByAccount,
+          transferByAccount,
+        );
+      }
     }
   } else if (useMovingAverage) {
     applyMovingAverageToPivotBuckets({

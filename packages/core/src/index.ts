@@ -430,3 +430,6 @@ export * from './register-sort.js';
 export * from './voiding.js';
 export * from './deposit-slip.js';
 export * from './forecast.js';
+export * from './tax-report.js';
+export * from './cash-flow-report.js';
+export * from './investment-performance.js';

@@ -390,6 +390,28 @@ describe('M4.1 Cash Flow Forecast UI & Deep-Link Routing', () => {
     expect(summaryPanel).not.toBeNull();
     await summaryPanel.updateComplete;
     expect(summaryPanel.renderRoot.querySelector('te-pivot-report-table')).not.toBeNull();
+    // Saved 'forecast' pivot hides Pivot Grid / Timeline switcher so it cannot trap in 5-tab mode
+    expect(summaryPanel.renderRoot.querySelector('[data-testid="report-layout-pivot"]')).toBeNull();
+    expect(
+      summaryPanel.renderRoot.querySelector('[data-testid="report-layout-timeline"]'),
+    ).toBeNull();
+
+    // Forecast-enabled chart uses multi-series pivot data even when detailLevel is 'groups' or 'total'
+    summaryPanel.detailLevel = 'total';
+    await summaryPanel.updateComplete;
+    const nwChart = summaryPanel.renderRoot.querySelector('te-financial-chart')!;
+    expect(nwChart).not.toBeNull();
+    expect(nwChart.mode).toBe('multi-series');
+    expect(nwChart.series.map((s) => s.key)).toEqual(['__grand_total__']);
+
+    summaryPanel.reportKind = 'income-expense';
+    summaryPanel.detailLevel = 'groups';
+    summaryPanel.includeForecast = true;
+    summaryPanel.includeSchedules = true;
+    await summaryPanel.updateComplete;
+    const ieChart = summaryPanel.renderRoot.querySelector('te-financial-chart')!;
+    expect(ieChart.mode).toBe('multi-series');
+    expect(ieChart.series.some((s) => s.key === 'expense')).toBe(true);
 
     // Router controller openForecastReport & openSavedReport produce mutually exclusive targets
     const router = new WorkspaceRouterController(

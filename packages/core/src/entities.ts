@@ -221,6 +221,7 @@ export interface Account {
   readonly description?: string;
   readonly closed: boolean;
   readonly favorite: boolean;
+  readonly taxRelated?: boolean;
   readonly brokerageAccountId?: string;
   readonly lastReconciledDate?: IsoDate;
   readonly reconciliationHistory?: Readonly<Record<IsoDate, Rational>>;
@@ -401,7 +402,10 @@ export type ReportKind =
   | 'payee-summary'
   | 'tag-summary'
   | 'transactions'
+  | 'tax-transactions'
+  | 'cash-flow'
   | 'investment-worth'
+  | 'investment-performance'
   | 'capital-gains'
   | 'budget-vs-actual'
   | 'reconciliation'
@@ -410,6 +414,8 @@ export type ReportKind =
 export type ReportInterval = 'none' | 'day' | 'week' | 'month' | 'bimonth' | 'quarter' | 'year';
 
 export type AccountBalanceGroupBy = 'type' | 'institution';
+
+export type InvestmentPerformanceGroupBy = 'account' | 'security-type';
 
 export type TransactionReportGroupBy =
   'account' | 'category' | 'payee' | 'tag' | 'month' | 'reconcile-state' | 'none';
@@ -461,6 +467,7 @@ export interface SavedReportConfig {
   readonly interval: ReportInterval;
   readonly groupBy?: TransactionReportGroupBy;
   readonly accountBalanceGroupBy?: AccountBalanceGroupBy;
+  readonly investmentGroupBy?: InvestmentPerformanceGroupBy;
   readonly hideTransactions?: boolean;
   readonly chartType?: ReportChartType;
   readonly showChart?: boolean;

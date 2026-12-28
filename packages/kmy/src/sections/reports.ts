@@ -9,6 +9,7 @@
 import {
   parseNumericIdSuffix,
   type AccountBalanceGroupBy,
+  type InvestmentPerformanceGroupBy,
   type KmyXmlDialect,
   type RawXmlChild,
   type RawXmlElement,
@@ -39,6 +40,38 @@ function parseOptionalBool(val: string | undefined): boolean | undefined {
   return undefined;
 }
 
+function parseReportBoolFlags(
+  getVal: (name: string) => string | undefined,
+  existing?: SavedReportConfig,
+): Partial<SavedReportConfig> {
+  const pick = (
+    prop: keyof SavedReportConfig,
+    attr: string,
+    altAttr?: string,
+  ): boolean | undefined =>
+    (existing?.[prop] as boolean | undefined) ??
+    parseOptionalBool(getVal(attr) ?? (altAttr ? getVal(altAttr) : undefined));
+  const out: Record<string, boolean | undefined> = {
+    hideTransactions: pick('hideTransactions', 'hidetransactions'),
+    showChart: pick('showChart', 'chartbydefault'),
+    convertCurrency: pick('convertCurrency', 'convertcurrency'),
+    showRowTotals: pick('showRowTotals', 'showrowtotals'),
+    showColumnTotals: pick('showColumnTotals', 'showcolumntotals'),
+    includeUnused: pick('includeUnused', 'includeunused'),
+    skipZero: pick('skipZero', 'skipZero', 'skipzero'),
+    negateExpenses: pick('negateExpenses', 'negexpenses'),
+    includeForecast: pick('includeForecast', 'includesforecast'),
+    includeSchedules: pick('includeSchedules', 'includeschedules'),
+    includeActuals: pick('includeActuals', 'includesactuals'),
+    includeMovingAverage: pick('includeMovingAverage', 'includesmovingaverage'),
+  };
+  const result: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(out)) {
+    if (v !== undefined) result[k] = v;
+  }
+  return result as Partial<SavedReportConfig>;
+}
+
 export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): SavedReportConfig {
   const id = getAttr(rEl, 'id') ?? fallbackId ?? 'R000001';
   const groupAttr = getAttr(rEl, 'group') ?? '';
@@ -50,6 +83,8 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
   const chartByDefaultAttr = getAttr(rEl, 'chartbydefault');
   const investmentsOnly = getAttr(rEl, 'investments') === '1';
   const includesForecastAttr = getAttr(rEl, 'includesforecast');
+  const taxAttr = getAttr(rEl, 'tax');
+  const subtypeAttr = getAttr(rEl, 'te-report-subtype');
 
   const kind = parseReportKind(
     groupAttr,
@@ -60,23 +95,14 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     investmentsOnly,
     chartByDefaultAttr,
     includesForecastAttr,
+    taxAttr,
+    subtypeAttr,
   );
   const filter = parseReportFilter(rEl);
   const favAttr = parseOptionalBool(getAttr(rEl, 'favorite'));
   const dateLockAttr = getAttr(rEl, 'datelock');
   const budgetAttr = getAttr(rEl, 'budget');
-  const hideTransactions = parseOptionalBool(getAttr(rEl, 'hidetransactions'));
-  const showChart = parseOptionalBool(chartByDefaultAttr);
-  const convertCurrency = parseOptionalBool(getAttr(rEl, 'convertcurrency'));
-  const showRowTotals = parseOptionalBool(getAttr(rEl, 'showrowtotals'));
-  const showColumnTotals = parseOptionalBool(getAttr(rEl, 'showcolumntotals'));
-  const includeUnused = parseOptionalBool(getAttr(rEl, 'includeunused'));
-  const skipZero = parseOptionalBool(getAttr(rEl, 'skipZero') ?? getAttr(rEl, 'skipzero'));
-  const negateExpenses = parseOptionalBool(getAttr(rEl, 'negexpenses'));
-  const includeForecast = parseOptionalBool(includesForecastAttr);
-  const includeSchedules = parseOptionalBool(getAttr(rEl, 'includeschedules'));
-  const includeActuals = parseOptionalBool(getAttr(rEl, 'includesactuals'));
-  const includeMovingAverage = parseOptionalBool(getAttr(rEl, 'includesmovingaverage'));
+  const boolFlags = parseReportBoolFlags((k) => getAttr(rEl, k));
   const rawHistDays = getAttr(rEl, 'te-forecast-history-days');
   const forecastHistoryDays =
     rawHistDays && /^\d+$/.test(rawHistDays) ? Number(rawHistDays) : undefined;
@@ -87,6 +113,12 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
       ? rowTypeAttr.toLowerCase() === 'institution'
         ? 'institution'
         : 'type'
+      : undefined;
+  const investmentGroupBy: InvestmentPerformanceGroupBy | undefined =
+    kind === 'investment-performance'
+      ? rowTypeAttr.toLowerCase() === 'performancetype'
+        ? 'security-type'
+        : 'account'
       : undefined;
 
   const extraChildren = rEl.children.filter(
@@ -131,26 +163,16 @@ export function parseReportElement(rEl: RawXmlElement, fallbackId?: string): Sav
     endDate: filter?.dateTo,
     comment: getAttr(rEl, 'comment'),
     ...(favAttr !== undefined ? { favorite: favAttr } : {}),
-    ...(kind === 'transactions' && parseReportGroupBy(rowTypeAttr)
+    ...((kind === 'transactions' || kind === 'tax-transactions') && parseReportGroupBy(rowTypeAttr)
       ? { groupBy: parseReportGroupBy(rowTypeAttr) }
       : {}),
     ...(accountBalanceGroupBy ? { accountBalanceGroupBy } : {}),
-    ...(hideTransactions !== undefined ? { hideTransactions } : {}),
+    ...(investmentGroupBy ? { investmentGroupBy } : {}),
     ...(parseReportChartType(chartTypeAttr)
       ? { chartType: parseReportChartType(chartTypeAttr) }
       : {}),
-    ...(showChart !== undefined ? { showChart } : {}),
     ...(parsedDetail ? { detailLevel: parsedDetail } : {}),
-    ...(convertCurrency !== undefined ? { convertCurrency } : {}),
-    ...(showRowTotals !== undefined ? { showRowTotals } : {}),
-    ...(showColumnTotals !== undefined ? { showColumnTotals } : {}),
-    ...(includeUnused !== undefined ? { includeUnused } : {}),
-    ...(skipZero !== undefined ? { skipZero } : {}),
-    ...(negateExpenses !== undefined ? { negateExpenses } : {}),
-    ...(includeForecast !== undefined ? { includeForecast } : {}),
-    ...(includeSchedules !== undefined ? { includeSchedules } : {}),
-    ...(includeActuals !== undefined ? { includeActuals } : {}),
-    ...(includeMovingAverage !== undefined ? { includeMovingAverage } : {}),
+    ...boolFlags,
     ...(forecastHistoryDays !== undefined ? { forecastHistoryDays } : {}),
     ...(filter ? { filter } : {}),
     kmyMeta: {
@@ -190,6 +212,8 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
   const colsAreDaysAttr = findRawAttrValue(raw, 'columnsaredays');
   const chartByDefaultAttr = findRawAttrValue(raw, 'chartbydefault');
   const includesForecastAttr = findRawAttrValue(raw, 'includesforecast');
+  const taxAttr = findRawAttrValue(raw, 'tax');
+  const subtypeAttr = findRawAttrValue(raw, 'te-report-subtype');
   const rawKind = parseReportKind(
     findRawAttrValue(raw, 'group') ?? '',
     findRawAttrValue(raw, 'type') ?? '',
@@ -199,6 +223,8 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
     findRawAttrValue(raw, 'investments') === '1',
     chartByDefaultAttr,
     includesForecastAttr,
+    taxAttr,
+    subtypeAttr,
   );
   const rawInterval = parseReportInterval(colTypeAttr, colsAreDaysAttr);
 
@@ -209,59 +235,46 @@ export function hydrateSavedReportConfig(rep: SavedReportConfig): SavedReportCon
         ? 'income-expense'
         : rawKind === 'forecast' && rep.kind === 'net-worth'
           ? 'forecast'
-          : rep.kind;
+          : rawKind === 'investment-performance' && rep.kind === 'investment-worth'
+            ? 'investment-performance'
+            : (rawKind === 'tax-transactions' || rawKind === 'cash-flow') &&
+                rep.kind === 'transactions'
+              ? rawKind
+              : rep.kind;
   const interval = rep.interval === 'month' && rawInterval !== 'month' ? rawInterval : rep.interval;
   const accountBalanceGroupBy: AccountBalanceGroupBy | undefined =
     kind === 'account-balances'
       ? (rep.accountBalanceGroupBy ??
         (rowTypeAttr.toLowerCase() === 'institution' ? 'institution' : 'type'))
       : rep.accountBalanceGroupBy;
+  const investmentGroupBy: InvestmentPerformanceGroupBy | undefined =
+    kind === 'investment-performance'
+      ? (rep.investmentGroupBy ??
+        (rowTypeAttr.toLowerCase() === 'performancetype' ? 'security-type' : 'account'))
+      : rep.investmentGroupBy;
+  const groupBy =
+    kind === 'tax-transactions' && !rep.groupBy ? parseReportGroupBy(rowTypeAttr) : rep.groupBy;
 
-  const hideTransactions =
-    rep.hideTransactions ?? parseOptionalBool(findRawAttrValue(raw, 'hidetransactions'));
+  const boolFlags = parseReportBoolFlags((k) => findRawAttrValue(raw, k), rep);
   const origDetailAttr = findRawAttrValue(raw, 'detail');
   const rawDetail = parseReportDetailLevel(origDetailAttr);
   const detailLevel =
-    (origDetailAttr === undefined && rep.detailLevel === 'groups' && hideTransactions === true) ||
+    (origDetailAttr === undefined &&
+      rep.detailLevel === 'groups' &&
+      boolFlags.hideTransactions === true) ||
     (origDetailAttr?.toLowerCase() === 'none' && rep.detailLevel === 'total')
       ? undefined
       : (rep.detailLevel ?? rawDetail);
-
-  const showRowTotals =
-    rep.showRowTotals ?? parseOptionalBool(findRawAttrValue(raw, 'showrowtotals'));
-  const showColumnTotals =
-    rep.showColumnTotals ?? parseOptionalBool(findRawAttrValue(raw, 'showcolumntotals'));
-  const includeUnused =
-    rep.includeUnused ?? parseOptionalBool(findRawAttrValue(raw, 'includeunused'));
-  const skipZero =
-    rep.skipZero ??
-    parseOptionalBool(findRawAttrValue(raw, 'skipZero') ?? findRawAttrValue(raw, 'skipzero'));
-  const negateExpenses =
-    rep.negateExpenses ?? parseOptionalBool(findRawAttrValue(raw, 'negexpenses'));
-  const includeForecast = rep.includeForecast ?? parseOptionalBool(includesForecastAttr);
-  const includeSchedules =
-    rep.includeSchedules ?? parseOptionalBool(findRawAttrValue(raw, 'includeschedules'));
-  const includeActuals =
-    rep.includeActuals ?? parseOptionalBool(findRawAttrValue(raw, 'includesactuals'));
-  const includeMovingAverage =
-    rep.includeMovingAverage ?? parseOptionalBool(findRawAttrValue(raw, 'includesmovingaverage'));
 
   return {
     ...rep,
     kind,
     interval,
     detailLevel,
+    ...(groupBy ? { groupBy } : {}),
     ...(accountBalanceGroupBy ? { accountBalanceGroupBy } : {}),
-    ...(hideTransactions !== undefined ? { hideTransactions } : {}),
-    ...(showRowTotals !== undefined ? { showRowTotals } : {}),
-    ...(showColumnTotals !== undefined ? { showColumnTotals } : {}),
-    ...(includeUnused !== undefined ? { includeUnused } : {}),
-    ...(skipZero !== undefined ? { skipZero } : {}),
-    ...(negateExpenses !== undefined ? { negateExpenses } : {}),
-    ...(includeForecast !== undefined ? { includeForecast } : {}),
-    ...(includeSchedules !== undefined ? { includeSchedules } : {}),
-    ...(includeActuals !== undefined ? { includeActuals } : {}),
-    ...(includeMovingAverage !== undefined ? { includeMovingAverage } : {}),
+    ...(investmentGroupBy ? { investmentGroupBy } : {}),
+    ...boolFlags,
     kmyMeta: {
       ...rep.kmyMeta,
       kvp: {
@@ -296,6 +309,9 @@ const REPORT_REMOVABLE_ATTRS = new Set([
   'charttype',
   'includestransfers',
   'investments',
+  'tax',
+  'te-report-subtype',
+  'te-forecast-history-days',
 ]);
 
 const REPORT_BOOL_ATTR_MAP: ReadonlyArray<readonly [keyof SavedReportConfig, string]> = [
@@ -322,6 +338,48 @@ function appendCommonReportFlags(
   }
   if (rep.forecastHistoryDays !== undefined) {
     push('te-forecast-history-days', String(rep.forecastHistoryDays));
+  }
+}
+
+function syncExistingReportRowAndInterval(
+  rep: SavedReportConfig,
+  raw: ReadonlyArray<readonly [string, string]>,
+  updates: [string, string | undefined][],
+): void {
+  if ((rep.kind === 'transactions' || rep.kind === 'tax-transactions') && rep.groupBy) {
+    const origRowType = findRawAttrValue(raw, 'rowtype');
+    if (!origRowType || parseReportGroupBy(origRowType) !== rep.groupBy) {
+      updates.push(['rowtype', rep.groupBy]);
+    }
+  }
+  if (rep.kind === 'account-balances' && rep.accountBalanceGroupBy) {
+    const desired = rep.accountBalanceGroupBy === 'institution' ? 'institution' : 'accounttype';
+    if ((findRawAttrValue(raw, 'rowtype') ?? '').toLowerCase() !== desired) {
+      updates.push(['rowtype', desired]);
+    }
+  }
+  if (rep.kind === 'investment-performance' && rep.investmentGroupBy) {
+    const desired =
+      rep.investmentGroupBy === 'security-type' ? 'performancetype' : 'performancetopaccount';
+    if ((findRawAttrValue(raw, 'rowtype') ?? '').toLowerCase() !== desired) {
+      updates.push(['rowtype', desired]);
+    }
+  }
+  const origCol = findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns');
+  const origDays = findRawAttrValue(raw, 'columnsaredays');
+  const isTimeSeries =
+    rep.kind === 'income-expense' ||
+    rep.kind === 'net-worth' ||
+    rep.kind === 'investment-worth' ||
+    rep.kind === 'budget-vs-actual' ||
+    rep.kind === 'forecast';
+  if (isTimeSeries && parseReportInterval(origCol, origDays) !== rep.interval) {
+    updates.push(['columntype', formatReportInterval(rep.interval)]);
+    if (isDayBasedReportInterval(rep.interval)) {
+      updates.push(['columnsaredays', '1']);
+    } else if (origDays !== undefined) {
+      updates.push(['columnsaredays', '0']);
+    }
   }
 }
 
@@ -352,6 +410,8 @@ export function serializeReportsSection(
           findRawAttrValue(raw, 'investments') === '1',
           findRawAttrValue(raw, 'chartbydefault'),
           findRawAttrValue(raw, 'includesforecast'),
+          findRawAttrValue(raw, 'tax'),
+          findRawAttrValue(raw, 'te-report-subtype'),
         );
         const updates: [string, string | undefined][] = [
           ['id', rep.id],
@@ -374,10 +434,13 @@ export function serializeReportsSection(
             rep.groupBy,
             rep.interval,
             rep.accountBalanceGroupBy,
+            rep.investmentGroupBy,
           );
           updates.push(['type', identity.type]);
           updates.push(['rowtype', identity.rowtype]);
           updates.push(['investments', identity.investments]);
+          updates.push(['tax', identity.tax]);
+          updates.push(['te-report-subtype', undefined]);
           if (identity.columntype) updates.push(['columntype', identity.columntype]);
           if (identity.columnsaredays) {
             updates.push(['columnsaredays', identity.columnsaredays]);
@@ -386,39 +449,7 @@ export function serializeReportsSection(
           }
           updates.push(['group', defaultGroupForReportKind(rep.kind)]);
         } else {
-          if (rep.kind === 'transactions' && rep.groupBy) {
-            const origRowType = findRawAttrValue(raw, 'rowtype');
-            if (!origRowType || parseReportGroupBy(origRowType) !== rep.groupBy) {
-              updates.push(['rowtype', rep.groupBy]);
-            }
-          }
-          if (rep.kind === 'account-balances' && rep.accountBalanceGroupBy) {
-            const desiredRowType =
-              rep.accountBalanceGroupBy === 'institution' ? 'institution' : 'accounttype';
-            if ((findRawAttrValue(raw, 'rowtype') ?? '').toLowerCase() !== desiredRowType) {
-              updates.push(['rowtype', desiredRowType]);
-            }
-          }
-          const origColType =
-            findRawAttrValue(raw, 'columntype') ?? findRawAttrValue(raw, 'columns');
-          const origColsAreDays = findRawAttrValue(raw, 'columnsaredays');
-          const isTimeSeriesKind =
-            rep.kind === 'income-expense' ||
-            rep.kind === 'net-worth' ||
-            rep.kind === 'investment-worth' ||
-            rep.kind === 'budget-vs-actual' ||
-            rep.kind === 'forecast';
-          if (
-            isTimeSeriesKind &&
-            parseReportInterval(origColType, origColsAreDays) !== rep.interval
-          ) {
-            updates.push(['columntype', formatReportInterval(rep.interval)]);
-            if (isDayBasedReportInterval(rep.interval)) {
-              updates.push(['columnsaredays', '1']);
-            } else if (origColsAreDays !== undefined) {
-              updates.push(['columnsaredays', '0']);
-            }
-          }
+          syncExistingReportRowAndInterval(rep, raw, updates);
         }
 
         const origDetail = findRawAttrValue(raw, 'detail');
@@ -437,6 +468,9 @@ export function serializeReportsSection(
           updates.push([rawSkipAttr, rep.skipZero ? '1' : '0']);
         }
         appendCommonReportFlags(rep, (k, v) => updates.push([k, v]));
+        if (rep.forecastHistoryDays === undefined) {
+          updates.push(['te-forecast-history-days', undefined]);
+        }
         if (rep.includeForecast === undefined && origKind !== rep.kind && rep.kind === 'forecast') {
           updates.push(['includesforecast', '1']);
         }
@@ -454,6 +488,7 @@ export function serializeReportsSection(
         rep.groupBy,
         rep.interval,
         rep.accountBalanceGroupBy,
+        rep.investmentGroupBy,
       );
       const attrs: [string, string][] = [
         ['id', rep.id],
@@ -466,6 +501,7 @@ export function serializeReportsSection(
       if (identity.columntype) attrs.push(['columntype', identity.columntype]);
       if (identity.columnsaredays) attrs.push(['columnsaredays', identity.columnsaredays]);
       if (identity.investments) attrs.push(['investments', identity.investments]);
+      if (identity.tax) attrs.push(['tax', identity.tax]);
       if (rep.favorite !== undefined) attrs.push(['favorite', rep.favorite ? '1' : '0']);
       if (rep.dateLock) attrs.push(['datelock', rep.dateLock]);
       if (rep.budgetId) attrs.push(['budget', rep.budgetId]);

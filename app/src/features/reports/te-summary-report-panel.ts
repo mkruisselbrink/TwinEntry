@@ -193,26 +193,32 @@ export class TeSummaryReportPanel extends LitElement {
     return html`
       <div class="pivot-mode-bar" data-testid="report-table-mode-bar">
         <span class="pivot-mode-hint">${hint}</span>
-        <div class="pivot-mode-btns" role="group" aria-label="Report table layout">
-          <button
-            type="button"
-            class="te-btn te-btn-sm ${isPivot ? 'te-btn-primary' : ''}"
-            data-testid="report-layout-pivot"
-            aria-pressed=${isPivot ? 'true' : 'false'}
-            @click=${() => this.emitLayoutChange('pivot')}
-          >
-            Pivot Grid
-          </button>
-          <button
-            type="button"
-            class="te-btn te-btn-sm ${!isPivot ? 'te-btn-primary' : ''}"
-            data-testid="report-layout-timeline"
-            aria-pressed=${!isPivot ? 'true' : 'false'}
-            @click=${() => this.emitLayoutChange('timeline')}
-          >
-            Timeline
-          </button>
-        </div>
+        ${
+          this.reportKind !== 'forecast'
+            ? html`
+                <div class="pivot-mode-btns" role="group" aria-label="Report table layout">
+                  <button
+                    type="button"
+                    class="te-btn te-btn-sm ${isPivot ? 'te-btn-primary' : ''}"
+                    data-testid="report-layout-pivot"
+                    aria-pressed=${isPivot ? 'true' : 'false'}
+                    @click=${() => this.emitLayoutChange('pivot')}
+                  >
+                    Pivot Grid
+                  </button>
+                  <button
+                    type="button"
+                    class="te-btn te-btn-sm ${!isPivot ? 'te-btn-primary' : ''}"
+                    data-testid="report-layout-timeline"
+                    aria-pressed=${!isPivot ? 'true' : 'false'}
+                    @click=${() => this.emitLayoutChange('timeline')}
+                  >
+                    Timeline
+                  </button>
+                </div>
+              `
+            : nothing
+        }
       </div>
     `;
   }
@@ -275,11 +281,9 @@ export class TeSummaryReportPanel extends LitElement {
     const forecastActive =
       this.includeForecast || this.includeSchedules || this.includeMovingAverage;
     const useMultiSeries =
-      (this.isSavedReport ||
-        forecastActive ||
-        this.chartType === 'line' ||
-        this.chartType === 'stacked-bar') &&
-      (this.detailLevel === 'all' || this.detailLevel === 'top-level');
+      forecastActive ||
+      ((this.isSavedReport || this.chartType === 'line' || this.chartType === 'stacked-bar') &&
+        (this.detailLevel === 'all' || this.detailLevel === 'top-level'));
     const multiSeries = useMultiSeries ? extractPivotChartSeries(this.ledgerState, grid) : null;
     const chartData: ChartDatum[] = rows.map((r) => ({
       key: `${r.startDate}..${r.endDate}`,
@@ -423,11 +427,9 @@ export class TeSummaryReportPanel extends LitElement {
       this.includeMovingAverage;
     const useMultiSeries =
       !isPieOrRing &&
-      (this.isSavedReport ||
-        forecastActive ||
-        this.chartType === 'line' ||
-        this.chartType === 'stacked-bar') &&
-      (this.detailLevel === 'all' || this.detailLevel === 'top-level');
+      (forecastActive ||
+        ((this.isSavedReport || this.chartType === 'line' || this.chartType === 'stacked-bar') &&
+          (this.detailLevel === 'all' || this.detailLevel === 'top-level')));
     const multiSeries = useMultiSeries ? extractPivotChartSeries(this.ledgerState, grid) : null;
     const chartData: ChartDatum[] = isPieOrRing
       ? this.buildNetWorthPieData(baseSpec)

@@ -705,7 +705,7 @@ describe('@twinentry/core Cash Flow Forecast & Forecast Pivot Reports', () => {
     expect(eqRational(maRent.cells[0]!, rational(1100n * 90n + 15n * 12200n, 90n))).toBe(true);
     expect(eqRational(maRent.cells[1]!, rational(31n * 12200n, 90n))).toBe(true);
 
-    // 5. Pivot CSV export for 'forecast'
+    // 5. Pivot CSV export for 'forecast', 'income-expense', and 'net-worth' with forecast overlay
     const pivotCsv = exportSummaryReportCsv({
       state: s,
       kind: 'forecast',
@@ -721,5 +721,78 @@ describe('@twinentry/core Cash Flow Forecast & Forecast Pivot Reports', () => {
     expect(pivotCsv).toContain('Auto Loan');
     expect(pivotCsv).toContain('9550.00');
     expect(pivotCsv).toContain('9097.75');
+
+    const iePivotCsv = exportSummaryReportCsv({
+      state: s,
+      kind: 'income-expense',
+      startDate: '2026-03-01',
+      endDate: '2026-06-30',
+      interval: 'month',
+      fiscalStartMonth: 1,
+      tableLayout: 'pivot',
+      forecastStartDate: '2026-04-15',
+      includeForecast: true,
+      includeSchedules: true,
+    });
+    expect(iePivotCsv).toContain('Loan Interest');
+    expect(iePivotCsv).toContain('50.00');
+    expect(iePivotCsv).toContain('47.75');
+
+    const nwPivotCsv = exportSummaryReportCsv({
+      state: s,
+      kind: 'net-worth',
+      startDate: '2026-03-01',
+      endDate: '2026-06-30',
+      interval: 'month',
+      fiscalStartMonth: 1,
+      tableLayout: 'pivot',
+      forecastStartDate: '2026-04-15',
+      includeForecast: true,
+      includeSchedules: true,
+    });
+    expect(nwPivotCsv).toContain('Auto Loan');
+    expect(nwPivotCsv).toContain('9550.00');
+    expect(nwPivotCsv).toContain('9097.75');
+
+    // 6. Future window where forecastCutoff < startDate (e.g. nextquarter starting 2026-06-01 after 2026-04-15 cutoff)
+    // Must still simulate May 1 loan payment so Jun 1 & Jul 1 interest splits match computeCashFlowForecast!
+    const sWithBudget = applyLedgerCommand(s, {
+      type: 'upsert-budget',
+      budget: {
+        name: 'Loan Budget',
+        startDate: '2026-01-01',
+        version: 2,
+        allocations: {
+          [fix.interestId]: {
+            accountId: fix.interestId,
+            level: 'monthly',
+            includeSubaccounts: false,
+            periods: { '2026-01-01': rational(60, 1) },
+          },
+        },
+      },
+    });
+    const fullFc = computeCashFlowForecast(sWithBudget, {
+      startDate: '2026-04-15',
+      endDate: '2026-07-31',
+      cycleDays: 30,
+      method: 'scheduled',
+    });
+    const fcIntRow = fullFc.budgetForecastRows.find((r) => r.accountId === fix.interestId)!;
+    const fcJunInt = fcIntRow.months.find((m) => m.label === '2026-06')!.projected;
+    const fcJulInt = fcIntRow.months.find((m) => m.label === '2026-07')!.projected;
+
+    const futureWindowIe = computeIncomeExpensePivot(sWithBudget, '2026-06-01', '2026-07-31', {
+      interval: 'month',
+      forecastStartDate: '2026-04-15',
+      includeForecast: true,
+      includeSchedules: true,
+    });
+    const fwIntRow = futureWindowIe.sections
+      .find((sec) => sec.key === 'expense')!
+      .rows.find((r) => r.accountId === fix.interestId)!;
+    expect(fwIntRow.cells.map(fmt)).toEqual(['47.75', '45.49']);
+    expect(eqRational(fwIntRow.cells[0]!, fcJunInt)).toBe(true);
+    expect(eqRational(fwIntRow.cells[1]!, fcJulInt)).toBe(true);
   });
 });

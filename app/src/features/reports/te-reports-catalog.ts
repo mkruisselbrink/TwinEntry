@@ -21,13 +21,16 @@ interface BuiltinReportItem {
 
 export const BUILTIN_REPORT_LABELS: Readonly<Record<ReportKind, string>> = {
   'income-expense': 'Income & Expenses',
+  'cash-flow': 'Cash Flow (Liquidity)',
   'net-worth': 'Net Worth Over Time',
   'account-balances': 'Account Balances',
   'category-breakdown': 'Category Breakdown',
   'payee-summary': 'Transactions by Payee',
   'tag-summary': 'Transactions by Tag',
   transactions: 'Itemized Transactions',
+  'tax-transactions': 'Tax Transactions',
   'investment-worth': 'Investment Performance',
+  'investment-performance': 'Investment Holdings & IRR',
   'capital-gains': 'Capital Gains',
   'budget-vs-actual': 'Budget vs. Actual',
   reconciliation: 'Reconciliations',
@@ -45,6 +48,7 @@ const CATALOG_GROUPS: ReadonlyArray<{
     items: [
       { id: 'income-expense', label: 'Income & Expenses' },
       { id: 'category-breakdown', label: 'Category Breakdown' },
+      { id: 'cash-flow', label: 'Cash Flow (Liquidity)' },
     ],
   },
   {
@@ -60,6 +64,7 @@ const CATALOG_GROUPS: ReadonlyArray<{
     title: 'Transactions & Audits',
     items: [
       { id: 'transactions', label: 'Itemized Transactions' },
+      { id: 'tax-transactions', label: 'Tax Transactions' },
       { id: 'payee-summary', label: 'Transactions by Payee' },
       { id: 'tag-summary', label: 'Transactions by Tag' },
       { id: 'reconciliation', label: 'Reconciliations' },
@@ -75,6 +80,7 @@ const CATALOG_GROUPS: ReadonlyArray<{
     title: 'Investments',
     items: [
       { id: 'investment-worth', label: 'Investment Performance' },
+      { id: 'investment-performance', label: 'Investment Holdings & IRR' },
       { id: 'capital-gains', label: 'Capital Gains' },
     ],
   },
@@ -117,13 +123,16 @@ export function catalogGroupForSavedReport(rep: SavedReportConfig): CatalogGroup
     case 'forecast':
       return 'forecast';
     case 'investment-worth':
+    case 'investment-performance':
     case 'capital-gains':
       return 'investments';
     case 'transactions':
+    case 'tax-transactions':
     case 'payee-summary':
     case 'tag-summary':
     case 'reconciliation':
       return 'transactions';
+    case 'cash-flow':
     default:
       return 'income-expense';
   }
