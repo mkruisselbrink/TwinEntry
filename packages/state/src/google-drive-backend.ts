@@ -68,6 +68,22 @@ export interface GoogleDriveMilestoneSnapshotResult {
   readonly revision: StorageRevision;
 }
 
+/** Options for uploading a brand-new `.kmy` / `.xml` file to Google Drive. */
+export interface GoogleDriveCreateFileOptions {
+  readonly fileName: string;
+  readonly bytes: Uint8Array;
+  readonly parentFolderId?: string;
+  readonly driveId?: string;
+  readonly getAccessToken: () => Promise<string>;
+  readonly fetchImpl?: GoogleDriveFetchLike;
+}
+
+/** Result returned after creating a new ledger file in Google Drive. */
+export interface GoogleDriveCreateFileResult {
+  readonly fileRef: GoogleDriveFileRef;
+  readonly revision: StorageRevision;
+}
+
 interface DriveFileMetadataResponse {
   readonly id?: string;
   readonly name?: string;
@@ -475,4 +491,51 @@ export class GoogleDriveStorageBackend implements StorageBackend {
       revision,
     };
   }
+}
+
+/**
+ * Uploads a brand-new `.kmy` / `.xml` file to Google Drive (My Drive root or a target folder /
+ * Shared Drive folder) via multipart `POST`, returning its durable `GoogleDriveFileRef` and revision.
+ */
+export async function createGoogleDriveFile(
+  options: GoogleDriveCreateFileOptions,
+): Promise<GoogleDriveCreateFileResult> {
+  const fetchImpl = resolveFetch(options.fetchImpl);
+  const token = await options.getAccessToken();
+  const normalizedName = options.fileName.trim() || 'Ledger.kmy';
+  const boundary = `twinentry_create_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
+  const metadata: Record<string, unknown> = {
+    name: normalizedName,
+    mimeType: KMY_MEDIA_MIME,
+    ...(options.parentFolderId ? { parents: [options.parentFolderId] } : {}),
+  };
+  const body = buildMultipartRelatedBody(metadata, options.bytes, KMY_MEDIA_MIME, boundary);
+  const url = `${DRIVE_UPLOAD_BASE}?uploadType=multipart&supportsAllDrives=true&fields=${encodeURIComponent(DRIVE_FILE_FIELDS)}`;
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': `multipart/related; boundary=${boundary}`,
+    },
+    body,
+  });
+  if (!res.ok) {
+    throw new GoogleDriveHttpError(res.status, await readErrorMessage(res));
+  }
+  const created = (await res.json()) as DriveFileMetadataResponse;
+  if (!created.id) {
+    throw new Error('Google Drive did not return a file id when creating the ledger file.');
+  }
+  const parentFolderId = created.parents?.[0] ?? options.parentFolderId;
+  const driveId = created.driveId ?? options.driveId;
+  const fileRef: GoogleDriveFileRef = {
+    fileId: created.id,
+    fileName: created.name || normalizedName,
+    ...(parentFolderId !== undefined ? { parentFolderId } : {}),
+    ...(driveId !== undefined ? { driveId } : {}),
+  };
+  const revision = extractStorageRevision(created) ?? {
+    etag: `drive:${created.id}:${options.bytes.byteLength}`,
+  };
+  return { fileRef, revision };
 }

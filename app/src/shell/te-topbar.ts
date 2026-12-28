@@ -15,9 +15,16 @@ import { customElement, property } from 'lit/decorators.js';
 import type { WcoSafeInsets } from 'stagebus/ui/controllers';
 import { handleTablistKeydown } from 'stagebus/ui/keyboard';
 import type { MilestoneBackupPrompt } from './milestone-backup.js';
+import './te-drive-menu.js';
 import { teTopbarCss } from './te-topbar.css.js';
 
-/** Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle. */
+/**
+ * Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle.
+ *
+ * @fires open-from-drive - Bubbled from `<te-drive-menu>` to open a ledger from Google Drive (or Cloud Settings when unconfigured).
+ * @fires save-to-drive - Bubbled from `<te-drive-menu>` with `{ chooseFolder }` to upload the active ledger to Google Drive.
+ * @fires open-drive-settings - Bubbled from `<te-drive-menu>` to open `Settings -> Cloud / Google Drive`.
+ */
 @customElement('te-topbar')
 export class TeTopbar extends LitElement {
   static styles = [teTokensCss, teTopbarCss];
@@ -75,6 +82,12 @@ export class TeTopbar extends LitElement {
 
   @property({ type: Boolean })
   public hasActiveBook = true;
+
+  @property({ type: Boolean })
+  public driveConfigured = false;
+
+  @property({ type: Boolean })
+  public isDriveBacked = false;
 
   @property({ attribute: false })
   public milestoneBackupPrompt: MilestoneBackupPrompt | null = null;
@@ -199,16 +212,11 @@ export class TeTopbar extends LitElement {
           Open .kmy
         </button>
 
-        <button
-          type="button"
-          class="te-btn te-btn-sm"
-          data-testid="open-drive-btn"
-          title="Open .kmy / .xml from Google Drive"
-          aria-label="Open from Google Drive"
-          @click=${() => this.emit('open-from-drive')}
-        >
-          Drive…
-        </button>
+        <te-drive-menu
+          .hasActiveBook=${this.hasActiveBook}
+          .driveConfigured=${this.driveConfigured}
+          .isDriveBacked=${this.isDriveBacked}
+        ></te-drive-menu>
 
         <button
           type="button"

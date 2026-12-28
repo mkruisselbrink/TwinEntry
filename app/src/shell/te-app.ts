@@ -94,6 +94,7 @@ export class TeApp extends LitElement {
   @state() private reconciliationDraftsSnapshot: ReconciliationDraftMap;
   @state() private autoEnterBannerDismissedForBook = '';
   @state() private holidayRegion: HolidayCalendarRegion = loadAppSettings().holidayRegion;
+  @state() private driveConfigured = isGoogleDriveConfigured();
   private unsubSettings?: () => void;
 
   constructor() {
@@ -153,8 +154,10 @@ export class TeApp extends LitElement {
       });
     }
     this.holidayRegion = loadAppSettings().holidayRegion;
+    this.driveConfigured = isGoogleDriveConfigured();
     this.unsubSettings = subscribeAppSettings((next) => {
       this.holidayRegion = next.holidayRegion;
+      this.driveConfigured = isGoogleDriveConfigured();
     });
     void this.persistence.connect();
   }
@@ -228,10 +231,15 @@ export class TeApp extends LitElement {
         .canRedo=${this.canRedo}
         .themePref=${this.theme.current}
         .hasActiveBook=${this.hasActiveBook}
+        .driveConfigured=${this.driveConfigured || isGoogleDriveConfigured()}
+        .isDriveBacked=${Boolean(this.persistence.activeDriveBinding)}
         @toggle-nav=${() => this.router.updatePrefs({ navCollapsed: !prefs.navCollapsed })}
         @open-start-picker=${() => void this.persistence.returnToStartPicker()}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
         @open-from-drive=${() => this.handleOpenFromGoogleDrive()}
+        @save-to-drive=${(e: CustomEvent<{ chooseFolder?: boolean }>) =>
+          this.handleSaveToGoogleDrive(Boolean(e.detail?.chooseFolder))}
+        @open-drive-settings=${() => void this.globalDialogs?.openSettings('cloud')}
         @import-kmy-file=${(e: CustomEvent<{ file: File }>) =>
           void this.persistence.importFallbackFile(e.detail.file)}
         @save-kmy=${() => void this.persistence.saveOrExportBook()}
@@ -442,7 +450,16 @@ export class TeApp extends LitElement {
     void this.persistence.openFromGoogleDrive();
   }
 
+  private handleSaveToGoogleDrive(chooseFolder: boolean): void {
+    if (!isGoogleDriveConfigured()) {
+      void this.globalDialogs?.openSettings('cloud', { showOpenDriveAction: true });
+      return;
+    }
+    void this.persistence.saveCurrentBookToGoogleDrive({ chooseFolder });
+  }
+
   private handleSettingsSaved(detail: SettingsSavedDetail): void {
+    this.driveConfigured = isGoogleDriveConfigured();
     this.showToast('Saved settings');
     if (detail.openGoogleDriveNow) {
       void this.persistence.openFromGoogleDrive();

@@ -14,10 +14,12 @@ import {
   DRIVE_BINDINGS_STORE,
   DocumentSessionManager,
   DriveBindingStore,
+  GoogleDriveHttpError,
   GoogleDriveStorageBackend,
   InMemorySnapshotRepository,
   LedgerSessionStore,
   TWIN_ENTRY_IDB_VERSION,
+  createGoogleDriveFile,
   createLedgerDocumentCodec,
   createOpaqueEtagRevisionStrategy,
   createResilientLedgerDraftStore,
@@ -445,6 +447,65 @@ describe('GoogleDriveStorageBackend', () => {
       '2026-04-15-reconciled-140509.kmy',
       '2026-04-15-reconciled-140509-(2).kmy',
     ]);
+  });
+
+  it('creates a new .kmy file in My Drive root or a target Shared Drive folder via createGoogleDriveFile', async () => {
+    const calls: RecordedFetchCall[] = [];
+    const fetchImpl: GoogleDriveFetchLike = async (url, init = {}) => {
+      calls.push({ url, init });
+      const { metadata } = extractMultipartParts(
+        init.headers!['Content-Type'],
+        init.body as Uint8Array,
+      );
+      return makeJsonResponse(200, {
+        id: 'created-file-1',
+        name: metadata.name,
+        headRevisionId: 'rev-created-1',
+        modifiedTime: '2026-04-15T12:00:00.000Z',
+        parents: Array.isArray(metadata.parents) ? metadata.parents : ['root-folder'],
+        driveId: Array.isArray(metadata.parents) ? 'team-drive-9' : undefined,
+      });
+    };
+
+    const bytes = new Uint8Array([31, 139, 8, 0]);
+    const rootCreated = await createGoogleDriveFile({
+      fileName: 'Household.kmy',
+      bytes,
+      getAccessToken: async () => 'tok-create',
+      fetchImpl,
+    });
+    expect(rootCreated.fileRef).toEqual({
+      fileId: 'created-file-1',
+      fileName: 'Household.kmy',
+      parentFolderId: 'root-folder',
+    });
+    expect(rootCreated.revision.etag).toBe('rev-created-1');
+    expect(calls[0].url).toContain('uploadType=multipart');
+    expect(calls[0].url).toContain('supportsAllDrives=true');
+
+    const folderCreated = await createGoogleDriveFile({
+      fileName: 'TeamBooks.kmy',
+      bytes,
+      parentFolderId: 'shared-folder-42',
+      driveId: 'team-drive-9',
+      getAccessToken: async () => 'tok-create',
+      fetchImpl,
+    });
+    expect(folderCreated.fileRef).toEqual({
+      fileId: 'created-file-1',
+      fileName: 'TeamBooks.kmy',
+      parentFolderId: 'shared-folder-42',
+      driveId: 'team-drive-9',
+    });
+
+    await expect(
+      createGoogleDriveFile({
+        fileName: 'Fail.kmy',
+        bytes,
+        getAccessToken: async () => 'tok-create',
+        fetchImpl: async () => makeJsonResponse(403, { error: { message: 'Forbidden' } }),
+      }),
+    ).rejects.toBeInstanceOf(GoogleDriveHttpError);
   });
 });
 

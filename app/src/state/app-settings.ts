@@ -34,6 +34,7 @@ export interface AppSettings {
   readonly holidayRegion: HolidayCalendarRegion;
   readonly customQuoteEndpoint: string;
   readonly googleDriveClientId: string;
+  readonly googleDriveApiKey: string;
   readonly finnhubApiKey: string;
 }
 
@@ -45,6 +46,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = Object.freeze({
   holidayRegion: 'none',
   customQuoteEndpoint: '',
   googleDriveClientId: '',
+  googleDriveApiKey: '',
   finnhubApiKey: '',
 });
 
@@ -161,6 +163,8 @@ function sanitizeAppSettings(
     customQuoteEndpoint: endpointRes.ok ? endpointRes.value : '',
     googleDriveClientId:
       typeof raw?.googleDriveClientId === 'string' ? raw.googleDriveClientId.trim() : '',
+    googleDriveApiKey:
+      typeof raw?.googleDriveApiKey === 'string' ? raw.googleDriveApiKey.trim() : '',
     finnhubApiKey: finnhubFromKeyStore || storedKey,
   };
 }
@@ -217,6 +221,10 @@ export function saveAppSettings(
       typeof merged.googleDriveClientId === 'string'
         ? merged.googleDriveClientId.trim()
         : current.googleDriveClientId,
+    googleDriveApiKey:
+      typeof merged.googleDriveApiKey === 'string'
+        ? merged.googleDriveApiKey.trim()
+        : current.googleDriveApiKey,
     finnhubApiKey: normalizedKey,
   };
 

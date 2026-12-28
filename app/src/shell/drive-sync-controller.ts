@@ -11,6 +11,7 @@ import type { LedgerState } from '@twinentry/core';
 import {
   DriveBindingStore,
   GoogleDriveStorageBackend,
+  createGoogleDriveFile,
   resolveConflictRemoteDocument,
   type ConflictPromptState,
   type DocumentCodec,
@@ -30,7 +31,7 @@ import {
   getGoogleDriveFetchImpl,
   requestGoogleDriveAccessToken,
 } from '../state/google-drive-auth.js';
-import { pickGoogleDriveFile } from './google-drive-picker.js';
+import { pickGoogleDriveFile, pickGoogleDriveFolder } from './google-drive-picker.js';
 import type {
   FilePersistenceHost,
   LedgerSessionManager,
@@ -292,6 +293,66 @@ export class DriveSyncController {
         deps.host.onStateOrMetaChanged();
         deps.host.onToast(`Opened ${loaded.fileName} from Google Drive`);
       }
+    } catch (err) {
+      deps.host.onToast(err instanceof Error ? err.message : String(err), 'error');
+    }
+  }
+
+  /**
+   * Uploads the active ledger as a new `.kmy` file in Google Drive (My Drive root or a
+   * user-chosen folder in My Drive / Shared Drives) and binds the active session to it.
+   */
+  public async saveCurrentBookToGoogleDrive(
+    deps: DriveSyncSessionDeps,
+    options: { readonly chooseFolder?: boolean } = {},
+  ): Promise<void> {
+    try {
+      const snap = deps.sessionManager.getSnapshot();
+      const docId = snap.docId;
+      if (!docId) {
+        deps.host.onToast('Open or create a ledger before saving to Google Drive.', 'error');
+        return;
+      }
+
+      let parentFolderId: string | undefined;
+      let driveId: string | undefined;
+      let folderLabel = '';
+      if (options.chooseFolder) {
+        const folder = await pickGoogleDriveFolder();
+        if (!folder) return;
+        parentFolderId = folder.folderId;
+        driveId = folder.driveId;
+        folderLabel = folder.folderName;
+      }
+
+      await deps.sessionManager.flushNow();
+      const bytes = await deps.codec.serialize(deps.sessionStore.state);
+      const rawName = (deps.sessionStore.bookName || 'Ledger.kmy').trim();
+      const fileName = /\.(kmy|xml)$/i.test(rawName) ? rawName : `${rawName}.kmy`;
+      const created = await createGoogleDriveFile({
+        fileName,
+        bytes,
+        parentFolderId,
+        driveId,
+        getAccessToken: () => requestGoogleDriveAccessToken(),
+        fetchImpl: getGoogleDriveFetchImpl(),
+      });
+
+      this.clearConflict();
+      await this.putBinding({
+        docId,
+        ...created.fileRef,
+        lastSyncedEtag: created.revision.etag,
+        updatedAtMs: Date.now(),
+      });
+      deps.sessionStore.markSynced(created.revision, created.fileRef.fileName);
+      await this.syncCleanDraftState(deps, docId, created.fileRef.fileName, created.revision.etag);
+      deps.host.onStateOrMetaChanged();
+      deps.host.onToast(
+        folderLabel
+          ? `Saved ${created.fileRef.fileName} to Google Drive (${folderLabel})`
+          : `Saved ${created.fileRef.fileName} to Google Drive`,
+      );
     } catch (err) {
       deps.host.onToast(err instanceof Error ? err.message : String(err), 'error');
     }

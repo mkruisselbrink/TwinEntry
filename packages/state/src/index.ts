@@ -103,7 +103,10 @@ export {
 export {
   GoogleDriveHttpError,
   GoogleDriveStorageBackend,
+  createGoogleDriveFile,
   type GoogleDriveClientOptions,
+  type GoogleDriveCreateFileOptions,
+  type GoogleDriveCreateFileResult,
   type GoogleDriveFetchLike,
   type GoogleDriveFileRef,
   type GoogleDriveMilestoneSnapshotResult,

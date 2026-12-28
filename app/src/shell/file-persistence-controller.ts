@@ -419,17 +419,24 @@ export class FilePersistenceController {
     await this.driveSync.refreshCache();
   }
 
-  public async openLocalKmyFile(): Promise<void> {
-    await openLocalLedgerFile(this.sessionManager, this.host);
+  public openLocalKmyFile(): Promise<void> {
+    return openLocalLedgerFile(this.sessionManager, this.host);
   }
 
   /** Opens a `.kmy`/`.xml` ledger via Google Picker + OAuth and persists its Drive binding. */
-  public async openFromGoogleDrive(): Promise<void> {
-    await this.driveSync.openFromGoogleDrive(this.driveDeps);
+  public openFromGoogleDrive(): Promise<void> {
+    return this.driveSync.openFromGoogleDrive(this.driveDeps);
   }
 
-  public async importFallbackFile(file: File): Promise<void> {
-    await importExternalKmyFile(file, this.sessionManager, this.host);
+  /** Uploads the active ledger as a new `.kmy` file in Google Drive and binds this session to it. */
+  public saveCurrentBookToGoogleDrive(
+    options: { readonly chooseFolder?: boolean } = {},
+  ): Promise<void> {
+    return this.driveSync.saveCurrentBookToGoogleDrive(this.driveDeps, options);
+  }
+
+  public importFallbackFile(file: File): Promise<void> {
+    return importExternalKmyFile(file, this.sessionManager, this.host);
   }
 
   private finalizeSavedSnapshot(markSynced: boolean, directVerb: string): void {
@@ -444,20 +451,18 @@ export class FilePersistenceController {
   }
 
   public async saveOrExportBook(forceOverwrite: boolean = false): Promise<void> {
-    if (this.isReadOnly) {
-      await this.saveAsCopy();
-      return;
-    }
-    const driveBinding = this.activeDriveBinding;
-    if (driveBinding) {
-      await this.driveSync.saveToGoogleDrive(this.driveDeps, driveBinding, forceOverwrite);
-      return;
+    if (this.isReadOnly) return this.saveAsCopy();
+    if (this.activeDriveBinding) {
+      return this.driveSync.saveToGoogleDrive(
+        this.driveDeps,
+        this.activeDriveBinding,
+        forceOverwrite,
+      );
     }
     const ok = forceOverwrite
       ? await this.sessionManager.overwriteDisk()
       : await this.sessionManager.saveToDisk();
-    if (!ok) return;
-    this.finalizeSavedSnapshot(true, 'Saved directly to');
+    if (ok) this.finalizeSavedSnapshot(true, 'Saved directly to');
   }
 
   public async saveAsCopy(): Promise<void> {
@@ -483,15 +488,12 @@ export class FilePersistenceController {
   }
 
   public async handleConflictResolve(action: SessionConflictAction): Promise<void> {
-    if (
-      await this.driveSync.resolveDriveConflictAction(
-        this.driveDeps,
-        this.activeDriveBinding,
-        action,
-      )
-    ) {
-      return;
-    }
+    const handled = await this.driveSync.resolveDriveConflictAction(
+      this.driveDeps,
+      this.activeDriveBinding,
+      action,
+    );
+    if (handled) return;
     await resolveLocalSessionConflictAction(action, {
       sessionManager: this.sessionManager,
       bookName: this.bookName,
@@ -505,8 +507,8 @@ export class FilePersistenceController {
 
   public async replayLocalOntoDiskFile(): Promise<void> {
     try {
+      const { activeConflict: driveConflict } = this.driveSync;
       const driveBinding = this.activeDriveBinding;
-      const driveConflict = this.driveSync.activeConflict;
       if (driveConflict && driveBinding) {
         const merged = await this.driveSync.mergeRemoteConflict(
           this.driveDeps,
@@ -531,8 +533,8 @@ export class FilePersistenceController {
   }
 
   /** Archives a Drive milestone snapshot into `backups/` or prompts 1-click download for local books. */
-  public async handleReconciliationFinished(statementDate: IsoDate): Promise<void> {
-    await finishReconciliationBackup({
+  public handleReconciliationFinished(statementDate: IsoDate): Promise<void> {
+    return finishReconciliationBackup({
       state: this.sessionStore.state,
       bookName: this.bookName,
       statementDate,
@@ -544,8 +546,8 @@ export class FilePersistenceController {
   }
 
   /** Downloads the pending local/manual reconciliation milestone backup and clears the prompt. */
-  public async downloadMilestoneBackup(): Promise<void> {
-    await downloadPendingMilestoneBackup({
+  public downloadMilestoneBackup(): Promise<void> {
+    return downloadPendingMilestoneBackup({
       prompt: this.milestoneBackupPrompt,
       state: this.sessionStore.state,
       setPrompt: (prompt) => this.driveSync.setMilestoneBackupPrompt(prompt),

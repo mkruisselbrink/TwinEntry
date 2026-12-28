@@ -19,10 +19,18 @@ export const DRIVE_SETTINGS_STORAGE_KEY = 'twin-entry:settings:v1';
 
 const GSI_CLIENT_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
 
+/** Folder selected via Google Picker for uploading a new `.kmy` ledger. */
+export interface GoogleDriveFolderRef {
+  readonly folderId: string;
+  readonly folderName: string;
+  readonly driveId?: string;
+}
+
 /** Injectable test/E2E hook exposed on `window.__teGoogleDriveMock` for zero-network verification. */
 export interface GoogleDriveMockHook {
   readonly getAccessToken?: () => Promise<string> | string;
   readonly pickFile?: () => Promise<GoogleDriveFileRef | null> | GoogleDriveFileRef | null;
+  readonly pickFolder?: () => Promise<GoogleDriveFolderRef | null> | GoogleDriveFolderRef | null;
   readonly fetchImpl?: GoogleDriveFetchLike;
 }
 
@@ -36,6 +44,7 @@ export interface RequestGoogleDriveTokenOptions {
 
 interface StoredClientIdSettings {
   readonly googleDriveClientId?: unknown;
+  readonly googleDriveApiKey?: unknown;
 }
 
 interface GisTokenResponse {
@@ -76,11 +85,11 @@ interface CachedTokenState {
 let cachedTokenState: CachedTokenState | null = null;
 let gsiScriptPromise: Promise<void> | null = null;
 
-function readEnvGoogleClientId(): string {
+function readEnvVar(key: string): string {
   try {
     const env = (import.meta as unknown as { readonly env?: Record<string, string | undefined> })
       .env;
-    return typeof env?.VITE_GOOGLE_CLIENT_ID === 'string' ? env.VITE_GOOGLE_CLIENT_ID.trim() : '';
+    return typeof env?.[key] === 'string' ? env[key].trim() : '';
   } catch {
     return '';
   }
@@ -107,15 +116,41 @@ export function getGoogleDriveClientId(storage?: Pick<StorageLike, 'getItem'> | 
     const configured = settings.googleDriveClientId.trim();
     if (configured) return configured;
   }
-  return readEnvGoogleClientId();
+  return readEnvVar('VITE_GOOGLE_CLIENT_ID');
+}
+
+/**
+ * Resolves the optional Google Picker Browser API Key from `localStorage`
+ * (`'twin-entry:settings:v1'` -> `googleDriveApiKey`), falling back to `VITE_GOOGLE_API_KEY`.
+ */
+export function getGoogleDriveApiKey(storage?: Pick<StorageLike, 'getItem'> | null): string {
+  const settings = readStorageJson<StoredClientIdSettings>(DRIVE_SETTINGS_STORAGE_KEY, storage);
+  if (settings && typeof settings.googleDriveApiKey === 'string') {
+    const configured = settings.googleDriveApiKey.trim();
+    if (configured) return configured;
+  }
+  return readEnvVar('VITE_GOOGLE_API_KEY');
+}
+
+/**
+ * Extracts the numeric Google Cloud Project Number (`appId`) from an OAuth 2.0 Web Client ID
+ * (`"<projectNumber>-<suffix>.apps.googleusercontent.com"`), required by Google Picker when
+ * using the least-privilege `drive.file` scope.
+ */
+export function deriveGoogleAppIdFromClientId(clientId: string): string {
+  const match = /^(\d+)-/.exec(clientId.trim());
+  return match ? match[1] : '';
 }
 
 /**
  * Returns `true` when Google Drive can be opened immediately (either an OAuth Client ID is
- * configured via Settings / `VITE_GOOGLE_CLIENT_ID`, or a test mock picker is installed).
+ * configured via Settings / `VITE_GOOGLE_CLIENT_ID`, or a test mock is installed).
  */
 export function isGoogleDriveConfigured(storage?: Pick<StorageLike, 'getItem'> | null): boolean {
-  return Boolean(getGoogleDriveClientId(storage) || getGoogleDriveMock()?.pickFile);
+  const mock = getGoogleDriveMock();
+  return Boolean(
+    getGoogleDriveClientId(storage) || mock?.pickFile || mock?.pickFolder || mock?.getAccessToken,
+  );
 }
 
 /** Clears the cached in-memory Google Drive OAuth2 access token. */

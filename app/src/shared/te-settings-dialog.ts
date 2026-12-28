@@ -83,6 +83,7 @@ export class TeSettingsDialog extends TeDialogBase {
   @state() private revealKey = false;
   @state() private customQuoteEndpoint = '';
   @state() private googleDriveClientId = '';
+  @state() private googleDriveApiKey = '';
 
   /** Opens the unified Settings modal, optionally focusing `'general'`, `'quotes'`, or `'cloud'`. */
   public openModal(initialTab: SettingsTabId = 'general', options?: SettingsModalOptions): void {
@@ -99,6 +100,7 @@ export class TeSettingsDialog extends TeDialogBase {
     this.revealKey = false;
     this.customQuoteEndpoint = current.customQuoteEndpoint;
     this.googleDriveClientId = current.googleDriveClientId;
+    this.googleDriveApiKey = current.googleDriveApiKey;
     this.formError = '';
 
     const focusSelector =
@@ -136,6 +138,7 @@ export class TeSettingsDialog extends TeDialogBase {
       holidayRegion: this.holidayRegion,
       customQuoteEndpoint: endpointRes.value,
       googleDriveClientId: this.googleDriveClientId.trim(),
+      googleDriveApiKey: this.googleDriveApiKey.trim(),
       finnhubApiKey: this.finnhubApiKey.trim(),
     });
     const fetchNow = Boolean(fetchQuotesNow && (saved.finnhubApiKey || saved.customQuoteEndpoint));
@@ -316,6 +319,25 @@ export class TeSettingsDialog extends TeDialogBase {
             .value=${this.googleDriveClientId}
             @input=${(e: Event) => {
               this.googleDriveClientId = (e.currentTarget as HTMLInputElement).value;
+              this.formError = '';
+            }}
+          />
+        </label>
+        <label class="field">
+          <span class="field-head">
+            <span class="field-label">Google Picker API Key (Optional)</span>
+            <span class="field-hint">Browser API key from the same Cloud project</span>
+          </span>
+          <input
+            type="text"
+            class="te-input"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="AIzaSy…"
+            data-testid="settings-gdrive-api-key-input"
+            .value=${this.googleDriveApiKey}
+            @input=${(e: Event) => {
+              this.googleDriveApiKey = (e.currentTarget as HTMLInputElement).value;
               this.formError = '';
             }}
           />

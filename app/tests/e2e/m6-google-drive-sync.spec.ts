@@ -527,4 +527,173 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
     );
     expect(pickCalls).toBe(1);
   });
+
+  test('uploads an open local ledger to Google Drive (My Drive root and chosen folder) and binds future saves', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const w = window as Window & {
+        __teUploadState?: {
+          createdFiles: Array<{ id: string; name: string; parents?: string[] }>;
+          patchCount: number;
+          folderPickCalls: number;
+          lastBytesSize: number;
+        };
+        __teGoogleDriveMock?: {
+          getAccessToken?: () => string;
+          pickFolder?: () => { folderId: string; folderName: string; driveId?: string };
+          fetchImpl?: (
+            input: string,
+            init?: {
+              method?: string;
+              headers?: Record<string, string>;
+              body?: Uint8Array | string;
+            },
+          ) => Promise<{
+            ok: boolean;
+            status: number;
+            json: () => Promise<unknown>;
+            text: () => Promise<string>;
+            arrayBuffer: () => Promise<ArrayBuffer>;
+          }>;
+        };
+      };
+
+      const state = {
+        createdFiles: [] as Array<{ id: string; name: string; parents?: string[] }>,
+        patchCount: 0,
+        folderPickCalls: 0,
+        lastBytesSize: 0,
+      };
+      w.__teUploadState = state;
+
+      function parseMultipartMeta(body: Uint8Array): { name?: string; parents?: string[] } {
+        const text = new TextDecoder().decode(body);
+        const match = /Content-Type: application\/json[^\r\n]*\r\n\r\n([^\r\n]+)/i.exec(text);
+        return match ? (JSON.parse(match[1]) as { name?: string; parents?: string[] }) : {};
+      }
+
+      w.__teGoogleDriveMock = {
+        getAccessToken: () => 'mock-upload-token',
+        pickFolder: () => {
+          state.folderPickCalls += 1;
+          return { folderId: 'folder-finances-1', folderName: 'Finances', driveId: 'shared-1' };
+        },
+        fetchImpl: async (input, init = {}) => {
+          const method = (init.method ?? 'GET').toUpperCase();
+          const makeJson = (data: unknown) => ({
+            ok: true,
+            status: 200,
+            json: async () => data,
+            text: async () => JSON.stringify(data),
+            arrayBuffer: async () => new ArrayBuffer(0),
+          });
+
+          if (method === 'POST' && input.includes('/upload/drive/v3/files')) {
+            const body = init.body instanceof Uint8Array ? init.body : new Uint8Array();
+            state.lastBytesSize = body.byteLength;
+            const meta = parseMultipartMeta(body);
+            const id = `created-drive-${state.createdFiles.length + 1}`;
+            state.createdFiles.push({
+              id,
+              name: meta.name ?? 'Ledger.kmy',
+              ...(meta.parents ? { parents: meta.parents } : {}),
+            });
+            return makeJson({
+              id,
+              name: meta.name ?? 'Ledger.kmy',
+              headRevisionId: `rev-init-${state.createdFiles.length}`,
+              modifiedTime: '2026-04-15T12:00:00.000Z',
+              parents: meta.parents ?? ['root'],
+              ...(meta.parents ? { driveId: 'shared-1' } : {}),
+            });
+          }
+
+          if (method === 'GET' && input.includes('fields=')) {
+            const latest = state.createdFiles[state.createdFiles.length - 1];
+            return makeJson({
+              id: latest?.id ?? 'created-drive-1',
+              name: latest?.name ?? 'Maple Household.kmy',
+              headRevisionId: `rev-init-${state.createdFiles.length}`,
+              modifiedTime: '2026-04-15T12:00:00.000Z',
+            });
+          }
+
+          if (method === 'PATCH' && input.includes('/upload/drive/v3/files/')) {
+            state.patchCount += 1;
+            const latest = state.createdFiles[state.createdFiles.length - 1];
+            return makeJson({
+              id: latest?.id ?? 'created-drive-1',
+              name: latest?.name ?? 'Maple Household.kmy',
+              headRevisionId: `rev-patch-${state.patchCount}`,
+              modifiedTime: '2026-04-15T12:05:00.000Z',
+            });
+          }
+
+          return {
+            ok: false,
+            status: 404,
+            json: async () => ({}),
+            text: async () => 'Not found',
+            arrayBuffer: async () => new ArrayBuffer(0),
+          };
+        },
+      };
+    });
+
+    const driver = new TwinEntryPageDriver(page);
+    await page.goto('/?view=ledgers');
+    await driver.waitForUiSettled();
+
+    // Load a local book, then open the Drive ▾ menu and save to a chosen Drive folder
+    await page.getByTestId('welcome-load-demo-btn').click();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('open-drive-btn')).toHaveText('Drive ▾');
+
+    await page.getByTestId('open-drive-btn').click();
+    await expect(page.getByTestId('drive-menu-save-folder-btn')).toBeVisible();
+    await page.getByTestId('drive-menu-save-folder-btn').click();
+    await driver.waitForUiSettled();
+
+    await expect(page.getByTestId('durability-badge')).toHaveText('Synced');
+    await expect(page.getByTestId('save-kmy-btn')).toHaveText('Save');
+
+    // Also verify 1-click Save Copy to My Drive root works from the menu
+    await page.getByTestId('open-drive-btn').click();
+    await page.getByTestId('drive-menu-save-root-btn').click();
+    await driver.waitForUiSettled();
+
+    // Make an edit and press Cmd/Ctrl+S -> PATCH goes straight to the bound Drive file
+    await page.getByTestId('new-transaction-btn').click();
+    await driver.waitForUiSettled();
+    await page.getByTestId('entry-payee-input').fill('Ballard Town Market');
+    await page.getByTestId('entry-amount-input').fill('19.99');
+    await page.getByTestId('entry-memo-input').fill('Uploaded Book Edit');
+    await page.getByTestId('entry-save-btn').click();
+    await driver.waitForUiSettled();
+
+    await page.keyboard.press('ControlOrMeta+s');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('durability-badge')).toHaveText('Synced');
+
+    const uploadState = await page.evaluate(
+      () =>
+        (
+          window as Window & {
+            __teUploadState?: {
+              createdFiles: Array<{ id: string; name: string; parents?: string[] }>;
+              patchCount: number;
+              folderPickCalls: number;
+              lastBytesSize: number;
+            };
+          }
+        ).__teUploadState,
+    );
+    expect(uploadState?.folderPickCalls).toBe(1);
+    expect(uploadState?.createdFiles).toHaveLength(2);
+    expect(uploadState?.createdFiles[0].parents).toEqual(['folder-finances-1']);
+    expect(uploadState?.createdFiles[1].parents).toBeUndefined();
+    expect(uploadState?.patchCount).toBe(1);
+    expect(uploadState?.lastBytesSize ?? 0).toBeGreaterThan(100);
+  });
 });
