@@ -245,8 +245,10 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     expect(sanitizeHttpsUrl('')).toBeNull();
   });
 
-  it('compileSafePayeeRegex rejects invalid regexes, empty matches, overly long patterns, and nested or polynomial ReDoS quantifiers', () => {
+  it('compileSafePayeeRegex rejects invalid regexes, empty matches, overly long patterns, backreferences, and nested, optional-chain, or polynomial ReDoS quantifiers', () => {
     expect(compileSafePayeeRegex('INV-(\\d+)')).toBeInstanceOf(RegExp);
+    expect(compileSafePayeeRegex('INV-?(\\d+)')).toBeInstanceOf(RegExp);
+    expect(compileSafePayeeRegex('\\d{1,4}-?\\d{1,4}')).toBeInstanceOf(RegExp);
     expect(compileSafePayeeRegex('ORD-[A-Z0-9]+')).toBeInstanceOf(RegExp);
     expect(compileSafePayeeRegex('PO-(\\d+)-(\\d+)')).toBeInstanceOf(RegExp);
     expect(compileSafePayeeRegex('#(\\d{4,10})')).toBeInstanceOf(RegExp);
@@ -265,6 +267,14 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     expect(compileSafePayeeRegex('[a-z]*[a-z]*[a-z]*[a-z]*z')).toBeNull();
     expect(compileSafePayeeRegex('\\d+\\d+')).toBeNull();
     expect(compileSafePayeeRegex('(?:a)+b?a+')).toBeNull();
+    expect(compileSafePayeeRegex(`${'a?'.repeat(26)}b`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'a{0,10}'.repeat(12)}b`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:a|b)?'.repeat(25)}c`)).toBeNull();
+    expect(compileSafePayeeRegex('a+(?:b*a*)z')).toBeNull();
+    expect(compileSafePayeeRegex('([a-z]+)\\1b')).toBeNull();
+    expect(compileSafePayeeRegex('(?<w>[a-z]+)\\k<w>b')).toBeNull();
+    expect(compileSafePayeeRegex('\\x01+\\cA+b')).toBeNull();
+    expect(compileSafePayeeRegex('\\x08+\\10\\x08+b')).toBeNull();
     expect(compileSafePayeeRegex('a'.repeat(300))).toBeNull();
   });
 
