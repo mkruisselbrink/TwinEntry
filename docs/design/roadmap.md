@@ -17,9 +17,10 @@ TwinEntry already implements a complete local-first personal finance core with z
 - **Budgets:** Native `<BUDGETS>` XML codec, top-level **Budgets** workspace (Monthly, Yearly, Month-by-Month, `Include Subaccounts`, clone & seed from prior-year actuals), and **Budget vs. Actual** reporting.
 - **Master-Detail Reports Hub & Global Search:** Categorized `<te-reports-catalog>` (`★ Favorites` + 5 groups, 11 built-in reports incl. hierarchical **2D Pivot Grids** for Income & Expenses / Net Worth, **Account Balances** grouped by Account Type or Institution, and **Itemized Transactions**), lossless `<REPORTS>` XML codec + **Report Configure** modal (multi-series Line/Bar/Stacked-Bar/Pie/Ring charts, `chartbydefault`, `columnsaredays`, dynamic `dateLock`, row/column totals), shared 8-dimension `TransactionFilterSpec`, and **Global Find Transactions (`Ctrl+Shift+F`)**.
 - **Book Consistency Audit & Local Durability Signals (M1):** Pure `checkLedgerConsistency` + `buildConsistencyRepairCommand` engine (`@twinentry/core`), **`Check Book Consistency`** modal (`<te-consistency-check-dialog>`), startup `navigator.storage.persist()`, and explicit `<te-topbar>` book durability status badges (`Saved to disk`, `Exported`, `Synced`, `Local only`, `Demo`, `Unsaved`, `Unexported`).
-- **Multi-Tab / Multi-File Offline Document Sessions (`stagebus/session`):** `DocumentSessionManager` coordinating per-tab `?doc=<uuid>` sessions over `twin-entry-db` (`IndexedDB` v2 `'drafts'` and `'assets'` with one-time v1 migration), `<te-welcome-screen>` Start / Recent Ledgers picker, non-blocking Web Locks and `BroadcastChannel` tab presence/takeover, 400 ms debounced IDB autosave of queued `pendingCommands`, `createOpaqueEtagRevisionStrategy()`, and `<sbus-session-conflict-dialog entity-label="ledger">` deterministic external conflict-merge replay (`replayPendingOntoRemote`).
+- **Multi-Tab / Multi-File Offline Document Sessions (`stagebus/session`):** `DocumentSessionManager` coordinating per-tab `?doc=<uuid>` sessions over `twin-entry-db` (`IndexedDB` v3 `'drafts'`, `'assets'`, and `'drive-bindings'` with automatic migrations), `<te-welcome-screen>` Start / Recent Ledgers picker, non-blocking Web Locks and `BroadcastChannel` tab presence/takeover, 400 ms debounced IDB autosave of queued `pendingCommands`, `createOpaqueEtagRevisionStrategy()`, and `<sbus-session-conflict-dialog entity-label="ledger">` deterministic external conflict-merge replay (`replayPendingOntoRemote`).
 - **Payee `<MATCH>` Rules & Core Bank Import/Export (M2):** Lossless KMyMoney `<PAYEE>` `usingmatchkey` / `matchignorecase` / `matchkey` codec (`@twinentry/kmy`), `matchPayeeForImportedText` engine + `<te-payee-matching-editor>` (`<te-payees-view>`), zero-dependency client-side **OFX / QFX** (SGML v1 & XML v2) and configurable **CSV** statement importers (`<te-statement-import-dialog>`, saved per-account CSV profiles, `Split.bankId` deduplication, ±4-day / check-number `· → C` matching, opposite-sign transfer linking), and **Account Register CSV Export**.
 - **Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips (M3):** Multi-select register checkboxes (`Shift+Click` range, `Cmd/Ctrl+Click`, Select-All-Filtered) + floating `<te-ledger-bulk-bar>` (**Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Status**, **Accept**, **Match**, **Unmatch**, **Delete**), `te-import-review=pending` `Imported` pills + **`Needs review (N)`** filter and persistent 2-row **Match / Unmatch** (`te-matched-import`), reconcile-aware **`void-transaction` / `unvoid-transaction`** (in-place `$0.00` `VOID` row for `·`/`C` via `te-void-orig-splits`; linked reversing entry for `R`/`F` via `te-void-of`), **`+ Deposit Slip`** (`<te-deposit-slip-dialog>`), **Duplicate (`Ctrl/Cmd+D`)**, **Move to Account**, **Create Schedule from Transaction**, per-account multi-key register sort, portable **`TransactionTemplate`** (`te-tx-templates`), exact-`Rational` **Account Balance Limits**, and `Tag.closed` lifecycle + reassign-on-delete.
+- **Google Drive Sync & Milestone Snapshots (M6):** Zero-DOM `GoogleDriveStorageBackend` (`drive.file` scope + Google Picker for personal My Drive and Shared Drives), durable `DriveBindingStore` persisted in `twin-entry-db` `IndexedDB` v3 `'drive-bindings'`, `DriveSyncController` wired into `DocumentSessionManager` + `createOpaqueEtagRevisionStrategy()` + `<sbus-session-conflict-dialog>` conflict-merge replay, `<te-welcome-screen>` / `<te-topbar>` `Synced` / `Unsaved` durability integration, and `milestone-backup.ts` automatic `backups/YYYY-MM-DD-reconciled.kmy` Drive archives + 1-click local milestone backup prompt on `finish-reconciliation` (verified by `m6-google-drive-sync.spec.ts`).
 
 ---
 
@@ -48,8 +49,8 @@ flowchart TD
   end
 
   subgraph PhaseB["Phase B: Multi-Device Sync & KMyMoney Parity (M6 → M4 → M5)"]
-    M6["M6: Google Drive Sync + Milestone Snapshots (Next)"]
-    M4["M4: 5-Tab Cash Flow Forecast + Tax/CashFlow/IRR Reports"]
+    M6["M6: Google Drive Sync + Milestone Snapshots (Done)"]
+    M4["M4: 5-Tab Cash Flow Forecast + Tax/CashFlow/IRR Reports (Next)"]
     M5["M5: Customizable Home Widgets, Unified Settings & Link Matching"]
     S2["Stabilization Checkpoint 2"]
     M6 --> M4 --> M5 --> S2
@@ -122,18 +123,18 @@ Everything in Phase A directly serves **both** personal KMyMoney daily-driver cu
 
 Finalized execution sequence: **`M3 → Stabilization Checkpoint 1 → M6 → M4 → M5 → Stabilization Checkpoint 2`**. **M6 (Google Drive Sync)** is pulled immediately after Stabilization Checkpoint 1 so multi-device sync lands earliest, followed by **M4** and **M5**.
 
-#### M6. Google Drive Sync (`GoogleDriveStorageBackend`) & Milestone Snapshots (Next)
+#### M6. Google Drive Sync (`GoogleDriveStorageBackend`) & Milestone Snapshots (Completed)
 
-- **Scope:**
-  - Implement `GoogleDriveStorageBackend` (`@twinentry/state`, `noDomGlobals`-clean with injectable `fetch`) using least-privilege **`drive.file`** OAuth scope + **Google Picker** (supporting personal Drive and PTA Shared Drives without restricted-scope app verification; Client ID configurable via `VITE_GOOGLE_CLIENT_ID` or Settings).
-  - Plug directly into `DocumentSessionManager` + `createOpaqueEtagRevisionStrategy()` (`headRevisionId` / `md5Checksum` / `modifiedTime`) + `<sbus-session-conflict-dialog entity-label="ledger">`: explicit **Save (`Cmd/Ctrl+S`)** with passive revision check on window focus/reopen, triggering the exact same **Merge Local Edits onto Disk/Remote File** command-log replay flow on external edits.
-  - Surface connected Drive files in the Start / Recent Ledgers picker (`<te-welcome-screen>`) with `Synced` / `Unsaved` durability badges in `<te-topbar>`.
-  - **Automatic Immutable Milestone Snapshots:** On every `finish-reconciliation` (and later `close-fiscal-year`), automatically write an immutable timestamped archive (`backups/YYYY-MM-DD-reconciled.kmy`) alongside the Drive file (and offer a 1-click **Download Milestone Backup** prompt for manual-file users).
-  - **Explicit Scope Deferral:** **WebDAV** (`WebDavStorageBackend`) and **OneDrive** (`OneDriveStorageBackend`) are deferred from M6/Phase B so M6 ships Google Drive sync cleanly and quickly.
+- **Shipped:**
+  - `GoogleDriveStorageBackend` ([`packages/state/src/google-drive-backend.ts`](../../packages/state/src/google-drive-backend.ts), `noDomGlobals`-clean with injectable `fetch`) using least-privilege **`drive.file`** OAuth scope ([`app/src/state/google-drive-auth.ts`](../../app/src/state/google-drive-auth.ts)) + **Google Picker** ([`app/src/shell/google-drive-picker.ts`](../../app/src/shell/google-drive-picker.ts)), supporting personal My Drive and PTA Shared Drives (`supportsAllDrives=true`) without restricted-scope app verification (Client ID configurable via `VITE_GOOGLE_CLIENT_ID`).
+  - `DriveBindingStore` ([`packages/state/src/drive-bindings.ts`](../../packages/state/src/drive-bindings.ts)) persisting `docId` → Google Drive file metadata (`fileId`, `parentFolderId`, `driveId`, `lastSyncedEtag`) in `twin-entry-db` `IndexedDB` v3 `'drive-bindings'` ([`packages/state/src/ledger-session-adapter.ts`](../../packages/state/src/ledger-session-adapter.ts)).
+  - `DriveSyncController` ([`app/src/shell/drive-sync-controller.ts`](../../app/src/shell/drive-sync-controller.ts)) plugged into `DocumentSessionManager` + `createOpaqueEtagRevisionStrategy()` (`headRevisionId` / `md5Checksum` / `modifiedTime`) + `<sbus-session-conflict-dialog entity-label="ledger">`: explicit **Save (`Cmd/Ctrl+S`)** with passive metadata-only revision checks on window focus/reopen and deterministic command-log merge replay (`resolveConflictRemoteDocument`) on external edits.
+  - Surfaced connected Drive files in the Start / Recent Ledgers picker (`<te-welcome-screen>`) with `Synced` / `Unsaved` durability badges in `<te-topbar>`.
+  - **Automatic Immutable Milestone Snapshots (`milestone-backup.ts`):** [`app/src/shell/milestone-backup.ts`](../../app/src/shell/milestone-backup.ts) (`finishReconciliationBackup`) automatically writes an immutable timestamped archive (`backups/YYYY-MM-DD-reconciled.kmy`) alongside the Drive file on every `finish-reconciliation` (and will hook into M9's `close-fiscal-year`), while offering a non-blocking 1-click **Download Milestone Backup** prompt in `<te-topbar>` for local/manual-file users; verified by [`packages/state/src/google-drive-backend.test.ts`](../../packages/state/src/google-drive-backend.test.ts) and [`app/tests/e2e/m6-google-drive-sync.spec.ts`](../../app/tests/e2e/m6-google-drive-sync.spec.ts).
+  - **Explicit Scope Deferral:** **WebDAV** (`WebDavStorageBackend`) and **OneDrive** (`OneDriveStorageBackend`) remain deferred from M6/Phase B so M6 shipped Google Drive sync cleanly and quickly.
 - **Refs:** [myPTEZ §3.8](./myptez-feature-parity.md#38-multi-user-governance--board-handoff), [myPTEZ §3.9](./myptez-feature-parity.md#39-durability-backup--data-loss-prevention).
-- **Why pulled forward before M4/M5:** Gives personal users seamless multi-device `.kmy` sync across desktop, non-Chromium browsers (Safari/Firefox), and tablets with zero custom servers—and ensures org-owned Shared Drive durability is battle-tested _before_ onboarding volunteer PTA treasurers in Phase C.
 
-#### M4. 5-Tab Cash Flow Forecast & Remaining Reports
+#### M4. 5-Tab Cash Flow Forecast & Remaining Reports (Next)
 
 - **Scope:**
   - **M4.1 — 5-Tab Cash Flow Forecast (`Reports → Forecast`):** Pure `computeCashFlowForecast(state, options)` engine in `@twinentry/core` supporting **Scheduled & Future Transactions** (including dynamic loan amortization splits) and **History-Based Moving Average**, hosted inside **Reports → Forecast** (keeping the left Nav Rail clean at 12 items, linked directly from Home's Forecast summary card): _Summary_ (cycle balances + M3's Account Balance Limit alerts), _Details_ (per-date columns + net change), _Advanced_ (min/max/average per cycle), _Budget Forecast_ (category-level monthly projection), and _Chart_ (`@twinentry/charts`).
@@ -212,16 +213,16 @@ Initiated only after Stage-1 `.kmy` workflows across Phases A–C are complete a
 
 ## 5. Summary Table
 
-| Milestone | Status   | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                                       |
-| :-------- | :------- | :------ | :------------ | :------------------ | :----------------------------------------------------------------------------------------------- |
-| **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge                            |
-| **M2**    | **Done** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export                          |
-| **M3**    | **Done** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Import Review/Match/Unmatch, Voiding, Deposit Slips, Templates, Balance Limits |
-| **M6**    | **Next** | Phase B | Shared        | Primary (lossless)  | `GoogleDriveStorageBackend` (`drive.file` + Picker) + automatic milestone snapshots              |
-| **M4**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast + Tax, Liquidity-Only Cash Flow & Investment Holdings/IRR/XIRR reports  |
-| **M5**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | Customizable Home widgets, Unified Settings (`<te-settings-dialog>`), Payee Link Matching        |
-| **M7**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish                     |
-| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup`, Budget Approval & Dated Fund Releases, Pass-Through & Board Reports              |
-| **M9**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close                     |
-| **M10**   | Planned  | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                                  |
-| **M11**   | Planned  | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                                 |
+| Milestone | Status   | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                                                                       |
+| :-------- | :------- | :------ | :------------ | :------------------ | :------------------------------------------------------------------------------------------------------------------------------- |
+| **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge                                                            |
+| **M2**    | **Done** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export                                                          |
+| **M3**    | **Done** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Import Review/Match/Unmatch, Voiding, Deposit Slips, Templates, Balance Limits                                 |
+| **M6**    | **Done** | Phase B | Shared        | Primary (lossless)  | `GoogleDriveStorageBackend` (`drive.file` + Picker), `DriveBindingStore` (IDB v3), `DriveSyncController` & `milestone-backup.ts` |
+| **M4**    | **Next** | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast + Tax, Liquidity-Only Cash Flow & Investment Holdings/IRR/XIRR reports                                  |
+| **M5**    | Planned  | Phase B | KMyMoney      | Primary (lossless)  | Customizable Home widgets, Unified Settings (`<te-settings-dialog>`), Payee Link Matching                                        |
+| **M7**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish                                                     |
+| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup`, Budget Approval & Dated Fund Releases, Pass-Through & Board Reports                                              |
+| **M9**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close                                                     |
+| **M10**   | Planned  | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                                                                  |
+| **M11**   | Planned  | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                                                                 |
