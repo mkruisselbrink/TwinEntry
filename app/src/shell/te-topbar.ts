@@ -14,6 +14,7 @@ import { LitElement, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { WcoSafeInsets } from 'stagebus/ui/controllers';
 import { handleTablistKeydown } from 'stagebus/ui/keyboard';
+import type { MilestoneBackupPrompt } from './milestone-backup.js';
 import { teTopbarCss } from './te-topbar.css.js';
 
 /** Application header bar (`<te-topbar>`) with file actions, durability status badge, account tabs, and theme toggle. */
@@ -74,6 +75,9 @@ export class TeTopbar extends LitElement {
 
   @property({ type: Boolean })
   public hasActiveBook = true;
+
+  @property({ attribute: false })
+  public milestoneBackupPrompt: MilestoneBackupPrompt | null = null;
 
   private emit(name: string, detail?: unknown): void {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
@@ -197,6 +201,17 @@ export class TeTopbar extends LitElement {
 
         <button
           type="button"
+          class="te-btn te-btn-sm"
+          data-testid="open-drive-btn"
+          title="Open .kmy / .xml from Google Drive"
+          aria-label="Open from Google Drive"
+          @click=${() => this.emit('open-from-drive')}
+        >
+          Drive…
+        </button>
+
+        <button
+          type="button"
           class="te-btn te-btn-primary te-btn-sm"
           data-testid="save-kmy-btn"
           ?disabled=${!this.hasActiveBook}
@@ -204,6 +219,20 @@ export class TeTopbar extends LitElement {
         >
           ${this.readOnly ? 'Save Copy' : this.supportsDirectSave ? 'Save' : 'Export .kmy'}
         </button>
+
+        ${
+          this.hasActiveBook && this.milestoneBackupPrompt
+            ? html`<button
+                type="button"
+                class="te-btn te-btn-sm"
+                data-testid="download-milestone-backup-btn"
+                title=${`Download milestone backup ${this.milestoneBackupPrompt.fileName}`}
+                @click=${() => this.emit('download-milestone-backup')}
+              >
+                Download Milestone Backup
+              </button>`
+            : nothing
+        }
 
         <div
           class="tab-strip"

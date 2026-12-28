@@ -2,23 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 /**
- * Multi-tab file I/O, IndexedDB crash-recovery autosave, Web Locks / `BroadcastChannel`
- * presence & takeover, `launchQueue` handling, and external `.kmy` conflict merge
- * controller for `<te-app>`, powered by `stagebus/session`.
+ * Multi-tab file I/O, IndexedDB crash-recovery autosave, Google Drive cloud sync,
+ * Web Locks / `BroadcastChannel` presence & takeover, `launchQueue` handling, and
+ * external `.kmy` conflict merge controller for `<te-app>`, powered by `stagebus/session`.
  */
 
-import { createEmptyLedgerState, todayIsoDate, type LedgerState } from '@twinentry/core';
 import {
-  DEFAULT_AUTOSAVE_DELAY_MS,
-  DocumentSessionManager,
+  createEmptyLedgerState,
+  todayIsoDate,
+  type IsoDate,
+  type LedgerState,
+} from '@twinentry/core';
+import {
   InMemorySnapshotRepository,
   LedgerSessionStore,
   computeBookDurabilityStatus,
-  createOpaqueEtagRevisionStrategy,
   createTwinEntrySessionRepository,
-  migrateLegacyV1SessionToDraftStore,
-  requestPersistentBrowserStorage,
-  resolveConflictRemoteDocument,
   type BookDurabilityStatus,
   type BrowserStoragePersistenceState,
   type ConflictPromptState,
@@ -28,27 +27,44 @@ import {
   type IdbDraftStoreLike,
   type LedgerDocMeta,
   type LedgerDraftExtras,
+  type PersistedDriveBinding,
   type ReadOnlyReason,
   type SnapshotRepository,
-  type StorageRevision,
 } from '@twinentry/state';
 import type { SessionConflictAction } from 'stagebus/ui/session-conflict-dialog';
+import { LastEnteredDateStore } from '../state/last-entered-date.js';
+import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
+import { DriveSyncController, type DriveSyncSessionDeps } from './drive-sync-controller.js';
 import {
-  SESSION_BROADCAST_CHANNEL,
-  createKmyBrowserSessionEnv,
+  attachBrowserLifecycleHooks,
+  bootRealLedgerSession,
   createKmyFilePickerDriver,
   createKmySessionCodec,
+  createLedgerSessionManager,
   createResilientLedgerDraftStore,
+  dispatchGuardedLedgerCommand,
+  finalizeLocalSaveSnapshot,
+  importExternalKmyFile,
+  notifyReplayOutcome,
+  openLocalLedgerFile,
+  replayLocalSessionOntoDiskFile,
+  resolveLocalSessionConflictAction,
+  shouldWarnBeforeUnload,
+  syncStoreOnDocumentReplaced,
   type FilePersistenceHost,
   type LedgerSessionManager,
   type LedgerSessionSnapshot,
 } from './kmy-session-config.js';
-import { LastEnteredDateStore } from '../state/last-entered-date.js';
-import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
+import {
+  downloadPendingMilestoneBackup,
+  finishReconciliationBackup,
+  type MilestoneBackupPrompt,
+} from './milestone-backup.js';
 
 export type { FilePersistenceHost } from './kmy-session-config.js';
+export type { MilestoneBackupPrompt } from './milestone-backup.js';
 
-/** Reactive controller coordinating `DocumentSessionManager`, `LedgerSessionStore`, and conflict merges. */
+/** Reactive controller coordinating `DocumentSessionManager`, `LedgerSessionStore`, Google Drive sync, and conflict merges. */
 export class FilePersistenceController {
   public readonly sessionStore: LedgerSessionStore;
   public readonly reconciliationDrafts = new ReconciliationDraftStore();
@@ -58,6 +74,7 @@ export class FilePersistenceController {
   private readonly host: FilePersistenceHost;
   private readonly repository: SnapshotRepository;
   private readonly draftStore: IdbDraftStoreLike<LedgerState, LedgerDraftExtras, Uint8Array>;
+  private readonly driveSync: DriveSyncController;
   private readonly codec: DocumentCodec<LedgerState, LedgerDocMeta, Uint8Array>;
   private readonly filePicker: FilePickerDriverLike<Uint8Array>;
   private readonly sessionManager: LedgerSessionManager;
@@ -69,10 +86,7 @@ export class FilePersistenceController {
   private lastSurfacedError: string | null = null;
   private storagePersistenceState: BrowserStoragePersistenceState = 'unsupported';
   private hydrationPromise: Promise<void> | null = null;
-  private unsubStore?: () => void;
-  private unsubMeta?: () => void;
-  private unsubDrafts?: () => void;
-  private unsubSession?: () => void;
+  private unsubs: Array<() => void> = [];
 
   constructor(
     initialDemoState: LedgerState,
@@ -91,97 +105,98 @@ export class FilePersistenceController {
       bookName,
       repository: new InMemorySnapshotRepository(),
     });
-
-    this.repository = createTwinEntrySessionRepository({
-      isDemoSession: options.isDemoSession,
+    this.repository = createTwinEntrySessionRepository({ isDemoSession: options.isDemoSession });
+    this.driveSync = new DriveSyncController(this.repository);
+    this.draftStore = createResilientLedgerDraftStore(this.repository, {
+      driveBindings: this.driveSync.bindings,
     });
-    this.draftStore = createResilientLedgerDraftStore(this.repository);
-
     this.codec = createKmySessionCodec({
       getBookName: () => this.bookName,
       getTitle: () => this.pendingBookTitle ?? this.sessionStore.bookName,
       hasUnsavedChanges: () => this.sessionStore.hasUnsavedFileChanges,
     });
     this.filePicker = createKmyFilePickerDriver();
-    const env = createKmyBrowserSessionEnv(options.isDemoSession);
 
-    this.sessionManager = new DocumentSessionManager({
+    this.sessionManager = createLedgerSessionManager({
       codec: this.codec,
       draftStore: this.draftStore,
-      env,
       filePicker: this.filePicker,
-      revisionStrategy: createOpaqueEtagRevisionStrategy(),
-      channelName: SESSION_BROADCAST_CHANNEL,
-      autosaveDelayMs: DEFAULT_AUTOSAVE_DELAY_MS,
-      fileExtension: '.kmy',
-      onDocumentReplaced: (doc, reason) => {
-        const snap = this.sessionManager.getSnapshot();
-        const resolvedName =
-          snap.fileName ?? snap.appState?.bookName ?? this.pendingBookTitle ?? snap.title;
-        const revision: StorageRevision | null = snap.lastSavedDiskHash
-          ? { etag: snap.lastSavedDiskHash }
-          : null;
-        this.pendingBookTitle = null;
-        this.reconciliationDrafts.clearAll();
-        this.lastEnteredDates.clearAll();
-        this.syncingFromSession = true;
-        try {
-          this.sessionStore.syncFromSessionDocument(doc, {
-            bookName: resolvedName || 'My Finances.kmy',
-            revision,
-            extras: snap.appState,
-            reason,
-            emptyFallbackState: this.initialEmptyState,
-          });
-        } finally {
-          this.syncingFromSession = false;
-        }
-      },
+      isDemoSession: options.isDemoSession,
+      onDocumentReplaced: (doc, reason) =>
+        syncStoreOnDocumentReplaced({
+          doc,
+          reason,
+          snapshot: this.sessionManager.getSnapshot(),
+          pendingBookTitle: this.pendingBookTitle,
+          initialEmptyState: this.initialEmptyState,
+          sessionStore: this.sessionStore,
+          onResetSidecars: () => {
+            this.pendingBookTitle = null;
+            this.driveSync.clearConflict();
+            this.driveSync.setMilestoneBackupPrompt(null);
+            this.reconciliationDrafts.clearAll();
+            this.lastEnteredDates.clearAll();
+          },
+          setSyncing: (syncing) => {
+            this.syncingFromSession = syncing;
+          },
+        }),
     });
+  }
+
+  private get driveDeps(): DriveSyncSessionDeps {
+    return {
+      sessionStore: this.sessionStore,
+      draftStore: this.draftStore,
+      codec: this.codec,
+      filePicker: this.filePicker,
+      sessionManager: this.sessionManager,
+      host: this.host,
+      setSyncingFromSession: (syncing) => {
+        this.syncingFromSession = syncing;
+      },
+      saveOverwrite: () => this.saveOrExportBook(true),
+      saveAsCopy: () => this.saveAsCopy(),
+    };
   }
 
   public get sessionSnapshot(): LedgerSessionSnapshot {
     return this.sessionManager.getSnapshot();
   }
-
   public get isHydrated(): boolean {
     return this.hydrated;
   }
-
   public get hasActiveBook(): boolean {
-    const status = this.sessionSnapshot.status;
-    return status !== 'start_picker' && this.sessionSnapshot.document !== null;
+    return this.sessionSnapshot.status !== 'start_picker' && this.sessionSnapshot.document !== null;
   }
-
   public get bookName(): string {
     const snap = this.sessionSnapshot;
     return snap.fileName ?? snap.appState?.bookName ?? this.sessionStore.bookName;
   }
-
-  public get supportsDirectSave(): boolean {
-    return Boolean(this.sessionSnapshot.fileHandle);
+  public get activeDriveBinding(): PersistedDriveBinding | null {
+    return this.driveSync.getBindingForDoc(this.sessionSnapshot.docId);
   }
-
+  public get milestoneBackupPrompt(): MilestoneBackupPrompt | null {
+    return this.driveSync.milestoneBackupPrompt;
+  }
+  public get supportsDirectSave(): boolean {
+    return Boolean(this.sessionSnapshot.fileHandle || this.activeDriveBinding);
+  }
   public get isReadOnly(): boolean {
     return this.sessionSnapshot.readOnly;
   }
-
   public get readOnlyReason(): ReadOnlyReason {
     return this.sessionSnapshot.readOnlyReason ?? null;
   }
-
   public get activeConflict(): ConflictPromptState<LedgerState, Uint8Array> | null {
-    return this.sessionSnapshot.conflict;
+    return this.driveSync.activeConflict ?? this.sessionSnapshot.conflict;
   }
-
   public get recentDrafts(): readonly DraftSummary<LedgerDocMeta>[] {
-    return this.sessionSnapshot.recentDrafts;
+    return this.driveSync.enrichRecentDrafts(this.sessionSnapshot.recentDrafts);
   }
-
   public get isUsingMemoryFallback(): boolean {
     return !this.isDemoSession && this.repository.isUsingMemoryFallback;
   }
-
   public get storagePersistence(): BrowserStoragePersistenceState {
     return this.storagePersistenceState;
   }
@@ -189,66 +204,59 @@ export class FilePersistenceController {
   public get durabilityStatus(): BookDurabilityStatus {
     const snap = this.sessionSnapshot;
     const hasHandle = Boolean(snap.fileHandle);
+    const hasDrive = Boolean(this.activeDriveBinding);
     return computeBookDurabilityStatus({
       isDemoSession: this.isDemoSession,
-      backendKind: hasHandle ? 'local-file-handle' : 'manual-file',
-      supportsDirectSave: hasHandle,
+      backendKind: hasDrive ? 'cloud-file' : hasHandle ? 'local-file-handle' : 'manual-file',
+      supportsDirectSave: hasHandle || hasDrive,
       hasUnsavedFileChanges: this.sessionStore.hasUnsavedFileChanges,
-      hasFileRevision: Boolean(snap.lastSavedDiskHash || this.sessionStore.lastSyncedRevision),
+      hasFileRevision: Boolean(
+        hasDrive || snap.lastSavedDiskHash || this.sessionStore.lastSyncedRevision,
+      ),
       storagePersistence: this.storagePersistenceState,
     });
   }
 
   public connect(): Promise<void> {
-    this.unsubStore?.();
-    this.unsubMeta?.();
-    this.unsubDrafts?.();
-    this.unsubSession?.();
-
-    this.unsubStore = this.sessionStore.subscribe(() => {
-      this.reconciliationDrafts.pruneStale(this.sessionStore.state);
-      if (
-        !this.syncingFromSession &&
-        this.hydrated &&
-        this.sessionSnapshot.status === 'ready' &&
-        !this.sessionSnapshot.readOnly
-      ) {
-        this.sessionManager.updateDocument(
-          this.sessionStore.state,
-          this.sessionStore.exportDraftExtras(),
-        );
-      }
-      this.host.onStateOrMetaChanged();
-    });
-
-    this.unsubMeta = this.sessionStore.subscribeMeta(() => {
-      this.host.onStateOrMetaChanged();
-    });
-
-    this.unsubDrafts = this.reconciliationDrafts.subscribe(() => {
-      this.host.onStateOrMetaChanged();
-    });
-
-    this.unsubSession = this.sessionManager.subscribe((snap) => {
-      this.host.onActiveDocChanged(this.isDemoSession ? null : snap.docId);
-      if (snap.error && snap.error !== this.lastSurfacedError) {
-        this.lastSurfacedError = snap.error;
-        this.host.onToast(snap.error, 'error');
-      } else if (!snap.error) {
-        this.lastSurfacedError = null;
-      }
-      this.host.onStateOrMetaChanged();
-    });
-
-    if (typeof window !== 'undefined' && !this.isDemoSession) {
-      window.addEventListener('beforeunload', this.handleBeforeUnload);
-      if (typeof navigator !== 'undefined') {
-        void requestPersistentBrowserStorage(navigator.storage).then((state) => {
+    this.clearSubscriptions();
+    this.unsubs.push(
+      this.sessionStore.subscribe(() => {
+        this.reconciliationDrafts.pruneStale(this.sessionStore.state);
+        if (
+          !this.syncingFromSession &&
+          this.hydrated &&
+          this.sessionSnapshot.status === 'ready' &&
+          !this.sessionSnapshot.readOnly
+        ) {
+          this.sessionManager.updateDocument(
+            this.sessionStore.state,
+            this.sessionStore.exportDraftExtras(),
+          );
+        }
+        this.host.onStateOrMetaChanged();
+      }),
+      this.sessionStore.subscribeMeta(() => this.host.onStateOrMetaChanged()),
+      this.reconciliationDrafts.subscribe(() => this.host.onStateOrMetaChanged()),
+      this.sessionManager.subscribe((snap) => {
+        this.host.onActiveDocChanged(this.isDemoSession ? null : snap.docId);
+        if (snap.error && snap.error !== this.lastSurfacedError) {
+          this.lastSurfacedError = snap.error;
+          this.host.onToast(snap.error, 'error');
+        } else if (!snap.error) {
+          this.lastSurfacedError = null;
+        }
+        this.host.onStateOrMetaChanged();
+      }),
+      attachBrowserLifecycleHooks({
+        isDemoSession: this.isDemoSession,
+        onFocus: this.handleWindowFocus,
+        onBeforeUnload: this.handleBeforeUnload,
+        onStoragePersistence: (state) => {
           this.storagePersistenceState = state;
           this.host.onStateOrMetaChanged();
-        });
-      }
-    }
+        },
+      }),
+    );
 
     if (!this.hydrationPromise) {
       this.hydrationPromise = this.isDemoSession ? this.bootDemoSession() : this.bootRealSession();
@@ -256,15 +264,13 @@ export class FilePersistenceController {
     return this.hydrationPromise;
   }
 
+  private clearSubscriptions(): void {
+    for (const unsub of this.unsubs.splice(0)) unsub();
+  }
+
   public disconnect(): void {
     void this.flushPendingPersist();
-    for (const unsub of [this.unsubStore, this.unsubMeta, this.unsubDrafts, this.unsubSession]) {
-      unsub?.();
-    }
-    this.unsubStore = this.unsubMeta = this.unsubDrafts = this.unsubSession = undefined;
-    if (typeof window !== 'undefined' && !this.isDemoSession) {
-      window.removeEventListener('beforeunload', this.handleBeforeUnload);
-    }
+    this.clearSubscriptions();
     void this.sessionManager.dispose();
   }
 
@@ -293,35 +299,49 @@ export class FilePersistenceController {
 
   private async bootRealSession(): Promise<void> {
     try {
-      await migrateLegacyV1SessionToDraftStore(this.repository, this.draftStore);
-      const snap = await this.sessionManager.boot();
-      // On bare `/`, auto-reopen when exactly one draft exists; show Start Picker for 0 or 2+
-      if (snap.status === 'start_picker' && snap.recentDrafts.length === 1) {
-        await this.sessionManager.openDoc(snap.recentDrafts[0].docId);
-      }
-    } catch (err) {
-      this.host.onToast(
-        `Could not restore local working snapshot: ${err instanceof Error ? err.message : String(err)}`,
-        'error',
-      );
+      await bootRealLedgerSession({
+        repository: this.repository,
+        draftStore: this.draftStore,
+        sessionManager: this.sessionManager,
+        refreshDriveCache: () => this.driveSync.refreshCache(),
+        hasActiveDriveBinding: () => Boolean(this.activeDriveBinding),
+        checkDriveRemoteRevision: () => this.checkDriveRemoteRevision(),
+        host: this.host,
+      });
     } finally {
       this.hydrated = true;
       this.host.onStateOrMetaChanged();
     }
   }
 
+  private handleWindowFocus = (): void => {
+    void this.checkDriveRemoteRevision();
+  };
+
   private handleBeforeUnload = (ev: BeforeUnloadEvent): void => {
     void this.flushPendingPersist();
-    const unbackedInMemory =
-      this.hasActiveBook &&
-      !this.isDemoSession &&
-      this.repository.isUsingMemoryFallback &&
-      this.sessionStore.lastSyncedRevision === null;
-    if (this.sessionStore.hasUnsavedFileChanges || unbackedInMemory) {
+    if (
+      shouldWarnBeforeUnload({
+        hasActiveBook: this.hasActiveBook,
+        isDemoSession: this.isDemoSession,
+        isUsingMemoryFallback: this.repository.isUsingMemoryFallback,
+        lastSyncedRevision: this.sessionStore.lastSyncedRevision,
+        hasUnsavedFileChanges: this.sessionStore.hasUnsavedFileChanges,
+      })
+    ) {
       ev.preventDefault();
       ev.returnValue = '';
     }
   };
+
+  /** Passively checks remote Drive metadata for external updates when a Drive book is active. */
+  public async checkDriveRemoteRevision(): Promise<void> {
+    const docId = this.sessionSnapshot.docId;
+    if (!this.hydrated || !this.hasActiveBook || this.isReadOnly || !docId) return;
+    if (await this.driveSync.checkRemoteRevision(docId, { silent: true })) {
+      this.host.onStateOrMetaChanged();
+    }
+  }
 
   public dispatchCommand(
     command: Parameters<LedgerSessionStore['dispatch']>[0],
@@ -329,44 +349,34 @@ export class FilePersistenceController {
   ):
     | { readonly ok: true; readonly result: ReturnType<LedgerSessionStore['dispatch']> }
     | { readonly ok: false; readonly error: string } {
-    if (this.isReadOnly) {
-      const error =
-        'This ledger is open in Read-Only mode. Click Take Over or Open as Copy to edit.';
-      this.host.onToast(error, 'error');
-      return { ok: false, error };
-    }
-    try {
-      return { ok: true, result: this.sessionStore.dispatch(command, txKey) };
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      this.host.onToast(error, 'error');
-      return { ok: false, error };
-    }
+    return dispatchGuardedLedgerCommand({
+      sessionStore: this.sessionStore,
+      isReadOnly: this.isReadOnly,
+      host: this.host,
+      command,
+      txKey,
+    });
   }
 
   public undo(): void {
     if (!this.hasActiveBook || this.isReadOnly) return;
-    if (this.sessionStore.undo()) {
-      this.host.onToast('Undid last change');
-    }
+    if (this.sessionStore.undo()) this.host.onToast('Undid last change');
   }
 
   public redo(): void {
     if (!this.hasActiveBook || this.isReadOnly) return;
-    if (this.sessionStore.redo()) {
-      this.host.onToast('Redid change');
-    }
+    if (this.sessionStore.redo()) this.host.onToast('Redid change');
   }
 
   private async openTemplateWithTitle(
     state: LedgerState,
     title: string,
-    toastMessage: string,
+    toast: string,
   ): Promise<void> {
     this.pendingBookTitle = title;
     try {
       await this.sessionManager.openFromTemplate(state);
-      this.host.onToast(toastMessage);
+      this.host.onToast(toast);
     } finally {
       this.pendingBookTitle = null;
     }
@@ -390,75 +400,57 @@ export class FilePersistenceController {
   }
 
   public async openDraftById(docId: string): Promise<void> {
-    await this.sessionManager.openDoc(docId);
+    const snap = await this.sessionManager.openDoc(docId);
+    if (snap.status === 'ready' && this.activeDriveBinding) void this.checkDriveRemoteRevision();
   }
 
   public async deleteDraftById(docId: string): Promise<void> {
     await this.sessionManager.deleteDraft(docId);
+    await this.driveSync.refreshCache();
     if (!this.sessionSnapshot.error && !this.recentDrafts.some((d) => d.docId === docId)) {
       this.host.onToast('Removed recent ledger');
     }
   }
 
   public async returnToStartPicker(): Promise<void> {
+    this.driveSync.clearConflict();
+    this.driveSync.setMilestoneBackupPrompt(null);
     await this.sessionManager.returnToPicker();
+    await this.driveSync.refreshCache();
   }
 
   public async openLocalKmyFile(): Promise<void> {
-    const beforeDocId = this.sessionSnapshot.docId;
-    const beforeUpdated = this.sessionSnapshot.updatedAt;
-    const snap = await this.sessionManager.openFileFromPicker();
-    if (
-      snap.status === 'ready' &&
-      snap.fileName &&
-      (snap.docId !== beforeDocId || snap.updatedAt !== beforeUpdated)
-    ) {
-      this.host.onToast(`Opened ${snap.fileName}`);
-    }
+    await openLocalLedgerFile(this.sessionManager, this.host);
+  }
+
+  /** Opens a `.kmy`/`.xml` ledger via Google Picker + OAuth and persists its Drive binding. */
+  public async openFromGoogleDrive(): Promise<void> {
+    await this.driveSync.openFromGoogleDrive(this.driveDeps);
   }
 
   public async importFallbackFile(file: File): Promise<void> {
-    try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      const snap = await this.sessionManager.openExternalFile({
-        name: file.name,
-        content: bytes,
-        handle: null,
-        fileMeta: {
-          name: file.name,
-          lastModified: file.lastModified,
-          size: file.size,
-        },
-      });
-      if (snap.status === 'ready') {
-        this.host.onToast(`Imported ${file.name}`);
-      }
-    } catch (err) {
-      this.host.onToast(
-        `Failed to parse KMyMoney file: ${err instanceof Error ? err.message : String(err)}`,
-        'error',
-      );
-    }
+    await importExternalKmyFile(file, this.sessionManager, this.host);
   }
 
   private finalizeSavedSnapshot(markSynced: boolean, directVerb: string): void {
-    const snap = this.sessionSnapshot;
-    const savedName = snap.fileName ?? this.bookName;
-    if (markSynced && !snap.readOnly) {
-      const rev: StorageRevision = snap.lastSavedDiskHash
-        ? { etag: snap.lastSavedDiskHash }
-        : { etag: `saved:${Date.now()}` };
-      this.sessionStore.markSynced(rev, savedName);
-    }
-    this.host.onStateOrMetaChanged();
-    this.host.onToast(
-      snap.fileHandle ? `${directVerb} ${savedName}` : `Downloaded export of ${savedName}`,
-    );
+    finalizeLocalSaveSnapshot({
+      snapshot: this.sessionSnapshot,
+      bookName: this.bookName,
+      sessionStore: this.sessionStore,
+      host: this.host,
+      markSynced,
+      directVerb,
+    });
   }
 
   public async saveOrExportBook(forceOverwrite: boolean = false): Promise<void> {
     if (this.isReadOnly) {
       await this.saveAsCopy();
+      return;
+    }
+    const driveBinding = this.activeDriveBinding;
+    if (driveBinding) {
+      await this.driveSync.saveToGoogleDrive(this.driveDeps, driveBinding, forceOverwrite);
       return;
     }
     const ok = forceOverwrite
@@ -471,6 +463,10 @@ export class FilePersistenceController {
   public async saveAsCopy(): Promise<void> {
     const ok = await this.sessionManager.saveAsToDisk();
     if (!ok) return;
+    if (!this.isReadOnly && this.sessionSnapshot.fileHandle && this.sessionSnapshot.docId) {
+      await this.driveSync.deleteBinding(this.sessionSnapshot.docId);
+    }
+    this.driveSync.clearConflict();
     this.finalizeSavedSnapshot(true, 'Saved to');
   }
 
@@ -483,70 +479,77 @@ export class FilePersistenceController {
 
   public async openActiveAsCopy(): Promise<void> {
     const snap = await this.sessionManager.openAsCopy();
-    if (snap.status === 'ready') {
-      this.host.onToast(`Opened a copy of ${this.bookName}`);
-    }
+    if (snap.status === 'ready') this.host.onToast(`Opened a copy of ${this.bookName}`);
   }
 
   public async handleConflictResolve(action: SessionConflictAction): Promise<void> {
-    switch (action) {
-      case 'reload_from_disk': {
-        const snap = await this.sessionManager.reloadFromDisk();
-        if (snap.status === 'ready') {
-          this.host.onToast(`Reloaded ${this.bookName} from disk`);
-        }
-        return;
-      }
-      case 'overwrite_disk':
-        await this.saveOrExportBook(true);
-        return;
-      case 'save_as_copy':
-        await this.saveAsCopy();
-        return;
-      case 'open_as_copy':
-        await this.openActiveAsCopy();
-        return;
-      case 'view_read_only':
-        await this.sessionManager.viewReadOnly();
-        return;
-      case 'take_over':
-        await this.takeOverActiveLedger();
-        return;
-      case 'back_to_start':
-        await this.sessionManager.returnToPicker();
-        return;
-      case 'dismiss':
-        await this.sessionManager.dismissConflict();
-        return;
+    if (
+      await this.driveSync.resolveDriveConflictAction(
+        this.driveDeps,
+        this.activeDriveBinding,
+        action,
+      )
+    ) {
+      return;
     }
+    await resolveLocalSessionConflictAction(action, {
+      sessionManager: this.sessionManager,
+      bookName: this.bookName,
+      host: this.host,
+      saveOverwrite: () => this.saveOrExportBook(true),
+      saveAsCopy: () => this.saveAsCopy(),
+      takeOver: () => this.takeOverActiveLedger(),
+      openAsCopy: () => this.openActiveAsCopy(),
+    });
   }
 
   public async replayLocalOntoDiskFile(): Promise<void> {
     try {
-      const remote = await resolveConflictRemoteDocument(this.sessionSnapshot, {
+      const driveBinding = this.activeDriveBinding;
+      const driveConflict = this.driveSync.activeConflict;
+      if (driveConflict && driveBinding) {
+        const merged = await this.driveSync.mergeRemoteConflict(
+          this.driveDeps,
+          this.sessionSnapshot,
+          driveBinding,
+          driveConflict,
+        );
+        notifyReplayOutcome(this.host, merged.appliedCount, merged.failedCommands, merged.fileName);
+        return;
+      }
+      await replayLocalSessionOntoDiskFile({
+        snapshot: this.sessionSnapshot,
         codec: this.codec,
         filePicker: this.filePicker,
+        sessionStore: this.sessionStore,
+        sessionManager: this.sessionManager,
+        host: this.host,
       });
-      const replay = this.sessionStore.replayPendingOntoRemote(remote.state, remote.revision);
-      await this.sessionManager.resolveExternalConflictWithDocument(this.sessionStore.state, {
-        appState: this.sessionStore.exportDraftExtras(),
-        appliedCount: replay.appliedCount,
-        failedItems: replay.failedCommands,
-      });
-      this.host.onStateOrMetaChanged();
-
-      if (replay.failedCommands.length > 0) {
-        this.host.onToast(
-          `Merged ${replay.appliedCount} edit(s); ${replay.failedCommands.length} conflicted (${replay.failedCommands[0].error})`,
-          'error',
-        );
-      } else {
-        this.host.onToast(
-          `Merged ${replay.appliedCount} local edit(s) onto updated ${remote.fileName}`,
-        );
-      }
     } catch (err) {
       this.host.onToast(err instanceof Error ? err.message : String(err), 'error');
     }
+  }
+
+  /** Archives a Drive milestone snapshot into `backups/` or prompts 1-click download for local books. */
+  public async handleReconciliationFinished(statementDate: IsoDate): Promise<void> {
+    await finishReconciliationBackup({
+      state: this.sessionStore.state,
+      bookName: this.bookName,
+      statementDate,
+      driveBinding: this.activeDriveBinding,
+      createBackend: (binding) => this.driveSync.createBackend(binding),
+      setPrompt: (prompt) => this.driveSync.setMilestoneBackupPrompt(prompt),
+      host: this.host,
+    });
+  }
+
+  /** Downloads the pending local/manual reconciliation milestone backup and clears the prompt. */
+  public async downloadMilestoneBackup(): Promise<void> {
+    await downloadPendingMilestoneBackup({
+      prompt: this.milestoneBackupPrompt,
+      state: this.sessionStore.state,
+      setPrompt: (prompt) => this.driveSync.setMilestoneBackupPrompt(prompt),
+      host: this.host,
+    });
   }
 }

@@ -34,6 +34,7 @@ import type { AppRouteId } from './routes.js';
  * loading and rendering either `<te-welcome-screen>` or the active `NavSection` view.
  *
  * @fires open-kmy - Emitted when the welcome screen requests opening a `.kmy` file.
+ * @fires open-from-drive - Emitted when the welcome screen requests opening a `.kmy` file from Google Drive.
  * @fires create-new-book - Emitted when the welcome screen requests creating a blank book.
  * @fires load-demo-book - Emitted when the welcome screen requests loading the demo book.
  * @fires navigate-view - Emitted with `{ view }` when a workspace view requests switching sections.
@@ -385,6 +386,10 @@ export class TeWorkspaceOutlet extends LitElement {
           @open-kmy=${(e: Event) => {
             e.stopPropagation();
             this.emit('open-kmy');
+          }}
+          @open-from-drive=${(e: Event) => {
+            e.stopPropagation();
+            this.emit('open-from-drive');
           }}
           @create-new-book=${(e: Event) => {
             e.stopPropagation();

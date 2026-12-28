@@ -4,8 +4,9 @@
 /**
  * Root TwinEntry application shell (`<te-app>`) coordinating:
  * - `FilePersistenceController` (IndexedDB hydration, `FileSystemFileHandle` save-in-place,
- *   `?demoDate` memory isolation, `BroadcastChannel` tab sync, `beforeunload` guard),
+ *   Google Drive cloud sync, `?demoDate` memory isolation, `BroadcastChannel` tab sync),
  * - `WorkspaceRouterController` (URL routing, layout prefs, drilldown & report targets),
+ * - `AppCommandController` (global shortcuts, command dispatch, milestone backups), and
  * - `<te-topbar>`, `<te-nav-rail>`, `<te-workspace-outlet>`, and `<te-global-dialogs>`.
  */
 
@@ -14,20 +15,11 @@ import {
   getOverdueAutoEnterOccurrences,
   type Account,
   type ConsistencyNavigationTarget,
-  type IsoDate,
-  type LedgerCommand,
   type LedgerState,
   type ScheduledCalendarOccurrence,
   type TransactionFilterSpec,
   type UpcomingScheduleOccurrence,
 } from '@twinentry/core';
-import {
-  observeServiceWorkerUpdate,
-  observeWindowControlsOverlay,
-  registerOfflineServiceWorker,
-} from 'stagebus/pwa/client';
-import { ShellWindowController, ToastController } from 'stagebus/ui/controllers';
-import type { SessionConflictResolveDetail } from 'stagebus/ui/session-conflict-dialog';
 import type {
   BookDurabilityStatus,
   ConflictPromptState,
@@ -35,9 +27,26 @@ import type {
   LedgerDocMeta,
   ReadOnlyReason,
 } from '@twinentry/state';
-import { dispatchKeyboardShortcut, teTokensCss } from '@twinentry/ui';
+import { teTokensCss } from '@twinentry/ui';
 import { LitElement, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
+import {
+  observeServiceWorkerUpdate,
+  observeWindowControlsOverlay,
+  registerOfflineServiceWorker,
+} from 'stagebus/pwa/client';
+import { ShellWindowController, ToastController } from 'stagebus/ui/controllers';
+import type { SessionConflictResolveDetail } from 'stagebus/ui/session-conflict-dialog';
+import '../routing/te-workspace-outlet.js';
+import type { TeWorkspaceOutlet } from '../routing/te-workspace-outlet.js';
+import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
+import type { ReconciliationDraftMap } from '../state/reconciliation-drafts.js';
+import type { LedgerFilterSpec, NavSection } from '../state/workspace-state.js';
+import { AppCommandController } from './app-command-controller.js';
+import {
+  FilePersistenceController,
+  type MilestoneBackupPrompt,
+} from './file-persistence-controller.js';
 import { teAppCss } from './te-app.css.js';
 import './te-global-dialogs.js';
 import type { TeGlobalDialogs } from './te-global-dialogs.js';
@@ -46,18 +55,7 @@ import './te-overdue-autoenter-banner.js';
 import './te-read-only-banner.js';
 import './te-sw-update-banner.js';
 import './te-topbar.js';
-import { FilePersistenceController } from './file-persistence-controller.js';
 import { ThemePreferenceController } from './theme-preference-controller.js';
-import '../routing/te-workspace-outlet.js';
-import type { TeWorkspaceOutlet } from '../routing/te-workspace-outlet.js';
-import { WorkspaceRouterController } from '../routing/workspace-router-controller.js';
-import {
-  isLedgerCommandEnvelope,
-  type ConfirmActionRequest,
-  type LedgerCommandEnvelope,
-} from '../state/command-event.js';
-import type { LedgerFilterSpec, NavSection } from '../state/workspace-state.js';
-import type { ReconciliationDraftMap } from '../state/reconciliation-drafts.js';
 
 /** Root TwinEntry application shell (`<te-app>`) coordinating persistence, routing, dialogs, and global shortcuts. */
 @customElement('te-app')
@@ -66,6 +64,7 @@ export class TeApp extends LitElement {
 
   private readonly persistence: FilePersistenceController;
   private readonly router: WorkspaceRouterController;
+  private readonly commands: AppCommandController;
   private readonly shellWindow: ShellWindowController;
   private readonly theme = new ThemePreferenceController(this);
   private readonly toast = new ToastController(this, {
@@ -85,6 +84,7 @@ export class TeApp extends LitElement {
   @state() private sessionConflict: ConflictPromptState<LedgerState, Uint8Array> | null = null;
   @state() private recentDrafts: readonly DraftSummary<LedgerDocMeta>[] = [];
   @state() private durabilityStatus?: BookDurabilityStatus;
+  @state() private milestoneBackupPrompt: MilestoneBackupPrompt | null = null;
   @state() private canUndo = false;
   @state() private canRedo = false;
   @state() private reconciliationDraftsSnapshot: ReconciliationDraftMap;
@@ -104,6 +104,14 @@ export class TeApp extends LitElement {
         onToast: (msg, tone) => this.showToast(msg, tone),
       },
     });
+    this.commands = new AppCommandController(this, {
+      persistence: this.persistence,
+      router: this.router,
+      getLedgerState: () => this.ledgerState,
+      getGlobalDialogs: () => this.globalDialogs,
+      getWorkspaceOutlet: () => this.workspaceOutlet,
+      showToast: (msg, tone) => this.showToast(msg, tone),
+    });
 
     this.ledgerState = this.persistence.sessionStore.state;
     this.reconciliationDraftsSnapshot = this.persistence.reconciliationDrafts.snapshot;
@@ -111,8 +119,9 @@ export class TeApp extends LitElement {
     this.isHydrated = this.persistence.isHydrated;
     this.hasActiveBook = this.persistence.hasActiveBook;
     this.durabilityStatus = this.persistence.durabilityStatus;
+    this.milestoneBackupPrompt = this.persistence.milestoneBackupPrompt;
     this.shellWindow = new ShellWindowController(this, {
-      onKeyDown: this.handleGlobalKeyDown,
+      onKeyDown: this.commands.handleGlobalKeyDown,
       onPopState: this.router.handlePopState,
       onFlushPersistence: () => void this.persistence.flushPendingPersist(),
       observeWco: observeWindowControlsOverlay,
@@ -138,23 +147,11 @@ export class TeApp extends LitElement {
       });
     }
     void this.persistence.connect();
-    this.addEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
-    this.addEventListener('request-confirm', this.handleRequestConfirm as EventListener);
-    this.addEventListener(
-      'open-reconciliation-report',
-      this.handleOpenReconciliationReport as EventListener,
-    );
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     this.persistence.disconnect();
-    this.removeEventListener('ledger-command', this.handleChildLedgerCommand as EventListener);
-    this.removeEventListener('request-confirm', this.handleRequestConfirm as EventListener);
-    this.removeEventListener(
-      'open-reconciliation-report',
-      this.handleOpenReconciliationReport as EventListener,
-    );
   }
 
   private syncStoreSnapshot(): void {
@@ -171,6 +168,7 @@ export class TeApp extends LitElement {
     this.sessionConflict = this.persistence.activeConflict;
     this.recentDrafts = this.persistence.recentDrafts;
     this.durabilityStatus = this.persistence.durabilityStatus;
+    this.milestoneBackupPrompt = this.persistence.milestoneBackupPrompt;
     this.canUndo = !this.readOnly && store.canUndo;
     this.canRedo = !this.readOnly && store.canRedo;
     this.reconciliationDraftsSnapshot = this.persistence.reconciliationDrafts.snapshot;
@@ -180,117 +178,6 @@ export class TeApp extends LitElement {
   private showToast(message: string, tone: 'info' | 'error' = 'info'): void {
     this.toast.show(message, tone);
   }
-
-  private handleChildLedgerCommand = (
-    ev: CustomEvent<LedgerCommandEnvelope | LedgerCommand>,
-  ): void => {
-    ev.stopPropagation();
-    const detail = ev.detail;
-    if (isLedgerCommandEnvelope(detail)) {
-      detail.outcome = this.persistence.dispatchCommand(detail.command, detail.txKey);
-      return;
-    }
-    this.persistence.dispatchCommand(detail);
-  };
-
-  private handleRequestConfirm = (ev: CustomEvent<ConfirmActionRequest>): void => {
-    ev.stopPropagation();
-    this.globalDialogs?.openConfirm(ev.detail);
-  };
-
-  private handleOpenReconciliationReport = (
-    ev: CustomEvent<{ accountId: string; statementDate: IsoDate }>,
-  ): void => {
-    ev.stopPropagation();
-    this.router.openReconciliationReport(ev.detail.accountId, ev.detail.statementDate);
-  };
-
-  private executeCommand(command: LedgerCommand): boolean {
-    return this.persistence.dispatchCommand(command).ok;
-  }
-
-  private handleGlobalKeyDown = (ev: KeyboardEvent): void => {
-    dispatchKeyboardShortcut(ev, {
-      onSave: () => {
-        if (this.hasActiveBook) {
-          void this.persistence.saveOrExportBook();
-        }
-      },
-      onQuickSwitch: () => this.globalDialogs?.toggleQuickSwitcher(),
-      onFindTransactions: () => this.globalDialogs?.toggleFindTransactions(),
-      onUndo: () => this.persistence.undo(),
-      onRedo: () => this.persistence.redo(),
-      onEscape: () => this.globalDialogs?.closeQuickSwitcherIfOpen() ?? false,
-      bindings: {
-        n: () => {
-          if (this.hasActiveBook && this.router.activeView === 'ledgers') {
-            this.workspaceOutlet?.openNewTransactionModal();
-          }
-        },
-      },
-    });
-  };
-
-  private handleEnterScheduleOccurrence(
-    occ: Pick<
-      UpcomingScheduleOccurrence | ScheduledCalendarOccurrence,
-      'scheduleId' | 'name' | 'rawDueDate' | 'adjustedDueDate'
-    >,
-    forceEditDialog: boolean = false,
-  ): void {
-    const sch = this.ledgerState.schedules[occ.scheduleId];
-    if (forceEditDialog || (sch && !sch.fixed)) {
-      void this.globalDialogs?.openEnterScheduleOccurrence({
-        scheduleId: occ.scheduleId,
-        rawDueDate: occ.rawDueDate,
-        adjustedDueDate: occ.adjustedDueDate,
-      });
-      return;
-    }
-
-    if (
-      this.executeCommand({
-        type: 'enter-schedule-occurrence',
-        scheduleId: occ.scheduleId,
-        rawDueDate: occ.rawDueDate,
-        postDate: occ.adjustedDueDate,
-      })
-    ) {
-      this.showToast(`Entered scheduled transaction "${occ.name}"`);
-    }
-  }
-
-  private handleBatchEnterOverdueAutoSchedules(
-    overdue: readonly ScheduledCalendarOccurrence[],
-  ): void {
-    if (overdue.length === 0) return;
-    const ok = this.executeCommand({
-      type: 'batch',
-      label: `Auto-enter ${overdue.length} overdue scheduled transactions`,
-      commands: overdue.map((occ) => ({
-        type: 'enter-schedule-occurrence' as const,
-        scheduleId: occ.scheduleId,
-        rawDueDate: occ.rawDueDate,
-        postDate: occ.adjustedDueDate,
-      })),
-    });
-    if (ok) {
-      const noun = overdue.length === 1 ? 'scheduled transaction' : 'scheduled transactions';
-      this.showToast(`Entered ${overdue.length} overdue ${noun} (Undo available)`);
-    }
-  }
-
-  private handleStatementImported = (
-    e: CustomEvent<{ count: number; accountId: string }>,
-  ): void => {
-    const { count, accountId } = e.detail;
-    this.showToast(
-      `Imported ${count} statement ${count === 1 ? 'transaction' : 'transactions'} (Undo available)`,
-    );
-    if (accountId && this.router.activeView !== 'ledgers') {
-      this.router.navigateTo('ledgers', accountId);
-    }
-  };
 
   protected render() {
     const { prefs, activeView, referenceDate } = this.router;
@@ -314,6 +201,7 @@ export class TeApp extends LitElement {
         .isMemoryFallback=${this.isMemoryFallback}
         .readOnly=${this.readOnly}
         .durabilityStatus=${this.durabilityStatus}
+        .milestoneBackupPrompt=${this.milestoneBackupPrompt}
         .accounts=${this.ledgerState.accounts}
         .openAccountTabs=${prefs.openAccountTabs}
         .activeAccountId=${prefs.activeAccountId}
@@ -326,9 +214,11 @@ export class TeApp extends LitElement {
         @toggle-nav=${() => this.router.updatePrefs({ navCollapsed: !prefs.navCollapsed })}
         @open-start-picker=${() => void this.persistence.returnToStartPicker()}
         @open-kmy=${() => void this.persistence.openLocalKmyFile()}
+        @open-from-drive=${() => void this.persistence.openFromGoogleDrive()}
         @import-kmy-file=${(e: CustomEvent<{ file: File }>) =>
           void this.persistence.importFallbackFile(e.detail.file)}
         @save-kmy=${() => void this.persistence.saveOrExportBook()}
+        @download-milestone-backup=${() => void this.persistence.downloadMilestoneBackup()}
         @select-account-tab=${(e: CustomEvent<{ accountId: string }>) =>
           this.router.navigateTo('ledgers', e.detail.accountId)}
         @close-account-tab=${(e: CustomEvent<{ accountId: string }>) =>
@@ -372,19 +262,19 @@ export class TeApp extends LitElement {
             e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
           ) => {
             e.stopPropagation();
-            this.handleEnterScheduleOccurrence(e.detail, false);
+            this.commands.handleEnterScheduleOccurrence(e.detail, false);
           }}
           @enter-schedule-edit=${(
             e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
           ) => {
             e.stopPropagation();
-            this.handleEnterScheduleOccurrence(e.detail, true);
+            this.commands.handleEnterScheduleOccurrence(e.detail, true);
           }}
           @skip-schedule=${(
             e: CustomEvent<UpcomingScheduleOccurrence | ScheduledCalendarOccurrence>,
           ) => {
             e.stopPropagation();
-            this.executeCommand({
+            this.commands.executeCommand({
               type: 'skip-schedule-occurrence',
               scheduleId: e.detail.scheduleId,
               rawDueDate: e.detail.rawDueDate,
@@ -409,7 +299,8 @@ export class TeApp extends LitElement {
                   <te-overdue-autoenter-banner
                     .count=${overdueAuto.length}
                     .referenceDate=${referenceDate}
-                    @enter-all=${() => this.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
+                    @enter-all=${() =>
+                      this.commands.handleBatchEnterOverdueAutoSchedules(overdueAuto)}
                     @review-schedules=${() => this.router.navigateTo('scheduled')}
                     @dismiss-banner=${() => {
                       this.autoEnterBannerDismissedForBook = this.bookName;
@@ -439,6 +330,7 @@ export class TeApp extends LitElement {
             .budgetReportTarget=${this.router.budgetReportTarget}
             .pendingReportFilter=${this.router.pendingReportFilter}
             @open-kmy=${() => void this.persistence.openLocalKmyFile()}
+            @open-from-drive=${() => void this.persistence.openFromGoogleDrive()}
             @create-new-book=${() => void this.persistence.createNewBlankBook()}
             @load-demo-book=${() => void this.persistence.loadDemoBook()}
             @open-draft=${(e: CustomEvent<{ docId: string }>) =>
@@ -510,7 +402,7 @@ export class TeApp extends LitElement {
           this.showToast(
             `Repaired ${e.detail.count} consistency ${e.detail.count === 1 ? 'issue' : 'issues'} (Undo available)`,
           )}
-        @statement-imported=${this.handleStatementImported}
+        @statement-imported=${this.commands.handleStatementImported}
         @session-conflict-resolve=${(e: CustomEvent<SessionConflictResolveDetail>) =>
           void this.persistence.handleConflictResolve(e.detail.action)}
         @merge-conflict=${() => void this.persistence.replayLocalOntoDiskFile()}

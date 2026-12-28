@@ -80,17 +80,36 @@ export {
   TWIN_ENTRY_IDB_NAME,
   TWIN_ENTRY_IDB_VERSION,
   createLedgerDocumentCodec,
+  createResilientLedgerDraftStore,
   createTwinEntrySessionRepository,
   extractLedgerDocMeta,
   migrateLegacyV1SessionToDraftStore,
   normalizeLegacyOpaqueEtag,
   resolveConflictRemoteDocument,
   type CreateLedgerDocumentCodecOptions,
+  type CreateResilientLedgerDraftStoreOptions,
   type CreateTwinEntrySessionRepositoryOptions,
   type KmyBytesCodecAdapter,
   type LedgerDocMeta,
   type LedgerDraftExtras,
 } from './ledger-session-adapter.js';
+
+export {
+  DRIVE_BINDINGS_STORE,
+  DriveBindingStore,
+  type PersistedDriveBinding,
+} from './drive-bindings.js';
+
+export {
+  GoogleDriveHttpError,
+  GoogleDriveStorageBackend,
+  type GoogleDriveClientOptions,
+  type GoogleDriveFetchLike,
+  type GoogleDriveFileRef,
+  type GoogleDriveMilestoneSnapshotResult,
+  type GoogleDriveRequestInit,
+  type GoogleDriveResponseLike,
+} from './google-drive-backend.js';
 
 export { LedgerSessionStore, migrateRestoredLedgerState } from './ledger-session-store.js';
 

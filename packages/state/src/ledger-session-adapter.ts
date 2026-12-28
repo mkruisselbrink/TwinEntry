@@ -25,6 +25,7 @@ import {
 import {
   DEFAULT_ASSETS_STORE,
   DEFAULT_DRAFTS_STORE,
+  IdbDraftStore,
   createSessionIdbRepository,
   type AppBinaryFileHandle,
   type ConflictPromptState,
@@ -40,15 +41,16 @@ import {
   type IdbFactoryLike,
   type SnapshotRepository,
 } from 'stagebus/state';
+import { DRIVE_BINDINGS_STORE, DriveBindingStore } from './drive-bindings.js';
 import { migrateRestoredLedgerState } from './ledger-session-store.js';
 import type { PersistedLedgerSnapshot } from './session-types.js';
-import type { StorageRevision } from './storage-backend.js';
+import type { StorageLoadResult, StorageRevision } from './storage-backend.js';
 
-/** IndexedDB database name shared across v1 and v2 TwinEntry local sessions. */
+/** IndexedDB database name shared across TwinEntry local session versions. */
 export const TWIN_ENTRY_IDB_NAME = 'twin-entry-db';
 
-/** Current IndexedDB schema version (`v1` legacy stores + `v2` `stagebus/session` stores). */
-export const TWIN_ENTRY_IDB_VERSION = 2;
+/** Current IndexedDB schema version (`v1` legacy stores + `v2` `stagebus/session` + `v3` `drive-bindings`). */
+export const TWIN_ENTRY_IDB_VERSION = 3;
 
 /** Legacy v1 object store holding single-session snapshots. */
 export const LEGACY_SESSIONS_STORE = 'sessions';
@@ -65,6 +67,7 @@ export interface LedgerDocMeta {
   readonly transactionCount: number;
   readonly baseCurrency: string;
   readonly lastModifiedDate: string;
+  readonly storageKind?: 'local' | 'file' | 'google-drive';
 }
 
 /**
@@ -165,11 +168,77 @@ export function createLedgerDocumentCodec(
   };
 }
 
+/** Options for {@link createResilientLedgerDraftStore}. */
+export interface CreateResilientLedgerDraftStoreOptions {
+  readonly storeName?: string;
+  readonly driveBindings?: DriveBindingStore;
+}
+
+function isDataCloneError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const candidate = err as { name?: string; message?: string; cause?: unknown };
+  if (candidate.name === 'DataCloneError' || /could not be cloned/i.test(candidate.message ?? '')) {
+    return true;
+  }
+  return candidate.cause ? isDataCloneError(candidate.cause) : false;
+}
+
+/**
+ * Wraps `IdbDraftStore` so:
+ * 1. Non-cloneable file handles (e.g. synthetic handles or browser-restricted handles) fall back
+ *    to `fileHandle: null` on `DataCloneError` instead of aborting draft persistence, and
+ * 2. `deleteDraft(docId)` automatically removes any matching `'drive-bindings'` sidecar record.
+ */
+export function createResilientLedgerDraftStore(
+  repo: SnapshotRepository,
+  options: CreateResilientLedgerDraftStoreOptions = {},
+): IdbDraftStoreLike<LedgerState, LedgerDraftExtras, Uint8Array> {
+  const inner = new IdbDraftStore<LedgerState, LedgerDraftExtras, Uint8Array>(
+    repo,
+    options.storeName,
+  );
+  const driveBindings = options.driveBindings ?? new DriveBindingStore(repo);
+
+  return {
+    getDraft: (docId) => inner.getDraft(docId),
+    listDrafts: () => inner.listDrafts(),
+    listDraftsByScope: (scope) => inner.listDraftsByScope(scope),
+    async deleteDraft(docId: string): Promise<void> {
+      await inner.deleteDraft(docId);
+      await driveBindings.delete(docId);
+    },
+    async putDraft(record: DraftRecord<LedgerState, LedgerDraftExtras, Uint8Array>): Promise<void> {
+      let recordToWrite = record;
+      const baseEtag = record.appState?.baseRevision?.etag;
+      if (record.appState?.serializedPendingCommands === '[]' && baseEtag) {
+        const binding = await driveBindings.get(record.docId);
+        if (binding?.lastSyncedEtag && binding.lastSyncedEtag === baseEtag) {
+          recordToWrite = {
+            ...record,
+            dirty: false,
+            lastSavedDiskHash: binding.lastSyncedEtag,
+          };
+        }
+      }
+      try {
+        await inner.putDraft(recordToWrite);
+      } catch (err) {
+        if (recordToWrite.fileHandle && isDataCloneError(err)) {
+          await inner.putDraft({ ...recordToWrite, fileHandle: null });
+          return;
+        }
+        throw err;
+      }
+    },
+  };
+}
+
 /**
  * Creates the backing `SnapshotRepository` for TwinEntry sessions:
  * - Demo sessions (`isDemoSession: true`) use a completely isolated `InMemorySnapshotRepository`.
- * - Real sessions open `twin-entry-db` v2 via `createSessionIdbRepository`, preserving the
- *   legacy v1 `'sessions'` and `'file-handles'` stores so post-open migration can run safely.
+ * - Real sessions open `twin-entry-db` v3 via `createSessionIdbRepository`, preserving the
+ *   legacy v1 `'sessions'` and `'file-handles'` stores and provisioning `'drive-bindings'`
+ *   (`keyPath: 'docId'`) for durable Google Drive sidecar metadata.
  */
 export function createTwinEntrySessionRepository(
   options: CreateTwinEntrySessionRepositoryOptions = {},
@@ -179,6 +248,7 @@ export function createTwinEntrySessionRepository(
       stores: [
         { name: DEFAULT_DRAFTS_STORE, keyPath: 'docId' },
         { name: DEFAULT_ASSETS_STORE, keyPath: 'assetId' },
+        { name: DRIVE_BINDINGS_STORE, keyPath: 'docId' },
       ],
     });
   }
@@ -186,7 +256,11 @@ export function createTwinEntrySessionRepository(
   return createSessionIdbRepository({
     dbName: options.dbName ?? TWIN_ENTRY_IDB_NAME,
     dbVersion: options.dbVersion ?? TWIN_ENTRY_IDB_VERSION,
-    extraStores: [LEGACY_SESSIONS_STORE, LEGACY_FILE_HANDLES_STORE],
+    extraStores: [
+      LEGACY_SESSIONS_STORE,
+      LEGACY_FILE_HANDLES_STORE,
+      { name: DRIVE_BINDINGS_STORE, keyPath: 'docId' },
+    ],
     strictErrors: options.strictErrors ?? true,
     ...(Object.prototype.hasOwnProperty.call(options, 'indexedDbFactory')
       ? { indexedDbFactory: options.indexedDbFactory }
@@ -301,6 +375,7 @@ export async function resolveConflictRemoteDocument(
   deps: {
     readonly codec: Pick<DocumentCodec<LedgerState, LedgerDocMeta, Uint8Array>, 'deserialize'>;
     readonly filePicker: Pick<FilePickerDriverLike<Uint8Array>, 'readFileFromHandle'>;
+    readonly remoteLoader?: () => Promise<StorageLoadResult>;
   },
 ): Promise<{
   readonly state: LedgerState;
@@ -325,6 +400,15 @@ export async function resolveConflictRemoteDocument(
   if (pending?.content && pending.content.byteLength > 0) {
     const state = await deps.codec.deserialize(pending.content);
     return { state, revision, fileName };
+  }
+  if (deps.remoteLoader) {
+    const loaded = await deps.remoteLoader();
+    const state = await deps.codec.deserialize(loaded.bytes);
+    return {
+      state,
+      revision: loaded.revision ?? revision,
+      fileName: loaded.fileName || fileName,
+    };
   }
   const handle = pending?.handle ?? snapshot.fileHandle;
   if (!handle) {

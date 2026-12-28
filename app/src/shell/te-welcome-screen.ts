@@ -44,6 +44,14 @@ export class TeWelcomeScreen extends LitElement {
   private renderRecentCard(draft: DraftSummary<LedgerDocMeta>) {
     const displayName = draft.fileName ?? draft.title;
     const meta = draft.metadata;
+    const storageKind = meta?.storageKind ?? (draft.source === 'file' ? 'file' : 'local');
+    const sourceLabel =
+      storageKind === 'google-drive'
+        ? 'Google Drive'
+        : storageKind === 'file'
+          ? 'Disk file'
+          : 'Browser draft';
+    const isBacked = storageKind === 'google-drive' || storageKind === 'file';
     const summaryParts: string[] = [];
     if (meta) {
       summaryParts.push(
@@ -62,8 +70,11 @@ export class TeWelcomeScreen extends LitElement {
         <div class="recent-main">
           <div class="recent-name-row">
             <span class="recent-name" title=${displayName}>${displayName}</span>
-            <span class="te-badge ${draft.source === 'file' ? 'te-badge-ok' : ''}">
-              ${draft.source === 'file' ? 'Disk file' : 'Browser draft'}
+            <span
+              class="te-badge ${isBacked ? 'te-badge-ok' : ''}"
+              data-testid="recent-source-badge"
+            >
+              ${sourceLabel}
             </span>
             ${draft.dirty ? html`<span class="te-badge te-badge-warn">Unsaved</span>` : nothing}
             ${
@@ -159,6 +170,15 @@ export class TeWelcomeScreen extends LitElement {
             @click=${() => this.emit('open-kmy')}
           >
             Open .kmy / .xml File…
+          </button>
+
+          <button
+            type="button"
+            class="te-btn"
+            data-testid="welcome-open-drive-btn"
+            @click=${() => this.emit('open-from-drive')}
+          >
+            Open from Google Drive…
           </button>
 
           <div class="secondary-row">
