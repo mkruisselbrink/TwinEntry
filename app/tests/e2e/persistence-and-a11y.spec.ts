@@ -259,14 +259,14 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     await driver.waitForUiSettled();
 
     const checkingRow = page.locator('tr.data-row', { hasText: 'Transfer Reconcile Guard' });
-    await checkingRow.dblclick();
+    await checkingRow.locator('td.col-date').dblclick();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-memo-input').fill('Discarded Draft Edit');
     await page.getByTestId('entry-cancel-btn').click();
     await driver.waitForUiSettled();
     await expect(page.getByText('Discarded Draft Edit')).toHaveCount(0);
 
-    await checkingRow.dblclick();
+    await checkingRow.locator('td.col-date').dblclick();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-memo-input').fill('Transfer Reconcile Guard Updated');
     await page.getByTestId('entry-save-btn').click();
@@ -276,7 +276,7 @@ test.describe('TwinEntry Persistence, Conflict Merge, Transfer Integrity & Dialo
     const updatedCheckingRow = page.locator('tr.data-row', {
       hasText: 'Transfer Reconcile Guard Updated',
     });
-    await updatedCheckingRow.dblclick();
+    await updatedCheckingRow.locator('td.col-date').dblclick();
     await driver.waitForUiSettled();
     await page.getByTestId('entry-amount-input').fill('130.00');
     await page.getByTestId('entry-save-btn').click();
