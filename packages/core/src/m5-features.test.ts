@@ -270,11 +270,21 @@ describe('M5 Payee Link Matching & Strict https:// Sanitization', () => {
     expect(compileSafePayeeRegex(`${'a?'.repeat(26)}b`)).toBeNull();
     expect(compileSafePayeeRegex(`${'a{0,10}'.repeat(12)}b`)).toBeNull();
     expect(compileSafePayeeRegex(`${'(?:a|b)?'.repeat(25)}c`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:a){0,10}'.repeat(12)}b`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:a){0,2}'.repeat(26)}b`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:a|aa)'.repeat(30)}c`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'(?:a|aa|aaa)'.repeat(20)}c`)).toBeNull();
     expect(compileSafePayeeRegex('a+(?:b*a*)z')).toBeNull();
     expect(compileSafePayeeRegex('([a-z]+)\\1b')).toBeNull();
     expect(compileSafePayeeRegex('(?<w>[a-z]+)\\k<w>b')).toBeNull();
     expect(compileSafePayeeRegex('\\x01+\\cA+b')).toBeNull();
     expect(compileSafePayeeRegex('\\x08+\\10\\x08+b')).toBeNull();
+    expect(compileSafePayeeRegex('a+\\8?a+z')).toBeNull();
+    expect(compileSafePayeeRegex(`${'a+\\8?'.repeat(12)}z`)).toBeNull();
+    expect(compileSafePayeeRegex('u+\\u{0,10}u+z')).toBeNull();
+    expect(compileSafePayeeRegex(`${'\\u{0,10}'.repeat(26)}z`)).toBeNull();
+    expect(compileSafePayeeRegex(`${'\\p{0,10}'.repeat(26)}z`)).toBeNull();
+    expect(compileSafePayeeRegex('[\\b]+[\\b]+z')).toBeNull();
     expect(compileSafePayeeRegex('a'.repeat(300))).toBeNull();
   });
 

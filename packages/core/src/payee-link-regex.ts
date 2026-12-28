@@ -87,37 +87,39 @@ function parseEscape(
   pattern: string,
   pos: number,
   captures: number,
+  inCharClass: boolean,
 ): { nextPos: number; chars: CharSet; assertion?: boolean; backref?: boolean } {
   const ch = pattern[pos];
   if (ch === undefined) return { nextPos: pos, chars: 0n };
-  if (ch === 'b' || ch === 'B') return { nextPos: pos + 1, chars: 0n, assertion: true };
+  if (ch === 'b') {
+    return inCharClass
+      ? { nextPos: pos + 1, chars: bit(8) }
+      : { nextPos: pos + 1, chars: 0n, assertion: true };
+  }
+  if (ch === 'B' && !inCharClass) return { nextPos: pos + 1, chars: 0n, assertion: true };
   if (ESCAPES[ch] !== undefined) return { nextPos: pos + 1, chars: ESCAPES[ch] };
-  if (ch === 'k' && pattern[pos + 1] === '<')
+  if (!inCharClass && ch === 'k' && pattern[pos + 1] === '<') {
     return { nextPos: pos + 2, chars: ALL_CHARS, backref: true };
+  }
   if (ch === 'c' && pattern[pos + 1] && /^[A-Za-z]$/.test(pattern[pos + 1])) {
     return { nextPos: pos + 2, chars: bit(pattern[pos + 1].charCodeAt(0) & 0x1f) };
   }
   if (ch === 'x' && /^[0-9a-fA-F]{2}$/.test(pattern.slice(pos + 1, pos + 3))) {
     return { nextPos: pos + 3, chars: bit(parseInt(pattern.slice(pos + 1, pos + 3), 16)) };
   }
-  if (ch === 'u') {
-    if (pattern[pos + 1] === '{') {
-      const end = pattern.indexOf('}', pos + 2);
-      const code = end > pos + 2 ? parseInt(pattern.slice(pos + 2, end), 16) : NaN;
-      if (!Number.isNaN(code)) return { nextPos: end + 1, chars: bit(code) };
-    } else if (/^[0-9a-fA-F]{4}$/.test(pattern.slice(pos + 1, pos + 5))) {
-      return { nextPos: pos + 5, chars: bit(parseInt(pattern.slice(pos + 1, pos + 5), 16)) };
-    }
-  }
-  if ((ch === 'p' || ch === 'P') && pattern[pos + 1] === '{') {
-    const end = pattern.indexOf('}', pos + 2);
-    if (end > pos + 2) return { nextPos: end + 1, chars: ALL_CHARS };
+  if (ch === 'u' && /^[0-9a-fA-F]{4}$/.test(pattern.slice(pos + 1, pos + 5))) {
+    return { nextPos: pos + 5, chars: bit(parseInt(pattern.slice(pos + 1, pos + 5), 16)) };
   }
   if (ch >= '1' && ch <= '9') {
-    const digits = /^[1-9]\d*/.exec(pattern.slice(pos))![0];
-    if (Number(digits) <= captures)
-      return { nextPos: pos + digits.length, chars: ALL_CHARS, backref: true };
-    return parseOctal(pattern, pos);
+    if (!inCharClass) {
+      const digits = /^[1-9]\d*/.exec(pattern.slice(pos))![0];
+      if (Number(digits) <= captures) {
+        return { nextPos: pos + digits.length, chars: ALL_CHARS, backref: true };
+      }
+    }
+    return ch <= '7'
+      ? parseOctal(pattern, pos)
+      : { nextPos: pos + 1, chars: bit(ch.charCodeAt(0)) };
   }
   if (ch === '0') return parseOctal(pattern, pos);
   return { nextPos: pos + 1, chars: bit(ch.charCodeAt(0)) };
@@ -151,7 +153,7 @@ function parseCharClass(
     let itemSet: CharSet;
     let itemCode: number | null;
     if (ch === '\\') {
-      const esc = parseEscape(pattern, pos + 1, captures);
+      const esc = parseEscape(pattern, pos + 1, captures, true);
       pos = esc.nextPos;
       itemSet = esc.chars;
       itemCode = singleAscii(itemSet);
@@ -209,6 +211,7 @@ interface Summary {
   unsafe: boolean;
   nullable: boolean;
   hasQuant: boolean;
+  hasAmbiguousChoice: boolean;
   factor: number;
   wildcards: number;
   headVar: CharSet | null;
@@ -232,6 +235,17 @@ function powerFactor(base: number, exp: number): number {
   return out;
 }
 
+function sumPowerFactor(base: number, min: number, max: number): number {
+  if (!Number.isFinite(max)) return MAX_BRANCH_PRODUCT + 1;
+  if (base <= 1) return capFactor(max - min + 1);
+  let sum = 0;
+  for (let k = min; k <= max; k++) {
+    sum = capFactor(sum + powerFactor(base, k));
+    if (sum > MAX_BRANCH_PRODUCT) return sum;
+  }
+  return sum;
+}
+
 function parseBranch(
   pattern: string,
   startPos: number,
@@ -242,6 +256,7 @@ function parseBranch(
   let unsafe = false;
   let branchNullable = true;
   let hasQuant = false;
+  let hasAmbiguousChoice = false;
   let wildcards = 0;
   let tailVar: CharSet | null = null;
   let tailUnbounded = false;
@@ -271,7 +286,7 @@ function parseBranch(
       pos++;
       atomChars = DOT_SET;
     } else if (ch === '\\') {
-      const esc = parseEscape(pattern, pos + 1, captures);
+      const esc = parseEscape(pattern, pos + 1, captures, false);
       pos = esc.nextPos;
       if (esc.backref) unsafe = true;
       if (esc.assertion) atomNullable = true;
@@ -289,6 +304,7 @@ function parseBranch(
       if (group.unsafe) unsafe = true;
       if (group.nullable) atomNullable = true;
       if (group.hasQuant) hasQuant = true;
+      if (group.hasAmbiguousChoice) hasAmbiguousChoice = true;
     } else if (ch === '*' || ch === '+' || ch === '?' || ch === ')') {
       return null;
     } else {
@@ -306,32 +322,31 @@ function parseBranch(
     const effChars = group ? group.allChars : (atomChars ?? 0n);
     branchAllChars |= effChars;
 
-    if (group && q.max > 1 && (group.hasQuant || group.wildcards > 0 || group.nullable))
+    if (group && q.max > 1 && (group.hasQuant || group.wildcards > 0 || group.nullable)) {
       unsafe = true;
-    if (group && q.max > 1 && powerFactor(group.factor, q.max) > MAX_BRANCH_PRODUCT) unsafe = true;
-
-    const groupSelfFactor = !group
-      ? 1
-      : q.max === 1 && q.min === 0
-        ? 1 + group.factor
-        : q.max > 1
-          ? powerFactor(group.factor, q.max)
-          : group.hasQuant
-            ? group.factor
-            : 1;
-    const pieceFactor = group ? groupSelfFactor : isUnbounded ? 1 : q.max - q.min + 1;
-    if (pieceFactor > MAX_BRANCH_PRODUCT) unsafe = true;
+    }
+    const pieceFactor = group
+      ? q.max > 1 || isVariable
+        ? sumPowerFactor(group.factor, q.min, q.max)
+        : group.hasAmbiguousChoice || group.hasQuant
+          ? group.factor
+          : 1
+      : isUnbounded
+        ? 1
+        : q.max - q.min + 1;
+    if (!isUnbounded && pieceFactor > MAX_BRANCH_PRODUCT) unsafe = true;
 
     if (group) wildcards += group.wildcards;
     const pieceHeadUnb = group ? group.headUnbounded || isUnbounded : isUnbounded;
     const pieceTailUnb = group ? group.tailUnbounded || isUnbounded : isUnbounded;
+    const hasGroupTailVar = Boolean(group && (isVariable || group.hasAmbiguousChoice));
     const pieceHeadVar = group
-      ? (group.headVar ?? (isVariable ? group.allChars : null))
+      ? (group.headVar ?? (hasGroupTailVar ? group.allChars : null))
       : isVariable
         ? atomChars
         : null;
     const pieceTailVar = group
-      ? (group.tailVar ?? (isVariable ? group.allChars : null))
+      ? (group.tailVar ?? (hasGroupTailVar ? group.allChars : null))
       : isVariable
         ? atomChars
         : null;
@@ -363,7 +378,8 @@ function parseBranch(
         tailUnbounded = false;
         tailProduct = 1;
       }
-    } else if (pieceFactor > 1) {
+    }
+    if (tailVar === null && pieceFactor > 1) {
       tailProduct = pieceFactor;
     }
 
@@ -386,6 +402,7 @@ function parseBranch(
       unsafe,
       nullable: branchNullable,
       hasQuant,
+      hasAmbiguousChoice,
       factor: maxFactor,
       wildcards,
       headVar,
@@ -438,6 +455,13 @@ function parseGroup(
     } else return null;
   }
 
+  let seenChars: CharSet = 0n;
+  let hasBranchOverlap = false;
+  for (const b of branches) {
+    if ((seenChars & b.allChars) !== 0n) hasBranchOverlap = true;
+    seenChars |= b.allChars;
+  }
+
   const nullable = isLookaround || branches.some((b) => b.nullable);
   const headVar = isLookaround
     ? null
@@ -451,6 +475,8 @@ function parseGroup(
         (acc, b) => (b.tailVar !== null ? (acc !== null ? acc | b.tailVar : b.tailVar) : acc),
         null,
       );
+  const hasAmbiguousChoice =
+    !isLookaround && (hasBranchOverlap || branches.some((b) => b.hasAmbiguousChoice));
 
   return {
     nextPos: pos,
@@ -458,6 +484,7 @@ function parseGroup(
       unsafe: branches.some((b) => b.unsafe),
       nullable,
       hasQuant: branches.length > 1 || branches.some((b) => b.hasQuant),
+      hasAmbiguousChoice,
       factor: isLookaround
         ? 1
         : Math.max(branches.length > 1 ? branches.length : 1, ...branches.map((b) => b.factor)),
@@ -466,7 +493,7 @@ function parseGroup(
       headUnbounded: !isLookaround && branches.some((b) => b.headUnbounded),
       tailVar,
       tailUnbounded: !isLookaround && branches.some((b) => b.tailUnbounded),
-      allChars: isLookaround ? 0n : branches.reduce<CharSet>((acc, b) => acc | b.allChars, 0n),
+      allChars: isLookaround ? 0n : seenChars,
       clears: (tail: CharSet): boolean => !nullable && branches.every((b) => b.clears(tail)),
     },
   };
