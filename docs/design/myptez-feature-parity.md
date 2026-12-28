@@ -32,7 +32,7 @@
 > [!IMPORTANT]
 > **Two-Stage Format Strategy (Coordinated with [`kmymoney-feature-parity.md`](./kmymoney-feature-parity.md) and [`roadmap.md`](./roadmap.md)):**
 >
-> - **Stage 1 (Phases A–C, sequenced `M3 → Stabilization 1 → M6 → M4 → M5 → Stabilization 2 → Phase C`):** Keep strict lossless `.kmy` round-tripping as the primary file format while storing clean TwinEntry workflow metadata in `<KEYVALUEPAIRS>` (`te-void-orig-splits`, `te-void-of`, `te-import-review`, `te-matched-import`, `te-tx-templates`, `te-budget-governance-*`, etc.)—prioritizing the **best, fastest UX and feature set** rather than inheriting KMyMoney UI/format quirks. Core PTA features (Budgets, Board Reports, `ProgramGroup`, Form 990-EZ mapping, Audit-Safe Voiding, Check Printing, myPTEZ Excel Import, and M6 `GoogleDriveStorageBackend`) all fit cleanly into native `.kmy` elements and `<KEYVALUEPAIRS>` with zero format breakage.
+> - **Stage 1 (Phases A–C, sequenced `M3 → Stabilization 1 → M6 → M4 → M5 → Stabilization 2 [Phase A & B Shipped] → M7 [Next]`):** Keep strict lossless `.kmy` round-tripping as the primary file format while storing clean TwinEntry workflow metadata in `<KEYVALUEPAIRS>` (`te-void-orig-splits`, `te-void-of`, `te-import-review`, `te-matched-import`, `te-tx-templates`, `te-budget-governance-*`, etc.)—prioritizing the **best, fastest UX and feature set** rather than inheriting KMyMoney UI/format quirks. Core PTA features (Budgets, Board Reports, `ProgramGroup`, Form 990-EZ mapping, Audit-Safe Voiding, Check Printing, myPTEZ Excel Import, and M6 `GoogleDriveStorageBackend`) all fit cleanly into native `.kmy` elements and `<KEYVALUEPAIRS>` with zero format breakage.
 > - **Stage 2 (Post-Cutover Dual-Purpose Format — Phase D):** Once TwinEntry replaces personal desktop KMyMoney usage, demote `.kmy` from primary storage to **Import / Export** and adopt a native TwinEntry storage format (snapshot + append-only `ResolvedLedgerCommand` log). This removes XML round-trip constraints for PTA-heavy collaboration features—specifically **multi-user RBAC**, **per-user immutable audit trails**, **receipt/invoice attachments**, **reimbursement approval workflows**, and **restricted fund accounting**.
 
 Any parity features added to TwinEntry follow four invariants from [`AGENTS.md`](../../AGENTS.md):
@@ -275,6 +275,6 @@ For both multi-device personal users and PTA boards, browser `IndexedDB` must be
 
 ## 4. Prioritized Implementation Roadmap
 
-To keep sequencing aligned across personal KMyMoney replacement, shared bookkeeping ergonomics, multi-device cloud sync, and PTA/myPTEZ workflows without duplicate lists drifting out of sync, the finalized execution sequence (`M3 → Stabilization Checkpoint 1 → M6 → M4 [Done] → M5 [Next] → Stabilization Checkpoint 2`) and full milestone breakdown live in a single document:
+To keep sequencing aligned across personal KMyMoney replacement, shared bookkeeping ergonomics, multi-device cloud sync, and PTA/myPTEZ workflows without duplicate lists drifting out of sync, the finalized execution sequence (`M3 → Stabilization Checkpoint 1 → M6 → M4 → M5 → Stabilization Checkpoint 2 [Phase A & B 100% Shipped] → M7 [Next]`) and full milestone breakdown live in a single document:
 
 - **[TwinEntry Prioritized Feature Roadmap (`docs/design/roadmap.md`)](./roadmap.md)**

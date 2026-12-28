@@ -22,6 +22,7 @@ TwinEntry already implements a complete local-first personal finance core with z
 - **Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips (M3):** Multi-select register checkboxes (`Shift+Click` range, `Cmd/Ctrl+Click`, Select-All-Filtered) + floating `<te-ledger-bulk-bar>` (**Set Category**, **Set Payee**, **Add/Remove Tag**, **Set Status**, **Accept**, **Match**, **Unmatch**, **Delete**), `te-import-review=pending` `Imported` pills + **`Needs review (N)`** filter and persistent 2-row **Match / Unmatch** (`te-matched-import`), reconcile-aware **`void-transaction` / `unvoid-transaction`** (in-place `$0.00` `VOID` row for `·`/`C` via `te-void-orig-splits`; linked reversing entry for `R`/`F` via `te-void-of`), **`+ Deposit Slip`** (`<te-deposit-slip-dialog>`), **Duplicate (`Ctrl/Cmd+D`)**, **Move to Account**, **Create Schedule from Transaction**, per-account multi-key register sort, portable **`TransactionTemplate`** (`te-tx-templates`), exact-`Rational` **Account Balance Limits**, and `Tag.closed` lifecycle + reassign-on-delete.
 - **Google Drive Sync & Milestone Snapshots (M6):** Zero-DOM `GoogleDriveStorageBackend` (`drive.file` scope + Google Picker for personal My Drive and Shared Drives), durable `DriveBindingStore` persisted in `twin-entry-db` `IndexedDB` v3 `'drive-bindings'`, `DriveSyncController` wired into `DocumentSessionManager` + `createOpaqueEtagRevisionStrategy()` + `<sbus-session-conflict-dialog>` conflict-merge replay, `<te-welcome-screen>` / `<te-topbar>` `Synced` / `Unsaved` durability integration, and `milestone-backup.ts` automatic `backups/YYYY-MM-DD-reconciled.kmy` Drive archives + 1-click local milestone backup prompt on `finish-reconciliation` (verified by `m6-google-drive-sync.spec.ts`).
 - **5-Tab Cash Flow Forecast & Catalog Reports (M4):** Pure `computeCashFlowForecast` (`packages/core/src/forecast.ts`, `forecast-projection.ts`, `forecast-budget.ts`) supporting Scheduled & Future Transactions (with dynamic loan amortization splits) and History-Based Moving Average, `<te-forecast-report-panel>` (Summary with M3 Account Balance Limit alerts, Details, Advanced, Budget Forecast, Chart), Forecast/Scheduled `<REPORT>` pivot projections (`includesforecast`, `includeschedules`, `includesactuals`, `includesmovingaverage`), plus **Tax Transactions** (`tax-report.ts`, `<te-tax-transactions-report>`, `Account.taxRelated` / `Tax=Yes` KVP), **Cash Flow Transactions (Liquidity-Only)** (`cash-flow-report.ts`, `<te-cash-flow-report>`), and **Investment Holdings & Annualized Performance (IRR / XIRR)** (`investment-performance.ts`, `investment-xirr.ts`, `<te-investment-performance-report>`), verified by `m4-forecast.spec.ts` and `m4-catalog-reports.spec.ts`.
+- **Customizable Home Widgets, Unified Settings & Link Matching (M5 + Stabilization Checkpoint 2 — Phase A & Phase B 100% Shipped):** Toggleable/reorderable Home Dashboard widgets (`home-widgets.ts`, `<te-home-widget-customizer>`, `<te-home-widget-card>` in `<te-home-view>`), Unified Settings modal (`<te-settings-dialog>`, `app-settings.ts`) with regional weekend-and-holiday calendars (`holiday-calendars.ts`), Finnhub/custom `https://` quote endpoints, and Google Drive Client ID, plus ReDoS-guarded `https://`-only Payee Link Matching (`payee-links.ts`, `render-memo-links.ts`), verified across `m5-widgets-settings-links.spec.ts`, `phase-b-roundtrip.test.ts`, and `phase-b-regression.spec.ts`.
 
 ---
 
@@ -49,16 +50,16 @@ flowchart TD
     M1 --> M2 --> M3 --> S1
   end
 
-  subgraph PhaseB["Phase B: Multi-Device Sync & KMyMoney Parity (M6 → M4 → M5)"]
+  subgraph PhaseB["Phase B: Multi-Device Sync & KMyMoney Parity (M6 → M4 → M5 — 100% Done)"]
     M6["M6: Google Drive Sync + Milestone Snapshots (Done)"]
     M4["M4: 5-Tab Cash Flow Forecast + Tax/CashFlow/IRR Reports (Done)"]
-    M5["M5: Customizable Home Widgets, Unified Settings & Link Matching (Next)"]
-    S2["Stabilization Checkpoint 2"]
+    M5["M5: Customizable Home Widgets, Unified Settings & Link Matching (Done)"]
+    S2["Stabilization Checkpoint 2 (Done)"]
     M6 --> M4 --> M5 --> S2
   end
 
   subgraph PhaseC["Phase C: PTA / myPTEZ Migration, Reports & Checks (.kmy)"]
-    M7["M7: myPTEZ .xlsx/.csv Importer + Org Print Signatures"]
+    M7["M7: myPTEZ .xlsx/.csv Importer + Org Print Signatures (Next)"]
     M8["M8: ProgramGroup + Budget Approvals/Releases + Board Reports"]
     M9["M9: Form 990-EZ Tax Worksheet + Check Printing + Fiscal Close"]
     S3["Stabilization Checkpoint 3"]
@@ -97,7 +98,7 @@ Everything in Phase A directly serves **both** personal KMyMoney daily-driver cu
   - Extended `Payee` (`matchType`, `usingMatchKey`, `matchIgnoreCase`, `matchKeys`) and `@twinentry/kmy` (`packages/kmy/src/sections/entities.ts`) for lossless KMyMoney 5.x `<PAYEE>` `matchingenabled` / `usingmatchkey` / `matchignorecase` / `matchkey` round-tripping, pure `matchPayeeForImportedText` evaluation (`packages/core/src/payee-matching.ts`), and `<te-payee-matching-editor>` with live bank-description testing in `<te-payees-view>`.
   - Zero-dependency client-side **OFX / QFX** (SGML v1 & XML v2) and configurable **CSV** importers (`packages/core/src/statement-import/`) + `<te-statement-import-dialog>` (with privacy-safe per-account CSV profiles in `localStorage`), implementing `Split.bankId` deduplication, ±4-day / check-number uncleared split matching (`·` → `C`), Payee `<MATCH>` + `defaultAccountId` categorization, opposite-sign transfer linking, and single-step atomic `batch` Undo/Redo.
   - Client-side **Account Register CSV Export** (`exportAccountRegisterCsv` in `packages/core/src/register-csv.ts` + `Export CSV` toolbar action in `<te-ledger-pane>`) over any filtered register view.
-- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
+- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-implemented), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
 
 #### M3. Unified Ledger Power Tools, Audit-Safe Voiding & Batch Deposit Slips (Completed)
 
@@ -114,15 +115,15 @@ Everything in Phase A directly serves **both** personal KMyMoney daily-driver cu
     - First-class `TransactionTemplate` stored in book `<KEYVALUEPAIRS>` (`te-tx-templates`, portable across devices) with `upsert-transaction-template` / `delete-transaction-template`, **Save as Template…** (`<te-save-template-dialog>`), and quick recall in **`+ New`** (`<te-tx-template-bar>`).
     - Exact-`Rational` **Account Balance Limits** (`minBalanceEarly`, `minBalanceAbsolute`, `maxCreditEarly`, `maxCreditAbsolute` KVPs) with inputs in `<te-account-dialog>` and warning badges in `<te-accounts-view>`, `<te-ledger-toolbar>`, and M4 Forecast.
     - Exposed `Tag.closed` toggle and optional reassign-on-delete in `<te-tags-view>`, hiding closed tags by default in `<te-tag-picker>`.
-- **Refs:** [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining), [myPTEZ §3.2](./myptez-feature-parity.md#32-audit-safe-check-voiding--check-stock-printing), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
+- **Refs:** [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-implemented), [myPTEZ §3.2](./myptez-feature-parity.md#32-audit-safe-check-voiding--check-stock-printing), [myPTEZ §3.5](./myptez-feature-parity.md#35-batch-deposit-slips--bank-csv--ofx-import).
 
 > **Stabilization Checkpoint 1 (End of Phase A — Completed):** Full `.kmy` round-trip verification across all M3 TwinEntry KVPs (`te-import-review`, `te-matched-import`, `te-void-orig-splits`, `te-void-of`, `te-tx-templates`, balance limits) in `packages/kmy/src/m3-roundtrip.test.ts`, 5,000-row virtualized register bulk-edit E2E verification (`app/tests/e2e/m3-large-register.spec.ts` + M3 E2E suites), and updated user guide/tutorials with visually inspected screenshots completed before Phase B.
 
 ---
 
-### Phase B — Multi-Device Cloud Sync & Personal KMyMoney Parity (`M6 → M4 → M5`)
+### Phase B — Multi-Device Cloud Sync & Personal KMyMoney Parity (`M6 → M4 → M5` — 100% Shipped)
 
-Finalized execution sequence: **`M3 → Stabilization Checkpoint 1 → M6 → M4 → M5 → Stabilization Checkpoint 2`**. **M6 (Google Drive Sync)** is pulled immediately after Stabilization Checkpoint 1 so multi-device sync lands earliest, followed by **M4** and **M5**.
+All of **Phase A and Phase B** are shipped in `main` (`M3 → Stabilization Checkpoint 1 → M6 → M4 → M5 → Stabilization Checkpoint 2`), with **M7 (Phase C)** up next.
 
 #### M6. Google Drive Sync (`GoogleDriveStorageBackend`) & Milestone Snapshots (Completed)
 
@@ -147,17 +148,16 @@ Finalized execution sequence: **`M3 → Stabilization Checkpoint 1 → M6 → M4
   - **Explicit Scope Cut:** **Information Reference Reports** (structural metadata tables for Accounts, Loans, and Schedules) were cut from M4.
 - **Refs:** [KMyMoney §3.4](./kmymoney-feature-parity.md#34-scalable-reports-hub-saved-reports-shared-filter-engine-forecast--consistency-check).
 
-#### M5. Customizable Home Dashboard Widgets, Unified Settings & Link Matching (Next)
+#### M5. Customizable Home Dashboard Widgets, Unified Settings & Link Matching (Completed)
 
-- **Scope:**
-  - **Customizable Home Dashboard Widgets (`<te-home-view>`):** Toggleable/reorderable cards persisted in `localStorage`: **★ Favorite Reports**, **Current-Month Budget & Overruns**, **Current-Month Cash Flow Summary**, and **Account / Net Worth Forecast Summary** (linking directly to `Reports → Forecast`).
-  - **Unified Settings / Preferences Dialog (`<te-settings-dialog>`):** Default register sort, default `Hide reconciled`, schedule preview horizon, weekend-shift holiday calendar region, Finnhub / custom quote endpoints (consolidating `<te-finnhub-settings-dialog>`), and Google Drive OAuth Client ID.
-  - **Payee Link Matching:** Optional regex + `https://`-only URL template on payees turning invoice/order reference numbers in memos into clickable links.
-  - **Explicit Scope Deferrals/Cuts:** **QIF Import & Export**, **GnuCash XML Import**, **Account Hierarchy Templates**, and **Category VAT Auto-Splitting** are deferred/dropped from Phase B.
-- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-remaining).
-- **Why now:** Home widgets project Saved Reports, Budgets, and M4's Forecast—building them here requires zero throwaway stubs and completes the Phase B personal daily-driver feature set.
+- **Shipped:**
+  - **Customizable Home Dashboard Widgets (`<te-home-view>`):** Toggleable and reorderable cards persisted in `localStorage` (`'twin-entry:home-widgets:v1'`) via [`home-widgets.ts`](../../app/src/state/home-widgets.ts), [`<te-home-widget-customizer>`](../../app/src/features/home/te-home-widget-customizer.ts), and [`<te-home-widget-card>`](../../app/src/features/home/te-home-widget-cards.ts): **★ Favorite Reports**, **Current-Month Budget & Overruns**, **Current-Month Cash Flow Summary**, and **Account / Net Worth Forecast Summary** (linking directly to `Reports → Forecast`) alongside Assets & Liabilities, Preferred Accounts, and Upcoming Schedules.
+  - **Unified Settings / Preferences Dialog ([`<te-settings-dialog>`](../../app/src/shared/te-settings-dialog.ts)):** Tabbed modal (`General`, `Quotes`, `Cloud / Google Drive`) backed by [`app-settings.ts`](../../app/src/state/app-settings.ts) (`'twin-entry:settings:v1'`) managing default register sort, default `Hide reconciled`, schedule preview horizon, weekend-and-holiday business-day shifting across regional calendars in [`holiday-calendars.ts`](../../packages/core/src/holiday-calendars.ts) (`none`, `us-federal`, `uk`, `ca`, `eu-target`), Finnhub / custom `https://` quote endpoints (consolidating `<te-finnhub-settings-dialog>`), and Google Drive OAuth Client ID.
+  - **Payee Link Matching:** Pure ReDoS-guarded regex + `https://`-only URL template engine in [`payee-links.ts`](../../packages/core/src/payee-links.ts) (`Payee.linkRule`, lossless `.kmy` round-tripping) paired with [`render-memo-links.ts`](../../packages/ui/src/render-memo-links.ts) turning invoice/order reference numbers in register memos into safe clickable `https://` links; verified by [`app/tests/e2e/m5-widgets-settings-links.spec.ts`](../../app/tests/e2e/m5-widgets-settings-links.spec.ts).
+  - **Explicit Scope Deferrals/Cuts:** **QIF Import & Export**, **GnuCash XML Import**, **Account Hierarchy Templates**, and **Category VAT Auto-Splitting** remain deferred/dropped from Phase B.
+- **Refs:** [KMyMoney §3.3](./kmymoney-feature-parity.md#33-bank-statement-imports--exports), [KMyMoney §3.5](./kmymoney-feature-parity.md#35-home-view-widgets-ledger-ergonomics-payee-matching--settings-implemented).
 
-> **Stabilization Checkpoint 2 (End of Phase B):** Cross-browser E2E pass (Chromium + Safari/WebKit fallback + multi-device Google Drive conflict merge), `.kmy` round-trip verification, updated user guide & tutorials with visually inspected screenshots, and living roadmap sync.
+> **Stabilization Checkpoint 2 (End of Phase B — Completed):** Integrated lossless `.kmy` round-trip and cleanup verification across all Phase A & Phase B extensions in [`packages/kmy/src/phase-b-roundtrip.test.ts`](../../packages/kmy/src/phase-b-roundtrip.test.ts), integrated cross-feature Phase B regression E2E coverage in [`app/tests/e2e/phase-b-regression.spec.ts`](../../app/tests/e2e/phase-b-regression.spec.ts), updated user guide & tutorials with visually inspected Retina screenshots (including [`app/docs/images/09-settings-dialog.png`](../../app/docs/images/09-settings-dialog.png)), and synced living roadmap docs — completing **100% of Phase A and Phase B**.
 
 ---
 
@@ -165,7 +165,7 @@ Finalized execution sequence: **`M3 → Stabilization Checkpoint 1 → M6 → M4
 
 All Phase C milestones remain **100% lossless `.kmy`-compatible** via `<KEYVALUEPAIRS>` and native `frozen` (`F`) splits.
 
-#### M7. myPTEZ Migration Importer (`.xlsx` / HTML-`.xls` / `.csv`) & Organization Print Polish
+#### M7. myPTEZ Migration Importer (`.xlsx` / HTML-`.xls` / `.csv`) & Organization Print Polish (Next)
 
 - **Scope:**
   - Zero-dependency client-side importer supporting OOXML `.xlsx` (ZIP central-directory reader + `DecompressionStream('deflate-raw')` + worksheet XML), HTML-table `.xls`, and `.csv` exports from myPTEZ.
@@ -216,16 +216,16 @@ Initiated only after Stage-1 `.kmy` workflows across Phases A–C are complete a
 
 ## 5. Summary Table
 
-| Milestone | Status   | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                                                                       |
-| :-------- | :------- | :------ | :------------ | :------------------ | :------------------------------------------------------------------------------------------------------------------------------- |
-| **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge                                                            |
-| **M2**    | **Done** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export                                                          |
-| **M3**    | **Done** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Import Review/Match/Unmatch, Voiding, Deposit Slips, Templates, Balance Limits                                 |
-| **M6**    | **Done** | Phase B | Shared        | Primary (lossless)  | `GoogleDriveStorageBackend` (`drive.file` + Picker), `DriveBindingStore` (IDB v3), `DriveSyncController` & `milestone-backup.ts` |
-| **M4**    | **Done** | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast (`<te-forecast-report-panel>`) + Tax, Liquidity-Only Cash Flow & Investment Holdings/IRR/XIRR reports   |
-| **M5**    | **Next** | Phase B | KMyMoney      | Primary (lossless)  | Customizable Home widgets, Unified Settings (`<te-settings-dialog>`), Payee Link Matching                                        |
-| **M7**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish                                                     |
-| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup`, Budget Approval & Dated Fund Releases, Pass-Through & Board Reports                                              |
-| **M9**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close                                                     |
-| **M10**   | Planned  | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                                                                  |
-| **M11**   | Planned  | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                                                                 |
+| Milestone | Status   | Phase   | Primary Track | `.kmy` Storage Mode | Key Unlock                                                                                                                                                                                                                                                  |
+| :-------- | :------- | :------ | :------------ | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **M1**    | **Done** | Phase A | Shared        | Primary (lossless)  | `Check Consistency` audit + `storage.persist()` & backup status badge                                                                                                                                                                                       |
+| **M2**    | **Done** | Phase A | Shared        | Primary (lossless)  | Payee `<MATCH>` rules + OFX/QFX & CSV bank import + Register CSV export                                                                                                                                                                                     |
+| **M3**    | **Done** | Phase A | Shared        | Primary (lossless)  | Bulk ledger edit, Import Review/Match/Unmatch, Voiding, Deposit Slips, Templates, Balance Limits                                                                                                                                                            |
+| **M6**    | **Done** | Phase B | Shared        | Primary (lossless)  | `GoogleDriveStorageBackend` (`drive.file` + Picker), `DriveBindingStore` (IDB v3), `DriveSyncController` & `milestone-backup.ts`                                                                                                                            |
+| **M4**    | **Done** | Phase B | KMyMoney      | Primary (lossless)  | 5-tab Cash Flow Forecast (`<te-forecast-report-panel>`) + Tax, Liquidity-Only Cash Flow & Investment Holdings/IRR/XIRR reports                                                                                                                              |
+| **M5**    | **Done** | Phase B | KMyMoney      | Primary (lossless)  | Customizable Home widgets (`home-widgets.ts`, `<te-home-widget-customizer>`, `<te-home-widget-card>`), Unified Settings (`<te-settings-dialog>`, `app-settings.ts`, `holiday-calendars.ts`), Payee Link Matching (`payee-links.ts`, `render-memo-links.ts`) |
+| **M7**    | **Next** | Phase C | PTA / myPTEZ  | Primary (lossless)  | myPTEZ `.xlsx`/`.csv` migration importer + Org header/signature print polish                                                                                                                                                                                |
+| **M8**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | `ProgramGroup`, Budget Approval & Dated Fund Releases, Pass-Through & Board Reports                                                                                                                                                                         |
+| **M9**    | Planned  | Phase C | PTA / myPTEZ  | Primary (lossless)  | Form 990-EZ / CA 199 tax worksheet, Check Stock Printing & Fiscal Year Close                                                                                                                                                                                |
+| **M10**   | Planned  | Phase D | Stage 2       | Import / Export     | Native command-log storage format + receipt/invoice attachments                                                                                                                                                                                             |
+| **M11**   | Planned  | Phase D | Stage 2       | Import / Export     | Optional multi-user RBAC sync server & immutable actor audit log                                                                                                                                                                                            |
