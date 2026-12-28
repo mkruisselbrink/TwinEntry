@@ -219,8 +219,8 @@ export class TeWelcomeScreen extends LitElement {
         }
 
         <p class="privacy-note">
-          100% local-first &amp; offline-capable: your financial files stay on your device and are
-          never uploaded to a server.
+          Local-first &amp; offline-capable with zero TwinEntry backend: your financial files stay
+          on your device—or sync directly with your own Google Drive only if you choose.
         </p>
       </section>
     `;
