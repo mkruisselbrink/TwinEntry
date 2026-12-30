@@ -10,6 +10,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { property } from 'lit/decorators.js';
 import type { AccountPickerOption } from './te-account-picker.js';
+import type { MemoSuggestionOption } from './te-memo-input.js';
 import { teTokensCss } from './tokens.css.js';
 
 export interface EditableSplitRow {
@@ -22,6 +23,7 @@ export interface EditableSplitRow {
   readonly direction: 'out' | 'in';
   readonly directionTouched?: boolean;
   readonly memo: string;
+  readonly memoSuggestions?: readonly MemoSuggestionOption[];
   readonly fxTargetSharesInput?: string;
   readonly fxTargetCurrencyId?: string;
 }
@@ -427,17 +429,16 @@ export class TeSplitsEditor extends LitElement {
                       }}
                     />
 
-                    <input
-                      class="te-input"
+                    <te-memo-input
                       placeholder=${this.memoPlaceholder}
-                      aria-label="Split ${idx + 1} memo"
+                      ariaLabel="Split ${idx + 1} memo"
                       .value=${row.memo}
-                      @input=${(e: Event) => {
-                        this.updateRow(idx, {
-                          memo: (e.currentTarget as HTMLInputElement).value,
-                        });
+                      .suggestions=${row.memoSuggestions ?? []}
+                      @memo-input=${(e: CustomEvent<{ value: string }>) => {
+                        e.stopPropagation();
+                        this.updateRow(idx, { memo: e.detail.value });
                       }}
-                    />
+                    ></te-memo-input>
 
                     <div class="row-actions">
                       ${

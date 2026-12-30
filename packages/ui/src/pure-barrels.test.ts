@@ -8,6 +8,7 @@ const UI_ELEMENT_TAGS = [
   'te-commodity-picker',
   'te-date-input',
   'te-institution-picker',
+  'te-memo-input',
   'te-modal',
   'te-payee-input',
   'te-payee-picker',

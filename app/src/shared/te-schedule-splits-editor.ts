@@ -15,6 +15,7 @@ import {
   directionLabelsForAccount,
   formatMoney,
   smallestFractionForCommodity,
+  suggestTransactionMemos,
   type Account,
   type LedgerState,
   type PrimaryFlowDirection,
@@ -23,6 +24,7 @@ import {
 import '@twinentry/ui/define/te-split-total-bar';
 import '@twinentry/ui/define/te-splits-editor';
 import {
+  buildMemoSuggestionOptions,
   teTokensCss,
   type AccountPickerOption,
   type EditableSplitRow,
@@ -153,6 +155,16 @@ export class TeScheduleSplitsEditor extends LitElement {
     const isMultiSplit = this.rows.length > 1;
     const acctLabel = this.primaryAccount?.name ?? 'Primary Account';
 
+    const enrichedRows: EditableSplitRow[] = this.rows.map((r) => ({
+      ...r,
+      memoSuggestions: buildMemoSuggestionOptions(
+        suggestTransactionMemos(this.ledgerState, {
+          payeeId: r.payeeId,
+          categoryOrAccountId: r.accountId || undefined,
+        }),
+      ),
+    }));
+
     return html`
       ${
         isMultiSplit
@@ -204,7 +216,7 @@ export class TeScheduleSplitsEditor extends LitElement {
       }
 
       <te-splits-editor
-        .rows=${this.rows}
+        .rows=${enrichedRows}
         .options=${this.counterOptions}
         directionStyle="segmented"
         amountCurrencyLabel=${this.currencyId}

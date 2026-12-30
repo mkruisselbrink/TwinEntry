@@ -69,10 +69,22 @@ test.describe('TwinEntry End-to-End Financial Workflows', () => {
       page.getByTestId('entry-direction-decrease').locator('input[type="radio"]'),
     ).toBeChecked();
 
-    // Override amount with inline calculator expression and submit
+    // Override amount with inline calculator expression, verify opt-in memo suggestions, and submit
     await page.getByTestId('entry-amount-input').fill('40.25 + 9.75');
-    await page.getByTestId('entry-memo-input').fill('Midweek groceries');
-    await page.getByTestId('entry-save-btn').click();
+    const memoInput = page.getByTestId('entry-memo-input');
+    await memoInput.fill('Weekend');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('memo-suggestion-0')).toContainText('Weekend co-op run');
+    // ArrowDown + Enter accepts the suggestion without prematurely submitting the form
+    await memoInput.press('ArrowDown');
+    await memoInput.press('Enter');
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('transaction-modal')).toBeVisible();
+    await expect(memoInput).toHaveValue('Weekend co-op run (groceries + home supplies)');
+
+    // Typing a literal memo and pressing Enter submits without hijacking the text
+    await memoInput.fill('Midweek groceries');
+    await memoInput.press('Enter');
     await driver.waitForUiSettled();
     await expect(page.getByTestId('transaction-modal')).not.toBeVisible();
     await expect(page.getByText('Midweek groceries')).toBeVisible();

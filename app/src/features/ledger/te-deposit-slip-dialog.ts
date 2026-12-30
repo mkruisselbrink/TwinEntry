@@ -17,6 +17,7 @@ import {
   parseAmountExpression,
   quantizeRational,
   smallestFractionForCommodity,
+  suggestTransactionMemos,
   sumRationals,
   todayIsoDate,
   type Account,
@@ -28,11 +29,13 @@ import {
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-account-picker';
 import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-memo-input';
 import '@twinentry/ui/define/te-modal';
 import '@twinentry/ui/define/te-payee-input';
 import {
   TeDialogBase,
   buildAccountPickerOptions,
+  buildMemoSuggestionOptions,
   buildPayeePickerOptions,
   teTokensCss,
 } from '@twinentry/ui';
@@ -388,16 +391,22 @@ export class TeDepositSlipDialog extends TeDialogBase {
                       this.updateLine(idx, { categoryId: e.detail.value })}
                   ></te-account-picker>
 
-                  <input
-                    type="text"
-                    class="te-input"
+                  <te-memo-input
                     placeholder="Item memo"
-                    aria-label="Line ${idx + 1} memo"
-                    data-testid="deposit-line-memo-${idx}"
+                    ariaLabel="Line ${idx + 1} memo"
+                    inputTestId="deposit-line-memo-${idx}"
                     .value=${line.memo}
-                    @input=${(e: Event) =>
-                      this.updateLine(idx, { memo: (e.currentTarget as HTMLInputElement).value })}
-                  />
+                    .suggestions=${buildMemoSuggestionOptions(
+                      suggestTransactionMemos(this.ledgerState, {
+                        payeeId: line.payeeId,
+                        categoryOrAccountId: line.categoryId || undefined,
+                      }),
+                    )}
+                    @memo-input=${(e: CustomEvent<{ value: string }>) => {
+                      e.stopPropagation();
+                      this.updateLine(idx, { memo: e.detail.value });
+                    }}
+                  ></te-memo-input>
 
                   <input
                     type="text"

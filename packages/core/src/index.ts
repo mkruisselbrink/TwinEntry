@@ -125,7 +125,14 @@ export {
   type ReconciliationStatusOptions,
 } from './reconciliation-status.js';
 
-export { findPayeeAutofillTemplate, type PayeeAutofillTemplate } from './autofill.js';
+export {
+  findPayeeAutofillTemplate,
+  suggestTransactionMemos,
+  type MemoSuggestion,
+  type MemoSuggestionContext,
+  type MemoSuggestionMatchKind,
+  type PayeeAutofillTemplate,
+} from './autofill.js';
 
 export {
   escapePayeeMatchRegExp,

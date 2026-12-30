@@ -9,10 +9,12 @@
 
 import {
   directionLabelsForAccount,
+  findPayeeByName,
   formatCommodityMoney,
   isStandardRootAccountId,
   quantizeRational,
   smallestFractionForCommodity,
+  suggestTransactionMemos,
   type Account,
   type IsoDate,
   type LedgerState,
@@ -20,11 +22,13 @@ import {
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-account-picker';
 import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-memo-input';
 import '@twinentry/ui/define/te-payee-input';
 import '@twinentry/ui/define/te-splits-editor';
 import '@twinentry/ui/define/te-tag-picker';
 import {
   buildAccountPickerOptions,
+  buildMemoSuggestionOptions,
   buildPayeePickerOptions,
   buildTagPickerOptions,
   teTokensCss,
@@ -119,6 +123,15 @@ export class TeTransactionEntryFields extends LitElement {
       ? this.ledgerState.accounts[d.entryCounterAccountId]
       : undefined;
     const isCrossCurrency = !d.splitMode && Boolean(counterAcct && counterAcct.currencyId !== ccy);
+    const resolvedPayeeId = d.entryPayeeName.trim()
+      ? findPayeeByName(this.ledgerState, d.entryPayeeName)?.id
+      : undefined;
+    const memoSuggestions = buildMemoSuggestionOptions(
+      suggestTransactionMemos(this.ledgerState, {
+        payeeId: resolvedPayeeId,
+        categoryOrAccountId: d.splitMode ? undefined : d.entryCounterAccountId || undefined,
+      }),
+    );
 
     return html`
       <div class="row-grid-top">
@@ -270,19 +283,26 @@ export class TeTransactionEntryFields extends LitElement {
           ></te-tag-picker>
         </div>
 
-        <label class="field">
+        <div class="field">
           <span class="field-label">Memo</span>
-          <input
-            type="text"
-            class="te-input"
+          <te-memo-input
             placeholder="Notes or description…"
-            aria-label="Memo"
-            data-testid="entry-memo-input"
+            ariaLabel="Memo"
+            inputTestId="entry-memo-input"
             .value=${d.entryMemo}
-            @input=${(e: Event) => d.setMemo((e.currentTarget as HTMLInputElement).value)}
-            @keydown=${(e: KeyboardEvent) => this.handleInputKeydown(e)}
-          />
-        </label>
+            .suggestions=${memoSuggestions}
+            @memo-input=${(e: CustomEvent<{ value: string }>) => {
+              e.stopPropagation();
+              d.setMemo(e.detail.value);
+            }}
+            @memo-submit=${(e: Event) => {
+              e.stopPropagation();
+              this.dispatchEvent(
+                new CustomEvent('submit-form', { bubbles: true, composed: false }),
+              );
+            }}
+          ></te-memo-input>
+        </div>
       </div>
 
       ${
@@ -311,11 +331,15 @@ export class TeTransactionEntryFields extends LitElement {
     const selectableAccounts = Object.values(this.ledgerState.accounts).filter(
       (a) => !isStandardRootAccountId(a.id) && a.id !== this.account.id && !a.closed,
     );
+    const resolvedPayeeId = this.draft.entryPayeeName.trim()
+      ? findPayeeByName(this.ledgerState, this.draft.entryPayeeName)?.id
+      : undefined;
     const { options, rows } = buildSplitsEditorBindings({
       ledgerState: this.ledgerState,
       primaryCurrencyId: ccy,
       selectableAccounts,
       draftSplits: this.draft.draftSplits,
+      payeeId: resolvedPayeeId,
     });
     return html`
       <te-splits-editor

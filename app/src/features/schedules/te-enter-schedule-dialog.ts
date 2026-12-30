@@ -19,15 +19,18 @@ import {
   isValidIsoDate,
   parseAmountExpression,
   smallestFractionForCommodity,
+  suggestTransactionMemos,
   type IsoDate,
   type LedgerState,
 } from '@twinentry/core';
 import '@twinentry/ui/define/te-account-picker';
 import '@twinentry/ui/define/te-date-input';
+import '@twinentry/ui/define/te-memo-input';
 import '@twinentry/ui/define/te-modal';
 import {
   TeDialogBase,
   buildAccountPickerOptions,
+  buildMemoSuggestionOptions,
   teTokensCss,
   type EditableSplitRow,
 } from '@twinentry/ui';
@@ -208,15 +211,26 @@ export class TeEnterScheduleDialog extends TeDialogBase {
             }
 
             <div class="field">
-              <label class="field-label" for="es-memo">Memo</label>
-              <input
-                id="es-memo"
-                class="te-input"
-                data-testid="es-memo-input"
+              <span class="field-label">Memo</span>
+              <te-memo-input
+                inputId="es-memo"
+                ariaLabel="Memo"
+                inputTestId="es-memo-input"
                 .value=${d.memo}
-                @input=${(e: Event) =>
-                  this.patchDraft({ memo: (e.currentTarget as HTMLInputElement).value })}
-              />
+                .suggestions=${buildMemoSuggestionOptions(
+                  suggestTransactionMemos(this.ledgerState, {
+                    payeeId: sch.templateTransaction.splits.find((s) => s.payeeId)?.payeeId,
+                    categoryOrAccountId:
+                      d.counterRows.length === 1
+                        ? d.counterRows[0].accountId || undefined
+                        : undefined,
+                  }),
+                )}
+                @memo-input=${(e: CustomEvent<{ value: string }>) => {
+                  e.stopPropagation();
+                  this.patchDraft({ memo: e.detail.value });
+                }}
+              ></te-memo-input>
             </div>
           </div>
 

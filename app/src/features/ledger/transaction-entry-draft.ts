@@ -21,6 +21,7 @@ import {
   parseAmountExpression,
   parseSignedPrimaryAmount,
   smallestFractionForCommodity,
+  suggestTransactionMemos,
   type Account,
   type DraftSplitRow,
   type HydratedTransactionDraft,
@@ -34,6 +35,7 @@ import {
 } from '@twinentry/core';
 import {
   buildAccountPickerOptions,
+  buildMemoSuggestionOptions,
   type AccountPickerOption,
   type EditableSplitRow,
 } from '@twinentry/ui';
@@ -275,6 +277,7 @@ export function buildSplitsEditorBindings(params: {
   readonly primaryCurrencyId: string;
   readonly selectableAccounts: readonly Account[];
   readonly draftSplits: readonly DraftSplitRow[];
+  readonly payeeId?: string;
 }): {
   readonly options: AccountPickerOption[];
   readonly rows: EditableSplitRow[];
@@ -286,11 +289,18 @@ export function buildSplitsEditorBindings(params: {
   });
   const rows: EditableSplitRow[] = params.draftSplits.map((sp) => {
     const targetAcct = sp.accountId ? params.ledgerState.accounts[sp.accountId] : undefined;
+    const memoSuggestions = buildMemoSuggestionOptions(
+      suggestTransactionMemos(params.ledgerState, {
+        payeeId: params.payeeId,
+        categoryOrAccountId: sp.accountId || undefined,
+      }),
+    );
     return {
       id: sp.splitId,
       key: sp.key,
       accountId: sp.accountId,
       memo: sp.memo,
+      memoSuggestions,
       direction: sp.direction,
       directionTouched: sp.directionTouched,
       amountInput: sp.amountInput,

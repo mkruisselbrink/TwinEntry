@@ -43,6 +43,15 @@ export {
   type PayeePickerOption,
 } from './te-payee-picker.js';
 export { TePayeeInput } from './te-payee-input.js';
+export {
+  TeMemoInput,
+  buildMemoSuggestionOptions,
+  filterMemoSuggestions,
+  resolveMemoInputKeyAction,
+  type MemoInputKeyAction,
+  type MemoSuggestionOption,
+  type ResolveMemoInputKeyParams,
+} from './te-memo-input.js';
 export { TeTagPicker, buildTagPickerOptions, type TagPickerOption } from './te-tag-picker.js';
 export {
   TeCommodityPicker,
