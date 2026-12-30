@@ -9,11 +9,16 @@
 import type { IsoDate } from '../calendar.js';
 import { formatKmyId } from '../defaults.js';
 import type { LedgerState, ScheduledTransaction, Transaction } from '../entities.js';
-import { applySplitToShareBalance, sortTransactionsChronologically } from '../index-cache.js';
+import {
+  applySplitToShareBalance,
+  sortTransactionsChronologically,
+  tryPatchLedgerIndexForSplitReconcile,
+} from '../index-cache.js';
 import { smallestFractionForCommodity } from '../lookup.js';
 import { ZERO_RATIONAL, eqRational, formatMoney, subRational, type Rational } from '../rational.js';
 import { computeAccountReconciliationEntries } from '../reconciliation.js';
 import { computeNextScheduleDueDate } from '../schedules.js';
+import { tryPatchVoidStatusLookupForSplitReconcile } from '../voiding.js';
 import {
   advanceCounterIfInserted,
   stripUndefinedProps,
@@ -142,22 +147,23 @@ export function applyTransactionOrScheduleAtomicCommand(
       if (target.reconcileState === command.reconcileState) {
         return state;
       }
-      const nextSplits = tx.splits.map((s, i) =>
-        i === idx
-          ? stripUndefinedProps({
-              ...s,
-              reconcileState: command.reconcileState,
-              reconcileDate: undefined,
-            })
-          : s,
-      );
-      return {
+      const updatedSplit = stripUndefinedProps({
+        ...target,
+        reconcileState: command.reconcileState,
+        reconcileDate: undefined,
+      });
+      const nextSplits = tx.splits.map((s, i) => (i === idx ? updatedSplit : s));
+      const nextTx: Transaction = { ...tx, splits: nextSplits };
+      const nextState: LedgerState = {
         ...state,
         transactions: {
           ...state.transactions,
-          [tx.id]: { ...tx, splits: nextSplits },
+          [tx.id]: nextTx,
         },
       };
+      tryPatchLedgerIndexForSplitReconcile(state, nextState, tx, nextTx, target, updatedSplit);
+      tryPatchVoidStatusLookupForSplitReconcile(state, nextState, tx, nextTx);
+      return nextState;
     }
 
     case 'finish-reconciliation': {

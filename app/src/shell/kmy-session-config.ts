@@ -9,7 +9,6 @@
 import { createEmptyLedgerState, todayIsoDate, type LedgerState } from '@twinentry/core';
 import { decodeKmyBytes, encodeKmyBytes } from '@twinentry/kmy';
 import {
-  DEFAULT_AUTOSAVE_DELAY_MS,
   DocumentSessionManager,
   createLedgerDocumentCodec,
   createOpaqueEtagRevisionStrategy,
@@ -57,6 +56,14 @@ export type LedgerSessionSnapshot = SessionStateSnapshot<
   Uint8Array,
   LedgerDraftExtras
 >;
+
+/**
+ * Debounce delay (ms) before writing full `LedgerState` snapshots into IndexedDB.
+ * Longer than `DEFAULT_AUTOSAVE_DELAY_MS` (400 ms) so rapid consecutive clicks during
+ * statement reconciliation do not trigger main-thread IDB structured clones between clicks;
+ * tab hides, `pagehide`, `beforeunload`, and ledger switches still flush immediately.
+ */
+export const LEDGER_AUTOSAVE_DELAY_MS = 1200;
 
 /** Shared `BroadcastChannel` name for TwinEntry multi-tab session presence and lock handoff. */
 export const SESSION_BROADCAST_CHANNEL = 'twin-entry-doc-sessions';
@@ -144,7 +151,7 @@ export function createLedgerSessionManager(options: {
     filePicker: options.filePicker,
     revisionStrategy: createOpaqueEtagRevisionStrategy(),
     channelName: SESSION_BROADCAST_CHANNEL,
-    autosaveDelayMs: DEFAULT_AUTOSAVE_DELAY_MS,
+    autosaveDelayMs: LEDGER_AUTOSAVE_DELAY_MS,
     fileExtension: '.kmy',
     onDocumentReplaced: options.onDocumentReplaced,
   });

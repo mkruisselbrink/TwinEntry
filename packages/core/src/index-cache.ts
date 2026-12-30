@@ -31,6 +31,85 @@ export interface LedgerIndex {
 }
 
 const INDEX_CACHE = new WeakMap<LedgerState, LedgerIndex>();
+const CHILDREN_CACHE = new WeakMap<
+  LedgerState['accounts'],
+  ReadonlyMap<string, readonly string[]>
+>();
+const PRICES_CACHE = new WeakMap<
+  LedgerState['prices'],
+  ReadonlyMap<string, readonly PriceEntry[]>
+>();
+
+function compareTransactionOrder(
+  aPostDate: IsoDate,
+  aId: string,
+  bPostDate: IsoDate,
+  bId: string,
+): number {
+  const cmp = compareIsoDates(aPostDate, bPostDate);
+  if (cmp !== 0) return cmp;
+  return aId < bId ? -1 : aId > bId ? 1 : 0;
+}
+
+function isSplitClearedOrBetter(sp: Split): boolean {
+  return (
+    sp.action === 'split-shares' ||
+    sp.reconcileState === 'cleared' ||
+    sp.reconcileState === 'reconciled' ||
+    sp.reconcileState === 'frozen'
+  );
+}
+
+function isSplitReconciledOrFrozen(sp: Split): boolean {
+  return (
+    sp.action === 'split-shares' ||
+    sp.reconcileState === 'reconciled' ||
+    sp.reconcileState === 'frozen'
+  );
+}
+
+function getOrBuildChildrenByParent(
+  accounts: LedgerState['accounts'],
+): ReadonlyMap<string, readonly string[]> {
+  const cached = CHILDREN_CACHE.get(accounts);
+  if (cached) return cached;
+  const childrenByParent = new Map<string, string[]>();
+  for (const acct of Object.values(accounts)) {
+    if (acct.parentId && accounts[acct.parentId]) {
+      let arr = childrenByParent.get(acct.parentId);
+      if (!arr) {
+        arr = [];
+        childrenByParent.set(acct.parentId, arr);
+      }
+      arr.push(acct.id);
+    }
+  }
+  CHILDREN_CACHE.set(accounts, childrenByParent);
+  return childrenByParent;
+}
+
+function getOrBuildPricesByPair(
+  prices: LedgerState['prices'],
+): ReadonlyMap<string, readonly PriceEntry[]> {
+  const cached = PRICES_CACHE.get(prices);
+  if (cached) return cached;
+  const pricesByPair = new Map<string, PriceEntry[]>();
+  for (const p of prices) {
+    if (p.rate.num === 0n) continue;
+    const key = pricePairKey(p.fromId, p.toId);
+    let arr = pricesByPair.get(key);
+    if (!arr) {
+      arr = [];
+      pricesByPair.set(key, arr);
+    }
+    arr.push(p);
+  }
+  for (const arr of pricesByPair.values()) {
+    arr.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  }
+  PRICES_CACHE.set(prices, pricesByPair);
+  return pricesByPair;
+}
 
 export function sortTransactionsChronologically(
   transactions: Iterable<Transaction>,
@@ -126,21 +205,12 @@ function buildLedgerIndex(state: LedgerState): LedgerIndex {
       const nextTotal = applySplitToShareBalance(runningTotal.get(sp.accountId)!, sp);
       runningTotal.set(sp.accountId, nextTotal);
 
-      const isClearedOrBetter =
-        sp.action === 'split-shares' ||
-        sp.reconcileState === 'cleared' ||
-        sp.reconcileState === 'reconciled' ||
-        sp.reconcileState === 'frozen';
-      const nextCleared = isClearedOrBetter
+      const nextCleared = isSplitClearedOrBetter(sp)
         ? applySplitToShareBalance(runningCleared.get(sp.accountId)!, sp)
         : runningCleared.get(sp.accountId)!;
       runningCleared.set(sp.accountId, nextCleared);
 
-      const isReconciledOrFrozen =
-        sp.action === 'split-shares' ||
-        sp.reconcileState === 'reconciled' ||
-        sp.reconcileState === 'frozen';
-      const nextReconciled = isReconciledOrFrozen
+      const nextReconciled = isSplitReconciledOrFrozen(sp)
         ? applySplitToShareBalance(runningReconciled.get(sp.accountId)!, sp)
         : runningReconciled.get(sp.accountId)!;
       runningReconciled.set(sp.accountId, nextReconciled);
@@ -163,39 +233,150 @@ function buildLedgerIndex(state: LedgerState): LedgerIndex {
     }
   }
 
-  const childrenByParent = new Map<string, string[]>();
-  for (const acct of Object.values(state.accounts)) {
-    if (acct.parentId && state.accounts[acct.parentId]) {
-      let arr = childrenByParent.get(acct.parentId);
-      if (!arr) {
-        arr = [];
-        childrenByParent.set(acct.parentId, arr);
-      }
-      arr.push(acct.id);
-    }
-  }
-
-  const pricesByPair = new Map<string, PriceEntry[]>();
-  for (const p of state.prices) {
-    if (p.rate.num === 0n) continue;
-    const key = pricePairKey(p.fromId, p.toId);
-    let arr = pricesByPair.get(key);
-    if (!arr) {
-      arr = [];
-      pricesByPair.set(key, arr);
-    }
-    arr.push(p);
-  }
-  for (const arr of pricesByPair.values()) {
-    arr.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  }
-
   return {
     sortedTransactions,
     accountEntries: mutableEntries,
-    childrenByParent,
-    pricesByPair,
+    childrenByParent: getOrBuildChildrenByParent(state.accounts),
+    pricesByPair: getOrBuildPricesByPair(state.prices),
   };
+}
+
+function findSortedTransactionIndex(
+  sorted: readonly Transaction[],
+  postDate: IsoDate,
+  txId: string,
+): number {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const cmp = compareTransactionOrder(sorted[mid].postDate, sorted[mid].id, postDate, txId);
+    if (cmp === 0) return mid;
+    if (cmp < 0) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return -1;
+}
+
+function findFirstAccountEntryForTx(
+  entries: readonly IndexedAccountSplitEntry[],
+  postDate: IsoDate,
+  txId: string,
+): number {
+  let lo = 0;
+  let hi = entries.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const cmp = compareTransactionOrder(
+      entries[mid].transaction.postDate,
+      entries[mid].transaction.id,
+      postDate,
+      txId,
+    );
+    if (cmp < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < entries.length && entries[lo].transaction.id === txId ? lo : -1;
+}
+
+/**
+ * Incrementally patches a cached `LedgerIndex` from `prevState` into `nextState` when a single
+ * split transitions between `'not-reconciled'` and `'cleared'` without altering transaction dates,
+ * ordering, amounts, accounts, or prices. Leaves `prevState`'s cached index untouched for Undo.
+ */
+export function tryPatchLedgerIndexForSplitReconcile(
+  prevState: LedgerState,
+  nextState: LedgerState,
+  prevTx: Transaction,
+  nextTx: Transaction,
+  prevSplit: Split,
+  nextSplit: Split,
+): void {
+  const prevIndex = INDEX_CACHE.get(prevState);
+  if (!prevIndex) return;
+  if (
+    prevState.accounts !== nextState.accounts ||
+    prevState.prices !== nextState.prices ||
+    prevTx.id !== nextTx.id ||
+    prevTx.postDate !== nextTx.postDate ||
+    prevSplit.accountId !== nextSplit.accountId ||
+    isSplitReconciledOrFrozen(prevSplit) !== isSplitReconciledOrFrozen(nextSplit)
+  ) {
+    return;
+  }
+
+  const txIdx = findSortedTransactionIndex(
+    prevIndex.sortedTransactions,
+    prevTx.postDate,
+    prevTx.id,
+  );
+  if (txIdx < 0 || prevIndex.sortedTransactions[txIdx] !== prevTx) return;
+
+  const nextSortedTransactions = prevIndex.sortedTransactions.slice();
+  nextSortedTransactions[txIdx] = nextTx;
+
+  const nextSplitById = new Map<string, Split>();
+  const touchedAccountIds = new Set<string>();
+  for (const sp of nextTx.splits) {
+    nextSplitById.set(sp.id, sp);
+    touchedAccountIds.add(sp.accountId);
+  }
+
+  const nextAccountEntries = new Map(prevIndex.accountEntries);
+  const clearedChanged = isSplitClearedOrBetter(prevSplit) !== isSplitClearedOrBetter(nextSplit);
+
+  for (const accountId of touchedAccountIds) {
+    const prevEntries = prevIndex.accountEntries.get(accountId);
+    if (!prevEntries) continue;
+    const firstIdx = findFirstAccountEntryForTx(prevEntries, prevTx.postDate, prevTx.id);
+    if (firstIdx < 0) return;
+
+    const nextEntries = prevEntries.slice();
+    let changedEntryIdx = -1;
+    let j = firstIdx;
+    while (j < nextEntries.length && nextEntries[j].transaction.id === prevTx.id) {
+      const updatedSplit = nextSplitById.get(nextEntries[j].split.id);
+      if (!updatedSplit) return;
+      if (accountId === nextSplit.accountId && updatedSplit.id === nextSplit.id) {
+        changedEntryIdx = j;
+      }
+      nextEntries[j] = {
+        ...nextEntries[j],
+        transaction: nextTx,
+        split: updatedSplit,
+      };
+      j += 1;
+    }
+
+    if (accountId === nextSplit.accountId) {
+      if (changedEntryIdx < 0) return;
+      if (clearedChanged) {
+        let runningCleared =
+          changedEntryIdx > 0
+            ? nextEntries[changedEntryIdx - 1].runningClearedShares
+            : ZERO_RATIONAL;
+        for (let k = changedEntryIdx; k < nextEntries.length; k++) {
+          const entry = nextEntries[k];
+          runningCleared = isSplitClearedOrBetter(entry.split)
+            ? applySplitToShareBalance(runningCleared, entry.split)
+            : runningCleared;
+          nextEntries[k] = {
+            ...entry,
+            runningClearedShares: runningCleared,
+          };
+        }
+      }
+    }
+
+    nextAccountEntries.set(accountId, nextEntries);
+  }
+
+  INDEX_CACHE.set(nextState, {
+    sortedTransactions: nextSortedTransactions,
+    accountEntries: nextAccountEntries,
+    childrenByParent: prevIndex.childrenByParent,
+    pricesByPair: prevIndex.pricesByPair,
+  });
 }
 
 export function getLedgerIndex(state: LedgerState): LedgerIndex {

@@ -8,6 +8,8 @@
 
 import type { IsoDate } from './calendar.js';
 import { isCategoryAccountType, isStandardRootAccountId, type LedgerState } from './entities.js';
+import { isTransactionImportPending } from './import-matching.js';
+import { getLedgerIndex, type IndexedAccountSplitEntry } from './index-cache.js';
 import {
   computeAccountReconciliationEntries,
   type ReconcileStatementFilterTarget,
@@ -35,6 +37,45 @@ export function computeFilteredRegisterRows(
   state: LedgerState,
   options: RegisterQueryOptions,
 ): RegisterRow[] {
+  const statementAllowedKeys = options.reconcileStatementFilter
+    ? new Set(
+        computeAccountReconciliationEntries(state, options.accountId).find(
+          (e) => e.filterToken === options.reconcileStatementFilter,
+        )?.splitKeys ?? [],
+      )
+    : null;
+
+  const entryPrefilter =
+    options.statusFilter !== 'all' ||
+    Boolean(options.needsReviewOnly) ||
+    Boolean(options.startDate) ||
+    Boolean(options.endDate) ||
+    statementAllowedKeys !== null
+      ? (entry: IndexedAccountSplitEntry): boolean => {
+          if (options.needsReviewOnly && !isTransactionImportPending(entry.transaction)) {
+            return false;
+          }
+          if (
+            statementAllowedKeys &&
+            !statementAllowedKeys.has(`${entry.transaction.id}:${entry.split.id}`)
+          ) {
+            return false;
+          }
+          if (
+            options.statusFilter === 'unreconciled' &&
+            (entry.split.reconcileState === 'reconciled' || entry.split.reconcileState === 'frozen')
+          ) {
+            return false;
+          }
+          if (options.statusFilter === 'cleared' && entry.split.reconcileState !== 'cleared') {
+            return false;
+          }
+          if (options.startDate && entry.transaction.postDate < options.startDate) return false;
+          if (options.endDate && entry.transaction.postDate > options.endDate) return false;
+          return true;
+        }
+      : undefined;
+
   let rows: RegisterRow[] = [];
 
   if (options.searchAllAccounts) {
@@ -46,7 +87,7 @@ export function computeFilteredRegisterRows(
         !a.closed,
     );
     for (const acct of registerAccounts) {
-      rows.push(...computeAccountRegisterRows(state, acct.id));
+      rows.push(...computeAccountRegisterRows(state, acct.id, entryPrefilter));
     }
     rows.sort((a, b) =>
       a.postDate !== b.postDate
@@ -56,17 +97,10 @@ export function computeFilteredRegisterRows(
           : a.splitId.localeCompare(b.splitId),
     );
   } else {
-    rows = computeAccountRegisterRows(state, options.accountId);
+    rows = computeAccountRegisterRows(state, options.accountId, entryPrefilter);
   }
 
   const q = options.query.trim().toLowerCase();
-  const statementAllowedKeys = options.reconcileStatementFilter
-    ? new Set(
-        computeAccountReconciliationEntries(state, options.accountId).find(
-          (e) => e.filterToken === options.reconcileStatementFilter,
-        )?.splitKeys ?? [],
-      )
-    : null;
 
   const hasAnyFilter =
     options.statusFilter !== 'all' ||
@@ -139,4 +173,50 @@ export function computeFilteredRegisterRows(
       r.postDate.includes(q)
     );
   });
+}
+
+/**
+ * Counts pending imported register rows awaiting review in `accountId` (or across all open
+ * register accounts when `searchAllAccounts` is `true`) directly from `LedgerIndex` without
+ * allocating full `RegisterRow` projections.
+ */
+export function countNeedsReviewRegisterRows(
+  state: LedgerState,
+  accountId: string,
+  searchAllAccounts: boolean,
+): number {
+  const index = getLedgerIndex(state);
+  let count = 0;
+
+  if (searchAllAccounts) {
+    for (const acct of Object.values(state.accounts)) {
+      if (
+        isStandardRootAccountId(acct.id) ||
+        isCategoryAccountType(acct.type) ||
+        acct.type === 'investment' ||
+        acct.closed
+      ) {
+        continue;
+      }
+      for (const entry of index.accountEntries.get(acct.id) ?? []) {
+        if (isTransactionImportPending(entry.transaction)) count += 1;
+      }
+    }
+    return count;
+  }
+
+  for (const entry of index.accountEntries.get(accountId) ?? []) {
+    if (isTransactionImportPending(entry.transaction)) count += 1;
+  }
+
+  const acct = state.accounts[accountId];
+  if (acct?.type === 'investment') {
+    for (const child of Object.values(state.accounts)) {
+      if (child.parentId !== accountId || child.type !== 'stock') continue;
+      for (const entry of index.accountEntries.get(child.id) ?? []) {
+        if (isTransactionImportPending(entry.transaction)) count += 1;
+      }
+    }
+  }
+  return count;
 }

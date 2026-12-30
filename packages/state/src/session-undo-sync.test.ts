@@ -1,7 +1,13 @@
 // Copyright (C) 2026 TwinEntry Contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-import { STANDARD_ACCOUNT_IDS, createEmptyLedgerState, rational } from '@twinentry/core';
+import {
+  STANDARD_ACCOUNT_IDS,
+  createEmptyLedgerState,
+  deserializeWithRationals,
+  rational,
+  serializeWithRationals,
+} from '@twinentry/core';
 import { describe, expect, it } from 'vitest';
 import {
   IdbRepository,
@@ -620,5 +626,71 @@ describe('LedgerSessionStore undo/redo × pendingCommands coherence & IDB error 
     expect(pairedReplay.failedCommands).toEqual([]);
     expect(paired.state.transactionTemplates?.[pTmplId]).toBeUndefined();
     expect(paired.state.accounts[pAcctId]).toBeUndefined();
+  });
+
+  it('produces identical serializedPendingCommands via cached exportDraftExtras across edits and undo/redo', () => {
+    const repo = new InMemorySnapshotRepository();
+    const session = new LedgerSessionStore(createEmptyLedgerState('USD', '2026-04-01'), {
+      repository: repo,
+    });
+    expect(session.exportDraftExtras().serializedPendingCommands).toBe('[]');
+
+    const acct = session.dispatch({
+      type: 'upsert-account',
+      account: {
+        name: 'Checking',
+        type: 'checking',
+        parentId: STANDARD_ACCOUNT_IDS.asset,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    const tx = session.dispatch({
+      type: 'upsert-transaction',
+      transaction: {
+        postDate: '2026-04-05',
+        commodity: 'USD',
+        splits: [
+          {
+            accountId: acct.createdIds.accountId!,
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-4250, 100),
+            shares: rational(-4250, 100),
+          },
+          {
+            accountId: STANDARD_ACCOUNT_IDS.expense,
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(4250, 100),
+            shares: rational(4250, 100),
+          },
+        ],
+      },
+    });
+    const splitId = session.state.transactions[tx.createdIds.transactionId!].splits[0].id;
+    session.dispatch({
+      type: 'set-split-reconcile-state',
+      transactionId: tx.createdIds.transactionId!,
+      splitId,
+      reconcileState: 'cleared',
+    });
+
+    const extras = session.exportDraftExtras();
+    expect(extras.serializedPendingCommands).toBe(serializeWithRationals(session.pendingCommands));
+    expect(deserializeWithRationals(extras.serializedPendingCommands)).toEqual(
+      session.pendingCommands,
+    );
+
+    expect(session.undo()).toBe(true);
+    expect(session.exportDraftExtras().serializedPendingCommands).toBe(
+      serializeWithRationals(session.pendingCommands),
+    );
+    expect(session.redo()).toBe(true);
+    expect(session.exportDraftExtras().serializedPendingCommands).toBe(
+      serializeWithRationals(session.pendingCommands),
+    );
   });
 });

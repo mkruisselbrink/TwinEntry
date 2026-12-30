@@ -12,6 +12,7 @@ import {
   isResolvedLedgerCommand,
   isStandardRootAccountId,
   normalizeLedgerCommand,
+  serializeWithRationals,
   type Account,
   type LedgerCommand,
   type LedgerState,
@@ -329,4 +330,26 @@ export function replayLedgerCommands(
   }
 
   return { state, appliedCount, failedCommands };
+}
+
+const SERIALIZED_COMMAND_CACHE = new WeakMap<ResolvedLedgerCommand, string>();
+
+/**
+ * Serializes `commands` into a JSON array string while caching each immutable
+ * `ResolvedLedgerCommand`'s serialized representation by identity so repeated edits
+ * after a large batch import do not re-serialize earlier commands on every click.
+ */
+export function serializePendingLedgerCommands(commands: readonly ResolvedLedgerCommand[]): string {
+  if (commands.length === 0) return '[]';
+  const parts = new Array<string>(commands.length);
+  for (let i = 0; i < commands.length; i++) {
+    const cmd = commands[i];
+    let encoded = SERIALIZED_COMMAND_CACHE.get(cmd);
+    if (encoded === undefined) {
+      encoded = serializeWithRationals(cmd);
+      SERIALIZED_COMMAND_CACHE.set(cmd, encoded);
+    }
+    parts[i] = encoded;
+  }
+  return `[${parts.join(',')}]`;
 }

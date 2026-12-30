@@ -384,6 +384,7 @@ export {
 } from './account-hierarchy.js';
 export {
   computeFilteredRegisterRows,
+  countNeedsReviewRegisterRows,
   type RegisterQueryOptions,
   type RegisterStatusFilter,
 } from './register-query.js';

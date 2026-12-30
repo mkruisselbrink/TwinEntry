@@ -138,7 +138,20 @@ function findLastAccountEntryOnOrBefore(
   return ans >= 0 ? entries[ans] : null;
 }
 
+const ACCOUNT_BALANCES_CACHE = new WeakMap<LedgerState, Map<string, NetWorthSummary>>();
+
+/** Computes (and memoizes per `state` + `asOfDate`) native and base-currency account balances and Net Worth. */
 export function computeAccountBalances(state: LedgerState, asOfDate?: IsoDate): NetWorthSummary {
+  const cacheKey = asOfDate ?? '';
+  let byDate = ACCOUNT_BALANCES_CACHE.get(state);
+  if (byDate) {
+    const cached = byDate.get(cacheKey);
+    if (cached) return cached;
+  } else {
+    byDate = new Map<string, NetWorthSummary>();
+    ACCOUNT_BALANCES_CACHE.set(state, byDate);
+  }
+
   const index = getLedgerIndex(state);
   const baseId = state.fileMeta.baseCurrencyId;
 
@@ -223,7 +236,7 @@ export function computeAccountBalances(state: LedgerState, asOfDate?: IsoDate): 
     }
   }
 
-  return {
+  const summary: NetWorthSummary = {
     baseCurrencyId: baseId,
     totalAssets,
     totalLiabilities,
@@ -231,4 +244,6 @@ export function computeAccountBalances(state: LedgerState, asOfDate?: IsoDate): 
     byAccount,
     unpricedAccountIds: Array.from(unpricedSet).sort(),
   };
+  byDate.set(cacheKey, summary);
+  return summary;
 }

@@ -71,10 +71,21 @@ export function currencySpecForCommodity(
   };
 }
 
+const ACCOUNT_PATH_CACHE = new WeakMap<Readonly<Record<string, Account>>, Map<string, string>>();
+
+/** Formats the colon-delimited hierarchy path for `accountId`, memoized per `accounts` snapshot. */
 export function formatAccountPath(
   accounts: Readonly<Record<string, Account>>,
   accountId: string,
 ): string {
+  let byId = ACCOUNT_PATH_CACHE.get(accounts);
+  if (byId) {
+    const cached = byId.get(accountId);
+    if (cached !== undefined) return cached;
+  } else {
+    byId = new Map<string, string>();
+    ACCOUNT_PATH_CACHE.set(accounts, byId);
+  }
   const parts: string[] = [];
   let cursor: Account | undefined = accounts[accountId];
   const seen = new Set<string>();
@@ -83,7 +94,9 @@ export function formatAccountPath(
     parts.unshift(cursor.name);
     cursor = accounts[cursor.parentId];
   }
-  return parts.join(':') || accounts[accountId]?.name || accountId;
+  const formatted = parts.join(':') || accounts[accountId]?.name || accountId;
+  byId.set(accountId, formatted);
+  return formatted;
 }
 
 export function findPayeeByName(state: LedgerState, rawName: string): Payee | undefined {

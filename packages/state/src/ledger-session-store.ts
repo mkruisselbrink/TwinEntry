@@ -28,7 +28,11 @@ import {
   type ReactiveUndoStoreOptions,
   type SnapshotRepository,
 } from 'stagebus/state';
-import { computeStateDeltaCommand, replayLedgerCommands } from './command-replay.js';
+import {
+  computeStateDeltaCommand,
+  replayLedgerCommands,
+  serializePendingLedgerCommands,
+} from './command-replay.js';
 import type { LedgerDraftExtras } from './ledger-session-adapter.js';
 import type {
   DispatchResult,
@@ -361,7 +365,7 @@ export class LedgerSessionStore {
   /** Serializes `pendingCommands`, `baseRevision`, and `bookName` for `DraftRecord.appState`. */
   public exportDraftExtras(): LedgerDraftExtras {
     return {
-      serializedPendingCommands: serializeWithRationals(this.pendingCommands),
+      serializedPendingCommands: serializePendingLedgerCommands(this.pendingCommands),
       baseRevision: this.baseRevision,
       bookName: this.currentBookName,
     };

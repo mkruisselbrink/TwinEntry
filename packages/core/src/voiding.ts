@@ -110,20 +110,70 @@ export function isTransactionVoided(state: LedgerState, tx: Transaction): boolea
   return Boolean(findVoidReversalTransaction(state, tx));
 }
 
-/** Builds $O(N)$ lookup maps linking original transactions and Path B reversals by UUID. */
+const VOID_LOOKUP_CACHE = new WeakMap<LedgerState, VoidStatusLookup>();
+
+/** Builds and memoizes lookup maps linking original transactions and Path B reversals by UUID. */
 export function buildVoidStatusLookup(state: LedgerState): VoidStatusLookup {
+  const cached = VOID_LOOKUP_CACHE.get(state);
+  if (cached) return cached;
+
   const reversalByOrigUuid = new Map<string, Transaction>();
   const origByUuid = new Map<string, Transaction>();
   for (const tx of Object.values(state.transactions)) {
-    if (tx.uuid) {
-      origByUuid.set(tx.uuid, tx);
-    }
     const voidOfUuid = tx.kmyMeta?.kvp?.[KVP_VOID_OF];
     if (voidOfUuid) {
       reversalByOrigUuid.set(voidOfUuid, tx);
     }
   }
-  return { reversalByOrigUuid, origByUuid };
+  if (reversalByOrigUuid.size > 0) {
+    for (const tx of Object.values(state.transactions)) {
+      if (tx.uuid && reversalByOrigUuid.has(tx.uuid)) {
+        origByUuid.set(tx.uuid, tx);
+      }
+    }
+  }
+  const lookup: VoidStatusLookup = { reversalByOrigUuid, origByUuid };
+  VOID_LOOKUP_CACHE.set(state, lookup);
+  return lookup;
+}
+
+/**
+ * Incrementally carries a cached `VoidStatusLookup` from `prevState` to `nextState` when a
+ * single transaction's split metadata (e.g. `reconcileState`) changes without altering its
+ * `uuid` or `te-void-of` link.
+ */
+export function tryPatchVoidStatusLookupForSplitReconcile(
+  prevState: LedgerState,
+  nextState: LedgerState,
+  prevTx: Transaction,
+  nextTx: Transaction,
+): void {
+  const prevLookup = VOID_LOOKUP_CACHE.get(prevState);
+  if (!prevLookup) return;
+  const prevVoidOf = prevTx.kmyMeta?.kvp?.[KVP_VOID_OF];
+  const nextVoidOf = nextTx.kmyMeta?.kvp?.[KVP_VOID_OF];
+  if (prevTx.uuid !== nextTx.uuid || prevVoidOf !== nextVoidOf) return;
+
+  const affectsReversal = Boolean(
+    prevVoidOf && prevLookup.reversalByOrigUuid.get(prevVoidOf) === prevTx,
+  );
+  const affectsOrig = Boolean(prevTx.uuid && prevLookup.origByUuid.get(prevTx.uuid) === prevTx);
+  if (!affectsReversal && !affectsOrig) {
+    VOID_LOOKUP_CACHE.set(nextState, prevLookup);
+    return;
+  }
+
+  const reversalByOrigUuid = affectsReversal
+    ? new Map(prevLookup.reversalByOrigUuid)
+    : prevLookup.reversalByOrigUuid;
+  if (affectsReversal && prevVoidOf) {
+    (reversalByOrigUuid as Map<string, Transaction>).set(prevVoidOf, nextTx);
+  }
+  const origByUuid = affectsOrig ? new Map(prevLookup.origByUuid) : prevLookup.origByUuid;
+  if (affectsOrig && prevTx.uuid) {
+    (origByUuid as Map<string, Transaction>).set(prevTx.uuid, nextTx);
+  }
+  VOID_LOOKUP_CACHE.set(nextState, { reversalByOrigUuid, origByUuid });
 }
 
 /** Resolves `TransactionVoidStatus` for `tx` using a precomputed `VoidStatusLookup`. */

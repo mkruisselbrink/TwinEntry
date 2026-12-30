@@ -15,6 +15,7 @@ import {
   buildAccountHierarchyRows,
   computeAccountBalances,
   computeFilteredRegisterRows,
+  countNeedsReviewRegisterRows,
   exportAccountRegisterCsv,
   interleaveInProgressReconciliationDivider,
   interleaveReconciliationDividers,
@@ -145,19 +146,32 @@ export function countNeedsReviewRows(
   accountId: string,
   searchAllAccounts: boolean,
 ): number {
-  return computeFilteredRegisterRows(state, {
-    accountId,
-    searchAllAccounts,
-    statusFilter: 'all',
-    query: '',
-    needsReviewOnly: true,
-  }).length;
+  return countNeedsReviewRegisterRows(state, accountId, searchAllAccounts);
 }
 
+const REGISTER_PICKER_OPTIONS_CACHE = new WeakMap<
+  LedgerState['accounts'],
+  Map<boolean, readonly AccountPickerOption[]>
+>();
+
+/**
+ * Builds (and memoizes per `state.accounts` + `includeClosed`) the Account & Category
+ * switcher options for `<te-ledger-toolbar>`.
+ */
 export function buildLedgerRegisterPickerOptions(
   state: LedgerState,
   activeAccount: Account,
-): AccountPickerOption[] {
+): readonly AccountPickerOption[] {
+  const includeClosed = Boolean(activeAccount.closed);
+  let byClosed = REGISTER_PICKER_OPTIONS_CACHE.get(state.accounts);
+  if (byClosed) {
+    const cached = byClosed.get(includeClosed);
+    if (cached) return cached;
+  } else {
+    byClosed = new Map<boolean, readonly AccountPickerOption[]>();
+    REGISTER_PICKER_OPTIONS_CACHE.set(state.accounts, byClosed);
+  }
+
   const accountTreeNodes = buildAccountHierarchyRows(state, {
     rootIds: [
       STANDARD_ACCOUNT_IDS.asset,
@@ -165,16 +179,16 @@ export function buildLedgerRegisterPickerOptions(
       STANDARD_ACCOUNT_IDS.equity,
     ],
     includeRootNodes: false,
-    includeClosed: activeAccount.closed,
+    includeClosed,
   });
 
   const categoryTreeNodes = buildAccountHierarchyRows(state, {
     rootIds: [STANDARD_ACCOUNT_IDS.expense, STANDARD_ACCOUNT_IDS.income],
     includeRootNodes: false,
-    includeClosed: activeAccount.closed,
+    includeClosed,
   });
 
-  return [
+  const options: AccountPickerOption[] = [
     ...accountTreeNodes.map((node) => ({
       id: node.account.id,
       label: `${'\u00A0\u00A0'.repeat(node.depth)}${node.account.name} (${node.account.currencyId})`,
@@ -190,6 +204,8 @@ export function buildLedgerRegisterPickerOptions(
         `${node.account.name} ${node.account.currencyId} ${node.account.id}`.toLowerCase(),
     })),
   ];
+  byClosed.set(includeClosed, options);
+  return options;
 }
 
 export function downloadFilteredRegisterCsv(

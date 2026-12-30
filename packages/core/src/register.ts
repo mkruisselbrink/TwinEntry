@@ -16,7 +16,7 @@ import {
   type Transaction,
 } from './entities.js';
 import { isSplitMatchedImport, isTransactionImportPending } from './import-matching.js';
-import { getLedgerIndex } from './index-cache.js';
+import { getLedgerIndex, type IndexedAccountSplitEntry } from './index-cache.js';
 import { formatInvestmentActionLabel } from './investments-parse.js';
 import {
   currencySpecForCommodity,
@@ -208,17 +208,29 @@ function buildInvestmentPortfolioRegisterRows(
   return rows;
 }
 
-export function computeAccountRegisterRows(state: LedgerState, accountId: string): RegisterRow[] {
+/**
+ * Projects chronological `RegisterRow[]` for `accountId` using precomputed running balances from
+ * `LedgerIndex`. Optional `filterEntry` skips non-matching entries on non-investment accounts
+ * before allocating row objects (while preserving exact running balances).
+ */
+export function computeAccountRegisterRows(
+  state: LedgerState,
+  accountId: string,
+  filterEntry?: (entry: IndexedAccountSplitEntry) => boolean,
+): RegisterRow[] {
   const acct = state.accounts[accountId];
   if (acct?.type === 'investment') {
     return buildInvestmentPortfolioRegisterRows(state, accountId);
   }
 
   const entries = getLedgerIndex(state).accountEntries.get(accountId) ?? [];
-  const voidLookup = buildVoidStatusLookup(state);
+  if (entries.length === 0) return [];
+  let voidLookup: ReturnType<typeof buildVoidStatusLookup> | undefined;
   const rows: RegisterRow[] = [];
 
   for (const entry of entries) {
+    if (filterEntry && !filterEntry(entry)) continue;
+    voidLookup ??= buildVoidStatusLookup(state);
     const { transaction: tx, split: sp, runningShares } = entry;
     const otherSplits = tx.splits.filter((other) => other.id !== sp.id);
     const isMultiSplit = otherSplits.length > 1;
