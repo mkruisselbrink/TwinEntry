@@ -34,6 +34,7 @@ describe('@twinentry/ui pure barrel', () => {
     expect(mod.TeModal).toBeTypeOf('function');
     expect(mod.TeComboboxBase).toBeTypeOf('function');
     expect(mod.TeAccountPicker).toBeTypeOf('function');
+    expect(mod.TeMemoInput).toBeTypeOf('function');
     expect(mod.TeSplitsEditor).toBeTypeOf('function');
     expect(mod.TeTransactionFilterPanel).toBeTypeOf('function');
     expect(mod.TeToast).toBeTypeOf('function');

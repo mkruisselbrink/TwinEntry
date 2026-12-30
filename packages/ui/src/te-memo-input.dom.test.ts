@@ -183,11 +183,73 @@ describe('<te-memo-input> DOM interaction', () => {
       escapedToParent = true;
     });
     input.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
     );
     await el.updateComplete;
     expect(input.getAttribute('aria-expanded')).toBe('false');
     expect(escapedToParent).toBe(false);
     expect(inputs.at(-1)).toBe('week');
+  });
+
+  it('closes listbox and lets Escape bubble when suggestions clear or input becomes disabled', async () => {
+    const el = document.createElement('te-memo-input') as TeMemoInput;
+    el.suggestions = SAMPLE_OPTIONS;
+    el.inputTestId = 'memo-sync-test';
+    document.body.appendChild(el);
+    await el.updateComplete;
+
+    const input = el.shadowRoot!.querySelector<HTMLInputElement>(
+      'input[data-testid="memo-sync-test"]',
+    )!;
+    input.dispatchEvent(new FocusEvent('focus'));
+    await el.updateComplete;
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+
+    // Highlight last option, then shrink suggestions to 1 -> activeIndex resets safely
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    );
+    await el.updateComplete;
+    expect(input.getAttribute('aria-activedescendant')).toContain('-opt-2');
+
+    el.suggestions = [SAMPLE_OPTIONS[0]];
+    await el.updateComplete;
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(input.getAttribute('aria-activedescendant')).toBeNull();
+
+    // Clearing suggestions closes the dropdown so Escape bubbles to parent dialogs
+    el.suggestions = [];
+    await el.updateComplete;
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+
+    let escapedCount = 0;
+    el.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Escape') escapedCount += 1;
+    });
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    );
+    expect(escapedCount).toBe(1);
+
+    // Re-open, then disable externally -> closes dropdown
+    el.suggestions = SAMPLE_OPTIONS;
+    await el.updateComplete;
+    input.dispatchEvent(new FocusEvent('focus'));
+    await el.updateComplete;
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+
+    el.disabled = true;
+    await el.updateComplete;
+    expect(input.getAttribute('aria-expanded')).toBe('false');
   });
 });

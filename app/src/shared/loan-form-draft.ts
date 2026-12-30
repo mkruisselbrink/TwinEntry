@@ -14,6 +14,7 @@ import {
   computeLoanPeriodicPayment,
   computeRemainingLoanTermMonths,
   currencySpecForCommodity,
+  findPayeeByName,
   formatDecimal,
   isCategoryAccountType,
   isKmyAutoCalcSentinel,
@@ -158,6 +159,7 @@ export function resolveLoanFormContext(
   readonly ccySpec: CurrencyFormatSpec;
   readonly sf: number;
   readonly calculatedPmt: Rational;
+  readonly borrowerPayeeId?: string;
 } {
   const allOpenAccounts = Object.values(ledgerState.accounts)
     .filter((a) => !isStandardRootAccountId(a.id) && !a.closed)
@@ -177,6 +179,9 @@ export function resolveLoanFormContext(
     })),
   ];
   const activeCcyId = computeLoanActiveCurrencyId(ledgerState, draft.mode, draft.editingAccountId);
+  const borrowerPayeeId = draft.borrower.trim()
+    ? findPayeeByName(ledgerState, draft.borrower)?.id
+    : undefined;
   return {
     allOpenAccounts,
     paymentAccounts,
@@ -184,6 +189,7 @@ export function resolveLoanFormContext(
     ccySpec: currencySpecForCommodity(ledgerState, activeCcyId),
     sf: smallestFractionForCommodity(ledgerState, activeCcyId),
     calculatedPmt: computeDraftPeriodicPayment(ledgerState, draft),
+    borrowerPayeeId,
   };
 }
 

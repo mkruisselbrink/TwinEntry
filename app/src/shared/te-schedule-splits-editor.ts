@@ -70,6 +70,9 @@ export class TeScheduleSplitsEditor extends LitElement {
   @property({ type: String })
   public scheduleType: ScheduleType = 'bill';
 
+  @property({ type: String })
+  public payeeId = '';
+
   @property({ attribute: false })
   public rows: readonly EditableSplitRow[] = [];
 
@@ -159,7 +162,7 @@ export class TeScheduleSplitsEditor extends LitElement {
       ...r,
       memoSuggestions: buildMemoSuggestionOptions(
         suggestTransactionMemos(this.ledgerState, {
-          payeeId: r.payeeId,
+          payeeId: r.payeeId || this.payeeId || undefined,
           categoryOrAccountId: r.accountId || undefined,
         }),
       ),

@@ -28,7 +28,13 @@ export interface EditableSplitRow {
   readonly fxTargetCurrencyId?: string;
 }
 
-/** Multi-line transaction split editor (`<te-splits-editor>`) with exact `Rational` balancing. */
+/**
+ * Multi-line transaction split editor (`<te-splits-editor>`) with exact `Rational` balancing.
+ *
+ * @fires rows-change - Dispatched with `{ rows }` when split lines are added, removed, or edited.
+ * @fires fill-split-remainder - Dispatched with `{ index }` when the Remainder action is clicked.
+ * @fires memo-submit - Bubbled from nested `<te-memo-input>` when `Enter` is pressed without an active suggestion.
+ */
 export class TeSplitsEditor extends LitElement {
   static styles = [
     teTokensCss,

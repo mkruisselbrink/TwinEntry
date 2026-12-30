@@ -11,7 +11,7 @@
  */
 
 import type { MemoSuggestion, MemoSuggestionMatchKind } from '@twinentry/core';
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { property } from 'lit/decorators.js';
 import { ComboboxListboxController } from 'stagebus/ui/combobox';
 import { teTokensCss } from './tokens.css.js';
@@ -281,6 +281,19 @@ export class TeMemoInput extends LitElement {
     this.closeDropdown();
   }
 
+  protected override willUpdate(changed: PropertyValues): void {
+    super.willUpdate(changed);
+    if (!this.listbox.open) return;
+    if (changed.has('disabled') || changed.has('suggestions') || changed.has('value')) {
+      const filtered = this.filteredSuggestions;
+      if (this.disabled || filtered.length === 0) {
+        this.closeDropdown();
+      } else if (this.listbox.activeIndex >= filtered.length) {
+        this.listbox.setActiveIndex(-1);
+      }
+    }
+  }
+
   private openDropdown(initialIndex = -1): void {
     if (this.disabled) return;
     if (this.filteredSuggestions.length === 0) {
@@ -340,12 +353,13 @@ export class TeMemoInput extends LitElement {
 
   private handleKeyDown(ev: KeyboardEvent): void {
     const filtered = this.filteredSuggestions;
+    const isOpen = this.listbox.open && filtered.length > 0;
     const action = resolveMemoInputKeyAction({
       key: ev.key,
       isComposing: ev.isComposing,
       keyCode: ev.keyCode,
       disabled: this.disabled,
-      isOpen: this.listbox.open,
+      isOpen,
       activeIndex: this.listbox.activeIndex,
       filtered,
     });

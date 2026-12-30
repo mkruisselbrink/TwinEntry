@@ -157,7 +157,9 @@ export function suggestTransactionMemos(
   const categoryOrAccountId = context.categoryOrAccountId?.trim() || '';
   if (!payeeId && !categoryOrAccountId) return [];
 
-  const limit = Math.max(1, Math.floor(context.limit ?? 12));
+  const rawLimit =
+    typeof context.limit === 'number' && Number.isFinite(context.limit) ? context.limit : 12;
+  const limit = Math.max(1, Math.floor(rawLimit));
   const index = getLedgerIndex(state);
   const byNorm = new Map<string, MemoSuggestionAccumulator>();
 
@@ -185,20 +187,31 @@ export function suggestTransactionMemos(
       }
     };
 
+    const splitMatchesPayee = (sp: Split): boolean => !sp.payeeId || sp.payeeId === payeeId;
+
     if (txHasCategory) {
-      const kind: MemoSuggestionMatchKind = txHasPayee ? 'payee-category' : 'category';
+      const catSplitMatchesPayee = txHasPayee && catSplits.some(splitMatchesPayee);
       for (const sp of catSplits) {
-        addCandidate(sp.memo, kind);
+        const spKind: MemoSuggestionMatchKind =
+          txHasPayee && splitMatchesPayee(sp) ? 'payee-category' : 'category';
+        addCandidate(sp.memo, spKind);
       }
-      addCandidate(tx.memo, kind);
+      const txMemoKind: MemoSuggestionMatchKind = catSplitMatchesPayee
+        ? 'payee-category'
+        : txHasPayee
+          ? 'payee'
+          : 'category';
+      addCandidate(tx.memo, txMemoKind);
       if (tx.splits.length <= 2) {
         for (const sp of tx.splits) {
-          addCandidate(sp.memo, kind);
+          if (payeeId && sp.payeeId && sp.payeeId !== payeeId) continue;
+          addCandidate(sp.memo, catSplitMatchesPayee ? 'payee-category' : 'category');
         }
       }
     } else {
       addCandidate(tx.memo, 'payee');
       for (const sp of tx.splits) {
+        if (sp.payeeId && sp.payeeId !== payeeId) continue;
         addCandidate(sp.memo, 'payee');
       }
     }

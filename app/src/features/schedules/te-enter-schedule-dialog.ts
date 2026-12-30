@@ -161,6 +161,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
           d.memo.trim() !== d.initialMemo.trim() ||
           snapshotCounterRows(d.counterRows) !== d.initialCounterSnapshot;
     const shiftedPreview = dateChanged ? computeShiftedNextDue(sch, d.postDate) : null;
+    const schedulePayeeId = sch.templateTransaction.splits.find((s) => s.payeeId)?.payeeId ?? '';
 
     return html`
       <te-modal
@@ -172,7 +173,15 @@ export class TeEnterScheduleDialog extends TeDialogBase {
           this.open = false;
         }}
       >
-        <form id="enter-schedule-form" class="dlg-form" @submit=${this.handleSubmit}>
+        <form
+          id="enter-schedule-form"
+          class="dlg-form"
+          @submit=${this.handleSubmit}
+          @memo-submit=${(e: Event) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLFormElement).requestSubmit();
+          }}
+        >
           <div class=${sch.type === 'loan-payment' ? 'grid-2' : 'grid-3'}>
             <div class="field">
               <span class="field-label">Post Date</span>
@@ -219,7 +228,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                 .value=${d.memo}
                 .suggestions=${buildMemoSuggestionOptions(
                   suggestTransactionMemos(this.ledgerState, {
-                    payeeId: sch.templateTransaction.splits.find((s) => s.payeeId)?.payeeId,
+                    payeeId: schedulePayeeId || undefined,
                     categoryOrAccountId:
                       d.counterRows.length === 1
                         ? d.counterRows[0].accountId || undefined
@@ -283,6 +292,7 @@ export class TeEnterScheduleDialog extends TeDialogBase {
                     .primaryAccount=${primaryAcct}
                     currencyId=${ccy}
                     scheduleType=${sch.type}
+                    .payeeId=${schedulePayeeId}
                     .rows=${d.counterRows}
                     .counterOptions=${counterOptions}
                     .expected=${d.expectedNet}

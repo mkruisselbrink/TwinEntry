@@ -362,6 +362,10 @@ export class TeTransactionEntryFields extends LitElement {
         }}
         @fill-split-remainder=${(e: CustomEvent<{ index: number }>) =>
           this.draft.fillRemainderIntoSplit(e.detail.index)}
+        @memo-submit=${(e: Event) => {
+          e.stopPropagation();
+          this.dispatchEvent(new CustomEvent('submit-form', { bubbles: true, composed: false }));
+        }}
       >
         <span slot="header">Split Lines (in ${ccy})</span>
         <span

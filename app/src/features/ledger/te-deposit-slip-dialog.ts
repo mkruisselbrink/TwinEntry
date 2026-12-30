@@ -268,7 +268,14 @@ export class TeDepositSlipDialog extends TeDialogBase {
       maxWidth: '840px',
       dialogTestId: 'deposit-slip-modal',
       body: html`
-        <form class="dlg-form" @submit=${(e: Event) => this.handleSubmit(e)}>
+        <form
+          class="dlg-form"
+          @submit=${(e: Event) => this.handleSubmit(e)}
+          @memo-submit=${(e: Event) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLFormElement).requestSubmit();
+          }}
+        >
           <div class="grid-3">
             <div class="field">
               <span class="field-head">

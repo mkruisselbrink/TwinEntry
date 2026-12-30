@@ -166,7 +166,15 @@ export class TeScheduleEditorDialog extends TeDialogBase {
           this.open = false;
         }}
       >
-        <form id="schedule-editor-form" class="dlg-form" @submit=${this.handleSubmit}>
+        <form
+          id="schedule-editor-form"
+          class="dlg-form"
+          @submit=${this.handleSubmit}
+          @memo-submit=${(e: Event) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLFormElement).requestSubmit();
+          }}
+        >
           <div class="grid-3">
             <div class="field">
               <label class="field-label" for="se-name">Schedule Name</label>
@@ -405,6 +413,7 @@ export class TeScheduleEditorDialog extends TeDialogBase {
             .primaryAccount=${primaryAcct}
             currencyId=${ccy}
             scheduleType=${d.schType}
+            .payeeId=${d.payeeId}
             .rows=${d.counterSplits}
             .counterOptions=${counterOptions}
             .expected=${d.expectedNet}

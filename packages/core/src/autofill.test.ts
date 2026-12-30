@@ -307,7 +307,7 @@ describe('suggestTransactionMemos', () => {
     expect(res.every((r) => r.matchKind === 'category')).toBe(true);
   });
 
-  it('respects limit and supports payee-only context', () => {
+  it('respects limit, handles non-finite limit safely, and supports payee-only context', () => {
     const state = buildMemoFixture();
     const res = suggestTransactionMemos(state, { payeeId: 'P000001', limit: 1 });
     expect(res).toEqual([
@@ -318,5 +318,82 @@ describe('suggestTransactionMemos', () => {
         lastUsedDate: '2026-03-01',
       },
     ]);
+
+    const nanRes = suggestTransactionMemos(state, { payeeId: 'P000001', limit: Number.NaN });
+    expect(nanRes.length).toBe(2);
+  });
+
+  it('scopes multi-payee deposit slip splits so sibling payer memos do not leak across payees', () => {
+    let state = buildMemoFixture();
+    state = applyLedgerCommand(state, {
+      type: 'upsert-account',
+      account: {
+        id: 'A000020',
+        name: 'Rental Income',
+        type: 'income',
+        parentId: STANDARD_ACCOUNT_IDS.income,
+        institutionId: null,
+        currencyId: 'USD',
+        closed: false,
+        favorite: false,
+      },
+    });
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000020',
+        postDate: '2026-05-01',
+        commodity: 'USD',
+        memo: 'Friday deposit slip',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(2000, 1),
+            shares: rational(2000, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000020',
+            payeeId: 'P000001',
+            memo: 'Unit 1A May rent',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-1000, 1),
+            shares: rational(-1000, 1),
+          },
+          {
+            id: 'S0003',
+            accountId: 'A000020',
+            payeeId: 'P000002',
+            memo: 'Unit 2B May rent',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-1000, 1),
+            shares: rational(-1000, 1),
+          },
+        ],
+      },
+    });
+
+    const payeeAndCat = suggestTransactionMemos(state, {
+      payeeId: 'P000001',
+      categoryOrAccountId: 'A000020',
+    });
+    expect(payeeAndCat.find((s) => s.memo === 'Unit 1A May rent')?.matchKind).toBe(
+      'payee-category',
+    );
+    expect(payeeAndCat.find((s) => s.memo === 'Friday deposit slip')?.matchKind).toBe(
+      'payee-category',
+    );
+    // P000002's split on the same category is ranked only as 'category', never 'payee-category'
+    expect(payeeAndCat.find((s) => s.memo === 'Unit 2B May rent')?.matchKind).toBe('category');
+
+    // Payee-only query for P000001 must NOT include P000002's split memo at all
+    const payeeOnly = suggestTransactionMemos(state, { payeeId: 'P000001' });
+    expect(payeeOnly.some((s) => s.memo === 'Unit 1A May rent')).toBe(true);
+    expect(payeeOnly.some((s) => s.memo === 'Unit 2B May rent')).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import {
   ZERO_RATIONAL,
   formatMoney,
   parseAmountExpression,
+  suggestTransactionMemos,
   type IsoDate,
   type LedgerState,
   type ScheduleFrequency,
@@ -20,7 +21,12 @@ import '@twinentry/ui/define/te-date-input';
 import '@twinentry/ui/define/te-institution-picker';
 import '@twinentry/ui/define/te-payee-input';
 import '@twinentry/ui/define/te-splits-editor';
-import { buildAccountPickerOptions, buildPayeePickerOptions, teTokensCss } from '@twinentry/ui';
+import {
+  buildAccountPickerOptions,
+  buildMemoSuggestionOptions,
+  buildPayeePickerOptions,
+  teTokensCss,
+} from '@twinentry/ui';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { resolveLoanFormContext, type LoanFormDraft } from './loan-form-draft.js';
@@ -151,11 +157,26 @@ export class TeLoanDetailsForm extends LitElement {
   protected render() {
     if (!this.ledgerState || !this.draft) return nothing;
     const d = this.draft;
-    const { allOpenAccounts, paymentAccounts, institutionOptions, ccySpec, sf, calculatedPmt } =
-      resolveLoanFormContext(this.ledgerState, d);
+    const {
+      allOpenAccounts,
+      paymentAccounts,
+      institutionOptions,
+      ccySpec,
+      sf,
+      calculatedPmt,
+      borrowerPayeeId,
+    } = resolveLoanFormContext(this.ledgerState, d);
 
     return html`
-      <form id="loan-dialog-form" class="dlg-form" @submit=${this.handleFormSubmit}>
+      <form
+        id="loan-dialog-form"
+        class="dlg-form"
+        @submit=${this.handleFormSubmit}
+        @memo-submit=${(e: Event) => {
+          e.stopPropagation();
+          (e.currentTarget as HTMLFormElement).requestSubmit();
+        }}
+      >
         <button type="submit" class="sr-only" tabindex="-1" aria-hidden="true">Submit</button>
         ${
           d.mode === 'create'
@@ -438,6 +459,12 @@ export class TeLoanDetailsForm extends LitElement {
             amountInput: r.amountInput,
             direction: 'out' as const,
             memo: r.memo,
+            memoSuggestions: buildMemoSuggestionOptions(
+              suggestTransactionMemos(this.ledgerState, {
+                payeeId: borrowerPayeeId,
+                categoryOrAccountId: r.accountId || undefined,
+              }),
+            ),
           }))}
           .options=${buildAccountPickerOptions(this.ledgerState, {
             mode: 'categories-and-transfers',
