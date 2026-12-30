@@ -204,8 +204,13 @@ export function suggestTransactionMemos(
       addCandidate(tx.memo, txMemoKind);
       if (tx.splits.length <= 2) {
         for (const sp of tx.splits) {
-          if (payeeId && sp.payeeId && sp.payeeId !== payeeId) continue;
-          addCandidate(sp.memo, catSplitMatchesPayee ? 'payee-category' : 'category');
+          const spKind: MemoSuggestionMatchKind =
+            catSplitMatchesPayee && splitMatchesPayee(sp)
+              ? 'payee-category'
+              : txHasPayee && splitMatchesPayee(sp)
+                ? 'payee'
+                : 'category';
+          addCandidate(sp.memo, spKind);
         }
       }
     } else {

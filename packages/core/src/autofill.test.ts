@@ -396,4 +396,48 @@ describe('suggestTransactionMemos', () => {
     expect(payeeOnly.some((s) => s.memo === 'Unit 1A May rent')).toBe(true);
     expect(payeeOnly.some((s) => s.memo === 'Unit 2B May rent')).toBe(false);
   });
+
+  it('retains category-tier memos stored on the primary payment split of another payee 2-split transaction', () => {
+    let state = buildMemoFixture();
+    state = applyLedgerCommand(state, {
+      type: 'upsert-transaction',
+      transaction: {
+        id: 'T000021',
+        postDate: '2026-05-05',
+        commodity: 'USD',
+        splits: [
+          {
+            id: 'S0001',
+            accountId: 'A000001',
+            payeeId: 'P000002',
+            memo: 'Primary split grocery note',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(-42, 1),
+            shares: rational(-42, 1),
+          },
+          {
+            id: 'S0002',
+            accountId: 'A000010',
+            payeeId: 'P000002',
+            tagIds: [],
+            reconcileState: 'not-reconciled',
+            value: rational(42, 1),
+            shares: rational(42, 1),
+          },
+        ],
+      },
+    });
+
+    const res = suggestTransactionMemos(state, {
+      payeeId: 'P000001',
+      categoryOrAccountId: 'A000010',
+    });
+    expect(res.find((s) => s.memo === 'Primary split grocery note')).toEqual({
+      memo: 'Primary split grocery note',
+      matchKind: 'category',
+      count: 1,
+      lastUsedDate: '2026-05-05',
+    });
+  });
 });

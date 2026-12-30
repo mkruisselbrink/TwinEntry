@@ -44,6 +44,7 @@ import {
  *
  * @fires expected-change - Dispatched with `{ expected }` when expected net direction, amount, or `= Splits Sum` changes.
  * @fires splits-change - Dispatched with `{ rows, expected }` when split rows are added, removed, edited, or filled via Remainder.
+ * @fires memo-submit - Bubbled from nested `<te-splits-editor>` / `<te-memo-input>` when `Enter` is pressed without an active suggestion.
  */
 @customElement('te-schedule-splits-editor')
 export class TeScheduleSplitsEditor extends LitElement {
