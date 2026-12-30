@@ -86,6 +86,7 @@ export {
   migrateLegacyV1SessionToDraftStore,
   normalizeLegacyOpaqueEtag,
   resolveConflictRemoteDocument,
+  sanitizeDriveBoundDrafts,
   type CreateLedgerDocumentCodecOptions,
   type CreateResilientLedgerDraftStoreOptions,
   type CreateTwinEntrySessionRepositoryOptions,

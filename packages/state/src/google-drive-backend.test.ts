@@ -25,6 +25,8 @@ import {
   createResilientLedgerDraftStore,
   createTwinEntrySessionRepository,
   resolveConflictRemoteDocument,
+  sanitizeDriveBoundDrafts,
+  type AppBinaryFileHandle,
   type FilePickerDriverLike,
   type GoogleDriveFetchLike,
   type GoogleDriveRequestInit,
@@ -708,6 +710,135 @@ describe('DriveBindingStore, IDB v3 schema & remote conflict replay', () => {
     const dirtyDraft = await draftStore.getDraft(docId);
     expect(dirtyDraft?.dirty).toBe(true);
     expect(dirtyDraft?.lastSavedDiskHash).toBe('rev-synced-2');
+  });
+
+  it('strips stale local fileHandle on Drive-bound drafts in putDraft and sanitizeDriveBoundDrafts so reload never hits a false disk conflict', async () => {
+    const repo = createTwinEntrySessionRepository({ isDemoSession: true });
+    const draftStore = createResilientLedgerDraftStore(repo);
+    const bindings = new DriveBindingStore(repo);
+    const doc = createEmptyLedgerState('USD', '2026-04-15');
+
+    const staleLocalHandle: AppBinaryFileHandle = {
+      name: 'sharedaccounts2.kmy',
+      async queryPermission() {
+        return 'granted';
+      },
+      async requestPermission() {
+        return 'granted';
+      },
+      async getFile() {
+        return {
+          name: 'sharedaccounts2.kmy',
+          lastModified: 1700000000000,
+          size: 988403,
+          async arrayBuffer() {
+            return new ArrayBuffer(0);
+          },
+        };
+      },
+      async createWritable() {
+        return { async write() {}, async close() {} };
+      },
+    };
+
+    // 1. Non-Drive local draft preserves its fileHandle normally
+    await draftStore.putDraft({
+      docId: 'doc-local-only',
+      title: 'LocalBook',
+      document: doc,
+      dirty: false,
+      fileName: 'LocalBook.kmy',
+      fileHandle: staleLocalHandle,
+      lastSavedDiskHash: 'etag:1700000000000:988403',
+      updatedAt: '2026-04-15T12:00:00.000Z',
+      source: 'file',
+      scope: 'standalone',
+    });
+    expect((await draftStore.getDraft('doc-local-only'))?.fileHandle).toBe(staleLocalHandle);
+
+    // 2. Drive-bound draft has fileHandle stripped on putDraft (even while dirty)
+    await bindings.put({
+      docId: 'doc-drive-bound',
+      fileId: 'drive-file-99',
+      fileName: 'sharedaccounts2.kmy',
+      lastSyncedEtag: 'drive-head-rev-42',
+      updatedAtMs: 1700000005000,
+    });
+    await draftStore.putDraft({
+      docId: 'doc-drive-bound',
+      title: 'sharedaccounts2.kmy',
+      document: doc,
+      appState: {
+        serializedPendingCommands: JSON.stringify([{ type: 'set-split-reconcile-state' }]),
+        baseRevision: { etag: 'drive-head-rev-42' },
+        bookName: 'sharedaccounts2.kmy',
+      },
+      dirty: true,
+      fileName: 'sharedaccounts2.kmy',
+      fileHandle: staleLocalHandle,
+      lastSavedDiskHash: 'drive-head-rev-42',
+      updatedAt: '2026-04-15T12:05:00.000Z',
+      source: 'file',
+      scope: 'standalone',
+    });
+    const boundDraft = await draftStore.getDraft('doc-drive-bound');
+    expect(boundDraft?.fileHandle).toBeNull();
+    expect(boundDraft?.dirty).toBe(true);
+
+    // 3. Pre-existing legacy IDB draft (written before this fix) carrying both a Drive binding
+    //    and a stale local fileHandle is healed by sanitizeDriveBoundDrafts before boot(),
+    //    preventing checkBackgroundDiskChange() from firing a false external_disk_change conflict.
+    await repo.put('drafts', {
+      docId: 'doc-legacy-stale',
+      title: 'sharedaccounts2.kmy',
+      document: doc,
+      appState: {
+        serializedPendingCommands: '[]',
+        baseRevision: { etag: 'drive-head-rev-99' },
+        bookName: 'sharedaccounts2.kmy',
+      },
+      dirty: false,
+      fileName: 'sharedaccounts2.kmy',
+      fileHandle: staleLocalHandle,
+      lastSavedDiskHash: 'drive-head-rev-99',
+      updatedAt: '2026-04-15T12:10:00.000Z',
+      source: 'file',
+      scope: 'standalone',
+    });
+    await bindings.put({
+      docId: 'doc-legacy-stale',
+      fileId: 'drive-file-100',
+      fileName: 'sharedaccounts2.kmy',
+      lastSyncedEtag: 'drive-head-rev-99',
+      updatedAtMs: 1700000010000,
+    });
+
+    const healedCount = await sanitizeDriveBoundDrafts(draftStore, bindings);
+    expect(healedCount).toBe(1);
+    expect((await draftStore.getDraft('doc-legacy-stale'))?.fileHandle).toBeNull();
+    // Non-Drive local draft remains completely untouched
+    expect((await draftStore.getDraft('doc-local-only'))?.fileHandle).toBe(staleLocalHandle);
+
+    // Booting DocumentSessionManager on the healed doc succeeds cleanly with zero conflict
+    const codec = createLedgerDocumentCodec({ codec: createMemoryJsonBinaryCodec() });
+    const manager = new DocumentSessionManager<
+      LedgerState,
+      LedgerDocMeta,
+      Uint8Array,
+      LedgerDraftExtras
+    >({
+      codec,
+      draftStore,
+      env: { ...createFakeEnv(), getDocIdFromUrl: () => 'doc-legacy-stale' },
+      filePicker: createNoopFilePicker(),
+      revisionStrategy: createOpaqueEtagRevisionStrategy(),
+      autosaveDelayMs: 5,
+    });
+    const snap = await manager.boot();
+    expect(snap.status).toBe('ready');
+    expect(snap.conflict).toBeNull();
+    expect(snap.fileHandle).toBeNull();
+    await manager.dispose();
   });
 
   it('survives stagebus/session appState: undefined cycles and cleans up bindings on deleteDraft', async () => {

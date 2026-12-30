@@ -245,6 +245,7 @@ export class DriveSyncController {
     if (
       draft &&
       (draft.dirty ||
+        draft.fileHandle !== null ||
         draft.fileName !== fileName ||
         draft.lastSavedDiskHash !== etag ||
         draft.appState?.baseRevision?.etag !== etag ||
@@ -255,6 +256,7 @@ export class DriveSyncController {
         document: deps.sessionStore.state,
         dirty: false,
         fileName,
+        fileHandle: null,
         lastSavedDiskHash: etag,
         appState: cleanExtras,
         updatedAt: new Date().toISOString(),

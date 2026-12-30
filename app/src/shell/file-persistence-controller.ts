@@ -34,6 +34,7 @@ import {
 import type { SessionConflictAction } from 'stagebus/ui/session-conflict-dialog';
 import { LastEnteredDateStore } from '../state/last-entered-date.js';
 import { ReconciliationDraftStore } from '../state/reconciliation-drafts.js';
+import { BookIoController } from './book-io-controller.js';
 import { DriveSyncController, type DriveSyncSessionDeps } from './drive-sync-controller.js';
 import {
   attachBrowserLifecycleHooks,
@@ -43,12 +44,6 @@ import {
   createLedgerSessionManager,
   createResilientLedgerDraftStore,
   dispatchGuardedLedgerCommand,
-  finalizeLocalSaveSnapshot,
-  importExternalKmyFile,
-  notifyReplayOutcome,
-  openLocalLedgerFile,
-  replayLocalSessionOntoDiskFile,
-  resolveLocalSessionConflictAction,
   shouldWarnBeforeUnload,
   syncStoreOnDocumentReplaced,
   type FilePersistenceHost,
@@ -75,6 +70,7 @@ export class FilePersistenceController {
   private readonly repository: SnapshotRepository;
   private readonly draftStore: IdbDraftStoreLike<LedgerState, LedgerDraftExtras, Uint8Array>;
   private readonly driveSync: DriveSyncController;
+  private readonly bookIo: BookIoController;
   private readonly codec: DocumentCodec<LedgerState, LedgerDocMeta, Uint8Array>;
   private readonly filePicker: FilePickerDriverLike<Uint8Array>;
   private readonly sessionManager: LedgerSessionManager;
@@ -142,6 +138,18 @@ export class FilePersistenceController {
           },
         }),
     });
+
+    this.bookIo = new BookIoController({
+      sessionStore: this.sessionStore,
+      sessionManager: this.sessionManager,
+      codec: this.codec,
+      filePicker: this.filePicker,
+      driveSync: this.driveSync,
+      host: this.host,
+      getBookName: () => this.bookName,
+      getActiveDriveBinding: () => this.activeDriveBinding,
+      getDriveDeps: () => this.driveDeps,
+    });
   }
 
   private get driveDeps(): DriveSyncSessionDeps {
@@ -203,8 +211,8 @@ export class FilePersistenceController {
 
   public get durabilityStatus(): BookDurabilityStatus {
     const snap = this.sessionSnapshot;
-    const hasHandle = Boolean(snap.fileHandle);
     const hasDrive = Boolean(this.activeDriveBinding);
+    const hasHandle = Boolean(snap.fileHandle);
     return computeBookDurabilityStatus({
       isDemoSession: this.isDemoSession,
       backendKind: hasDrive ? 'cloud-file' : hasHandle ? 'local-file-handle' : 'manual-file',
@@ -302,6 +310,7 @@ export class FilePersistenceController {
       await bootRealLedgerSession({
         repository: this.repository,
         draftStore: this.draftStore,
+        driveBindings: this.driveSync.bindings,
         sessionManager: this.sessionManager,
         refreshDriveCache: () => this.driveSync.refreshCache(),
         hasActiveDriveBinding: () => Boolean(this.activeDriveBinding),
@@ -420,7 +429,7 @@ export class FilePersistenceController {
   }
 
   public openLocalKmyFile(): Promise<void> {
-    return openLocalLedgerFile(this.sessionManager, this.host);
+    return this.bookIo.openLocalKmyFile();
   }
 
   /** Opens a `.kmy`/`.xml` ledger via Google Picker + OAuth and persists its Drive binding. */
@@ -436,100 +445,31 @@ export class FilePersistenceController {
   }
 
   public importFallbackFile(file: File): Promise<void> {
-    return importExternalKmyFile(file, this.sessionManager, this.host);
+    return this.bookIo.importFallbackFile(file);
   }
 
-  private finalizeSavedSnapshot(markSynced: boolean, directVerb: string): void {
-    finalizeLocalSaveSnapshot({
-      snapshot: this.sessionSnapshot,
-      bookName: this.bookName,
-      sessionStore: this.sessionStore,
-      host: this.host,
-      markSynced,
-      directVerb,
-    });
+  public saveOrExportBook(forceOverwrite: boolean = false): Promise<void> {
+    return this.bookIo.saveOrExportBook(forceOverwrite);
   }
 
-  public async saveOrExportBook(forceOverwrite: boolean = false): Promise<void> {
-    if (this.isReadOnly) return this.saveAsCopy();
-    if (this.activeDriveBinding) {
-      return this.driveSync.saveToGoogleDrive(
-        this.driveDeps,
-        this.activeDriveBinding,
-        forceOverwrite,
-      );
-    }
-    const ok = forceOverwrite
-      ? await this.sessionManager.overwriteDisk()
-      : await this.sessionManager.saveToDisk();
-    if (ok) this.finalizeSavedSnapshot(true, 'Saved directly to');
+  public saveAsCopy(): Promise<void> {
+    return this.bookIo.saveAsCopy();
   }
 
-  public async saveAsCopy(): Promise<void> {
-    const ok = await this.sessionManager.saveAsToDisk();
-    if (!ok) return;
-    if (!this.isReadOnly && this.sessionSnapshot.fileHandle && this.sessionSnapshot.docId) {
-      await this.driveSync.deleteBinding(this.sessionSnapshot.docId);
-    }
-    this.driveSync.clearConflict();
-    this.finalizeSavedSnapshot(true, 'Saved to');
+  public takeOverActiveLedger(): Promise<void> {
+    return this.bookIo.takeOverActiveLedger();
   }
 
-  public async takeOverActiveLedger(): Promise<void> {
-    const snap = await this.sessionManager.takeOver();
-    if (snap.status === 'ready' && !snap.readOnly) {
-      this.host.onToast(`Took over editing ${this.bookName}`);
-    }
+  public openActiveAsCopy(): Promise<void> {
+    return this.bookIo.openActiveAsCopy();
   }
 
-  public async openActiveAsCopy(): Promise<void> {
-    const snap = await this.sessionManager.openAsCopy();
-    if (snap.status === 'ready') this.host.onToast(`Opened a copy of ${this.bookName}`);
+  public handleConflictResolve(action: SessionConflictAction): Promise<void> {
+    return this.bookIo.handleConflictResolve(action);
   }
 
-  public async handleConflictResolve(action: SessionConflictAction): Promise<void> {
-    const handled = await this.driveSync.resolveDriveConflictAction(
-      this.driveDeps,
-      this.activeDriveBinding,
-      action,
-    );
-    if (handled) return;
-    await resolveLocalSessionConflictAction(action, {
-      sessionManager: this.sessionManager,
-      bookName: this.bookName,
-      host: this.host,
-      saveOverwrite: () => this.saveOrExportBook(true),
-      saveAsCopy: () => this.saveAsCopy(),
-      takeOver: () => this.takeOverActiveLedger(),
-      openAsCopy: () => this.openActiveAsCopy(),
-    });
-  }
-
-  public async replayLocalOntoDiskFile(): Promise<void> {
-    try {
-      const { activeConflict: driveConflict } = this.driveSync;
-      const driveBinding = this.activeDriveBinding;
-      if (driveConflict && driveBinding) {
-        const merged = await this.driveSync.mergeRemoteConflict(
-          this.driveDeps,
-          this.sessionSnapshot,
-          driveBinding,
-          driveConflict,
-        );
-        notifyReplayOutcome(this.host, merged.appliedCount, merged.failedCommands, merged.fileName);
-        return;
-      }
-      await replayLocalSessionOntoDiskFile({
-        snapshot: this.sessionSnapshot,
-        codec: this.codec,
-        filePicker: this.filePicker,
-        sessionStore: this.sessionStore,
-        sessionManager: this.sessionManager,
-        host: this.host,
-      });
-    } catch (err) {
-      this.host.onToast(err instanceof Error ? err.message : String(err), 'error');
-    }
+  public replayLocalOntoDiskFile(): Promise<void> {
+    return this.bookIo.replayLocalOntoDiskFile();
   }
 
   /** Archives a Drive milestone snapshot into `backups/` or prompts 1-click download for local books. */

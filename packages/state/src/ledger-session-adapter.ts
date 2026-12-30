@@ -185,9 +185,12 @@ function isDataCloneError(err: unknown): boolean {
 
 /**
  * Wraps `IdbDraftStore` so:
- * 1. Non-cloneable file handles (e.g. synthetic handles or browser-restricted handles) fall back
+ * 1. Any Google Drive-bound draft (`drive-bindings` entry present) ALWAYS persists with
+ *    `fileHandle: null` so a stale local disk handle can never trigger false disk conflicts
+ *    against Drive revision IDs,
+ * 2. Non-cloneable file handles (e.g. synthetic handles or browser-restricted handles) fall back
  *    to `fileHandle: null` on `DataCloneError` instead of aborting draft persistence, and
- * 2. `deleteDraft(docId)` automatically removes any matching `'drive-bindings'` sidecar record.
+ * 3. `deleteDraft(docId)` automatically removes any matching `'drive-bindings'` sidecar record.
  */
 export function createResilientLedgerDraftStore(
   repo: SnapshotRepository,
@@ -209,14 +212,22 @@ export function createResilientLedgerDraftStore(
     },
     async putDraft(record: DraftRecord<LedgerState, LedgerDraftExtras, Uint8Array>): Promise<void> {
       let recordToWrite = record;
-      const baseEtag = record.appState?.baseRevision?.etag;
-      if (record.appState?.serializedPendingCommands === '[]' && baseEtag) {
-        const binding = await driveBindings.get(record.docId);
-        if (binding?.lastSyncedEtag && binding.lastSyncedEtag === baseEtag) {
+      const binding = await driveBindings.get(record.docId);
+      if (binding) {
+        const baseEtag = record.appState?.baseRevision?.etag;
+        const matchesCleanDriveSync =
+          record.appState?.serializedPendingCommands === '[]' &&
+          Boolean(baseEtag && binding.lastSyncedEtag && binding.lastSyncedEtag === baseEtag);
+        if (record.fileHandle !== null || matchesCleanDriveSync) {
           recordToWrite = {
             ...record,
-            dirty: false,
-            lastSavedDiskHash: binding.lastSyncedEtag,
+            fileHandle: null,
+            ...(matchesCleanDriveSync
+              ? {
+                  dirty: false,
+                  lastSavedDiskHash: binding.lastSyncedEtag,
+                }
+              : {}),
           };
         }
       }
@@ -231,6 +242,32 @@ export function createResilientLedgerDraftStore(
       }
     },
   };
+}
+
+/**
+ * Strips any stale local `FileSystemFileHandle` from IndexedDB drafts that are already bound
+ * to Google Drive (`drive-bindings`). Must run before `DocumentSessionManager.boot()` so
+ * `checkBackgroundDiskChange()` never compares a stale local disk handle against a Drive etag.
+ */
+export async function sanitizeDriveBoundDrafts(
+  draftStore: Pick<
+    IdbDraftStoreLike<LedgerState, LedgerDraftExtras, Uint8Array>,
+    'getDraft' | 'putDraft'
+  >,
+  driveBindings: Pick<DriveBindingStore, 'listAll'>,
+): Promise<number> {
+  const bindings = await driveBindings.listAll();
+  let healed = 0;
+  for (const binding of bindings) {
+    const draft = await draftStore.getDraft(binding.docId);
+    if (!draft || draft.fileHandle === null) continue;
+    await draftStore.putDraft({
+      ...draft,
+      fileHandle: null,
+    });
+    healed += 1;
+  }
+  return healed;
 }
 
 /**

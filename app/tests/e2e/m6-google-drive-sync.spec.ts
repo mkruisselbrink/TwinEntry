@@ -696,5 +696,11 @@ test.describe('M6 Google Drive Cloud File Sync & Reconciliation Milestone Backup
     expect(uploadState?.patchedUrls).toHaveLength(1);
     expect(uploadState?.patchedUrls[0]).toContain('/upload/drive/v3/files/created-drive-2?');
     expect(uploadState?.lastBytesSize ?? 0).toBeGreaterThan(100);
+
+    // Reloading right after saving to Drive must open cleanly with zero false conflict dialog
+    await page.reload();
+    await driver.waitForUiSettled();
+    await expect(page.getByTestId('conflict-modal')).toHaveCount(0);
+    await expect(page.getByText('Uploaded Book Edit')).toBeVisible();
   });
 });
